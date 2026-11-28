@@ -82,6 +82,22 @@ def verify():
     return body if code == 200 else _not_deployed(body.get("error") or f"the FEA worker answered {code}")
 
 
+def static_analysis(payload):
+    """POST /fea/static on the worker, or a reason the Studio can show.
+
+    A solve is long: the worker meshes, runs CalculiX at two element sizes and
+    writes the surface field back, so this call uses the run timeout, not the
+    capability one. An undeployed worker is still a 200 with `deployed: false`:
+    the Studio greys the button out instead of showing a failed request.
+    """
+    code, body = _call("/fea/static", payload or {}, timeout=RUN_TIMEOUT_S)
+    if body.get("deployed") is False:
+        return 200, {"deployed": False, "ok": False, "reason": body.get("reason", NOT_DEPLOYED)}
+    if code == 200 and body.get("ok", True):
+        return 200, {"deployed": True, "ok": True, **body}
+    return (code if code != 200 else 400), {"deployed": True, "ok": False, **body}
+
+
 def handle_get(path):
     """Routes served under /fea3d/* (GET)."""
     base = path.split("?")[0].rstrip("/")
@@ -89,4 +105,12 @@ def handle_get(path):
         return 200, capabilities()
     if base == "/fea3d/verify":
         return 200, verify()
+    return None
+
+
+def handle_post(path, payload):
+    """Routes served under /fea3d/* (POST)."""
+    base = path.split("?")[0].rstrip("/")
+    if base == "/fea3d/static":
+        return static_analysis(payload)
     return None

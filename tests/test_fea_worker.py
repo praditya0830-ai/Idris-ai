@@ -78,9 +78,15 @@ def test_capabilities_shape_with_token(worker):
     assert body["worker"] == "idris-fea"
     assert body["version"] == capabilities.VERSION
     assert "ccx_version" in body and "gmsh_version" in body
+    built = capabilities.solver_modules()
     for name in capabilities.ANALYSES:
         assert name in body["analyses"], name
         entry = body["analyses"][name]
+        if name in built:
+            # A built solver reports its own state: available only when its binaries
+            # exist, validated only when its benchmark gate ran and passed.
+            assert "available" in entry and "benchmarks" in entry
+            continue
         assert entry["available"] is False, f"{name} must not claim availability without its module"
         assert entry.get("reason"), f"{name} needs a reason"
     assert body["analyses"]["cfd_3d"]["reason"] == "not CalculiX; needs OpenFOAM"
@@ -105,6 +111,8 @@ def test_unknown_analysis_is_501_with_reason(worker):
 
 def test_body_over_limit_is_413(worker):
     port, _ = worker
+    code, body = call(port, "/fea/static", raw=b"{}", token=TOKEN)
+    assert code in (200, 400, 501)           # small body: it reaches the solver lookup
     big = b'{"x":"' + b"a" * 5000 + b'"}'
     code, body = call(port, "/fea/static", raw=big, token=TOKEN)
     assert code == 413 and "limit is" in body["error"]

@@ -8,6 +8,8 @@ Google Cloud Run and called by the IDRIS solver through `fea3d.py`.
 | GET | `/health` | none | `{"ok": true}` — Cloud Run's probe |
 | GET | `/capabilities` | bearer | what this build can run, versions, limits |
 | GET | `/verify` | bearer | re-runs the benchmark gate and returns it |
+| POST | `/fea/static` | bearer | linear static 3D (phase 1) |
+| POST | `/fea/thermal` | bearer | steady thermal 3D (phase 2) |
 
 Everything except `/health` requires `Authorization: Bearer $FEA_WORKER_TOKEN`.
 A wrong or missing token is `401`; the token is never logged.
@@ -38,6 +40,52 @@ as `null`, every analysis as unavailable, and the reason names the missing binar
 | `FEA_MAX_ELEMENTS` | `200000` | element limit; larger meshes are refused with a message |
 | `FEA_TIMEOUT_S` | `240` | CalculiX wall-clock limit per request |
 | `FEA_RUN_BENCHMARKS` | `1` | `0` skips the startup benchmark gate (CI smoke build); capabilities then report `validated: false` |
+
+## Linear static (`POST /fea/static`)
+
+```json
+{
+  "geometry": {"box_mm": [100, 10, 10]},
+  "mesh": {"size_mm": 5, "order": 2},
+  "material": "steel",
+  "constraints": [{"face": {"point": [0, 0, 0], "normal": [-1, 0, 0]}}],
+  "loads": [{"face": {"point": [100, 0, 0], "normal": [1, 0, 0]}, "force_n": [0, -1000, 0]}]
+}
+```
+
+`geometry` is `box_mm`, or `step_b64` / `stl_b64` of a solid. A face is picked by
+a point on it plus its normal: the worker keeps the triangles within 1 % of the
+diagonal of the plane and floods through shared edges from the nearest one, so
+the whole face is loaded rather than a disc around the click. Loads are
+`force_n` (total, in newtons) or `pressure_mpa`. Constraints take an optional
+`dofs` subset of `[1, 2, 3]`, and a `line` selector instead of `face` for an
+edge condition. Units are mm, N, MPa.
+
+The answer carries more than the peak numbers: `equilibrium` compares the
+reactions at the supports with the applied load (a solve that does not close to
+0.5 % is flagged), `convergence` re-solves at 0.7x the element size and reports
+how far the peak moved, `safety_factor` divides yield by max von Mises against
+the NASA-STD-5001 factor of 1.5, and `not_checked` lists what the analysis does
+not cover.
+
+## Benchmark gate
+
+`probe` reports `validated: true` only after these cases ran in this container
+and met their tolerance; `/verify` re-runs them. Measured here with CalculiX
+2.24 and gmsh 4.15.2:
+
+| Case | Reference | Measured | Error | Tolerance |
+|---|---|---|---|---|
+| 100 x 10 x 10 mm cantilever, 1 kN tip load | 1.9048 mm | 1.9018 mm | 0.15 % | 3 % |
+| 100 x 10 x 10 mm bar, 10 kN tension | 100.0 MPa | 99.99 MPa | 0.01 % | 3 % |
+| NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D | -5.38 MPa | -5.84 MPa | 8.6 % | 10 % |
+
+LE10 is rebuilt from the published definition (two ellipses, 600 mm thick,
+E = 210 GPa, nu = 0.3) rather than from an original mesh file, and the gate runs
+it on a uniform second-order tet mesh instead of a locally refined one, which is
+why its tolerance is 10 %: second-order tets scatter around that reference by
+about +-7 %. The gate failing is reported as `validated: false` with the case
+that missed, never as a pass.
 
 ## Deploy
 

@@ -5,6 +5,9 @@ its module exists in `fea_worker/solvers/` and its binaries are on PATH, and it 
 `validated` only when that module's benchmark gate ran in this container and
 passed. A worker built without CalculiX or gmsh therefore reports both as false
 instead of pretending to solve.
+
+`benchmarks` lists the reference cases the gate uses, with the error each one
+measured — the Studio shows that list next to the badge.
 """
 from __future__ import annotations
 

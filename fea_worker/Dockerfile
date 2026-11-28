@@ -4,7 +4,7 @@
 # (subprocess), never imported or copied into IDRIS code. See LICENSES.md.
 #
 # Cloud Run sets PORT and bills image pull + cold start, so the image stays small:
-# no compilers, no build tools.
+# no compilers, no build tools, no test files (see .dockerignore).
 FROM debian:bookworm-slim
 
 ENV PYTHONUNBUFFERED=1 \
