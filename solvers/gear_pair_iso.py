@@ -45,6 +45,12 @@ SCHEMA = {
     "contacts_per_rev2": {"type": "integer", "min": 1, "max": 10, "default": 1},
     "Z_NT_at_1e10": {"type": "number", "min": 0.85, "max": 1.0, "default": 0.85},
     "S_Hmin": {"type": "number", "min": 0.5, "max": 3.0, "default": 1.0},
+    # --- tooth-root bending (ISO 6336-3). Optional: give sigma_Flim1 and the answer carries S_F as well. ---
+    "sigma_Flim1": {"type": "number", "min": 50, "max": 2500, "unit": "MPa"},
+    "sigma_Flim2": {"type": "number", "min": 50, "max": 2500, "unit": "MPa"},
+    "Y_NT1": {"type": "number", "min": 0.6, "max": 1.0, "default": 1.0},
+    "Y_NT2": {"type": "number", "min": 0.6, "max": 1.0},
+    "S_Fmin": {"type": "number", "min": 0.5, "max": 3.0, "default": 1.0},
 }
 
 EX1_INPUTS = {"mn": 8.0, "alpha_n_deg": 20.0, "beta_deg": 15.8, "z1": 17, "z2": 103, "x1": 0.145, "x2": 0.0,
@@ -73,21 +79,53 @@ EX1_EXPECTED = {
     "outputs.contact.sigma_HP2": 1414.52551, "outputs.contact.S_H1": 1.02853, "outputs.contact.S_H2": 1.08696,
 }
 
+def rate_pair_full(p: dict) -> dict:
+    """Pitting always; tooth-root bending too when the engineer gives sigma_Flim.
+
+    Bending is ISO 6336-3 applied to the loads and factors this same rating already computed (see
+    physics/iso6336_bending.py), so the two answers describe one load case. A factor the bending answer does
+    not have a benchmark for (the TR's printed S_F) is not claimed anywhere.
+    """
+    out = rate_pair(p)
+    if not p.get("sigma_Flim1"):
+        return out
+    from physics.iso6336_bending import rate_bending
+    bend = rate_bending(p, out)
+    out["outputs"]["bending"] = bend
+    out.setdefault("checks", [])
+    out["checks"] = list(out["checks"]) + [
+        {"name": "S_F pinion", "value": bend["pinion"]["S_F"], "limit": bend["S_Fmin"], "unit": "-", "kind": "min",
+         "note": "ISO 6336-3 bending"},
+        {"name": "S_F wheel", "value": bend["wheel"]["S_F"], "limit": bend["S_Fmin"], "unit": "-", "kind": "min",
+         "note": "ISO 6336-3 bending"},
+    ]
+    out["assumptions"] = list(out.get("assumptions") or []) + [
+        "Bending: Y_F and Y_S are taken at the virtual tooth count rounded to a whole number; the integer used "
+        "is reported as z_used.",
+        "Bending: Y_deltaRelT, Y_RrelT and Y_X are 1 unless given; Y_B = 1 (solid blank) and Y_DT = 1.",
+    ]
+    out["standard"] = (out.get("standard") or "") + "; ISO 6336-3:2019 (Y_F/Y_S at the virtual tooth)"
+    return out
+
+
 register(SolverSpec(
-    name="gear_pair_iso6336", version="0.1.0", domain="machine_elements", fidelity="L0",
-    summary="Re-rate an existing spur or helical gear pair for pitting (ISO 6336-2), showing every factor, "
-            "so an engineer can compare it with their own tool.",
+    name="gear_pair_iso6336", version="0.2.0", domain="machine_elements", fidelity="L0",
+    summary="Re-rate an existing spur or helical gear pair for pitting (ISO 6336-2) and, when a bending "
+            "allowable is given, tooth-root bending (ISO 6336-3), showing every factor, so an engineer can "
+            "compare it with their own tool.",
     method="ISO 6336-1:2019 Method B (c', c_γ, K_v all ranges, K_Hα), K_Fβ from K_Hβ; ISO 6336-2:2019 Method B "
            "(Z_H, Z_E, Z_ε, Z_β, Z_B/Z_D, Z_NT, Z_L, Z_v, Z_R, Z_X); ISO 1328-1:2013 tolerances when not measured",
     schema=SCHEMA,
-    run=rate_pair,
+    run=rate_pair_full,
     benchmarks=[Benchmark(
         "iso-tr-6336-30-example-1",
         "ISO/TR 6336-30:2017 Example 1 (single helical, case carburized), Annex A results - 33 quantities "
         "(values via the open-source Drivetrain project, MATISO_6336.example_01)",
         EX1_INPUTS, EX1_EXPECTED, 0.002)],
     limitations=["K_Hβ is an input (not yet computed from shaft deflection)",
-                 "pitting only: tooth-root bending of this pair not in this solver",
+                 "bending (when sigma_Flim1 is given) is ISO 6336-3 composed from the same loads; its S_F is "
+                 "not the printed value of ISO/TR 6336-30 Annex A",
+                 "bending valid for solid blanks (Y_B = 1) and no deep tooth (Y_DT = 1)",
                  "external spur/helical, steel/steel; no internal or double-helical gears",
                  "Z_W = 1; limited pitting not permitted; single load level (no load spectrum)",
                  "K_v outside the subcritical range not yet checked against a worked example"],
