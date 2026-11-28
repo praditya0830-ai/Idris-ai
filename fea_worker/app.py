@@ -22,6 +22,11 @@ from .config import Config
 from .limits import PayloadTooLarge, TooManyElements, check_body_length, check_elements, count_elements
 
 VERSION = capabilities.VERSION
+MAX_RESPONSE = 5 * 1024 * 1024        # result fields travel to the Studio's viewer
+
+# The documented URL is short (`/fea/static`); the module is named after the
+# analysis in /capabilities, which is where the Studio reads the state from.
+ROUTE_NAMES = {"static": "static_linear", "thermal": "thermal_steady"}
 
 
 class State:
@@ -107,12 +112,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "unknown endpoint", "path": path})
             return
         name = path[len("/fea/"):]
-        mod = self.state.solvers.get(name)
+        analysis = ROUTE_NAMES.get(name, name)
+        mod = self.state.solvers.get(analysis)
         if mod is None:
             self._send(501, {"error": f"{name} is not built in this worker",
                              "available": False,
-                             "reason": (self.state.caps["analyses"].get(name) or {}).get("reason",
-                                                                                        "not built yet")})
+                             "reason": (self.state.caps["analyses"].get(analysis) or {}).get(
+                                 "reason", "not built yet")})
             return
         try:
             check_elements(count_elements(payload), self.state.cfg)
