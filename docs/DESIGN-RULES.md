@@ -102,8 +102,8 @@ simulation panel). Historical reference only.
 | Rule | Where | State |
 |---|---|---|
 | 1-2 no keyword veto on design | `main.py::_design_door_wins` | done: the bench veto and the sheet-metal exception are gone, and the tests say so |
-| 3 number labels | `design_rules.label_number`, `unlabelled` | the label contract exists and refuses an unproven number; wiring every report to it is follow-up work |
-| 6 analysis states | `design_rules.analysis_state` | the three states exist and are checked; endpoints adopt them as they are touched |
+| 3 number labels | `design_rules.label_number`, `label_for`, `unlabelled` | the label contract refuses an unproven number, and the part report now shows a `label` column for every input and material property: the engine's own source string decides given / computed / assumed, and a source that names none of them is printed as `unlabelled` (never guessed). The design job's check table still prints its source text without a label |
+| 6 analysis states | `design_rules.analysis_state`, `ace_core/analysis.py` | done for the analysis endpoints: a finished run answers `running` with its numbers and the solver each came from (`/part-check`, `/fea`, `/modal`, `/cfd`, `/review`, `/weldment-check`), and a failed job answers `unavailable` with the solver's own reason. `needs_input` exists in the contract; no endpoint names a missing input yet |
 | A, B, C stage plans | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the job still runs the older plan/code/build list |
 | 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | done in PR #48: no total limit, streaming, adaptive thinking with effort high, 5-minute stall watchdog retried once, class-based estimates (the Studio shows them in its own PR) |
 | 4, 5, 7 | existing flows | unchanged by these rules and not regressed here |
