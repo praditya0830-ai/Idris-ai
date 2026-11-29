@@ -1,8 +1,9 @@
 """Rule A's stage plan, as the job runs it: six stages, each with what the log proves.
 
-The job writes one part, so it reports rule A. A stage the job does not run (the research step) is `not_run`,
-never drawn as if it happened; a concept job ends at `show_and_choose`, and the engineer's choice is accepted on
-POST /design/job/<id>/choose.
+The job writes one part, so it reports rule A. A stage the job does not run is `not_run`, never drawn as if it
+happened (review of #49, item 1: a later stage does not make an earlier one done). A single injected writer runs
+only the build circle, so its research / calculate / concept stay `not_run`; the real pipeline (`design_flow`)
+runs all six and ends at `show_and_choose`, where `POST /design/job/<id>/choose` accepts the choice.
 """
 import time
 
@@ -42,10 +43,11 @@ def test_a_part_job_reports_the_stages_it_really_ran():
     res = dj.run("bracket L 40", cad_fn=lambda m, c, p: {"ok": True, "cad": _cad()})
     assert res["rule"] == R.RULE_PART and res["stage_count"] == 6
     states = {row["stage"]: row["state"] for row in res["stages"]}
-    assert states["read"] == "done" and states["concept"] == "done" and states["calculate"] == "done"
+    assert states["read"] == "done" and states["variants"] == "done"
     assert states["research"] == "not_run", "the job runs no research step and must not draw one"
-    assert states["variants"] == "not_run"
-    assert res["stage"] == "calculate", "the last stage the log reached"
+    assert states["calculate"] == "not_run" and states["concept"] == "not_run"
+    assert states["show_and_choose"] == "done", "DFM and FEA are the per-variant analysis shown here"
+    assert res["stage"] == "show_and_choose", "the last stage the log reached"
 
 
 def test_every_event_belongs_to_a_stage_of_the_rule():
@@ -66,7 +68,7 @@ def test_the_status_shows_the_plan_from_the_log_while_the_job_runs():
 
 
 # ------------------------------------------------------------------ rule A ends at show_and_choose
-def test_the_concepts_job_ends_at_show_and_choose(monkeypatch):
+def test_the_pipeline_ends_at_show_and_choose(monkeypatch):
     monkeypatch.setattr(cad_router, "concepts_for",
                         lambda msg, count, provider=None: [{"name": f"Shape {i}", "idea": ""} for i in range(count)])
     monkeypatch.setattr(cad_codegen, "generate_concepts",
@@ -93,7 +95,7 @@ def test_the_concepts_job_ends_at_show_and_choose(monkeypatch):
     dj._STORE.clear()
 
 
-def test_a_single_design_has_nothing_to_choose():
+def test_a_single_injected_writer_has_nothing_to_choose():
     dj._STORE.clear()
     dj.run("bracket L 40", cad_fn=lambda m, c, p: {"ok": True, "cad": _cad()}, job_id="p1")
     assert dj.choose("p1", {"variant": 1})[0] == 409
