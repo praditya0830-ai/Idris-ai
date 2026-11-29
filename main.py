@@ -215,28 +215,18 @@ def _concept_count(raw):
     return (n, None) if 1 <= n <= 10 else (None, msg)
 
 
-def _sheet_request_wants_a_part(text) -> bool:
-    """A sheet-metal word (hem, jog, forming tool) only sends the message to CAD when it asks for a part.
+def _design_door_wins(cad_ctx, gear_ctx, is_prim, is_obj) -> bool:
+    """Does this message get answered by building the part?
 
-    "buat bracket 2 mm dengan hem dan jog" and "sheet metal tray 200x120x2 with a 12 mm hem" ask for the part;
-    "berapa bend allowance hem pelat 2 mm R2 K 0.44?" names the same feature but asks for a number, and numbers are
-    the bench's job.
+    Arya's rules of 29 Nov 2026: a design command is never refused or deflected by a keyword rule. The route comes
+    from the router, where Claude reads the sentence; the keyword layer is only a labelled fallback for when that
+    reading is unavailable. So a sentence read as a design is built even when it also carries a load or a stress
+    word, and no sheet-metal exception is needed to open a door that is no longer shut.
+
+    The bench keeps the messages that carry no design at all: no CAD context and nothing to build. There the
+    answer is a number, not a part.
     """
-    try:
-        import sheet_features as _SF
-        t = str(text or "")
-        return bool(_SF.feature_words(t) and _SF.wants_part(t))
-    except Exception:                          # noqa: BLE001
-        return False
-
-
-def _cad_door_wins(cad_ctx, gear_ctx, is_prim, is_obj, eng_ctx, sheet_build) -> bool:
-    """Does the chat answer by building CAD, or does it hand the message to the bench first?
-
-    The bench wins every computable question. Over an engineering reading (eng_ctx) the CAD door only opens when the
-    message itself asks for a sheet-metal part to be built (sheet_build), not when it asks for the arithmetic.
-    """
-    return bool(cad_ctx or (not gear_ctx and not is_prim and is_obj and (not eng_ctx or sheet_build)))
+    return bool(cad_ctx or (not gear_ctx and not is_prim and is_obj))
 
 
 def _ask_concept_count(routed) -> dict:
@@ -1424,12 +1414,10 @@ class Handler(BaseHTTPRequestHandler):
                                                                   "suggest": r.get("suggest")},
                                           "provider": "IDRIS library", "language": "en", "route": routed})
                     return
-                # S19: a sheet-metal request names folds (hem, jog, forming tool), and the engineer layer can read the
-                # same sentence as a formula question ("15 mm rise", "3 mm deep"). The CAD door wins only when the
-                # sentence asks for the part; when it asks for the arithmetic ("berapa bend allowance hem ...") the
-                # bench keeps the message and no part is built around the answer.
-                _sheet_build = _sheet_request_wants_a_part(str(params.get("message") or msg))
-                if _cad_door_wins(cad_ctx, gear_ctx, is_prim, is_obj, eng_ctx, _sheet_build):
+                # Arya's rules of 29 Nov 2026: the design door has no keyword veto. A sheet-metal request, a
+                # sentence with a load or a stress word, all of it builds when the router read it as a design;
+                # only a message with nothing to build stays with the bench.
+                if _design_door_wins(cad_ctx, gear_ctx, is_prim, is_obj):
                     concepts = (routed or {}).get("concepts") or []
                     decision = _concept_decision(routed, ctx, concept_count)      # UI v66 B
                     if decision == "ask":
