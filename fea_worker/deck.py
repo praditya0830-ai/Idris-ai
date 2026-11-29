@@ -25,8 +25,15 @@ def _fmt(x):
     return "%.9g" % float(x)
 
 
-def write_static(path, mesh, material, constraints, loads, title="IDRIS static linear"):
-    """Write `path`; `loads` maps a 0-based node index to [fx, fy, fz] in N."""
+def write_static(path, mesh, material, constraints, loads, pressures=None,
+                 title="IDRIS static linear"):
+    """Write `path`; `loads` maps a 0-based node index to [fx, fy, fz] in N.
+
+    `pressures` is a list of `{"faces": [(element, "S3"), ...], "magnitude": p}`.
+    They are written as `*SURFACE` + `*DLOAD P` so CalculiX integrates the
+    pressure with the face shape functions itself; a hand-made nodal split of a
+    pressure is only ever an approximation of that load.
+    """
     element_type = "C3D10" if mesh.order == 2 else "C3D4"
     lines = ["*HEADING", title, "** written by the IDRIS FEA worker", "*NODE, NSET=NALL"]
     for i, (x, y, z) in enumerate(mesh.nodes, start=1):
@@ -36,6 +43,14 @@ def write_static(path, mesh, material, constraints, loads, title="IDRIS static l
     for i, element in enumerate(mesh.tets, start=1):
         nodes = [int(n) + 1 for n in element]
         lines.append("%d, %s" % (i, ", ".join(str(n) for n in nodes)))
+
+    surfaces = []
+    for k, pressure in enumerate(pressures or [], start=1):
+        name = pressure.get("name") or "PLOAD%d" % k
+        surfaces.append((name, pressure))
+        lines.append("*SURFACE, NAME=%s, TYPE=ELEMENT" % name)
+        for element, face in pressure["faces"]:
+            lines.append("%d, S%d" % (int(element) + 1, int(face)))
 
     names = []
     for k, constraint in enumerate(constraints, start=1):
@@ -57,6 +72,10 @@ def write_static(path, mesh, material, constraints, loads, title="IDRIS static l
     for name, dofs in names:
         for dof in dofs:
             lines.append("%s, %d, %d, 0.0" % (name, dof, dof))
+
+    for name, pressure in surfaces:
+        lines.append("*DLOAD")
+        lines.append("%s, P, %s" % (name, _fmt(pressure["magnitude"])))
 
     if loads:
         lines.append("*CLOAD")

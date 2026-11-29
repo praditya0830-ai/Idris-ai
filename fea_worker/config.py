@@ -22,10 +22,12 @@ class Config:
         self.max_elements = int(env.get("FEA_MAX_ELEMENTS") or DEFAULT_MAX_ELEMENTS)
         self.timeout_s = float(env.get("FEA_TIMEOUT_S") or DEFAULT_TIMEOUT_S)
         self.run_benchmarks = (env.get("FEA_RUN_BENCHMARKS") or "1").strip() not in ("0", "false", "no")
+        self.gate_on_start = (env.get("FEA_GATE_ON_START") or "1").strip() not in ("0", "false", "no")
 
     def describe_limits(self):
         return {
             "max_body_bytes": self.max_body,
             "max_elements": self.max_elements,
             "timeout_s": self.timeout_s,
+            "benchmarks_run_at_start": self.gate_on_start,
         }

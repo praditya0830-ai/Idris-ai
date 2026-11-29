@@ -120,6 +120,7 @@ def _spec(payload):
     order = int(mesh_opts.get("order", 2))
     if order not in (1, 2):
         raise ValueError("mesh.order must be 1 or 2")
+    refine = _refine(mesh_opts.get("refine"), size)
 
     options = payload.get("options") if isinstance(payload.get("options"), dict) else {}
     constraints = []
@@ -158,6 +159,7 @@ def _spec(payload):
         "geometry_note": note,
         "size_mm": size,
         "order": order,
+        "refine": refine,
         "material": _material(payload.get("material")),
         "constraints": constraints,
         "loads": loads,
@@ -165,6 +167,36 @@ def _spec(payload):
         "fos_required": float(options.get("fos_required", FOS_REQUIRED)),
         "yield_mpa": float(options["yield_mpa"]) if options.get("yield_mpa") else None,
     }
+
+
+def _refine(raw, size_mm):
+    """`mesh.refine`: balls of smaller elements around points where a result is read."""
+    if not raw:
+        return []
+    items = [raw] if isinstance(raw, dict) else raw
+    if not isinstance(items, list):
+        raise ValueError("mesh.refine must be an object or a list of objects")
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("each mesh.refine entry must be an object")
+        try:
+            point = np.asarray(item.get("point"), dtype=float).ravel()
+        except (TypeError, ValueError):
+            raise ValueError("mesh.refine needs point [x, y, z] in mm")
+        if point.shape != (3,):
+            raise ValueError("mesh.refine needs point [x, y, z] in mm")
+        try:
+            local = float(item["size_mm"])
+            radius = float(item.get("radius_mm") or local * 4.0)
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("mesh.refine needs size_mm and radius_mm in mm")
+        if local <= 0 or radius <= 0:
+            raise ValueError("mesh.refine size_mm and radius_mm must be positive")
+        if local >= size_mm:
+            raise ValueError("mesh.refine size_mm must be smaller than mesh.size_mm")
+        out.append({"point": point, "size_mm": local, "radius_mm": radius})
+    return out
 
 
 def _line_selector(ref):
@@ -192,13 +224,15 @@ class CaseResult:
     """Everything one solve measured, before it is shaped into the HTTP answer."""
 
     def __init__(self, mesh, disp, stress, vm, reactions, applied, seconds, order, size_mm,
-                 constrained):
+                 constrained, fixed=None, applied_nodal=None):
         self.mesh = mesh
         self.disp = disp
         self.stress = stress
         self.vm = vm
         self.reactions = reactions
         self.constrained = constrained
+        self.fixed = fixed or {}
+        self.applied_nodal = applied_nodal or {}
         self.applied = applied
         self.seconds = seconds
         self.order = order
@@ -223,7 +257,7 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
         builder = meshing.write_geometry_file(spec["payload"], workdir)
         if builder is None:
             raise ValueError("no geometry found in the request")
-    m = meshing.geometry_mesh(builder, size_mm, spec["order"])
+    m = meshing.geometry_mesh(builder, size_mm, spec["order"], spec.get("refine"))
     check_elements(len(m.tets), cfg)
 
     constraints = []
@@ -233,8 +267,36 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
 
     loads = {}
     applied = np.zeros(3)
-    for load in spec["loads"]:
+    applied_nodal = {}
+    pressures = []
+    for k, load in enumerate(spec["loads"], start=1):
         selection = load["selector"](m)
+        if "pressure_mpa" in load:
+            # A pressure is a surface load, not a set of nodal forces. For a
+            # 6-node triangle the consistent nodal load is 0 at the three
+            # corners and p*A/3 at the three midside nodes; *CLOAD would only
+            # reproduce that if the split were computed exactly here. *DLOAD
+            # does it from the element face, so the engineer's "pressure" load
+            # and the benchmark both go through CalculiX's own integration.
+            if len(selection.triangles) == 0:
+                raise meshing.MeshError("a pressure load needs a face with area")
+            # A positive pressure pushes into the surface, the same convention as
+            # CalculiX's *DLOAD P: the outward normal points away from the material.
+            normal = _mean_normal(m, selection)
+            vector = -load["pressure_mpa"] * selection.area * normal
+            applied = applied + vector
+            # The deck gets *DLOAD, but the equilibrium check still needs to know
+            # which nodes the pressure pushes on, to undo its share of RF there.
+            weights = m.traction_weights(selection)
+            total = sum(weights.values())
+            if total > 0:
+                for node, weight in weights.items():
+                    applied_nodal[node] = applied_nodal.get(node, np.zeros(3)) \
+                        + vector * (weight / total)
+            pressures.append({"name": "PLOAD%d" % k,
+                              "faces": m.element_faces(selection.triangles),
+                              "magnitude": load["pressure_mpa"]})
+            continue
         if len(selection.triangles):
             weights = m.traction_weights(selection)
         else:                                   # a node or line selection: share equally
@@ -242,18 +304,15 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
         total = sum(weights.values())
         if total <= 0:
             raise meshing.MeshError("the picked face has no area to load")
-        if "pressure_mpa" in load:
-            normal = _mean_normal(m, selection)
-            vector = load["pressure_mpa"] * selection.area * normal
-        else:
-            vector = load["force_n"]
+        vector = load["force_n"]
         applied = applied + vector
         for node, weight in weights.items():
             share = vector * (weight / total)
             loads[node] = loads.get(node, np.zeros(3)) + share
+            applied_nodal[node] = applied_nodal.get(node, np.zeros(3)) + share
 
     inp = deck.deck_path(workdir)
-    deck.write_static(inp, m, spec["material"], constraints, loads,
+    deck.write_static(inp, m, spec["material"], constraints, loads, pressures,
                       title="IDRIS %s, %.4g mm elements" % (ANALYSIS, size_mm))
     ccx = shutil.which("ccx")
     proc = subprocess.run([ccx, "-i", os.path.splitext(os.path.basename(inp))[0]],
@@ -270,8 +329,12 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
     reactions = {node - 1: values for node, values in frd.reactions(datasets).items()}
     constrained = np.unique(np.concatenate([c["nodes"] for c in constraints])) \
         if constraints else np.zeros(0, dtype=int)
+    fixed = {}
+    for dof in (1, 2, 3):
+        groups = [c["nodes"] for c in constraints if dof in c["dofs"]]
+        fixed[dof] = np.unique(np.concatenate(groups)) if groups else np.zeros(0, dtype=int)
     return CaseResult(m, disp, stress, vm, reactions, applied, time.time() - started,
-                      spec["order"], size_mm, constrained)
+                      spec["order"], size_mm, constrained, fixed, applied_nodal)
 
 
 def _binaries():
@@ -305,10 +368,19 @@ def _equilibrium(result):
     """
     applied = result.applied
     reaction = np.zeros(3)
-    for node in result.constrained:
-        force = result.reactions.get(int(node))
-        if force:
-            reaction = reaction + np.asarray(force, dtype=float)[:3]
+    # CalculiX writes RF at every node of the load vector, so a node that is
+    # fixed in x only still carries the pressure's z share in RF. Summing every
+    # constrained node therefore includes load, not just reaction; sum each dof
+    # over the nodes that are actually fixed in that dof, and take back the load
+    # applied there.
+    for dof in (1, 2, 3):
+        for node in result.fixed.get(dof, ()):
+            force = result.reactions.get(int(node))
+            if force:
+                reaction[dof - 1] += float(force[dof - 1])
+            applied_here = result.applied_nodal.get(int(node))
+            if applied_here is not None:
+                reaction[dof - 1] -= float(applied_here[dof - 1])
     magnitude = max(float(np.linalg.norm(applied)), 1e-9)
     error = float(np.linalg.norm(applied + reaction)) / magnitude * 100.0
     return {
@@ -486,8 +558,14 @@ def _tension(cfg):
 
 
 def _le10_builder(gmsh):
-    """Quarter of the NAFEMS LE10 thick plate: two elliptical arcs and two radii."""
-    a, b, c, d, h = 1000.0, 2750.0, 3250.0, 2000.0, 600.0
+    """Quarter of the NAFEMS LE10 thick plate, cut at the mid-thickness plane.
+
+    The plate spans z = -300..300 mm and is built as two volumes that meet at
+    z = 0, so the mesh has a real nodal plane exactly at mid-thickness. Fixing uz
+    on "the nearest nodal layer" is a different support whenever that layer sits
+    off the plane: it stiffens a slab that should be free to warp there.
+    """
+    a, b, c, d, h = 1000.0, 2750.0, 3250.0, 2000.0, 300.0
     occ = gmsh.model.occ
     p_a = occ.addPoint(0.0, a, 0.0)
     p_b = occ.addPoint(0.0, b, 0.0)
@@ -502,48 +580,157 @@ def _le10_builder(gmsh):
     surface = occ.addPlaneSurface([loop])
     occ.extrude([(2, surface)], 0.0, 0.0, h)
     occ.synchronize()
+    mid = [tag for dim, tag in gmsh.model.getEntities(2)
+           if abs(occ.getCenterOfMass(2, tag)[2]) < 1e-9]
+    if not mid:
+        raise meshing.MeshError("the LE10 plate has no mid-thickness face to extrude from")
+    occ.extrude([(2, mid[0])], 0.0, 0.0, -h)
+    occ.synchronize()
+    volumes = [tag for dim, tag in gmsh.model.getEntities(3)]
+    if len(volumes) < 2:
+        raise meshing.MeshError("the LE10 plate did not split at z = 0")
+    # Fragment the halves so the face they share at z = 0 is conformal.
+    occ.fragment([(3, volumes[0])], [(3, tag) for tag in volumes[1:]])
+    occ.synchronize()
 
 
-def _le10(cfg):
-    """NAFEMS LE10: sigma_yy at D, reference -5.38 MPa (TNSB Rev. 3, 1990)."""
-    reference = -5.38
-    spec = {
+def _le10_outer(x):
+    """Nodes on the outer elliptical face B-C of the quarter plate."""
+    return (x[:, 0] / 3250.0) ** 2 + (x[:, 1] / 2750.0) ** 2 > 1.0 - 1e-3
+
+
+def _le10_ee(x):
+    """Nodes on E-E': the mid-thickness curve of the outer face B-C.
+
+    The geometry is cut at z = 0, so these nodes lie exactly on the plane. The
+    benchmark fixes uz along this curve only, not over a band of the face.
+    """
+    return _le10_outer(x) & (np.abs(x[:, 2]) < 1e-6)
+
+
+def _le10_spec():
+    """The LE10 model: geometry, the benchmark's BCs, and the loaded top face."""
+    return {
         "builder": _le10_builder,
         "material": {"name": "benchmark steel", "E_mpa": 210000.0, "nu": 0.3},
         "constraints": [
-            # The cut face at y = 0 carries the benchmark's ux = uy = 0 (face BCB'C');
-            # the cut face at x = 0 only ux = 0 (face ABA'B').
-            {"selector": _face_selector({"point": [2500.0, 0.0, 0.0], "normal": [0, 1, 0],
-                                         "tol_mm": 40.0}), "dofs": [1, 2]},
-            {"selector": _face_selector({"point": [0.0, 2000.0, 0.0], "normal": [1, 0, 0],
-                                         "tol_mm": 40.0}), "dofs": [1]},
-            # z fixed along the mid-thickness line E-E' on the y = 0 face
-            {"selector": _line_selector({"point": [2600.0, 0.0, 0.0], "direction": [1, 0, 0],
-                                         "tol_mm": 25.0}), "dofs": [3]},
+            {"selector": _node_selector(lambda x: x[:, 1] < 1e-6, "the y = 0 face"),
+             "dofs": [2]},
+            {"selector": _node_selector(lambda x: x[:, 0] < 1e-6, "the x = 0 face"),
+             "dofs": [1]},
+            {"selector": _node_selector(_le10_outer, "the outer face B-C"), "dofs": [1, 2]},
+            {"selector": _node_selector(_le10_ee, "the mid-thickness line E-E'"),
+             "dofs": [3]},
         ],
-        "loads": [{"selector": _face_selector({"point": [0.0, 0.0, 600.0], "normal": [0, 0, 1],
-                                               "tol_mm": 40.0}), "pressure_mpa": 1.0}],
+        "loads": [{"selector": _face_selector({"point": [0.0, 0.0, 300.0],
+                                               "normal": [0.0, 0.0, 1.0],
+                                               "tol_mm": 40.0}),
+                   "pressure_mpa": 1.0}],
         "order": 2, "yield_mpa": None, "fos_required": FOS_REQUIRED,
+        # 40 mm around D, so the stress there is resolved at every global size.
+        "refine": [{"point": np.array([2000.0, 0.0, 300.0]),
+                    "size_mm": 40.0, "radius_mm": 250.0}],
+    }
+
+
+LE10_SIZES = (180.0, 120.0, 80.0)
+LE10_POINT = (2000.0, 0.0, 300.0)
+
+
+def _le10_read(result, point=LE10_POINT):
+    """The nodal sigma_yy at D, the node's index, and how far it is from D."""
+    target = np.asarray(point, dtype=float)
+    distance = np.linalg.norm(result.mesh.nodes - target, axis=1)
+    node = int(np.argmin(distance))
+    return node, float(result.stress[node][1]), float(distance[node])
+
+
+def _le10_neighbours(result, node, limit=8):
+    """sigma_yy at the nodes one element away from D, nearest first."""
+    corners = result.mesh.tets[:, :4]
+    ring = np.unique(corners[(corners == node).any(axis=1)])
+    other = [int(n) for n in ring if int(n) != node]
+    other.sort(key=lambda n: float(np.linalg.norm(result.mesh.nodes[n]
+                                                  - result.mesh.nodes[node])))
+    return [{"at_mm": [round(float(v), 1) for v in result.mesh.nodes[n]],
+             "syy_mpa": round(float(result.stress[n][1]), 4)} for n in other[:limit]]
+
+
+def _le10(cfg):
+    """NAFEMS LE10: sigma_yy at D on the loaded top surface, -5.38 MPa (TNSB Rev. 3).
+
+    D is the corner at (2000, 0, 300) mm of the loaded top surface of a plate that
+    spans z = -300..300. The benchmark's own BCs are used: face DCD'C' (y = 0) has
+    uy = 0, face ABA'B' (x = 0) has ux = 0, the outer face BCB'C' has ux = uy = 0,
+    and E-E' (z = 0 on that face) has uz = 0. The value is read from the .frd's
+    global SYY component at the node nearest D, with its one-element neighbours, at
+    three element sizes so the gate shows convergence rather than one lucky mesh.
+    """
+    reference = -5.38
+    levels = []
+    result = node = None
+    for size in LE10_SIZES:
+        workdir = tempfile.mkdtemp(prefix="idris-bench-")
+        try:
+            result = _solve(_le10_spec(), size, cfg, workdir)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+        node, measured, distance = _le10_read(result)
+        error = abs(measured - reference) / abs(reference) * 100.0
+        levels.append({"size_mm": size, "elements": int(len(result.mesh.tets)),
+                       "syy_at_d_mpa": round(measured, 4), "error_pct": round(error, 3),
+                       "node_distance_mm": round(distance, 3)})
+    return {"measured": levels[-1]["syy_at_d_mpa"], "reference": reference,
+            "unit": "MPa", "elements": levels[-1]["elements"], "node": node,
+            "levels": levels, "neighbours": _le10_neighbours(result, node),
+            "equilibrium": _equilibrium(result)}
+
+
+def _cantilever_root(cfg):
+    """Bending stress at mid-span of the cantilever, against M*c/I.
+
+    Read at x = L/2 rather than at the fixed end: the clamp is a singularity and
+    would report a stress that grows with every refinement. At L/2 the bending
+    moment is F*(L-x) = 50 000 N.mm, the section modulus is W*H^2/6, so the top
+    fibre carries 300 MPa.
+    """
+    L, W, H, E, F = 100.0, 10.0, 10.0, 210000.0, 1000.0
+    depth = H                       # bending is about z, so the depth is the y extent
+    inertia = W * depth ** 3 / 12.0
+    moment = F * (L / 2.0)
+    reference = moment * (depth / 2.0) / inertia
+    spec = {
+        "builder": meshing.box_builder(L, W, H),
+        "material": {"name": "benchmark steel", "E_mpa": E, "nu": 0.3},
+        "constraints": [{"selector": _node_selector(lambda x: x[:, 0] < 1e-6, "the fixed end"),
+                         "dofs": [1, 2, 3]}],
+        "loads": [{"selector": _node_selector(lambda x: x[:, 0] > L - 1e-6, "the free end"),
+                   "force_n": np.array([0.0, -F, 0.0])}],
+        "order": 2, "yield_mpa": None, "fos_required": FOS_REQUIRED,
+        "refine": [{"point": np.array([L / 2.0, depth, W / 2.0]),
+                    "size_mm": 1.5, "radius_mm": 8.0}],
     }
     workdir = tempfile.mkdtemp(prefix="idris-bench-")
     try:
-        result = _solve(spec, 140.0, cfg, workdir)
+        result = _solve(spec, 5.0, cfg, workdir)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
-    target = np.array([2000.0, 0.0, 300.0])
+    target = np.array([L / 2.0, depth, W / 2.0])
     node = int(np.argmin(np.linalg.norm(result.mesh.nodes - target, axis=1)))
-    measured = float(result.stress[node][1])        # sigma_yy at D
+    measured = float(result.stress[node][0])        # sigma_xx, the bending stress
     return {"measured": measured, "reference": reference, "unit": "MPa",
             "elements": int(len(result.mesh.tets)), "node": node}
 
 
 BENCHMARKS = (
-    ("cantilever_tip_deflection", _cantilever, 3.0,
+    ("cantilever_tip_deflection", _cantilever, 2.0,
      "100 x 10 x 10 mm steel cantilever, 1000 N at the tip, PL^3/3EI"),
-    ("bar_tension_stress", _tension, 3.0,
+    ("cantilever_root_stress", _cantilever_root, 3.0,
+     "same cantilever read at x = L/2, sigma_xx = M*c/I = 300 MPa"),
+    ("bar_tension_stress", _tension, 0.5,
      "100 x 10 x 10 mm bar, 10 kN, P/A = 100 MPa"),
-    ("nafems_le10", _le10, 10.0,
-     "NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D = -5.38 MPa"),
+    ("nafems_le10", _le10, 3.0,
+     "NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D on the top surface = -5.38 MPa"),
 )
 
 
@@ -552,6 +739,9 @@ def _gate(cfg, force=False):
     if not cfg.run_benchmarks:
         return {"validated": False, "benchmarks": [],
                 "reason": "the benchmark gate is off (FEA_RUN_BENCHMARKS=0)"}
+    if not force and not getattr(cfg, "gate_on_start", True):
+        return {"validated": False, "benchmarks": [],
+                "reason": "gate not run yet: call GET /verify"}
     with _gate_lock:
         if _gate_cache is None or force:
             cases = []
@@ -561,7 +751,7 @@ def _gate(cfg, force=False):
                     result = fn(cfg)
                     error = abs(result["measured"] - result["reference"]) \
                         / max(abs(result["reference"]), 1e-9) * 100.0
-                    cases.append({
+                    case = {
                         "name": name, "description": description,
                         "reference": round(result["reference"], 4),
                         "measured": round(result["measured"], 4),
@@ -571,7 +761,11 @@ def _gate(cfg, force=False):
                         "passed": error <= tolerance,
                         "elements": result.get("elements"),
                         "seconds": round(time.time() - started, 2),
-                    })
+                    }
+                    for extra in ("levels", "neighbours", "equilibrium"):
+                        if extra in result:
+                            case[extra] = result[extra]
+                    cases.append(case)
                 except Exception as ex:              # a broken case is a failed gate, not a crash
                     cases.append({"name": name, "description": description,
                                   "passed": False, "tolerance_pct": tolerance,
