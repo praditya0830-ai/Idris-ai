@@ -106,4 +106,6 @@ simulation panel). Historical reference only.
 | 6 analysis states | `design_rules.analysis_state` | the three states exist and are checked; endpoints adopt them as they are touched |
 | A, B, C stage plans | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the job still runs the older plan/code/build list |
 | 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | done in PR #48: no total limit, streaming, adaptive thinking with effort high, 5-minute stall watchdog retried once, class-based estimates (the Studio shows them in its own PR) |
-| 4, 5, 7 | existing flows | unchanged by these rules and not regressed here |
+| 4 build first, ask alongside | `brief.py` / the chat route | not implemented: a brief still asks before it builds. The next PR takes the question out of the way of the result and offers a default assumption with every question |
+| 5 AI code step | `ai_code_steps.py`, `design_ladder`, `cad_fallback` | done: a part the feature rung could not make and the code rung built carries one record - the shape it stands for, why no feature makes it, and the first real code lines as the example the future feature must accept - at `ai_code_step` and inside `cad`, the same tree the Studio edits. A part built from features records nothing |
+| 7 language | existing flows | unchanged by these rules and not regressed here |

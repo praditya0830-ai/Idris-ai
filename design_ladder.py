@@ -216,9 +216,14 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
         code = cad_fallback.design(message, ctx, provider, reply_language, deadline=deadline)
     cad = (code or {}).get("cad") if isinstance(code, dict) else None
     if isinstance(cad, dict) and cad.get("code"):
+        # Rule 5: the part was built by AI code, so that step is recorded as the feature IDRIS does not have yet,
+        # named by the shape it stands for, in the same tree as the features.
+        import ai_code_steps
+        step = ai_code_steps.record(message, cad)
+        cad["ai_code_step"] = step
         return {**code, "rung": "code", "fidelity": "code", "cad": cad, "report": None,
                 "numbers": numbers["numbers"], "questions": numbers["questions"], "shape_class": cls,
-                "features_error": (tried[0]["error"] if tried else None)}
+                "features_error": (tried[0]["error"] if tried else None), "ai_code_step": step}
     tried.append({"rung": "code", "error": str((code or {}).get("detail") or (code or {}).get("answer")
                                                or "the code did not build")[:500]})
 
