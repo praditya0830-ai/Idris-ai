@@ -272,3 +272,54 @@ def test_thermal_run_balances_a_flux_against_the_support():
     assert out["energy_balance"]["pass"] is True, out["energy_balance"]
     # 10 kW/m2 into 100 mm of steel: the far face arrives at q L / k = 20 degC.
     assert out["max_temperature_c"] == pytest.approx(20.0, abs=0.05)
+
+
+# -- the documented request shape -------------------------------------------
+def test_conditions_schema_maps_to_constraints_and_loads():
+    spec = th._spec({
+        "geometry": {"box_mm": [100, 10, 10]},
+        "mesh": {"size_mm": 5},
+        "material": "steel",
+        "conditions": [
+            {"face": {"point": [0, 0, 0], "normal": [-1, 0, 0]}, "type": "temperature", "T_C": 100},
+            {"face": {"point": [100, 0, 0], "normal": [1, 0, 0]}, "type": "convection",
+             "h_W_m2K": 10, "T_inf_C": 20},
+        ],
+    })
+    assert spec["constraints"][0]["value_c"] == 100
+    assert spec["loads"][0]["film"]["h_mw"] == 10 * th.W_M2K_TO_MW_MM2K
+    assert spec["loads"][0]["film"]["sink_c"] == 20
+
+
+def test_a_named_correlation_gives_the_geometric_mean_and_its_source():
+    h, source = th._h_from("air_natural", None)
+    assert h == pytest.approx((2.0 * 25.0) ** 0.5)
+    assert "Incropera" in source and "geometric mean" in source
+
+
+def test_an_unknown_correlation_lists_the_table():
+    with pytest.raises(ValueError) as ex:
+        th._h_from("air_magic", None)
+    assert "air_natural" in str(ex.value)
+
+
+def test_the_callers_own_h_wins_over_a_table_row():
+    h, source = th._h_from("air_natural", 12.0)
+    assert h == 12.0 and source == "given by the caller"
+
+
+def test_material_source_is_kept_or_named_as_missing():
+    out = th._material({"k_w_mk": 45, "source": "shield: datasheet 2019"})
+    assert out["source"] == "shield: datasheet 2019"
+    out = th._material({"k_w_mk": 45})
+    assert "not stated" in out["source"]
+    named = th._material("copper")
+    assert named["k_w_mk"] == 385.0 and named["source"]
+
+
+def test_a_condition_type_that_is_not_one_of_the_three_is_refused():
+    with pytest.raises(ValueError) as ex:
+        th._spec({"geometry": {"box_mm": [10, 10, 10]}, "mesh": {"size_mm": 2},
+                       "material": "steel",
+                       "conditions": [{"face": {"point": [0, 0, 0]}, "type": "radiation"}]})
+    assert "temperature, heat_flux or convection" in str(ex.value)

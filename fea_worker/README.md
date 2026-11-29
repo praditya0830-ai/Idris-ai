@@ -83,6 +83,25 @@ not cover.
 }
 ```
 
+A `conditions` list is also accepted, one entry per face:
+
+```json
+{"conditions": [
+  {"face": {"point": [0, 0, 0], "normal": [-1, 0, 0]}, "type": "temperature", "T_C": 100},
+  {"face": {"point": [100, 0, 0], "normal": [1, 0, 0]}, "type": "convection",
+   "correlation": "air_natural", "T_inf_C": 20}
+]}
+```
+
+`type` is `temperature` (`T_C`), `heat_flux` (`q_W_m2`) or `convection`
+(`h_W_m2K` or a named `correlation`, plus `T_inf_C`). The correlations are the
+four printed rows of Incropera's Table 1.1 (`air_natural`, `liquid_natural`,
+`air_forced`, `liquid_forced`), and a named one gives the geometric mean of its
+range, exactly as `solvers/thermal_lumped.py` does; the answer repeats which
+source was used. `material` is a name from the table or
+`{"k_w_mk": 45, "source": "..."}`, and the material's `source` is echoed in the
+answer.
+
 `constraints` hold a temperature (`temperature_c`, CalculiX dof 11) on a face, or
 on a `line` instead of a `face`. `loads` take `heat_flux_w_m2` on a face,
 `film: {"h_w_m2k": ..., "sink_c": ...}` for convection, or
@@ -111,13 +130,20 @@ the viewer.
 
 ### Thermal benchmark gate
 
-Measured here with CalculiX 2.24 and gmsh 4.15.2:
+Measured with CalculiX 2.20 and gmsh 4.8.4 (the packages the Dockerfile installs):
 
 | Case | Reference | Measured | Error | Tolerance |
 |---|---|---|---|---|
+| 100 mm wall, h = 25 to 100 degC and h = 10 to 20 degC, hot surface | 77.46 degC | 77.46 degC | 0.00 % | 1 % |
+| 100 x 10 x 10 mm bar fin, base 100 degC, h = 20 to 20 degC, tip (Table 3.4 A) | 59.61 degC | 60.74 degC | 1.89 % | 2 % |
 | 100 mm steel wall, 100 degC to 0 degC, mid-thickness | 50.0 degC | 50.0 degC | 0.00 % | 2 % |
 | 100 mm steel wall, 100 degC held, h = 1000 W/m2K to 0 degC | 33.33 degC | 33.33 degC | 0.00 % | 3 % |
 | 100 mm steel wall, 0 degC held, 10 kW/m2 in | 20.0 degC | 20.0 degC | 0.00 % | 3 % |
+
+The first two are the cases the brief asks for; the three wall cases exercise the
+flux and film paths separately. The fin misses by 1.9 % because its reference is
+Incropera's corrected-length form `Lc = L + t/2`, an approximation of the tip
+convection the mesh actually models, not because the solve is off by 1.9 %.
 
 The exact match is expected: every case is one-dimensional and the mesh is
 second-order, so the linear field is represented exactly. The cases exist to

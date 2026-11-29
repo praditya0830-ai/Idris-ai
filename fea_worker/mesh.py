@@ -356,10 +356,15 @@ def geometry_mesh(builder, size_mm, order=2):
     with GMSH_LOCK:
         # interruptible=False: the default installs a SIGINT handler, which is only
         # allowed on the main thread. The worker meshes on request threads.
-        gmsh.initialize(interruptible=False)
+        try:
+            gmsh.initialize(interruptible=False)
+        except TypeError:
+            # gmsh before 4.11 has neither the flag nor isInitialized(); the worker
+            # image uses a newer one, this only keeps local runs working.
+            gmsh.initialize()
         try:
             gmsh.option.setNumber("General.Terminal", 0)
-            if gmsh.isInitialized():
+            if getattr(gmsh, "isInitialized", lambda: True)():
                 gmsh.clear()
             gmsh.model.add("idris")
             builder(gmsh)

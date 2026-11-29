@@ -24,6 +24,7 @@ wall benchmarks below, which exercise both paths end to end.
 """
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import subprocess
@@ -56,6 +57,42 @@ MATERIALS = {
     "concrete": {"name": "Concrete", "k_w_mk": 1.7},
 }
 
+# The four rows of Incropera et al., Fundamentals of Heat and Mass Transfer, 6th
+# ed., Table 1.1 (typical values of the convection coefficient h, W/m2K). These
+# are the same ranges solvers/thermal_lumped.py uses, and the same rule: a named
+# correlation gives the geometric mean of its printed range, never an invented
+# coefficient. The source string travels with the answer.
+H_TABLE = {
+    "air_natural": (2.0, 25.0,
+                    "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., "
+                    "Table 1.1: free convection, gases, 2-25 W/m2K"),
+    "liquid_natural": (50.0, 1000.0,
+                       "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., "
+                       "Table 1.1: free convection, liquids, 50-1000 W/m2K"),
+    "air_forced": (25.0, 250.0,
+                   "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., "
+                   "Table 1.1: forced convection, gases, 25-250 W/m2K"),
+    "liquid_forced": (100.0, 20000.0,
+                      "Incropera et al., Fundamentals of Heat and Mass Transfer, 6th ed., "
+                      "Table 1.1: forced convection, liquids, 100-20,000 W/m2K"),
+}
+
+
+def _h_from(correlation, own):
+    """(h, source): the caller's number wins, a named range gives its geometric mean."""
+    if own is not None:
+        h = float(own)
+        if not (h > 0):
+            raise ValueError("h_W_m2K must be positive")
+        return h, "given by the caller"
+    key = str(correlation or "").strip().lower()
+    if key not in H_TABLE:
+        raise ValueError("give h_W_m2K, or name a correlation: %s" % sorted(H_TABLE))
+    lo, hi, src = H_TABLE[key]
+    mean = math.sqrt(lo * hi)
+    return mean, "table: %s (geometric mean of %g-%g W/m2K, %.1f W/m2K) - %s" % (key, lo, hi, mean, src)
+
+
 _gate_cache = None
 _gate_lock = threading.Lock()
 
@@ -70,7 +107,10 @@ def _material(value):
         if key not in MATERIALS:
             raise ValueError("unknown material '%s'; available: %s"
                              % (value, ", ".join(sorted(MATERIALS))))
-        return dict(MATERIALS[key])
+        out = dict(MATERIALS[key])
+        out["source"] = ("typical value at 300 K from the material table in this worker; "
+                         "give material.source to cite your own")
+        return out
     if isinstance(value, dict):
         try:
             k = float(value.get("k_w_mk", value.get("k")))
@@ -78,7 +118,8 @@ def _material(value):
             raise ValueError("material needs k_w_mk (conductivity in W/(m K))")
         if not (k > 0):
             raise ValueError("material.k_w_mk must be positive")
-        return {"name": str(value.get("name") or "custom"), "k_w_mk": k}
+        return {"name": str(value.get("name") or "custom"), "k_w_mk": k,
+                "source": str(value.get("source") or "given by the caller, source not stated")}
     raise ValueError("material must be a name or an object")
 
 
@@ -118,8 +159,52 @@ def _geometry(payload):
     raise ValueError("geometry is required: box_mm, or step_b64 / stl_b64 of a solid")
 
 
+def _from_conditions(payload):
+    """Map a `conditions` list on the documented form onto constraints and loads.
+
+    {"face": ..., "type": "temperature", "T_C": 80}
+    {"face": ..., "type": "heat_flux", "q_W_m2": 5000}
+    {"face": ..., "type": "convection", "h_W_m2K": 25 | "correlation": "air_natural", "T_inf_C": 20}
+    """
+    raw = payload.get("conditions")
+    if not raw:
+        return payload
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("conditions must be a non-empty list")
+    out = dict(payload)
+    constraints = list(payload.get("constraints") or [])
+    loads = list(payload.get("loads") or [])
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("each condition must be an object")
+        face = item.get("face")
+        if not isinstance(face, dict):
+            raise ValueError("each condition needs a face {point, normal}")
+        kind = str(item.get("type") or "").strip().lower()
+        if kind == "temperature":
+            if item.get("T_C") is None:
+                raise ValueError("a temperature condition needs T_C")
+            constraints.append({"face": face, "temperature_c": float(item["T_C"])})
+        elif kind == "heat_flux":
+            if item.get("q_W_m2") is None:
+                raise ValueError("a heat_flux condition needs q_W_m2")
+            loads.append({"face": face, "heat_flux_w_m2": float(item["q_W_m2"])})
+        elif kind == "convection":
+            h, source = _h_from(item.get("correlation"), item.get("h_W_m2K"))
+            if item.get("T_inf_C") is None:
+                raise ValueError("a convection condition needs T_inf_C")
+            loads.append({"face": face, "film": {"h_w_m2k": h, "sink_c": float(item["T_inf_C"]),
+                                                 "h_source": source}})
+        else:
+            raise ValueError("condition type must be temperature, heat_flux or convection")
+    out["constraints"] = constraints
+    out["loads"] = loads
+    return out
+
+
 def _spec(payload):
     """Normalise the request into one structure the solver and the gate share."""
+    payload = _from_conditions(payload)
     mesh_opts = payload.get("mesh") if isinstance(payload.get("mesh"), dict) else {}
     size = mesh_opts.get("size_mm", payload.get("size_mm"))
     if size in (None, ""):
@@ -409,6 +494,7 @@ def _answer(spec, first, second=None):
     out = {
         "ok": True,
         "analysis": ANALYSIS,
+        "fidelity": "3D FEA, steady conduction + convection, CalculiX",
         "solver": {"ccx": capabilities.tool_version("ccx", "-v"),
                    "gmsh": capabilities.tool_version("gmsh", "--version")},
         "material": spec["material"],
@@ -532,7 +618,63 @@ def _wall_flux(cfg):
             "elements": int(len(result.mesh.tets))}
 
 
+def _wall_two_films(cfg):
+    """Both faces convective and the sides adiabatic: q = dT / (1/h1 + L/k + 1/h2)."""
+    k, h1, h2 = 50.0, 25.0, 10.0
+    t_inf_hot, t_inf_cold, thickness = 100.0, 20.0, 0.1
+    flux = (t_inf_hot - t_inf_cold) / (1.0 / h1 + thickness / k + 1.0 / h2)
+    reference = t_inf_hot - flux / h1
+    spec = _wall_spec(k, [], [
+        {"selector": _face_selector({"point": [0.0, 0.0, 0.0], "normal": [-1, 0, 0]}),
+         "film": {"h_mw": h1 * W_M2K_TO_MW_MM2K, "sink_c": t_inf_hot}},
+        {"selector": _face_selector({"point": [100.0, 0.0, 0.0], "normal": [1, 0, 0]}),
+         "film": {"h_mw": h2 * W_M2K_TO_MW_MM2K, "sink_c": t_inf_cold}},
+    ])
+    result = _run_case(spec, 5.0, cfg)
+    hot = np.where(result.mesh.nodes[:, 0] < 1e-6)[0]
+    measured = float(np.mean([result.temp[int(n)] for n in hot]))
+    return {"measured": measured, "reference": reference, "unit": "degC",
+            "elements": int(len(result.mesh.tets))}
+
+
+def _fin_rod(cfg):
+    """Straight bar fin with convection from the tip (Incropera Table 3.4, case A).
+
+    t = 10 mm square, L = 100 mm, k = 50 W/mK, h = 20 W/m2K, base 100 degC in
+    20 degC air: with the corrected length Lc = L + t/2 the tip is
+    ambient + (Tb - ambient) / cosh(m Lc).
+    """
+    length, t, k, h = 100.0, 10.0, 50.0, 20.0
+    base_c, ambient = 100.0, 20.0
+    perimeter = 4.0 * t * 1e-3
+    area = (t * 1e-3) ** 2
+    m = math.sqrt(h * perimeter / (k * area))
+    reference = ambient + (base_c - ambient) / math.cosh(m * (length + t / 2.0) * 1e-3)
+    film = {"h_mw": h * W_M2K_TO_MW_MM2K, "sink_c": ambient}
+    spec = _wall_spec(k, [
+        {"selector": _face_selector({"point": [0.0, 0.0, 0.0], "normal": [-1, 0, 0]}),
+         "value_c": base_c},
+    ], [
+        {"selector": _face_selector({"point": [100.0, 0.0, 0.0], "normal": [1, 0, 0]}), "film": film},
+        {"selector": _face_selector({"point": [50.0, 0.0, 0.0], "normal": [0, -1, 0]}), "film": film},
+        {"selector": _face_selector({"point": [50.0, 10.0, 0.0], "normal": [0, 1, 0]}), "film": film},
+        {"selector": _face_selector({"point": [50.0, 0.0, 0.0], "normal": [0, 0, -1]}), "film": film},
+        {"selector": _face_selector({"point": [50.0, 0.0, 10.0], "normal": [0, 0, 1]}), "film": film},
+    ])
+    result = _run_case(spec, 2.5, cfg)
+    tip = np.where(result.mesh.nodes[:, 0] > 100.0 - 1e-6)[0]
+    measured = float(np.mean([result.temp[int(n)] for n in tip]))
+    return {"measured": measured, "reference": reference, "unit": "degC",
+            "elements": int(len(result.mesh.tets))}
+
+
 BENCHMARKS = (
+    ("wall_two_films", _wall_two_films, 1.0,
+     "100 mm steel wall, h = 25 -> 100 degC and h = 10 -> 20 degC, hot surface = "
+     "T - q/h1 from the 1D resistance network"),
+    ("fin_rod_tip_temperature", _fin_rod, 2.0,
+     "100 x 10 x 10 mm bar fin, base 100 degC, h = 20 W/m2K into 20 degC, tip by "
+     "Incropera Table 3.4 case A (corrected length)"),
     ("wall_conduction_midpoint", _wall_conduction, 2.0,
      "100 mm steel wall, 100 degC to 0 degC, temperature at mid-thickness = 50 degC"),
     ("wall_film_surface_temperature", _wall_film, 3.0,
