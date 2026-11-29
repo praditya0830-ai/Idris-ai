@@ -310,7 +310,37 @@ def _tet10_permutation(nodes, first):
     return out
 
 
-def geometry_mesh(builder, size_mm, order=2):
+def _local_sizes(gmsh, refine, size_mm):
+    """Refine the mesh around picked points with a background size field.
+
+    A uniform mesh cannot resolve a stress concentration or a point where a
+    benchmark is read, so `refine` puts a ball of smaller elements around each
+    point and lets the size grow back to `size_mm` over `radius_mm`. Only the
+    ball's interior is refined; the rest of the part keeps the uniform size.
+    """
+    fields = []
+    for i, item in enumerate(refine, start=1):
+        gmsh.model.mesh.field.add("Ball", i)
+        gmsh.model.mesh.field.setNumber(i, "XCenter", item["point"][0])
+        gmsh.model.mesh.field.setNumber(i, "YCenter", item["point"][1])
+        gmsh.model.mesh.field.setNumber(i, "ZCenter", item["point"][2])
+        gmsh.model.mesh.field.setNumber(i, "Radius", item["radius_mm"])
+        gmsh.model.mesh.field.setNumber(i, "Thickness", item["radius_mm"])
+        gmsh.model.mesh.field.setNumber(i, "VIn", item["size_mm"])
+        gmsh.model.mesh.field.setNumber(i, "VOut", size_mm)
+        fields.append(i)
+    smallest = len(refine) + 1
+    gmsh.model.mesh.field.add("Min", smallest)
+    gmsh.model.mesh.field.setNumbers(smallest, "FieldsList", fields)
+    gmsh.model.mesh.field.setAsBackgroundMesh(smallest)
+    # The background field is the only size source; otherwise gmsh keeps the
+    # coarse size it inferred from the boundary curves.
+    gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+    gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
+    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+
+
+def geometry_mesh(builder, size_mm, order=2, refine=None):
     """Mesh the geometry `builder(gmsh)` builds at roughly `size_mm`."""
     size_mm = float(size_mm)
     if not (size_mm > 0) or not math.isfinite(size_mm):
@@ -319,17 +349,23 @@ def geometry_mesh(builder, size_mm, order=2):
 
     with GMSH_LOCK:
         # interruptible=False: the default installs a SIGINT handler, which is only
-        # allowed on the main thread. The worker meshes on request threads.
-        gmsh.initialize(interruptible=False)
+        # allowed on the main thread. The worker meshes on request threads. gmsh
+        # older than 4.11 has neither the flag nor isInitialized().
+        try:
+            gmsh.initialize(interruptible=False)
+        except TypeError:
+            gmsh.initialize()
         try:
             gmsh.option.setNumber("General.Terminal", 0)
-            if gmsh.isInitialized():
+            if getattr(gmsh, "isInitialized", lambda: True)():
                 gmsh.clear()
             gmsh.model.add("idris")
             builder(gmsh)
             gmsh.option.setNumber("Mesh.MeshSizeMax", size_mm)
             gmsh.option.setNumber("Mesh.MeshSizeMin", size_mm * 0.2)
             gmsh.option.setNumber("Mesh.ElementOrder", int(order))
+            if refine:
+                _local_sizes(gmsh, refine, size_mm)
             gmsh.option.setNumber("Mesh.Optimize", 1)
             gmsh.option.setNumber("Mesh.HighOrderOptimize", 1)
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)

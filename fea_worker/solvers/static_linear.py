@@ -120,6 +120,7 @@ def _spec(payload):
     order = int(mesh_opts.get("order", 2))
     if order not in (1, 2):
         raise ValueError("mesh.order must be 1 or 2")
+    refine = _refine(mesh_opts.get("refine"), size)
 
     options = payload.get("options") if isinstance(payload.get("options"), dict) else {}
     constraints = []
@@ -158,6 +159,7 @@ def _spec(payload):
         "geometry_note": note,
         "size_mm": size,
         "order": order,
+        "refine": refine,
         "material": _material(payload.get("material")),
         "constraints": constraints,
         "loads": loads,
@@ -165,6 +167,36 @@ def _spec(payload):
         "fos_required": float(options.get("fos_required", FOS_REQUIRED)),
         "yield_mpa": float(options["yield_mpa"]) if options.get("yield_mpa") else None,
     }
+
+
+def _refine(raw, size_mm):
+    """`mesh.refine`: balls of smaller elements around points where a result is read."""
+    if not raw:
+        return []
+    items = [raw] if isinstance(raw, dict) else raw
+    if not isinstance(items, list):
+        raise ValueError("mesh.refine must be an object or a list of objects")
+    out = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("each mesh.refine entry must be an object")
+        try:
+            point = np.asarray(item.get("point"), dtype=float).ravel()
+        except (TypeError, ValueError):
+            raise ValueError("mesh.refine needs point [x, y, z] in mm")
+        if point.shape != (3,):
+            raise ValueError("mesh.refine needs point [x, y, z] in mm")
+        try:
+            local = float(item["size_mm"])
+            radius = float(item.get("radius_mm") or local * 4.0)
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("mesh.refine needs size_mm and radius_mm in mm")
+        if local <= 0 or radius <= 0:
+            raise ValueError("mesh.refine size_mm and radius_mm must be positive")
+        if local >= size_mm:
+            raise ValueError("mesh.refine size_mm must be smaller than mesh.size_mm")
+        out.append({"point": point, "size_mm": local, "radius_mm": radius})
+    return out
 
 
 def _line_selector(ref):
@@ -223,7 +255,7 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
         builder = meshing.write_geometry_file(spec["payload"], workdir)
         if builder is None:
             raise ValueError("no geometry found in the request")
-    m = meshing.geometry_mesh(builder, size_mm, spec["order"])
+    m = meshing.geometry_mesh(builder, size_mm, spec["order"], spec.get("refine"))
     check_elements(len(m.tets), cfg)
 
     constraints = []
@@ -243,8 +275,10 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
         if total <= 0:
             raise meshing.MeshError("the picked face has no area to load")
         if "pressure_mpa" in load:
+            # A positive pressure pushes into the surface, the same convention as
+            # CalculiX's *DLOAD P: the outward normal points away from the material.
             normal = _mean_normal(m, selection)
-            vector = load["pressure_mpa"] * selection.area * normal
+            vector = -load["pressure_mpa"] * selection.area * normal
         else:
             vector = load["force_n"]
         applied = applied + vector
@@ -461,45 +495,6 @@ def _cantilever(cfg):
             "elements": int(len(result.mesh.tets))}
 
 
-def _cantilever_root_stress(cfg):
-    """Bending stress at x = L/2, not at the clamp.
-
-    A point load on a fixed end makes the stress singular there, so a value read at
-    x = 0 measures the mesh, not the beam. Half a length away the beam solution is
-    smooth and beam theory is the right reference: sigma = M(x) * c / I with
-    M(x) = F * (L - x). The mesh is 2.5 mm because at 5 mm the second-order tets
-    read 4.5 % high (the 3D block is stiffer than the beam near the load).
-    """
-    L, W, H, E, F = 100.0, 10.0, 10.0, 210000.0, 1000.0
-    inertia = W * H ** 3 / 12.0
-    c = H / 2.0
-    x = L / 2.0
-    reference = F * (L - x) * c / inertia
-    spec = {
-        "builder": meshing.box_builder(L, W, H),
-        "material": {"name": "benchmark steel", "E_mpa": E, "nu": 0.3},
-        "constraints": [{"selector": _node_selector(lambda p: p[:, 0] < 1e-6, "the fixed end"),
-                         "dofs": [1, 2, 3]}],
-        "loads": [{"selector": _node_selector(lambda p: p[:, 0] > L - 1e-6, "the free end"),
-                   "force_n": np.array([0.0, -F, 0.0])}],
-        "order": 2, "yield_mpa": None, "fos_required": FOS_REQUIRED,
-    }
-    size = 2.5
-    workdir = tempfile.mkdtemp(prefix="idris-bench-")
-    try:
-        result = _solve(spec, size, cfg, workdir)
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
-    nodes = result.mesh.nodes
-    band = np.where(np.abs(nodes[:, 0] - x) < size * 0.55)[0]
-    outer = [int(n) for n in band if abs(abs(nodes[n][2]) - c) < 1.0 and int(n) in result.stress]
-    if not outer:
-        raise ValueError("no outer-fibre node was found at x = L/2")
-    measured = float(max(abs(result.stress[n][0]) for n in outer))
-    return {"measured": measured, "reference": reference, "unit": "MPa",
-            "elements": int(len(result.mesh.tets)), "mesh_mm": size}
-
-
 def _tension(cfg):
     L, W, H, F = 100.0, 10.0, 10.0, 10000.0
     reference = F / (W * H)
@@ -543,22 +538,35 @@ def _le10_builder(gmsh):
     occ.synchronize()
 
 
+def _le10_outer(x):
+    """Nodes on the outer elliptical face B-C of the quarter plate."""
+    return (x[:, 0] / 3250.0) ** 2 + (x[:, 1] / 2750.0) ** 2 > 1.0 - 1e-3
+
+
 def _le10(cfg):
-    """NAFEMS LE10: sigma_yy at D, reference -5.38 MPa (TNSB Rev. 3, 1990)."""
+    """NAFEMS LE10: sigma_yy at D on the loaded top surface, -5.38 MPa (TNSB Rev. 3, 1990).
+
+    D is the corner at (2000, 0, 600) mm of the loaded top surface. The benchmark's
+    own boundary conditions are used: face DCD'C' (y = 0) has uy = 0, face ABA'B'
+    (x = 0) has ux = 0, and the outer face BCB'C' has ux = uy = 0 with z fixed along
+    its mid-thickness line E-E'.
+    """
     reference = -5.38
+    outer = _le10_outer
     spec = {
         "builder": _le10_builder,
         "material": {"name": "benchmark steel", "E_mpa": 210000.0, "nu": 0.3},
         "constraints": [
-            # The cut face at y = 0 carries the benchmark's ux = uy = 0 (face BCB'C');
-            # the cut face at x = 0 only ux = 0 (face ABA'B').
-            {"selector": _face_selector({"point": [2500.0, 0.0, 0.0], "normal": [0, 1, 0],
-                                         "tol_mm": 40.0}), "dofs": [1, 2]},
-            {"selector": _face_selector({"point": [0.0, 2000.0, 0.0], "normal": [1, 0, 0],
-                                         "tol_mm": 40.0}), "dofs": [1]},
-            # z fixed along the mid-thickness line E-E' on the y = 0 face
-            {"selector": _line_selector({"point": [2600.0, 0.0, 0.0], "direction": [1, 0, 0],
-                                         "tol_mm": 25.0}), "dofs": [3]},
+            {"selector": _node_selector(lambda x: x[:, 1] < 1e-6, "the y = 0 face"),
+             "dofs": [2]},
+            {"selector": _node_selector(lambda x: x[:, 0] < 1e-6, "the x = 0 face"),
+             "dofs": [1]},
+            {"selector": _node_selector(outer, "the outer face B-C"), "dofs": [1, 2]},
+            # z fixed along the mid-thickness line E-E' of the outer face
+            # A band, not a mathematical line: the mesh need not put nodes exactly
+            # at z = 300 mm, and the benchmark fixes z only along that line.
+            {"selector": _node_selector(lambda x: outer(x) & (np.abs(x[:, 2] - 300.0) < 35.0),
+                                         "the mid-thickness line E-E'"), "dofs": [3]},
         ],
         "loads": [{"selector": _face_selector({"point": [0.0, 0.0, 600.0], "normal": [0, 0, 1],
                                                "tol_mm": 40.0}), "pressure_mpa": 1.0}],
@@ -569,25 +577,58 @@ def _le10(cfg):
         result = _solve(spec, 140.0, cfg, workdir)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
-    target = np.array([2000.0, 0.0, 300.0])
+    target = np.array([2000.0, 0.0, 600.0])
     node = int(np.argmin(np.linalg.norm(result.mesh.nodes - target, axis=1)))
-    measured = float(result.stress[node][1])        # sigma_yy at D
+    measured = float(result.stress[node][1])        # sigma_yy at D, top surface
     return {"measured": measured, "reference": reference, "unit": "MPa",
             "elements": int(len(result.mesh.tets)), "node": node}
 
 
-# Tolerances come from the specification, not from what the mesh happens to give:
-# 0.5 % for a uniaxial bar, 2 % for a tip deflection, 3 % for a bending stress and
-# 3 % for NAFEMS LE10. A case that misses its own tolerance stays false.
+def _cantilever_root(cfg):
+    """Bending stress at mid-span of the cantilever, against M*c/I.
+
+    Read at x = L/2 rather than at the fixed end: the clamp is a singularity and
+    would report a stress that grows with every refinement. At L/2 the bending
+    moment is F*(L-x) = 50 000 N.mm, the section modulus is W*H^2/6, so the top
+    fibre carries 300 MPa.
+    """
+    L, W, H, E, F = 100.0, 10.0, 10.0, 210000.0, 1000.0
+    depth = H                       # bending is about z, so the depth is the y extent
+    inertia = W * depth ** 3 / 12.0
+    moment = F * (L / 2.0)
+    reference = moment * (depth / 2.0) / inertia
+    spec = {
+        "builder": meshing.box_builder(L, W, H),
+        "material": {"name": "benchmark steel", "E_mpa": E, "nu": 0.3},
+        "constraints": [{"selector": _node_selector(lambda x: x[:, 0] < 1e-6, "the fixed end"),
+                         "dofs": [1, 2, 3]}],
+        "loads": [{"selector": _node_selector(lambda x: x[:, 0] > L - 1e-6, "the free end"),
+                   "force_n": np.array([0.0, -F, 0.0])}],
+        "order": 2, "yield_mpa": None, "fos_required": FOS_REQUIRED,
+        "refine": [{"point": np.array([L / 2.0, depth, W / 2.0]),
+                    "size_mm": 1.5, "radius_mm": 8.0}],
+    }
+    workdir = tempfile.mkdtemp(prefix="idris-bench-")
+    try:
+        result = _solve(spec, 5.0, cfg, workdir)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    target = np.array([L / 2.0, depth, W / 2.0])
+    node = int(np.argmin(np.linalg.norm(result.mesh.nodes - target, axis=1)))
+    measured = float(result.stress[node][0])        # sigma_xx, the bending stress
+    return {"measured": measured, "reference": reference, "unit": "MPa",
+            "elements": int(len(result.mesh.tets)), "node": node}
+
+
 BENCHMARKS = (
     ("cantilever_tip_deflection", _cantilever, 2.0,
      "100 x 10 x 10 mm steel cantilever, 1000 N at the tip, PL^3/3EI"),
+    ("cantilever_root_stress", _cantilever_root, 3.0,
+     "same cantilever read at x = L/2, sigma_xx = M*c/I = 300 MPa"),
     ("bar_tension_stress", _tension, 0.5,
      "100 x 10 x 10 mm bar, 10 kN, P/A = 100 MPa"),
-    ("cantilever_root_stress", _cantilever_root_stress, 3.0,
-     "sigma_xx at x = L/2 on the outer fibre, M(x) c / I with M = F (L - x)"),
     ("nafems_le10", _le10, 3.0,
-     "NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D = -5.38 MPa"),
+     "NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D on the top surface = -5.38 MPa"),
 )
 
 
@@ -596,6 +637,9 @@ def _gate(cfg, force=False):
     if not cfg.run_benchmarks:
         return {"validated": False, "benchmarks": [],
                 "reason": "the benchmark gate is off (FEA_RUN_BENCHMARKS=0)"}
+    if not force and not getattr(cfg, "gate_on_start", True):
+        return {"validated": False, "benchmarks": [],
+                "reason": "gate not run yet: call GET /verify"}
     with _gate_lock:
         if _gate_cache is None or force:
             cases = []

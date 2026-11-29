@@ -57,7 +57,11 @@ as `null`, every analysis as unavailable, and the reason names the missing binar
 a point on it plus its normal: the worker keeps the triangles within 1 % of the
 diagonal of the plane and floods through shared edges from the nearest one, so
 the whole face is loaded rather than a disc around the click. Loads are
-`force_n` (total, in newtons) or `pressure_mpa`. Constraints take an optional
+`force_n` (total, in newtons) or `pressure_mpa`, and a positive pressure pushes
+into the face (the same convention as CalculiX's `*DLOAD P`), so pressure on the
+top face of a box pushes it down. `mesh.refine` is optional and takes one ball or
+a list of them, `{"point": [x, y, z], "size_mm": 1.5, "radius_mm": 8}`, to put
+smaller elements where a stress is read without refining the whole part. Constraints take an optional
 `dofs` subset of `[1, 2, 3]`, and a `line` selector instead of `face` for an
 edge condition. Units are mm, N, MPa.
 
@@ -76,16 +80,21 @@ and met their tolerance; `/verify` re-runs them. Measured here with CalculiX
 
 | Case | Reference | Measured | Error | Tolerance |
 |---|---|---|---|---|
-| 100 x 10 x 10 mm cantilever, 1 kN tip load | 1.9048 mm | 1.9018 mm | 0.15 % | 3 % |
-| 100 x 10 x 10 mm bar, 10 kN tension | 100.0 MPa | 99.99 MPa | 0.01 % | 3 % |
-| NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D | -5.38 MPa | -5.84 MPa | 8.6 % | 10 % |
+| 100 x 10 x 10 mm cantilever, 1 kN tip load, tip deflection | 1.9048 mm | 1.9018 mm | 0.15 % | 2 % |
+| same cantilever read at x = L/2, sigma_xx = M*c/I | 300.0 MPa | 299.15 MPa | 0.28 % | 3 % |
+| 100 x 10 x 10 mm bar, 10 kN tension, P/A | 100.0 MPa | 99.99 MPa | 0.01 % | 0.5 % |
+| NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D on the top surface | -5.38 MPa | -5.44 MPa | 1.13 % | 3 % |
 
 LE10 is rebuilt from the published definition (two ellipses, 600 mm thick,
-E = 210 GPa, nu = 0.3) rather than from an original mesh file, and the gate runs
-it on a uniform second-order tet mesh instead of a locally refined one, which is
-why its tolerance is 10 %: second-order tets scatter around that reference by
-about +-7 %. The gate failing is reported as `validated: false` with the case
-that missed, never as a pass.
+E = 210 GPa, nu = 0.3, quarter model with the benchmark's own symmetry and
+clamp conditions) rather than from an original mesh file. D is the point at
+(2000, 0, 600) mm on the loaded top surface, where Abaqus's own C3D10 coarse
+mesh reports -5.44 MPa (+1.15 %) against the same reference; the mid-thickness
+value is a different quantity (-0.47 MPa here) and is not what the benchmark
+asks for. The cantilever's root stress is read at mid-span rather than at the
+clamp, which is a singularity: at x = L/2 the bending moment is F*(L-x) and the
+stress is M*c/I = 300 MPa. The gate failing is reported as `validated: false`
+with the case that missed, never as a pass.
 
 ## Deploy
 
