@@ -81,20 +81,25 @@ and met their tolerance; `/verify` re-runs them. Measured here with CalculiX
 | Case | Reference | Measured | Error | Tolerance |
 |---|---|---|---|---|
 | 100 x 10 x 10 mm cantilever, 1 kN tip load, tip deflection | 1.9048 mm | 1.9018 mm | 0.15 % | 2 % |
-| same cantilever read at x = L/2, sigma_xx = M*c/I | 300.0 MPa | 299.15 MPa | 0.28 % | 3 % |
+| same cantilever read at x = L/2, sigma_xx = M*c/I | 300.0 MPa | 300.91 MPa | 0.30 % | 3 % |
 | 100 x 10 x 10 mm bar, 10 kN tension, P/A | 100.0 MPa | 99.99 MPa | 0.01 % | 0.5 % |
-| NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D on the top surface | -5.38 MPa | -5.44 MPa | 1.13 % | 3 % |
+| NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D on the top surface | -5.38 MPa | -5.375 MPa | 0.09 % | 3 % |
 
 LE10 is rebuilt from the published definition (two ellipses, 600 mm thick,
 E = 210 GPa, nu = 0.3, quarter model with the benchmark's own symmetry and
-clamp conditions) rather than from an original mesh file. D is the point at
-(2000, 0, 600) mm on the loaded top surface, where Abaqus's own C3D10 coarse
-mesh reports -5.44 MPa (+1.15 %) against the same reference; the mid-thickness
-value is a different quantity (-0.47 MPa here) and is not what the benchmark
-asks for. The cantilever's root stress is read at mid-span rather than at the
-clamp, which is a singularity: at x = L/2 the bending moment is F*(L-x) and the
-stress is M*c/I = 300 MPa. The gate failing is reported as `validated: false`
-with the case that missed, never as a pass.
+clamp conditions) rather than from an original mesh file. The plate spans
+z = -300..300 mm and is cut at the mid-thickness plane, so E-E' is a real curve
+of nodes exactly at z = 0; `uz` is fixed there and nowhere else. The 1 MPa top
+load is a `*SURFACE` + `*DLOAD P` pressure, integrated by CalculiX with the face
+shape functions (a 6-node triangle gets 0 at its corners and p*A/3 at its
+midside nodes, not an equal split). D is the point at (2000, 0, 300) mm on the
+loaded top surface, read as the global SYY component from the .frd. The gate
+runs 180, 120 and 80 mm elements with a 40 mm local size around D and reports
+all three, so convergence is visible: -5.405 -> -5.395 -> -5.375 MPa, with the
+reactions closing to 0.005 %. The cantilever's root stress is read at mid-span
+rather than at the clamp, which is a singularity: at x = L/2 the bending moment
+is F*(L-x) and the stress is M*c/I = 300 MPa. The gate failing is reported as
+`validated: false` with the case that missed, never as a pass.
 
 ## Deploy
 

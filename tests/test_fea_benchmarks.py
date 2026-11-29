@@ -14,6 +14,7 @@ from fea_worker.config import Config
 from fea_worker.solvers import static_linear as sl
 
 HAVE_SOLVER = bool(shutil.which("ccx") and shutil.which("gmsh"))
+HAVE_GMSH = bool(shutil.which("gmsh"))
 
 
 def test_gate_tolerances_are_the_tight_ones():
@@ -73,6 +74,62 @@ def test_every_benchmark_meets_its_tolerance():
         if error > tolerance:
             failed.append((name, round(result["measured"], 4), round(error, 2)))
     assert failed == []
+
+
+def test_le10_gate_runs_three_mesh_sizes():
+    assert sl.LE10_SIZES == (180.0, 120.0, 80.0)
+    spec = sl._le10_spec()
+    assert spec["refine"][0]["size_mm"] <= 40.0
+    assert list(spec["refine"][0]["point"]) == [2000.0, 0.0, 300.0]
+
+
+@pytest.mark.skipif(not HAVE_GMSH, reason="gmsh is not installed on this machine")
+def test_le10_mid_plane_curve_is_exact_and_on_the_outer_ellipse():
+    m = meshing.geometry_mesh(sl._le10_builder, 180.0, order=2)
+    nodes = np.where(sl._le10_ee(m.nodes))[0]
+    assert len(nodes) > 10
+    # Every E-E' node is a real node on z = 0, not the nearest nodal layer.
+    assert np.abs(m.nodes[nodes, 2]).max() < 1e-6
+    # ... and it is the intersection with the outer ellipse (0.1 mm).
+    residual = np.abs(np.sqrt((m.nodes[nodes, 0] / 3250.0) ** 2
+                              + (m.nodes[nodes, 1] / 2750.0) ** 2) - 1.0) * 3250.0
+    assert residual.max() < 0.1
+
+
+@pytest.mark.skipif(not HAVE_GMSH, reason="gmsh is not installed on this machine")
+def test_traction_weights_are_zero_at_corners_and_a_third_at_midsides():
+    m = meshing.geometry_mesh(meshing.box_builder(10, 10, 10), 5.0, order=2)
+    selection = m.select_face({"point": [0, 0, 10], "normal": [0, 0, 1]})
+    weights = m.traction_weights(selection)
+    # 1 MPa over the 100 mm2 face is 100 N.
+    assert sum(weights.values()) == pytest.approx(100.0, rel=1e-9)
+    corners = set(int(n) for n in m.surface3[selection.triangles].ravel())
+    assert corners
+    assert all(weights.get(n, 0.0) == 0.0 for n in corners)
+    expected = {}
+    for tri in selection.triangles:
+        for n in m.surface6[tri][3:]:
+            expected[int(n)] = expected.get(int(n), 0.0) + m.areas[tri] / 3.0
+    assert expected
+    for node in set(weights) | set(expected):
+        assert weights.get(node, 0.0) == pytest.approx(expected.get(node, 0.0), abs=1e-12)
+
+
+@pytest.mark.skipif(not HAVE_SOLVER, reason="CalculiX and gmsh are not installed on this machine")
+def test_pressure_load_is_a_surface_load_of_p_times_area():
+    cfg = Config({"FEA_RUN_BENCHMARKS": "0"})
+    out = sl.run({
+        "geometry": {"box_mm": [10, 10, 10]},
+        "mesh": {"size_mm": 5},
+        "material": "steel",
+        "constraints": [{"face": {"point": [0, 0, 0], "normal": [0, 0, -1]}}],
+        "loads": [{"face": {"point": [0, 0, 10], "normal": [0, 0, 1]}, "pressure_mpa": 1.0}],
+        "options": {"convergence": False},
+    }, cfg)
+    # 1 MPa on 100 mm2 is 100 N pressing down, and the support must carry it.
+    assert out["equilibrium"]["applied_n"][2] == pytest.approx(-100.0, rel=1e-9)
+    assert out["equilibrium"]["reactions_n"][2] == pytest.approx(100.0, rel=1e-9)
+    assert out["equilibrium"]["pass"] is True
 
 
 @pytest.mark.skipif(not HAVE_SOLVER, reason="CalculiX and gmsh are not installed on this machine")
