@@ -661,7 +661,8 @@ GEAR_INPUTS = {
     "sigma_Hlim1": ("MPa", "contact fatigue limit of the pinion material (ISO 6336-5)"),
 }
 GEAR_OPTIONAL = ("beta_deg", "x1", "x2", "alpha_n_deg", "accuracy_grade", "sigma_Hlim2",
-                 "material_type", "haP", "hfP", "K_A", "a_w")
+                 "material_type", "haP", "hfP", "K_A", "a_w", "sigma_Flim1", "sigma_Flim2",
+                 "Y_NT1", "Y_NT2", "S_Fmin")
 
 
 def _solve_gear(g) -> tuple[list, list, list]:
@@ -681,7 +682,8 @@ def _solve_gear(g) -> tuple[list, list, list]:
         if g.get(key) is not None:
             vals[key] = g[key]
     from physics.iso6336 import rate_pair
-    o = rate_pair(vals)["outputs"]
+    res = rate_pair(vals)
+    o = res["outputs"]
     contact, loads = o["contact"], o["loads"]
     src = "ISO 6336-2:2019 Method B (verified against the standard's worked example, 0.2 %)"
     claims = [
@@ -711,7 +713,29 @@ def _solve_gear(g) -> tuple[list, list, list]:
                       f"misalignment or a higher K_Hβ removes the margin.")
     else:
         advice.append(f"OK: contact safety factor {s_min:.2f} on pitting (ISO 6336-2).")
-    advice.append("Only pitting is rated here; tooth-root bending of this pair is a separate check.")
+    if vals.get("sigma_Flim1"):
+        from physics.iso6336_bending import rate_bending
+        bend = rate_bending(vals, res)
+        bsrc = "ISO 6336-3:2019 (Y_F/Y_S at the virtual tooth; composed from these same loads)"
+        for side in ("pinion", "wheel"):
+            row = bend[side]
+            claims.append(_claim(f"gear.S_F_{side}", f"tooth-root bending safety factor, {side}",
+                                 float(row["S_F"]), "-", "S_F = σ_FP / σ_F",
+                                 {"sigma_FP_MPa": row["sigma_FP_MPa"], "sigma_F_MPa": row["sigma_F_MPa"]},
+                                 bsrc, evidence=2))
+            claims.append(_claim(f"gear.sigma_F_{side}", f"tooth-root stress, {side}",
+                                 float(row["sigma_F_MPa"]), "MPa",
+                                 "σ_F = F_t/(b·m_n)·Y_F·Y_S·Y_ε·Y_β·K_A·K_v·K_Fβ·K_Fα",
+                                 {"F_t_N": loads["F_t"], "z_used": row["z_used"]}, bsrc, evidence=2))
+        s_f_min = min(float(bend["pinion"]["S_F"]), float(bend["wheel"]["S_F"]))
+        if s_f_min < bend["S_Fmin"]:
+            advice.append(f"FAIL: bending safety factor {s_f_min:.2f} is below {bend['S_Fmin']}: the tooth root cracks. "
+                          f"Raise the module or the face width, or use a higher σ_Flim material.")
+        else:
+            advice.append(f"OK: bending safety factor {s_f_min:.2f} on tooth-root bending (ISO 6336-3), "
+                          f"limit {bend['S_Fmin']:.2f}.")
+    else:
+        advice.append("Only pitting is rated here; give σ_Flim1 to rate tooth-root bending (ISO 6336-3) too.")
     return claims, [], advice
 
 
