@@ -112,7 +112,22 @@ def _source_rows(numbers: list) -> dict:
                               "method": n.get("method"), "assumed": n.get("assumed")} for n in numbers}
 
 
-def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message: str) -> dict:
+def _hybrid_step(spec: dict, cls: dict, message: str, provider, step_writer=None) -> dict | None:
+    """Rule 5: only the shape no feature makes becomes one AI code step, in the same tree.
+
+    -> the step dict, or None when the part names no such shape. A shape the sentence names (an internal teardrop
+    channel, an organic surface) is written by one code step; the plate, holes, fillets and pockets around it stay
+    CAD features.
+    """
+    import ai_code_steps
+    shapes = ai_code_steps.missing_shapes(message, cls.get("shape_class"))
+    if not shapes:
+        return None
+    return ai_code_steps.write_step(shapes[0], message, spec, provider, writer=step_writer)
+
+
+def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message: str,
+                     hybrid: dict | None = None) -> dict:
     title = str(spec.get("name") or recipe.get("title") or "Part")[:80]
     origin = str(recipe.get("origin") or "template")
     tpl = recipe.get("template")
@@ -125,12 +140,32 @@ def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message
            "feature_title": str(recipe.get("title") or title)[:80],
            "recipe": {"title": str(recipe.get("title") or title)[:80], "origin": origin, "template": tpl,
                       "steps": len(recipe["steps"]), "attempts": recipe.get("attempts")}}
-    return {"ok": True, "rung": "features", "fidelity": "features", "cad": cad, "read_by": cad["read_by"],
-            "numbers": numbers["numbers"], "questions": numbers["questions"], "report": None,
-            "validated": False, "not_checked": list(_NOT_CHECKED),
-            "shape_class": cls, "recipe": cad["recipe"],
-            "answer": (f"{len(recipe['steps'])} feature steps for {title}, from the sizes you gave ({how}). Every "
-                       f"step is editable; the feature tree shows where each number came from.")}
+    if hybrid:
+        # Rule 5: the features keep the part, and the one shape without a feature is a named step in the same tree.
+        step = {"op": "ai_code_step", "type": "ai_code_step", "shape": hybrid.get("shape"),
+                "state": hybrid.get("state"), "why": hybrid.get("why"), "code": hybrid.get("code"),
+                "missing": hybrid.get("missing"), "reason": hybrid.get("reason"),
+                "editable": hybrid.get("editable")}
+        cad["feature_tree"] = list(recipe["steps"]) + [step]
+        cad["feature_count"] = len(recipe["steps"])
+        cad["ai_code_step"] = step
+    out = {"ok": True, "rung": "features", "fidelity": "features", "cad": cad, "read_by": cad["read_by"],
+           "numbers": numbers["numbers"], "questions": numbers["questions"], "report": None,
+           "validated": False, "not_checked": list(_NOT_CHECKED),
+           "shape_class": cls, "recipe": cad["recipe"],
+           "answer": (f"{len(recipe['steps'])} feature steps for {title}, from the sizes you gave ({how}). Every "
+                      f"step is editable; the feature tree shows where each number came from.")}
+    if hybrid:
+        out["hybrid"] = hybrid
+        out["ai_code_step"] = hybrid
+        state = hybrid.get("state")
+        out["answer"] = (f"{len(recipe['steps'])} feature steps for {title} ({how}), plus one AI code step for "
+                         f"the {hybrid.get('shape')} - the one shape IDRIS Studio's features cannot make "
+                         f"({state}). " + ("The step is in the same tree, so it can be seen and edited with the "
+                                         "rest." if state == "running" else
+                                         "It is not drawn yet: " + "; ".join(hybrid.get("missing") or
+                                                                            [hybrid.get("reason") or ""])[:200]))
+    return out
 
 
 def _recipe_ai_allowed() -> bool:
@@ -157,7 +192,7 @@ def _report(spec: dict, cls: dict, message: str, tried: list, numbers: dict, sug
 
 
 def design(message: str, context: dict | None = None, provider=None, reply_language=None, deadline=None,
-           recipe_fn=None, code_fn=None) -> dict:
+           recipe_fn=None, code_fn=None, step_writer=None) -> dict:
     """The ladder. -> {ok, rung, fidelity, cad|preview, answer, report, numbers, shape_class, ...}.
 
     `recipe_fn(spec, numbers, cls) -> recipe|None` and `code_fn(message, ctx, provider, reply_language, deadline=)`
@@ -181,7 +216,8 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
         if rec:
             ok, errs = feature_recipe.validate(rec, numbers["flat"])
             if ok:
-                return _features_result(spec, cls, rec, numbers, message)
+                return _features_result(spec, cls, rec, numbers, message,
+                                        _hybrid_step(spec, cls, message, provider, step_writer))
             tried.append({"rung": "features", "error": "; ".join(errs)[:500]})
         else:
             tried.append({"rung": "features", "error": "no known-good template fits this shape"})
@@ -193,7 +229,8 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
             if got.get("steps"):
                 ok, errs = feature_recipe.validate(got, numbers["flat"])
                 if ok:
-                    return _features_result(spec, cls, got, numbers, message)
+                    return _features_result(spec, cls, got, numbers, message,
+                                            _hybrid_step(spec, cls, message, provider, step_writer))
                 tried.append({"rung": "features", "error": ("the AI recipe was refused: "
                                                              + "; ".join(errs))[:500]})
             else:

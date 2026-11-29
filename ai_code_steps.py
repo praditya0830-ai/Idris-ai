@@ -34,6 +34,72 @@ def shape_of(message: str = "", shape_class: str | None = None) -> dict:
             "why": "the feature rung of the ladder made no recipe for this shape, so the part needed code"}
 
 
+def missing_shapes(message: str = "", shape_class: str | None = None) -> list:
+    """The shapes the sentence names that no CAD feature in IDRIS Studio makes, in a stable order.
+
+    Rule 5 needs this list to decide what is a feature and what is one AI code step: a bracket with an internal
+    teardrop channel keeps every plate, hole and fillet as features and gives only the channel to code.
+    """
+    low = " ".join(str(x or "") for x in (message, shape_class)).lower()
+    return [name for name, words in SHAPE_HINTS if any(w in low for w in words)]
+
+
+def write_step(shape: str, message: str = "", spec: dict | None = None, provider=None, writer=None,
+               why: str | None = None) -> dict:
+    """One AI code step for the one shape the features cannot make.
+
+    `writer(shape, message, spec) -> code|None` is injectable, so a test never calls a provider. Without a code
+    the step is `needs_input` with what is missing; with code that fails the static check it is `unavailable`
+    with the reason. It is never reported as built.
+    """
+    got = shape_of(message, None)
+    shape = str(shape or got.get("shape") or "free-form")
+    code, reason = None, None
+    if writer is not None:
+        try:
+            code = writer(shape, message, spec or {})
+        except Exception as e:
+            reason = f"the step writer failed: {type(e).__name__}: {e}"[:200]
+    else:
+        code, reason = _ask(shape, message, spec or {}, provider)
+    if not code:
+        return {"type": "ai_code_step", "shape": shape, "state": "needs_input",
+                "why": str(why or got.get("why"))[:300],
+                "missing": [f"the code for the {shape}: " + (reason or "no provider wrote it")],
+                "note": "the rest of the part is built from features; only this shape waits for its one step"}
+    import cad_codegen
+    issues = cad_codegen.check_code(code)
+    if issues:
+        return {"type": "ai_code_step", "shape": shape, "state": "unavailable",
+                "why": str(why or got.get("why"))[:300], "reason": "; ".join(issues)[:300],
+                "note": "the code for this shape was refused by the static check, so it is not in the tree"}
+    return {"type": "ai_code_step", "shape": shape, "state": "running", "code": code,
+            "why": str(why or got.get("why"))[:300],
+            "editable": "one named AI code step in the same feature tree; every other step stays a CAD feature"}
+
+
+def _ask(shape: str, message: str, spec: dict, provider=None) -> tuple:
+    """Ask the model for just this shape, as a snippet that returns the body. -> (code, reason)."""
+    try:
+        import llm
+        order = [provider] if provider and provider != "auto" else llm.provider_order()
+        if not order:
+            return None, "no AI provider is configured on the server"
+        system = ("You write ONE small replicad snippet for a CAD feature that IDRIS does not have yet. Return only "
+                  "JavaScript, no prose and no markdown fence. The body already exists as `body`; return { body } "
+                  "with the new shape added or cut. Use only replicad calls, no imports, no eval, no DOM.")
+        user = (f"Shape needed: {shape}.\nRequest: {str(message)[:500]}\nGiven sizes: "
+                f"{', '.join(f'{k}={v}' for k, v in list((spec or {}).items())[:8])}")
+        text, _used = llm.call_provider(order[0], system, user, 900, thinking="high")
+        code = str(text or "").strip()
+        if code.startswith("```"):
+            code = code.split("```")[1]
+            code = code.split("\n", 1)[1] if "\n" in code else code
+        return (code.strip()[:6000] or None), (None if code.strip() else "the model returned nothing")
+    except Exception as e:
+        return None, f"{type(e).__name__}: {e}"[:200]
+
+
 def record(message: str = "", cad: dict | None = None, why: str | None = None, example=None) -> dict:
     """One AI code step, as the feature IDRIS does not have yet.
 
@@ -51,6 +117,16 @@ def record(message: str = "", cad: dict | None = None, why: str | None = None, e
             "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "editable": "the step stays in the feature tree as one named AI code step; the rest of the part is features",
             "note": "recorded as a feature IDRIS does not have yet (rule 5 of 29 Nov 2026)"}
+
+
+def in_tree(cad: dict | None) -> list:
+    """The AI code steps that sit in one part's feature tree, in tree order."""
+    cad = cad if isinstance(cad, dict) else {}
+    out = []
+    for step in cad.get("feature_tree") or []:
+        if isinstance(step, dict) and str(step.get("op") or step.get("type") or "") == "ai_code_step":
+            out.append(step)
+    return out
 
 
 def records(results) -> list:
