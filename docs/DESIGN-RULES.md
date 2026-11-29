@@ -1,0 +1,109 @@
+# IDRIS design rules (29 Nov 2026)
+
+Arya's rules, replacing every earlier design-flow rule. If code, a spec or a command disagrees with this page,
+this page is right. The engine reads the machine-checkable half of it from `design_rules.py`.
+
+Three flows, one shared base: **part design**, **mini assembly (2-5 parts)**, **big assembly (more than 5 parts)**.
+
+## Shared base
+
+1. **The chat is only the place to talk.** A design command is never refused and never deflected by a keyword
+   rule.
+2. **The router reads and decides the intent** (part, mini assembly, big assembly, question about the open part,
+   an arithmetic question, or chat). Keyword rules are a fallback only when that reading is unavailable, and the
+   answer says so.
+3. **Every number carries one label:**
+   - `given` - from the engineer, with the request it came from;
+   - `computed` - from a solver or a formula, with the formula or standard it rests on. A missing number that can
+     be computed is computed, not asked for;
+   - `assumed` - nothing given and nothing computable, so a realistic value from a named reference, which the
+     engineer may change.
+
+   An unlabelled number is not allowed, and no number is invented without a source.
+4. **Build first, ask alongside.** A question never replaces the result. IDRIS asks before building only when the
+   product itself is unclear, or when a load with human safety behind it was not mentioned - and even then it
+   offers a default assumption.
+5. **A part is built with IDRIS Studio's CAD features** (sketch, extrude, revolve, hole, fillet, pocket, sheet
+   metal and the rest) so every step can be seen and edited in the feature tree.
+   - A shape the features cannot make (an internal teardrop channel, an organic surface) is the only part written
+     as one named "AI code step" in the same tree.
+   - A whole part goes to AI code only when the feature path fails completely; if that also fails, a stored
+     failure report is the answer.
+   - Every AI code step is recorded as a feature IDRIS does not have yet, with its shape and an example.
+   - Kernel results are checked against the `given` sizes, and a mismatch is marked, never shown as success.
+6. **A requested analysis** (FEA, DFM, thermal, flat pattern, topology and the rest) reports exactly one of:
+   **running** (numbers and their sources), **needs input** (naming what is missing), **unavailable** (the
+   solver's own reason).
+7. **Language:** answer in the asker's language, with English as the main one.
+8. **No design time limit.**
+   - A simple part may be quick; a complex part may take as long as accuracy needs.
+   - The 90 s per AI call and the per-part time budget are removed for design work.
+   - Claude may think for long: adaptive thinking with `effort` high (never `budget_tokens`, which the newer
+     models reject with a 400), `max_tokens` up to 128K, and streaming for long requests.
+   - The only remaining guard is a stalled connection: no data for five minutes, one retry, then a report.
+   - Before starting, IDRIS says what it expects ("This design is complex. Estimated about 20 minutes..."), from
+     real durations of earlier designs, with initial ranges of 1-3, 5-15 and 20-60 minutes when there is no data.
+     The estimate is information, not a limit, and is revised if the work runs past it.
+   - Long work runs as a background job with live progress and a pause; a running job, or one waiting for review,
+     is never deleted because of its age.
+
+## A. Part design - 6 stages
+
+`read -> research -> calculate -> concept -> variants -> show_and_choose`
+
+- Research covers comparable products, the physics and standards behind them (ISO, EN, Shigley, Roark, Incropera,
+  VDI 2230 and others), and the process limits (CNC, LPBF, sheet bending, turning, welding, printing).
+- Variants: 5 by default, or 3/5/7/10 as asked. They vary shape only (ribs, fillets, pockets, thickness,
+  topology); the `given` sizes are identical in all of them. Each is built with the CAD tools, measured by the
+  kernel, and scored separately for physics/material and for design.
+- Selecting a variant opens it in the viewport and keeps the others; simulation and DFM status of the selected
+  variant is shown next to it.
+
+## B. Mini assembly (2-5 parts) - 9 stages
+
+`brief -> references -> concept_layout -> part_design -> joining_manufacturing -> assembly_review -> simulation
+-> dfm -> outputs`
+
+- Layout names custom and standard parts, each position, and the interface sizes between parts, which are locked
+  so the parts fit each other.
+- Each custom part follows rule A with 3 variants; standard parts come from a sourced catalog with no variants.
+- Assembly review: every bolt has a hole in both parts, interference is zero, nothing floats, and the engineer
+  approves before the assembly is built.
+- Outputs: assembly STEP, drawings, BOM and a report with the numbers, their labels and their sources.
+
+## C. Big assembly (more than 5 parts) - 9 stages
+
+`brief -> references -> assembly_plan -> part_design -> joining_manufacturing -> subassembly_review ->
+simulation -> dfm -> outputs`
+
+- The plan (sub-assembly tree, part list, locked interface sizes, per-part estimate) is the one place the design
+  waits before it starts: the engineer presses **Start**.
+- Parts are designed one at a time in the background, each with 1 recommendation and 2 alternatives, no time
+  limit, visible progress ("part 3 of 11") and a pause. Each part is stored as it finishes.
+- Sub-assemblies are assembled and checked as their parts complete; the engineer reviews before the final
+  assembly. Simulation covers the critical parts plus assembly-level mass, centre of gravity and interference.
+
+## Removed by these rules
+
+- "The bench wins every computable question" - the keyword veto in `_cad_door_wins` that shut the CAD door when a
+  message carried FEA, torque or stress words, including its sheet-metal exception.
+- "When something is missing, ask first instead of guessing" (Mark 1 plan, 9 Nov) and the brief flow that asked
+  before building (21 Nov).
+- Every other design-flow rule that contradicts this page.
+
+## October 2026 archive (kept, not a rule)
+
+ACE (CAD AI designs, CAE AI checks in one closed loop), LLM interprets and solver computes, variant scores split
+between physics/material and design, and the first six-step flow (input, scored options, choose, detail, 3D,
+simulation panel). Historical reference only.
+
+## What the engine implements today
+
+| Rule | Where | State |
+|---|---|---|
+| 1-2 no keyword veto on design | `main.py::_design_door_wins` | done: the bench veto and the sheet-metal exception are gone, and the tests say so |
+| 3 number labels | `design_rules.label_number`, `unlabelled` | the label contract exists and refuses an unproven number; wiring every report to it is follow-up work |
+| 6 analysis states | `design_rules.analysis_state` | the three states exist and are checked; endpoints adopt them as they are touched |
+| A, B, C stage plans | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the job still runs the older plan/code/build list |
+| 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | follow-up PR: design calls without a total limit, adaptive thinking, stall watchdog, class-based estimates |
+| 4, 5, 7 | existing flows | unchanged by these rules and not regressed here |
