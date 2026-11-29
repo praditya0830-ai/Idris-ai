@@ -104,6 +104,7 @@ simulation panel). Historical reference only.
 | 1-2 no keyword veto on design | `main.py::_design_door_wins` | done: the bench veto and the sheet-metal exception are gone, and the tests say so |
 | 3 number labels | `design_rules.label_number`, `unlabelled` | the label contract exists and refuses an unproven number; wiring every report to it is follow-up work |
 | 6 analysis states | `design_rules.analysis_state` | the three states exist and are checked; endpoints adopt them as they are touched |
-| A, B, C stage plans | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the job still runs the older plan/code/build list |
+| B, C stage plans in the assembly job | `assembly_ext.rule_block`, `stage_table`, `progress_of` | done: the job names its rule from the part count, reports the rule's stages from the evidence it has (a stage it does not run is `not_run`), gives `part n of m`, pauses between parts (`/pause`, `/resume`) and keeps every part on disk as it is designed |
+| A stage plan in the design job | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; rule A is wired into `design_job` in PR #49 |
 | 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | done in PR #48: no total limit, streaming, adaptive thinking with effort high, 5-minute stall watchdog retried once, class-based estimates (the Studio shows them in its own PR) |
 | 4, 5, 7 | existing flows | unchanged by these rules and not regressed here |
