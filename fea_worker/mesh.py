@@ -33,6 +33,10 @@ _TRI3, _TRI6, _TET4, _TET10 = 2, 9, 4, 11
 # Abaqus/CalculiX C3D10 edge order: 12, 23, 31, 14, 24, 34 (1-based corners).
 _C3D10_EDGES = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
 
+# CalculiX/Abaqus tetrahedron faces, in the order of the S1..S4 labels. The
+# numbers index the element's corner columns, not node ids.
+_TET_FACES = ((0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0))
+
 
 class MeshError(ValueError):
     """Geometry or meshing failed; the message is shown to the engineer."""
@@ -173,6 +177,9 @@ class Mesh:
         """
         weights = {}
         if self.surface6 is not None:
+            if len(self.surface6) != len(self.surface3):
+                raise MeshError("the quadratic and linear boundary triangles are out of "
+                                "step; gmsh returned mixed surface element orders")
             for tri in selection.triangles:
                 nodes = self.surface6[tri]
                 share = self.areas[tri] / 3.0
@@ -186,6 +193,32 @@ class Mesh:
                 for n in self.surface3[tri]:
                     weights[int(n)] = weights.get(int(n), 0.0) + share
         return weights
+
+    def element_faces(self, triangles):
+        """Map boundary triangles to `(element number, CalculiX face label)`.
+
+        `*DLOAD` needs element faces, not a list of nodes. A boundary triangle's
+        three corners identify exactly one solid face, so the mapping is done by
+        sorted corner ids rather than by hoping the two meshes are ordered the
+        same way.
+        """
+        tris = np.asarray(triangles, dtype=np.int64)
+        if tris.size == 0:
+            return []
+        corners = self.tets[:, :4].astype(np.int64)
+        base = np.int64(len(self.nodes) + 1)
+        marked = np.sort(self.surface3[tris], axis=1)
+        wanted = (marked[:, 0] * base + marked[:, 1]) * base + marked[:, 2]
+        found = {}
+        for face, (i, j, k) in enumerate(_TET_FACES, start=1):
+            tri = np.sort(corners[:, [i, j, k]], axis=1)
+            keys = (tri[:, 0] * base + tri[:, 1]) * base + tri[:, 2]
+            hits = np.flatnonzero(np.isin(keys, wanted))
+            for element in hits:
+                found.setdefault(int(keys[element]), (int(element) + 1, "S%d" % face))
+        if len(found) != len(np.unique(wanted)):
+            raise MeshError("could not match every loaded boundary triangle to a solid face")
+        return [found[key] for key in sorted(found)]
 
 
 # -- geometry builders ------------------------------------------------------
@@ -276,17 +309,25 @@ def _nodes_and_elements(gmsh):
     renumber = np.vectorize(lambda t: tag_to_index[int(t)], otypes=[np.int32])
     tets = renumber(tets)
 
+    # Keep the first- and second-order boundary triangles from the same element
+    # blocks. gmsh may return several blocks per type; taking the corners from
+    # one block and the midside nodes from another shifts every face index and
+    # turns a pressure load into an IndexError.
     stypes, _, snodes = gmsh.model.mesh.getElements(2)
-    surface3 = surface6 = None
+    tri6, tri3 = [], []
     for stype, conn in zip(stypes, snodes):
         arr = np.asarray(conn, dtype=np.int32)
         if stype == _TRI6:
-            surface6 = renumber(arr.reshape(-1, 6))
-            surface3 = surface6[:, :3]
-            break
-        if stype == _TRI3 and surface3 is None:
-            surface3 = renumber(arr.reshape(-1, 3))
-    if surface3 is None:
+            tri6.append(renumber(arr.reshape(-1, 6)))
+        elif stype == _TRI3:
+            tri3.append(renumber(arr.reshape(-1, 3)))
+    if tri6:
+        surface6 = np.vstack(tri6)
+        surface3 = surface6[:, :3]
+    elif tri3:
+        surface6 = None
+        surface3 = np.vstack(tri3)
+    else:
         raise MeshError("gmsh produced no boundary triangles")
 
     if order == 2:
@@ -310,7 +351,37 @@ def _tet10_permutation(nodes, first):
     return out
 
 
-def geometry_mesh(builder, size_mm, order=2):
+def _local_sizes(gmsh, refine, size_mm):
+    """Refine the mesh around picked points with a background size field.
+
+    A uniform mesh cannot resolve a stress concentration or a point where a
+    benchmark is read, so `refine` puts a ball of smaller elements around each
+    point and lets the size grow back to `size_mm` over `radius_mm`. Only the
+    ball's interior is refined; the rest of the part keeps the uniform size.
+    """
+    fields = []
+    for i, item in enumerate(refine, start=1):
+        gmsh.model.mesh.field.add("Ball", i)
+        gmsh.model.mesh.field.setNumber(i, "XCenter", item["point"][0])
+        gmsh.model.mesh.field.setNumber(i, "YCenter", item["point"][1])
+        gmsh.model.mesh.field.setNumber(i, "ZCenter", item["point"][2])
+        gmsh.model.mesh.field.setNumber(i, "Radius", item["radius_mm"])
+        gmsh.model.mesh.field.setNumber(i, "Thickness", item["radius_mm"])
+        gmsh.model.mesh.field.setNumber(i, "VIn", item["size_mm"])
+        gmsh.model.mesh.field.setNumber(i, "VOut", size_mm)
+        fields.append(i)
+    smallest = len(refine) + 1
+    gmsh.model.mesh.field.add("Min", smallest)
+    gmsh.model.mesh.field.setNumbers(smallest, "FieldsList", fields)
+    gmsh.model.mesh.field.setAsBackgroundMesh(smallest)
+    # The background field is the only size source; otherwise gmsh keeps the
+    # coarse size it inferred from the boundary curves.
+    gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+    gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
+    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+
+
+def geometry_mesh(builder, size_mm, order=2, refine=None):
     """Mesh the geometry `builder(gmsh)` builds at roughly `size_mm`."""
     size_mm = float(size_mm)
     if not (size_mm > 0) or not math.isfinite(size_mm):
@@ -319,17 +390,23 @@ def geometry_mesh(builder, size_mm, order=2):
 
     with GMSH_LOCK:
         # interruptible=False: the default installs a SIGINT handler, which is only
-        # allowed on the main thread. The worker meshes on request threads.
-        gmsh.initialize(interruptible=False)
+        # allowed on the main thread. The worker meshes on request threads. gmsh
+        # older than 4.11 has neither the flag nor isInitialized().
+        try:
+            gmsh.initialize(interruptible=False)
+        except TypeError:
+            gmsh.initialize()
         try:
             gmsh.option.setNumber("General.Terminal", 0)
-            if gmsh.isInitialized():
+            if getattr(gmsh, "isInitialized", lambda: True)():
                 gmsh.clear()
             gmsh.model.add("idris")
             builder(gmsh)
             gmsh.option.setNumber("Mesh.MeshSizeMax", size_mm)
             gmsh.option.setNumber("Mesh.MeshSizeMin", size_mm * 0.2)
             gmsh.option.setNumber("Mesh.ElementOrder", int(order))
+            if refine:
+                _local_sizes(gmsh, refine, size_mm)
             gmsh.option.setNumber("Mesh.Optimize", 1)
             gmsh.option.setNumber("Mesh.HighOrderOptimize", 1)
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)
