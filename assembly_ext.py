@@ -154,7 +154,7 @@ def stage_table(job: dict) -> list:
         "part_design": bool(parts) and len(designed) == len(parts),
         "joining_manufacturing": bool(plan.get("interfaces")) and bool(designed),
         "assembly_review": job.get("review") is not None,
-        "subassembly_review": job.get("review") is not None,
+        "subassembly_review": bool(job.get("subassemblies")),
         "simulation": False,                       # the assembly is not analysed as a system (NOT_CHECKED)
         "dfm": False,
         "outputs": job.get("status") == "done",
@@ -171,6 +171,122 @@ def stage_table(job: dict) -> list:
             state = "not_run"
         rows.append({"stage": name, "state": state})
     return rows
+
+
+# ------------------------------------------------------------------ rule C: sub-assembly checks
+# A big assembly is designed part by part, so the moment the parts of a sub-assembly are all done is the moment
+# that sub-assembly can be checked - before the rest of the product is designed on top of a fit nobody looked at.
+# A sub-assembly is a connected group of parts in the interface graph (two parts joined by an interface belong
+# together). The fit is checked from the numbers the plan itself states; interference and clearance in space are
+# reported as unavailable, because that needs the kernel in the browser.
+FIT_TOL_MM = 0.5
+
+
+def subassembly_groups(plan: dict) -> list:
+    """The sub-assemblies of a plan: connected groups of two or more parts through their interfaces."""
+    parts = [p for p in (plan or {}).get("parts") or [] if isinstance(p, dict) and p.get("id")]
+    ids = [p["id"] for p in parts]
+    parent = {i: i for i in ids}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for itf in plan.get("interfaces") or []:
+        pair = [str(x) for x in (itf.get("between") or [])][:2]
+        if len(pair) == 2 and pair[0] in parent and pair[1] in parent:
+            ra, rb = find(pair[0]), find(pair[1])
+            if ra != rb:
+                parent[rb] = ra
+    by_id = {p["id"]: p for p in parts}
+    groups = {}
+    for pid in ids:
+        groups.setdefault(find(pid), []).append(pid)
+    out = []
+    for members in groups.values():
+        if len(members) < 2:
+            continue                        # one part on its own is not a sub-assembly
+        group_interfaces = [x for x in plan.get("interfaces") or []
+                            if len([m for m in (x.get("between") or []) if m in members]) == 2]
+        out.append({"id": "sa_" + "_".join(sorted(members))[:60],
+                    "name": " + ".join(str(by_id[m].get("name") or m) for m in members)[:120],
+                    "parts": members, "interfaces": group_interfaces})
+    return out
+
+
+def _check_one(group: dict, by_id: dict) -> dict:
+    """One sub-assembly: are its parts done, do the shared sizes agree, and what still needs the kernel?"""
+    waiting = [m for m in group["parts"] if (by_id.get(m) or {}).get("status") not in ("done", "standard")]
+    if waiting:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.NEEDS_INPUT, endpoint="/assembly/job/<id>",
+                                       missing=[f"part {m} is not designed yet" for m in waiting]),
+                "checked_at": None,
+                "note": "a sub-assembly is checked as soon as all of its parts are done"}
+    numbers, uncompared, mismatches = [], [], []
+    for itf in group["interfaces"]:
+        pair = [str(x) for x in (itf.get("between") or [])][:2]
+        for k, want in (itf.get("params") or {}).items():
+            if not isinstance(want, (int, float)) or isinstance(want, bool):
+                continue
+            vals = [(m, ((by_id.get(m) or {}).get("dims") or {}).get(k)) for m in pair]
+            if any(v is None for _, v in vals):
+                # the plan states the size on the interface but not on both parts: it is reported, and the other
+                # interfaces of this sub-assembly can still be compared
+                uncompared.append(f"{k} is stated on the interface between {pair[0]} and {pair[1]} but not on both "
+                                  f"parts, so that fit was not compared")
+                continue
+            src = str((itf.get("param_sources") or {}).get(k) or "the request")
+            numbers.append({**rules.label_for(src, float(want), "mm"), "k": k,
+                            "between": pair})
+            for m, v in vals:
+                try:
+                    if abs(float(v) - float(want)) > FIT_TOL_MM:
+                        mismatches.append({"part": m, "k": k, "part_value": float(v), "interface_value": float(want),
+                                           "tol_mm": FIT_TOL_MM})
+                except (TypeError, ValueError):
+                    continue
+    if mismatches:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.RUNNING, numbers=numbers, endpoint="/assembly/job/<id>"),
+                "fit": "mismatch", "mismatches": mismatches, "uncompared": uncompared,
+                "geometry": rules.analysis_state(rules.UNAVAILABLE, endpoint="the CAD kernel in the browser",
+                                                 reason="interference and clearance need the built geometry, which "
+                                                        "runs in IDRIS Studio's browser"),
+                "checked_at": time.time()}
+    if not numbers and uncompared:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.NEEDS_INPUT, missing=uncompared, endpoint="/assembly/job/<id>"),
+                "fit": None, "uncompared": uncompared, "geometry": None, "checked_at": time.time()}
+    if not numbers:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.UNAVAILABLE, endpoint="/assembly/job/<id>",
+                                       reason="the interfaces of this sub-assembly state no size to compare"),
+                "fit": None, "uncompared": [], "geometry": None, "checked_at": time.time()}
+    return {**{k: group[k] for k in ("id", "name", "parts")},
+            **rules.analysis_state(rules.RUNNING, numbers=numbers, endpoint="/assembly/job/<id>"),
+            "fit": "ok", "mismatches": [], "uncompared": uncompared,
+            "geometry": rules.analysis_state(rules.UNAVAILABLE, endpoint="the CAD kernel in the browser",
+                                             reason="interference and clearance need the built geometry, which runs "
+                                                    "in IDRIS Studio's browser"),
+            "checked_at": time.time()}
+
+
+def check_subassemblies(plan: dict, parts: list) -> list:
+    """Check every sub-assembly whose parts are all finished, and say what waits. -> one row per group.
+
+    The sizes come from the plan's own part records (the slot only carries the status after design), so a fit is
+    compared against the numbers the plan stands on, not against a design that dropped them.
+    """
+    plan_by = {p.get("id"): p for p in (plan or {}).get("parts") or [] if isinstance(p, dict)}
+    slots = {p.get("id"): p for p in parts or [] if isinstance(p, dict)}
+    by_id = {}
+    for pid, pp in plan_by.items():
+        slot = slots.get(pid) or {}
+        by_id[pid] = {**pp, **{k: v for k, v in slot.items() if v is not None or k == "status"}}
+    return [_check_one(g, by_id) for g in subassembly_groups(plan)]
 
 
 def progress_of(job: dict) -> dict:
@@ -388,7 +504,13 @@ def review_of(job: dict) -> dict:
     skipped = list(job.get("skipped") or [])
     rows = [_part_review(job.get("plan") or {}, p) for p in job.get("parts") or []]
     blocked = [r["id"] for r in rows if r["rung"] == "failed" and r["id"] not in skipped]
-    return {"parts": rows, "blocked": blocked, "can_assemble": not blocked, "skipped": skipped,
+    subs = job.get("subassemblies") or []
+    # Only a fit that disagrees blocks the gate. A sub-assembly still waiting for a part, or one whose interface
+    # states no size, is reported in the review and does not stop an assembly the engineer already approved: the
+    # missing number is a question on the plan, not a wrong part.
+    blocked_by_sub = [s["id"] for s in subs if s.get("fit") == "mismatch"]
+    return {"parts": rows, "blocked": blocked, "subassemblies": subs, "blocked_by_subassembly": blocked_by_sub,
+            "can_assemble": not blocked and not blocked_by_sub, "skipped": skipped,
             "redesigns": job.get("redesigns") or [],
             "note": "No part is placed and the assembly is not built until this review is approved.",
             "how_to_continue": ("POST /assembly/job/<job_id>/review with action approve (add \"skip\": [part ids] "
@@ -404,6 +526,7 @@ def _job_public(job: dict) -> dict:
     return {"success": True, "job_id": job["id"], "status": job["status"], "request": job["request"],
             "plan": job["plan"], "parts": job["parts"], "assembly": job.get("assembly"),
             "review": job.get("review"), "skipped": job.get("skipped") or [],
+            "subassemblies": job.get("subassemblies") or [],
             "review_gate": bool(job.get("review_gate")),
             "events": job["events"][-40:], "elapsed_s": elapsed,
             "eta_s": round(len(remaining) * average_s(), 1), "seconds_per_part": average_s(),
@@ -431,6 +554,20 @@ def run_job(job: dict, designer=None, provider=None) -> None:
             """Rule C: a part is kept the moment it is designed, not at the end of a long assembly."""
             if _store_part(job.get("id"), part):
                 job["stored"] = int(job.get("stored") or 0) + 1
+            # Rule C: a sub-assembly is checked the moment all of its own parts are done, not at the end.
+            seen = job.setdefault("designed", {})
+            seen[part.get("id")] = part
+            rows = [{**p, "status": (seen.get(p.get("id")) or {}).get("status", "queued")}
+                    for p in job.get("plan", {}).get("parts") or [] if isinstance(p, dict)]
+            job["subassemblies"] = check_subassemblies(job.get("plan") or {}, rows)
+            for sub in job["subassemblies"]:
+                if sub.get("state") == rules.NEEDS_INPUT:
+                    continue                   # still waiting for its other parts
+                job["events"].append({"t": round(time.time(), 2), "step": "subassembly",
+                                      "message": (f"Sub-assembly {sub['name']}: "
+                                                  + ("fit ok" if sub.get("fit") == "ok" else
+                                                     "fit mismatch" if sub.get("fit") == "mismatch" else
+                                                     str(sub.get("reason") or "no size to compare")))[:200]})
 
         try:
             parts, asm = design_parts(job["plan"], designer, provider,

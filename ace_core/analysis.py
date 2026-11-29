@@ -128,7 +128,43 @@ def _error_text(env):
     return " ".join(str(e) for e in errs)
 
 
-def _runner(spec, payload):
+# ------------------------------------------------------------------ rule 6 (29 Nov 2026): analysis states
+# Every endpoint answers with exactly one of running / needs_input / unavailable. `running` is the vocabulary for a
+# run that produced numbers: the numbers travel with the source they were computed with. A run that did not happen
+# is `unavailable`, with the solver's own reason - it never appears as a pass.
+def analysis_block(base: str, res) -> dict | None:
+    """The rule-6 block for a finished result, or None when it produced no number to label."""
+    try:
+        import design_rules as R
+    except ImportError:
+        return None
+    res = res if isinstance(res, dict) else {}
+    summary = res.get("summary") if isinstance(res.get("summary"), dict) else {}
+    solver = str(res.get("solver_version") or res.get("solver") or "the solver")
+    nums = []
+    for key, unit in (("max_von_mises_mpa", "MPa"), ("critical_stress_mpa", "MPa"),
+                      ("min_safety_factor", "safety factor"), ("max_displacement_mm", "mm")):
+        if summary.get(key) is not None:
+            nums.append(R.label_number(summary[key], R.COMPUTED, standard=f"{solver}: {key}", unit=unit))
+    if not nums:
+        return None
+    try:
+        return R.analysis_state(R.RUNNING, numbers=nums, endpoint=f"POST {base}")
+    except (R.UnlabelledNumber, ValueError):
+        return None
+
+
+def unavailable_state(base: str, reason) -> dict:
+    """The rule-6 block for a run that did not happen: the solver's own reason, never a silent pass."""
+    text = str(reason or "").strip() or "the solver gave no reason"
+    try:
+        import design_rules as R
+        return R.analysis_state(R.UNAVAILABLE, reason=text, endpoint=f"POST {base}")
+    except Exception:
+        return {"state": "unavailable", "reason": text, "endpoint": f"POST {base}"}
+
+
+def _runner(spec, payload, base=""):
     # The UI may send the whole variant object (name, tag, scores, mass, ...). Keep only the
     # fields this solver understands and report the rest instead of rejecting the request.
     solver = registry.get(spec["solver"])
@@ -147,6 +183,9 @@ def _runner(spec, payload):
             return None, _error_text(env)
         res = spec["adapt"](env)
         res["solver_version"] = SOLVER_VERSION
+        block = analysis_block(base or str(spec.get("solver") or ""), res)
+        if block:
+            res["analysis"] = block
         if ignored:
             res["warnings"] = list(res.get("warnings", [])) + [f"Fields not used by this solver: {ignored}"]
         return res, None
@@ -161,14 +200,16 @@ def handle_post(path, payload):
     if not isinstance(payload, dict):
         return 400, {"success": False, "status": "failed", "error": "Request body must be a JSON object."}
     if "sync=1" in query:
-        res, err = _runner(spec, payload)(lambda *a, **k: None)
+        res, err = _runner(spec, payload, base)(lambda *a, **k: None)
         if err:
-            return 400, {"success": False, "status": "failed", "error": err}
+            return 400, {"success": False, "status": "failed", "error": err,
+                         "analysis": unavailable_state(base, err)}
         return 200, {"success": True, "status": "done", "result": res}
-    job_id = jobs.submit(base, _runner(spec, payload))
+    job_id = jobs.submit(base, _runner(spec, payload, base))
     if job_id is None:
         return 503, {"success": False, "status": "failed",
-                     "error": "The solver queue is full. Please retry in a minute."}
+                     "error": "The solver queue is full. Please retry in a minute.",
+                     "analysis": unavailable_state(base, "the solver queue is full")}
     return 202, {"success": True, "status": "queued", "job_id": job_id, "stage": "Queued", "progress": 0.0}
 
 
@@ -185,7 +226,11 @@ def handle_get(path):
                     "stage": j.get("stage"), "progress": j.get("progress")}
             if j["status"] == "done":
                 body["result"] = j["result"]
+                block = (j["result"] or {}).get("analysis") if isinstance(j["result"], dict) else None
+                if block:
+                    body["analysis"] = block
             if j["status"] == "failed":
                 body["error"] = j.get("error")
+                body["analysis"] = unavailable_state(prefix, j.get("error"))
             return 200, body
     return None
