@@ -587,6 +587,34 @@ def _user_block(message: str, context: dict | None) -> str:
     return "\n\n".join(parts)
 
 
+def budget() -> tuple:
+    """(total budget in seconds or None, per-call cap or None) for one design.
+
+    Arya's rules of 29 Nov 2026: design work has no time limit. Both limits are therefore off unless an operator
+    sets them, and the only guard left is the provider call's own stall watchdog (llm.stall_s). A positive value
+    still works, so a small deployment can keep its own ceiling.
+    """
+    def _f(name):
+        try:
+            v = float(os.environ.get(name, "") or 0)
+        except ValueError:
+            return None
+        return v if v > 0 else None
+    return _f("IDRIS_CAD_BUDGET_S"), _f("IDRIS_CAD_CALL_S")
+
+
+def _call_cap(left, per_call, slots_after):
+    """The limit for one provider call: None when the design has no limit and no cap was set."""
+    if left is None:
+        return per_call
+    room = left - 2
+    if per_call:
+        room = min(room, per_call)
+    if slots_after:
+        room = min(room, max(25.0, 0.6 * left))
+    return room
+
+
 def generate(message: str, context: dict | None = None, provider: str | None = None,
              reply_language: str | None = None) -> dict:
     """-> {ok, cad?, answer, attempts, read_by}. Raises llm.LLMError only when no AI is configured."""
@@ -606,11 +634,11 @@ def generate(message: str, context: dict | None = None, provider: str | None = N
     lang = "en" if (reply_language or default_language()) == "en" else "auto"
     system, user = _system(lang, full_msg), _user_block(message, ctx)
     attempts = []
-    max_tokens = int(os.environ.get("IDRIS_CAD_MAX_TOKENS", "8000"))
+    max_tokens = int(os.environ.get("IDRIS_CAD_MAX_TOKENS", "16000"))
     import time
     t_start = time.time()
-    deadline = t_start + float(os.environ.get("IDRIS_CAD_BUDGET_S", "85"))
-    per_call = float(os.environ.get("IDRIS_CAD_CALL_S", "45"))
+    budget_s, per_call = budget()
+    deadline = (t_start + budget_s) if budget_s else None
     slots = [(p, m) for p in cands for m in llm.cad_models_for(p)]
     busy = []                                 # models that answered "overloaded" (HTTP 429/503): asked once more at the end
 
@@ -618,16 +646,18 @@ def generate(message: str, context: dict | None = None, provider: str | None = N
         """One model: a call, plus one retry when the static check rejects the answer. -> result dict or None."""
         retry_note = ""
         for round_ in (0, 1):
-            left = deadline - time.time()
-            if left < 12:
+            left = None if deadline is None else deadline - time.time()
+            if left is not None and left < 12:
                 attempts.append({"provider": prov, "model": model, "error": "skipped: time budget used up"})
                 return None
             # leave time for the models still waiting: no single call may eat the whole budget
-            cap = min(left - 2, per_call) if not slots_after else min(left - 2, per_call, max(25.0, 0.6 * left))
+            cap = _call_cap(left, per_call, slots_after)
             t0 = time.time()
             try:
+                # timeout 0 = a design call: no total limit, streaming, adaptive thinking for Claude (rule 8)
                 text, used = llm.call_provider(f"{prov}:{model}", system, user + retry_note + extra, max_tokens,
-                                              timeout=cap)
+                                              timeout=(cap if cap else 0),
+                                              thinking=("high" if prov == "claude" else None))
             except llm.LLMError as e:
                 attempts.append({"provider": prov, "model": model, "error": str(e), "http": e.http,
                                  "seconds": round(time.time() - t0, 1)})
@@ -685,7 +715,7 @@ def generate(message: str, context: dict | None = None, provider: str | None = N
         if got:
             return research_round(got, prov, model, len(slots) - i - 1)
     for i, (prov, model) in enumerate(list(busy)):       # second chance for overloaded models, while time is left
-        if deadline - time.time() < 15:
+        if deadline is not None and deadline - time.time() < 15:
             break
         time.sleep(float(os.environ.get("IDRIS_LLM_RETRY_SLEEP", "1.5")))
         got = ask(prov, model, 0)

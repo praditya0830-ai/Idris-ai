@@ -39,9 +39,10 @@ def _cad_bad():
 
 
 # ------------------------------------------------------------------ G1: the limits are the loose ones
-def test_the_default_limits_are_the_loose_g_ones():
-    assert dj.setting("IDRIS_CAD_CALL_S") == 120
-    assert dj.setting("IDRIS_PART_BUDGET_S") == 600
+def test_the_default_limits_keep_no_design_time_limit():
+    """Arya's rules of 29 Nov 2026: 0 means "no limit"; only an operator's positive value stops a design."""
+    assert dj.setting("IDRIS_CAD_CALL_S") == 0
+    assert dj.setting("IDRIS_PART_BUDGET_S") == 0
     assert dj.setting("IDRIS_CAD_MAX_LINES") == 200
     assert dj.setting("IDRIS_DESIGN_ROUNDS") == 4
 

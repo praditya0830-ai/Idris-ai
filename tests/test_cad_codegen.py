@@ -18,7 +18,7 @@ def _fake(monkeypatch, answers):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     monkeypatch.setenv("IDRIS_CAD_ORDER", "gemini")
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, **kw):
         calls.append(user)
         a = answers[min(len(calls) - 1, len(answers) - 1)]
         return (a if isinstance(a, str) else json.dumps(a)), "gemini-test"
@@ -174,7 +174,7 @@ def test_gearbox_reader_gets_english_rule(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     monkeypatch.setenv("IDRIS_LLM_ORDER", "gemini")
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, **kw):
         seen["user"] = user
         return json.dumps({"intent": "set_params", "params": {"gear_ratio": 8}, "answer": "Ratio 8.", "language": "id"}), "g"
     monkeypatch.setattr(llm, "call_provider", fake)
@@ -234,7 +234,7 @@ def test_slow_first_ai_falls_through_to_next_and_reports_all(monkeypatch):
     monkeypatch.setenv("IDRIS_CAD_ORDER", "gemini,nvidia")
     timeouts = []
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, **kw):
         timeouts.append(timeout)
         if prov.startswith("gemini"):
             raise llm.LLMError("could not reach the AI provider (TimeoutError)")
@@ -257,7 +257,7 @@ def test_busy_gemini_falls_to_next_model_then_second_chance(monkeypatch):
     monkeypatch.setenv("IDRIS_LLM_RETRY_SLEEP", "0")
     seen = []
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, **kw):
         seen.append(prov)
         if prov == "gemini:g-a":
             raise llm.LLMError("provider returned HTTP 503: high demand", http=503)
@@ -269,7 +269,7 @@ def test_busy_gemini_falls_to_next_model_then_second_chance(monkeypatch):
     seen.clear()
     state = {"n": 0}
 
-    def flaky(prov, system, user, max_tokens=500, timeout=None):
+    def flaky(prov, system, user, max_tokens=500, timeout=None, **kw):
         seen.append(prov)
         state["n"] += 1
         if state["n"] <= 2:
@@ -286,7 +286,7 @@ def test_all_busy_message_blames_the_service_not_the_sentence(monkeypatch):
     monkeypatch.setenv("IDRIS_CAD_ORDER", "gemini,nvidia")
     monkeypatch.setenv("IDRIS_LLM_RETRY_SLEEP", "0")
 
-    def down(prov, system, user, max_tokens=500, timeout=None):
+    def down(prov, system, user, max_tokens=500, timeout=None, **kw):
         if prov.startswith("gemini"):
             raise llm.LLMError("provider returned HTTP 503: high demand", http=503)
         raise llm.LLMError("could not reach the AI provider (TimeoutError)")
@@ -402,7 +402,7 @@ def test_concepts_are_written_in_parallel_and_keep_the_user_sizes(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     monkeypatch.setenv("IDRIS_CAD_ORDER", "claude")
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, **kw):
         with lock:
             seen.append(user)
         if "THIS concept: Broken" in user:

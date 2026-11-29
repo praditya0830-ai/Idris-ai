@@ -146,7 +146,7 @@ def test_follow_up_about_an_open_part_reaches_the_ai_with_that_part(monkeypatch)
     raw = {**RAW, "requirements": {"loads": [{"force_N": [0, 0, -19.62], "where": {"plane": "x", "side": "max"}}],
                                    "supports": [{"where": {"plane": "x", "side": "min"}}]}}
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, **kw):
         seen["user"], seen["system"] = user, system
         return json.dumps(raw), "g"
     import llm
