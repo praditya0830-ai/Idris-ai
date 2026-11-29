@@ -33,6 +33,9 @@ _TRI3, _TRI6, _TET4, _TET10 = 2, 9, 4, 11
 # Abaqus/CalculiX C3D10 edge order: 12, 23, 31, 14, 24, 34 (1-based corners).
 _C3D10_EDGES = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3))
 
+# CalculiX tet face labels, in the order S1..S4 / F1..F4 (verified with ccx 2.24).
+_TET_FACES = ((0, 1, 2), (0, 1, 3), (1, 2, 3), (0, 2, 3))
+
 
 class MeshError(ValueError):
     """Geometry or meshing failed; the message is shown to the engineer."""
@@ -161,6 +164,39 @@ class Mesh:
                 adj.setdefault(t, set()).update(x for x in tris if x != t)
         self._adj = adj
         return adj
+
+    # -- heat transfer ------------------------------------------------------
+    def element_faces(self, triangles):
+        """[(element, CalculiX face label)] for the picked boundary triangles.
+
+        CalculiX puts a surface flux (`*DFLUX, S<n>`) and a film condition
+        (`*FILM, F<n>`) on an *element face*, not on a node set, so a picked face
+        has to be resolved back to the tets that own it. The label is the tet's
+        local face number, which was measured against CalculiX 2.24 rather than
+        assumed: on a single C3D4/C3D10 tet, S1 puts the flux on nodes 1-2-3,
+        S2 on 1-2-4, S3 on 2-3-4 and S4 on 1-3-4 (the Abaqus order).
+        """
+        corners = self.tets[:, :4]
+        if getattr(self, "_corner_tets", None) is None:
+            index = {}
+            for e, tet in enumerate(corners):
+                for n in tet:
+                    index.setdefault(int(n), []).append(e)
+            self._corner_tets = index
+        out = []
+        for t in triangles:
+            a, b, c = (int(n) for n in self.surface3[t])
+            wanted = {a, b, c}
+            for e in self._corner_tets.get(a, ()):
+                tet = corners[e]
+                for f, (i, j, k) in enumerate(_TET_FACES):
+                    if {int(tet[i]), int(tet[j]), int(tet[k])} == wanted:
+                        out.append((e, f + 1))
+                        break
+                else:
+                    continue
+                break
+        return out
 
     # -- loads -------------------------------------------------------------
     def traction_weights(self, selection):
