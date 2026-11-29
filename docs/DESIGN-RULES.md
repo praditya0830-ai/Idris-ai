@@ -106,4 +106,5 @@ simulation panel). Historical reference only.
 | 6 analysis states | `design_rules.analysis_state` | the three states exist and are checked; endpoints adopt them as they are touched |
 | A, B, C stage plans | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the job still runs the older plan/code/build list |
 | 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | done in PR #48: no total limit, streaming, adaptive thinking with effort high, 5-minute stall watchdog retried once, class-based estimates (the Studio shows them in its own PR) |
-| 4, 5, 7 | existing flows | unchanged by these rules and not regressed here |
+| 4 build first, ask alongside | `brief.build_decision`, `assumed_size`, `main._chat_brief` | done: a clear product with a stated or source-backed size is built now, and the questions it still has travel beside the result as chips (`brief_questions`). IDRIS asks before building only for an unclear product, a size no source gives, and a human-safety load nobody stated. An assumed number carries its source in Arya's order (research URL, then an IDRIS table, then a named handbook) |
+| 5, 7 | existing flows | unchanged by these rules and not regressed here |
