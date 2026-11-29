@@ -112,11 +112,12 @@ NUMBERS: use only numbers the engineer wrote or that appear in the CONTEXT block
 
 
 class LLMError(Exception):
-    def __init__(self, msg, status=502, attempts=None, http=None):
+    def __init__(self, msg, status=502, attempts=None, http=None, stalled=False):
         super().__init__(msg)
         self.status = status
         self.http = http                        # upstream HTTP status, if any
         self.attempts = attempts or []          # [{"provider":..., "error":...}] when several providers were tried
+        self.stalled = stalled                  # the connection went quiet: reported, and retried once
 
 
 _KEYLIKE = re.compile(r"[A-Za-z0-9_\-]{4,}\*{3,}[A-Za-z0-9]{2,}|(?:sk-|AIza)[A-Za-z0-9_\-]{6,}")
@@ -332,23 +333,22 @@ def parse_part(message: str, provider=None) -> dict:
     raise LLMError(attempts[-1]["error"], 502, attempts)
 
 
-def call_provider(provider: str, system: str, user: str, max_tokens: int = 500, timeout: float | None = None) -> tuple:
+def call_provider(provider: str, system: str, user: str, max_tokens: int = 500, timeout: float | None = None,
+                  thinking: str | None = None) -> tuple:
     """Returns (text, model_used). Per model: one quick retry on overload (503/429/500); then the next model.
     'provider:model' = exactly that model, one call, no retry (the caller schedules retries itself)."""
     if ":" in provider:
         provider, model = provider.split(":", 1)
         if not os.environ.get(KEY_ENV[provider]):
             raise LLMError(f"{provider} is not configured on the server", 503)
-        return (_call_one(provider, model, system, user, max_tokens, timeout) if timeout
-                else _call_one(provider, model, system, user, max_tokens)), model
+        return _ask(provider, model, system, user, max_tokens, timeout, thinking), model
     if not os.environ.get(KEY_ENV[provider]):
         raise LLMError(f"{provider} is not configured on the server", 503)
     last = None
     for model in models_for(provider):
         for attempt in (0, 1):
             try:
-                return (_call_one(provider, model, system, user, max_tokens, timeout) if timeout
-                        else _call_one(provider, model, system, user, max_tokens)), model
+                return _ask(provider, model, system, user, max_tokens, timeout, thinking), model
             except LLMError as e:
                 last = e
                 if e.http in (429, 500, 503) and attempt == 0:
@@ -358,15 +358,115 @@ def call_provider(provider: str, system: str, user: str, max_tokens: int = 500, 
     raise last
 
 
+# ---------------------------------------------------------------- design calls (rule 8: no design time limit)
+STALL_ENV = "IDRIS_LLM_STALL_S"
+DEFAULT_STALL_S = 300.0            # five minutes with no data; a stalled connection, not a design limit
+CLAUDE_MAX_TOKENS = 128000         # the model's own maximum
+
+
+def stall_s() -> float:
+    """How long a design call may go without a byte before it is treated as a stalled connection."""
+    try:
+        v = float(os.environ.get(STALL_ENV, "") or DEFAULT_STALL_S)
+    except ValueError:
+        return DEFAULT_STALL_S
+    return v if v > 0 else DEFAULT_STALL_S
+
+
+def _claude_thinking(level: str | None) -> dict | None:
+    """Adaptive thinking with an effort level, never budget_tokens (the newer models reject it with HTTP 400)."""
+    return {"type": "adaptive", "effort": str(level)} if level else None
+
+
+def _sse_text(event: dict) -> list:
+    """The text pieces in one Anthropic streaming event. Pure, so the parser is tested without a network."""
+    if not isinstance(event, dict):
+        return []
+    if event.get("type") == "error":
+        raise LLMError("the provider stopped the stream: "
+                       + str((event.get("error") or {}).get("message"))[:200])
+    if event.get("type") == "content_block_delta":
+        d = event.get("delta") or {}
+        if d.get("type") == "text_delta" and d.get("text"):
+            return [d["text"]]
+    return []
+
+
+def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: str, model: str) -> str:
+    """A long answer, read as it arrives. No total limit: the only timeout is the silence between two events."""
+    import ai_budget
+    why = ai_budget.gate()
+    if why:
+        raise LLMError(why, 429)
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
+    pieces: list = []
+    try:
+        with urllib.request.urlopen(req, timeout=stall) as r:
+            for raw in r:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                payload = line[5:].strip()
+                if payload == "[DONE]":
+                    break
+                try:
+                    ev = json.loads(payload)
+                except ValueError:
+                    continue
+                pieces.extend(_sse_text(ev))
+    except urllib.error.HTTPError as e:
+        ai_budget.record(url, body)
+        detail = redact(" ".join(e.read().decode(errors="replace").split()))[:220]
+        raise LLMError(f"provider returned HTTP {e.code}: {detail}", http=e.code)
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        ai_budget.record(url, body)
+        raise LLMError(f"no data from {provider} for {stall:g} s: the connection stalled. The design has no time "
+                       f"limit, so this is a connection problem, not a cut-off ({type(e).__name__})", stalled=True)
+    text = "".join(pieces)
+    if not text.strip():
+        raise LLMError(f"empty answer from {provider} ({model}, streaming)")
+    ai_budget.record(url, body, {"content": [{"type": "text", "text": text}]})
+    _note(provider, model, "stream")
+    return text
+
+
+def _ask(provider, model, system, user, max_tokens, timeout=None, thinking=None) -> str:
+    """One model, honouring the caller's limit.
+
+    timeout=None keeps the old default (25 s). timeout=0 is the design call: no total limit, streaming, and a
+    stalled connection retried once before it is reported.
+    """
+    if timeout == 0:
+        for attempt in (0, 1):
+            try:
+                return _call_one(provider, model, system, user, max_tokens, 0, thinking)
+            except LLMError as e:
+                if e.stalled and attempt == 0:
+                    continue
+                raise
+    if thinking:
+        return _call_one(provider, model, system, user, max_tokens, timeout, thinking)
+    return (_call_one(provider, model, system, user, max_tokens, timeout) if timeout
+            else _call_one(provider, model, system, user, max_tokens))
+
+
 def _call_one(provider: str, model: str, system: str, user: str, max_tokens: int = 500,
-              timeout: float | None = None) -> str:
+              timeout: float | None = None, thinking: str | None = None) -> str:
     key = os.environ.get(KEY_ENV[provider])
-    t = timeout or 25.0
+    design = timeout == 0                 # rule 8: no total limit, only a stalled connection
+    t = stall_s() if design else (timeout or 25.0)
     if provider == "claude":
         base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
-        d = _post_t(base + "/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                  {"model": model, "max_tokens": max_tokens, "temperature": 0, "system": system,
-                   "messages": [{"role": "user", "content": user}]}, timeout=t)
+        headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+        body = {"model": model, "max_tokens": min(int(max_tokens), CLAUDE_MAX_TOKENS), "temperature": 0,
+                "system": system, "messages": [{"role": "user", "content": user}]}
+        th = _claude_thinking(thinking)
+        if th:
+            body["thinking"] = th
+        if design:
+            body["stream"] = True
+            return _claude_stream(base + "/v1/messages", headers, body, t, provider, model)
+        d = _post_t(base + "/v1/messages", headers, body, timeout=t)
         _note(provider, model, d.get("stop_reason"))
         return "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
     if provider == "gemini":

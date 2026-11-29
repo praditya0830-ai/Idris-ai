@@ -16,7 +16,6 @@ caller's kernel/FEA numbers, and every limit carries its source.
 """
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import os
 import re
@@ -26,8 +25,10 @@ import time
 from ace_core import jobs
 from physics import dfm_rules
 
-# Bagian G1: loose defaults, so quality is not limited by the old 85 s / 45 s / 80-line budget.
-DEFAULTS = {"IDRIS_CAD_CALL_S": 120.0, "IDRIS_PART_BUDGET_S": 600.0,
+# Arya's rules of 29 Nov 2026: a design has no time limit. Both time defaults are 0, which means "no limit"; an
+# operator can still set a positive value, and the only guard left is the provider call's stall watchdog
+# (llm.stall_s). The line and round defaults stay finite, because those are about answer size, not design time.
+DEFAULTS = {"IDRIS_CAD_CALL_S": 0.0, "IDRIS_PART_BUDGET_S": 0.0,
             "IDRIS_CAD_MAX_LINES": 200.0, "IDRIS_DESIGN_ROUNDS": 4.0}
 STEPS = ("plan", "code", "build", "measure", "dfm", "review", "fea", "repair")
 
@@ -58,24 +59,6 @@ def setting(name: str) -> float:
         return DEFAULTS[name]
 
 
-@contextlib.contextmanager
-def _call_budget():
-    """Bagian G1: one AI call gets more room than the old 45 s default, for this call only.
-
-    cad_codegen reads IDRIS_CAD_CALL_S at call time, so the job lifts the default around the call and puts the
-    environment back afterwards: an operator's own value still wins, and nothing else in the process sees it.
-    """
-    key = "IDRIS_CAD_CALL_S"
-    if key in os.environ:
-        yield
-        return
-    os.environ[key] = str(int(DEFAULTS["IDRIS_CAD_CALL_S"]))
-    try:
-        yield
-    finally:
-        os.environ.pop(key, None)
-
-
 def average_design_s() -> float:
     """Running average of a finished design, or 60 s before the first one (G1/E4b: an estimate, not a promise)."""
     with _LOCK:
@@ -83,12 +66,37 @@ def average_design_s() -> float:
     return round(sum(done) / len(done), 1) if done else 60.0
 
 
+# Rule 8: the estimate is information, never a limit. Without measured history the initial ranges Arya set are used.
+ESTIMATE_CLASSES = (("simple", 1.0, 3.0), ("moderately complex", 5.0, 15.0), ("very complex", 20.0, 60.0))
+
+
+def complexity_for(parts: int = 1) -> str:
+    """The three classes of rule 8, from how many parts the design needs (1 / 2-5 / more than 5)."""
+    n = max(1, int(parts or 1))
+    return "simple" if n == 1 else ("moderately complex" if n <= 5 else "very complex")
+
+
 def estimate_s(unique_parts: int = 1, standard_parts: int = 0) -> dict:
-    """What to tell the engineer before starting: parts to design x measured average, standard parts are free."""
-    per = average_design_s()
+    """What to tell the engineer before starting: a class, a range in minutes, and no limit at all.
+
+    The range comes from finished designs when there are any (`basis: measured`), and otherwise from the initial
+    ranges: 1-3 minutes simple, 5-15 moderately complex, 20-60 very complex.
+    """
     unique_parts = max(0, int(unique_parts or 0))
-    return {"parts_to_design": unique_parts, "standard_parts": max(0, int(standard_parts or 0)),
-            "per_part_s": per, "estimate_s": round(unique_parts * per, 1)}
+    standard_parts = max(0, int(standard_parts or 0))
+    cls = complexity_for(unique_parts + standard_parts)
+    low, high = next((lo, hi) for name, lo, hi in ESTIMATE_CLASSES if name == cls)
+    per = average_design_s()
+    with _LOCK:
+        measured = bool(_DURATIONS)
+    if measured:
+        low = high = round(per * max(1, unique_parts) / 60.0, 1)
+    return {"parts_to_design": unique_parts, "standard_parts": standard_parts, "per_part_s": per,
+            "estimate_s": round(unique_parts * per, 1), "class": cls,
+            "minutes_low": low, "minutes_high": high, "limit": None,
+            "basis": "measured designs" if measured else "initial range (no design measured yet)",
+            "message": (f"This design is {cls}. Estimated about {low:g}-{high:g} minutes, so the result is "
+                        f"accurate. You can keep working; I'll show each step.")}
 
 
 # ------------------------------------------------------------------ browser feedback (item 8)
@@ -401,11 +409,11 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
           source="IDRIS design job")
 
     for rnd in range(1, rounds + 1):
-        if time.time() - start > budget:
+        if budget > 0 and time.time() - start > budget:
+            # only an operator's explicit budget can stop a design (rule 8); the default is no limit
             event("code", status="fail", message=f"the {budget:g} s budget was used up before round {rnd}")
             break
-        with _call_budget():
-            got = cad_fn(msg_for_ai, ctx, provider)
+        got = cad_fn(msg_for_ai, ctx, provider)
         cad = got.get("cad") if isinstance(got, dict) else None
         if not cad or not got.get("ok"):
             message = str((got or {}).get("answer") or "the AI could not write code that builds")[:300]
