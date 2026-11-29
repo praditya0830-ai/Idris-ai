@@ -184,18 +184,34 @@ GEAR_WORDS = ("gearbox", "roda gigi", "reducer", "gear ratio", "rasio", "ratio",
               "varian", "variant", "getriebe", "przekładnia", "drehmoment", "moment obrotowy")
 
 
+# The gear words that keep a message in the gearbox flow: a gearbox is named, so the part reader stays out of it.
+GEAR_STRONG = ("gearbox", "gear ratio", "roda gigi", "reducer", "getriebe", "przekładnia", "moment obrotowy",
+               "drehmoment")
+
+
 def looks_like_object_request(message: str, has_gearbox: bool = False) -> bool:
     m = " " + (message or "").lower() + " "
-    if any(w in m for w in GEAR_WORDS):
-        return False
+    gearish = any(w in m for w in GEAR_WORDS)
+    # "the" is an article, not an edit: "design an enclosure with the removable lid" is a design request, and a
+    # word list that reads it as an edit refused real briefs. A real edit still matches its own word (thicker,
+    # change, ganti, ...).
     edit = re.search(r"(?<!\w)(lebih|kurang|more|less|change|ubah|ganti|naikkan|turunkan|tambah|kurangi|it|itu|ini|"
-                     r"the|thicker|thinner|tebal|tipis)(?!\w)", m)
+                     r"thicker|thinner|tebal|tipis)(?!\w)", m)
     verb = any(re.search(rf"(?<!\w){v}(?!\w)", m) for v in DESIGN_VERBS)
     # long words may sit inside compounds (German "Handyhalter"); short ones must be whole words ("pot" != "potong")
     noun = any(re.search(re.escape(w) if len(w) >= 6 else rf"(?<!\w){re.escape(w)}(?!\w)", m) for w in OBJECT_WORDS)
     if has_gearbox:
         # a gearbox is open: "make the cover thicker" / "ganti seal" talk about it; only "design a new X" is new
         return bool(noun and verb and not edit)
+    if any(w in m for w in GEAR_STRONG):
+        # a gearbox is named: that flow keeps the message (it reads power, ratio and speeds, not a part)
+        return False
+    if gearish:
+        # A weak gear word (torque, rpm, ratio) does not veto a design (Arya, 29 Nov 2026: no keyword veto).
+        # "design a bracket, check the torque on the screws" names its object, so it is a design; "berapa torsi
+        # baut M10" names no object and no design verb, so it stays with the bench. With a gearbox open, only
+        # "design a new X" is new.
+        return bool(noun and not edit)
     if noun:
         return True
     # "buatkan aku design X": a design verb with no gearbox words is a free-form object request,

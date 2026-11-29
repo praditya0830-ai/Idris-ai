@@ -1,0 +1,172 @@
+"""Item F/H: the five fixed briefs (design_acceptance.PROMPTS) pass the design flow end to end.
+
+Arya's review of 29 Nov 2026 says the CI gate is the most important item, so this file is the gate's content. It
+never calls a provider or the network: the search, the concept list and the concept writer are injected, and what is
+checked is what the flow does around them - the reader says `design`, the six stages run in order from real events,
+a part gets five variants, every number is labelled, no material is replaced by S235 on its own, and no design brief
+is refused or asked for a closed mesh.
+
+The live equivalent (real model, real research, time and tokens per stage) is `tools/run_live.py`; it is not run in
+CI because it spends the account's AI budget.
+"""
+import json
+
+import cad_codegen
+import cad_router
+import design_acceptance as acc
+import design_flow as flow
+import design_job as dj
+import design_rules as R
+
+
+def _rows(query, count):
+    return ([{"title": "L bracket in a machine frame", "url": "https://example.org/l-bracket",
+              "snippet": "A laser cut L bracket, sheet metal, bent on a press brake, 6 mm thick, bolted joint.",
+              "thumbnail": ""},
+             {"title": "Gusseted bracket", "url": "https://example.org/gusset",
+              "snippet": "MIG welded steel bracket with a gusset, 3 mm wall.", "thumbnail": ""}][:count], None)
+
+
+def _patch(monkeypatch):
+    def concepts_for(msg, count, provider=None):
+        return [{"name": f"Shape {i}", "idea": "a distinct construction"} for i in range(count)]
+
+    def generate_concepts(message, concepts, provider=None, reply_language=None, deadline=None):
+        return {"ok": True, "read_by": "fake", "answer": "", "requested": len(concepts),
+                "written": len(concepts),
+                "concepts": [{"name": c["name"], "idea": c["idea"], "ok": True,
+                              "cad": {"title": c["name"], "code": "return { body };", "process": "cnc",
+                                      "material": "aluminium",
+                                      "params": [{"k": "t", "value": 3.0, "wall": True, "label": "wall"}]},
+                              "answer": "", "error": None} for c in concepts]}
+
+    monkeypatch.setattr(cad_router, "concepts_for", concepts_for)
+    monkeypatch.setattr(cad_codegen, "generate_concepts", generate_concepts)
+
+
+def _run(prompt, **kw):
+    return flow.run(prompt, searcher=_rows, **kw)
+
+
+# ------------------------------------------------------------------ the five briefs, one by one
+def test_uji_01_to_05_are_read_as_design_and_run_the_six_stages_in_order(monkeypatch):
+    _patch(monkeypatch)
+    for name, prompt in acc.PROMPTS:
+        res = _run(prompt)
+        s = acc.summary(res)
+        assert s["intent"] == "design", (name, s["intent"])
+        assert s["stage_order"] == s["planned_stages"], (name, s["stage_order"])
+        assert [s["stages"][x] for x in s["planned_stages"][:-1]] == ["done"] * 5, (name, s["stages"])
+        assert s["stages"]["show_and_choose"] == "waiting", (name, s["stages"])
+
+
+def test_every_brief_gets_five_variants(monkeypatch):
+    _patch(monkeypatch)
+    for name, prompt in acc.PROMPTS:
+        res = _run(prompt)
+        assert res["variant_count"] == R.variants_for(R.RULE_PART) == 5, name
+        assert len(res["variants"]) == 5, name
+
+
+def test_every_number_carries_its_label(monkeypatch):
+    _patch(monkeypatch)
+    for name, prompt in acc.PROMPTS:
+        res = _run(prompt)
+        assert res["numbers"], (name, "a brief with sizes must produce numbers")
+        assert acc.unlabelled_numbers(res) == [], (name, acc.unlabelled_numbers(res))
+        for n in acc.all_numbers(res):
+            assert n.get("label") in (R.GIVEN, R.COMPUTED, R.ASSUMED), (name, n)
+            assert n.get("source") or n.get("standard"), (name, "a labelled number also says where it came from", n)
+
+
+def test_no_brief_is_refused_and_none_asks_for_a_closed_mesh(monkeypatch):
+    _patch(monkeypatch)
+    for name, prompt in acc.PROMPTS:
+        res = _run(prompt)
+        assert acc.refusals(res) == [], (name, acc.refusals(res))
+        assert res["variants"], (name, "the brief produced no variant")
+
+
+def test_no_material_is_replaced_by_s235_on_its_own(monkeypatch):
+    _patch(monkeypatch)
+    for name, prompt in acc.PROMPTS:
+        res = _run(prompt)
+        assert not acc.silent_material(res, prompt), (name, "S235 appeared although the engineer did not write it")
+        read = res["read"]
+        assert read.get("material") is not None or read.get("material_text") is not None or "PA12" in prompt, \
+            (name, "an unknown material is kept as written, never swapped for a default")
+
+
+def test_a_brief_with_feasibility_words_still_runs_every_stage(monkeypatch):
+    """Uji 04 carries FEA, stress and torque: the old keyword veto would have sent it to the bench."""
+    _patch(monkeypatch)
+    prompt = dict(acc.PROMPTS)["uji-04"]
+    res = _run(prompt)
+    assert res["read"]["intent"] == "design"
+    assert acc.stage_order(res) == list(R.PART_STAGES)
+    assert not acc.refusals(res)
+
+
+# ------------------------------------------------------------------ the job takes the same pipeline
+def test_the_design_job_runs_the_same_pipeline_for_uji_01(monkeypatch):
+    _patch(monkeypatch)
+    dj._STORE.clear()
+    prompt = dict(acc.PROMPTS)["uji-01"]
+    res = dj.run(prompt, searcher=_rows, job_id="acc-01")
+    st = dj.status("acc-01")
+    assert res["rule"] == R.RULE_PART and res["variant_count"] == 5
+    assert st["result"]["variants"] and len(st["result"]["variants"]) == 5
+    assert [e["stage"] for e in st["events"] if e.get("stage")][:1] == ["read"]
+    stages = [row["stage"] for row in st["result"]["stages"] if row["state"] != "not_run"]
+    assert stages == list(R.PART_STAGES), stages
+    assert acc.unlabelled_numbers(st["result"]) == []
+    dj._STORE.clear()
+
+
+# ------------------------------------------------------------------ the gate itself
+def test_the_gate_job_is_named_and_runs_the_acceptance_tests():
+    """Item H: the CI job exists, is called design-flow-acceptance, and runs the five briefs."""
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    gate = root / ".github" / "workflows" / "design-flow-acceptance.yml"
+    ready = root / "ci" / "design-flow-acceptance.yml"
+    # the job lives in ci/ until a token with the `workflow` scope can move it; both places are the same file
+    wf = gate if gate.exists() else ready
+    assert wf.exists(), "the design-flow-acceptance job is part of the repository"
+    text = wf.read_text(encoding="utf-8")
+    assert "design-flow-acceptance" in text
+    assert "tests/test_design_flow_acceptance.py" in text and "tests/test_design_keywords.py" in text
+    for path in ("main.py", "cad_router.py", "design_job.py", "design_rules.py", "feature_recipe.py",
+                 "design_ladder.py", "llm.py", "colleague.py"):
+        assert path in text, f"a PR touching {path} runs the gate"
+    rules_md = (pathlib.Path(__file__).resolve().parent.parent / "docs" / "DESIGN-RULES.md")
+    assert "design-flow-acceptance" in rules_md.read_text(encoding="utf-8"), \
+        "the docs say the gate must be green before merge"
+
+
+def test_the_live_runner_records_time_and_tokens_per_stage_without_estimating():
+    from tools import run_live
+
+    box = {"stage": None, "in": 0, "out": 0, "calls": 0, "reported": 0}
+    stages = run_live._Stages(box)
+    stages({"stage": "read", "step": "plan", "status": "running", "t": 0.0})
+    box.update({"in": 120, "out": 30, "calls": 1})          # the AI call inside `read`
+    stages({"stage": "read", "step": "plan", "status": "pass", "t": 0.4})
+    stages({"stage": "research", "step": "research", "status": "running", "t": 0.4})
+    box.update({"in": 220, "out": 60, "calls": 2})          # the AI call inside `research`
+    stages({"stage": "research", "step": "research", "status": "pass", "t": 1.9})
+    rows = {r["stage"]: r for r in stages.report(list(R.PART_STAGES))}
+    assert rows["read"]["seconds"] == 0.4 and rows["read"]["tokens_in"] == 120
+    assert rows["research"]["seconds"] == 1.5
+    assert rows["research"]["tokens_in"] == 100 and rows["research"]["tokens_out"] == 30
+    assert rows["research"]["ai_calls"] == 1
+    assert rows["variants"]["state"] == "not_run" and rows["variants"]["seconds"] is None, \
+        "a stage that did not run is not_run with no number, never a zero that looks measured"
+
+
+def test_the_prompts_and_the_answers_are_plain_data():
+    assert len(acc.PROMPTS) == 5 and [n for n, _ in acc.PROMPTS] == ["uji-01", "uji-02", "uji-03", "uji-04", "uji-05"]
+    for name, prompt in acc.PROMPTS:
+        assert "mm" in prompt, name
+    assert acc.summary({})["stage_order"] == [] and acc.summary({})["variant_count"] is None
+    assert json.dumps(acc.summary({}))  # the report is serialisable

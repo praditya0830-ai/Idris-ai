@@ -108,3 +108,27 @@ simulation panel). Historical reference only.
 | B, C stage plans in the assembly job | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the assembly job still runs its older part list, and its own stage report is the next PR |
 | 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | done in PR #48: no total limit, streaming, adaptive thinking with effort high, 5-minute stall watchdog retried once, class-based estimates (the Studio shows them in its own PR) |
 | 4, 5, 7 | existing flows | unchanged by these rules and not regressed here |
+
+## The design-flow-acceptance gate (mandatory before merge)
+
+The workflow file `ci/design-flow-acceptance.yml` (move it to `.github/workflows/design-flow-acceptance.yml`) runs
+the five fixed briefs of `design_acceptance.py`
+(Uji 01-05) through rule A's pipeline, with the search, the concept list and the writer injected, so no key and no
+spend are needed. It runs on every pull request that touches `main.py`, `cad_router.py`, `design_job.py`,
+`design_rules.py`, `design_flow.py`, `feature_recipe.py`, `design_ladder.py`, `llm.py` or `colleague.py`.
+
+**A pull request that touches those files is not merged while `design-flow-acceptance` is red.** The job checks, for
+every brief: the reader says `design`; read, research, calculate, concept, variants and show_and_choose appear in that
+order from the events that really ran; a part gets five variants; every number carries given / computed / assumed; no
+material is replaced by S235 on its own; and no brief is refused or asked for a closed mesh. It also runs
+`tests/test_design_keywords.py`, the regression that keeps the keyword veto from coming back (a brief mentioning FEA,
+stress, torque, rpm or ratio is still a design; a gearbox request keeps its own flow).
+
+Branch protection has to list this job as a required check for the rule to bind: a workflow can only run, it cannot
+stop a merge on its own.
+
+The live half is `tools/run_live.py`: the same five briefs against the real model and the real search, writing the
+seconds and the provider-reported tokens of every stage to `rounds_data/acceptance-live-*.json`. It spends the
+account's AI budget, so it is run by a person before a release, never in CI. A stage that did not run is written as
+`not_run` with null numbers, and a token count of 0 means the provider did not report usage, not that the call was
+free.
