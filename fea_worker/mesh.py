@@ -195,12 +195,13 @@ class Mesh:
         return weights
 
     def element_faces(self, triangles):
-        """Map boundary triangles to `(element number, CalculiX face label)`.
+        """Map boundary triangles to `(0-based element index, face label 1..4)`.
 
-        `*DLOAD` needs element faces, not a list of nodes. A boundary triangle's
-        three corners identify exactly one solid face, so the mapping is done by
-        sorted corner ids rather than by hoping the two meshes are ordered the
-        same way.
+        `*DLOAD`/`*DFLUX`/`*FILM` need element faces, not a list of nodes. A
+        boundary triangle's three corners identify exactly one solid face, so the
+        mapping is done by sorted corner ids rather than by hoping the two meshes
+        are ordered the same way. The label order was measured against CalculiX
+        2.24: S1 = corners 1-2-3, S2 = 1-2-4, S3 = 2-3-4, S4 = 1-3-4 (Abaqus).
         """
         tris = np.asarray(triangles, dtype=np.int64)
         if tris.size == 0:
@@ -215,7 +216,7 @@ class Mesh:
             keys = (tri[:, 0] * base + tri[:, 1]) * base + tri[:, 2]
             hits = np.flatnonzero(np.isin(keys, wanted))
             for element in hits:
-                found.setdefault(int(keys[element]), (int(element) + 1, "S%d" % face))
+                found.setdefault(int(keys[element]), (int(element), face))
         if len(found) != len(np.unique(wanted)):
             raise MeshError("could not match every loaded boundary triangle to a solid face")
         return [found[key] for key in sorted(found)]

@@ -98,6 +98,20 @@ def static_analysis(payload):
     return (code if code != 200 else 400), {"deployed": True, "ok": False, **body}
 
 
+def thermal_analysis(payload):
+    """POST /fea/thermal on the worker: steady conduction, flux, film, generation.
+
+    Same contract as `static_analysis`: an undeployed worker is a 200 with
+    `deployed: false` and the reason the Studio shows next to a greyed button.
+    """
+    code, body = _call("/fea/thermal", payload or {}, timeout=RUN_TIMEOUT_S)
+    if body.get("deployed") is False:
+        return 200, {"deployed": False, "ok": False, "reason": body.get("reason", NOT_DEPLOYED)}
+    if code == 200 and body.get("ok", True):
+        return 200, {"deployed": True, "ok": True, **body}
+    return (code if code != 200 else 400), {"deployed": True, "ok": False, **body}
+
+
 def handle_get(path):
     """Routes served under /fea3d/* (GET)."""
     base = path.split("?")[0].rstrip("/")
@@ -113,4 +127,6 @@ def handle_post(path, payload):
     base = path.split("?")[0].rstrip("/")
     if base == "/fea3d/static":
         return static_analysis(payload)
+    if base == "/fea3d/thermal":
+        return thermal_analysis(payload)
     return None

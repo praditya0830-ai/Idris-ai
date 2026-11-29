@@ -50,7 +50,7 @@ def write_static(path, mesh, material, constraints, loads, pressures=None,
         surfaces.append((name, pressure))
         lines.append("*SURFACE, NAME=%s, TYPE=ELEMENT" % name)
         for element, face in pressure["faces"]:
-            lines.append("%d, %s" % (int(element), face))
+            lines.append("%d, S%d" % (int(element) + 1, int(face)))
 
     names = []
     for k, constraint in enumerate(constraints, start=1):
@@ -92,3 +92,76 @@ def write_static(path, mesh, material, constraints, loads, pressures=None,
 
 def deck_path(workdir, name="job"):
     return os.path.join(workdir, name + ".inp")
+
+
+def write_thermal(path, mesh, conductivity, fixed, flux_groups, film_groups, generation=None,
+                  title="IDRIS thermal steady"):
+    """Write a `*HEAT TRANSFER, STEADY STATE` deck.
+
+    `fixed` is `[{"nodes": [...], "value_c": float}]` (dof 11 is temperature).
+    `flux_groups` is `[(face_label, [element, ...], mW_per_mm2)]` and
+    `film_groups` is `[(face_label, [element, ...], sink_c, mW_per_mm2K)]`:
+    CalculiX puts both on an *element face*, so the caller resolves the picked
+    surface back to elements first (see `Mesh.element_faces`).
+    """
+    element_type = "C3D10" if mesh.order == 2 else "C3D4"
+    lines = ["*HEADING", title, "** written by the IDRIS FEA worker", "*NODE, NSET=NALL"]
+    for i, (x, y, z) in enumerate(mesh.nodes, start=1):
+        lines.append("%d, %s, %s, %s" % (i, _fmt(x), _fmt(y), _fmt(z)))
+
+    lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % element_type)
+    for i, element in enumerate(mesh.tets, start=1):
+        nodes = [int(n) + 1 for n in element]
+        lines.append("%d, %s" % (i, ", ".join(str(n) for n in nodes)))
+
+    names = []
+    for k, item in enumerate(fixed, start=1):
+        name = "NFIX%d" % k
+        names.append((name, item["value_c"]))
+        lines.append("*NSET, NSET=%s" % name)
+        for chunk in _chunks(int(n) + 1 for n in item["nodes"]):
+            lines.append(", ".join(str(n) for n in chunk))
+
+    flux_sets = []
+    for k, group in enumerate(flux_groups, start=1):
+        name = "EFLUX%d" % k
+        flux_sets.append((name, group))
+        lines.append("*ELSET, ELSET=%s" % name)
+        for chunk in _chunks(int(e) + 1 for e in group[1]):
+            lines.append(", ".join(str(e) for e in chunk))
+
+    film_sets = []
+    for k, group in enumerate(film_groups, start=1):
+        name = "EFILM%d" % k
+        film_sets.append((name, group))
+        lines.append("*ELSET, ELSET=%s" % name)
+        for chunk in _chunks(int(e) + 1 for e in group[1]):
+            lines.append(", ".join(str(e) for e in chunk))
+
+    lines += [
+        "*MATERIAL, NAME=MAT",
+        "*CONDUCTIVITY",
+        _fmt(conductivity),
+        "*SOLID SECTION, ELSET=EALL, MATERIAL=MAT",
+        "*STEP",
+        "*HEAT TRANSFER, STEADY STATE",
+        "*BOUNDARY",
+    ]
+    for name, value in names:
+        lines.append("%s, 11, 11, %s" % (name, _fmt(value)))
+
+    if flux_groups:
+        lines.append("*DFLUX")
+        for name, (label, _elements, value) in flux_sets:
+            lines.append("%s, S%d, %s" % (name, int(label), _fmt(value)))
+    if film_groups:
+        lines.append("*FILM")
+        for name, (label, _elements, sink, h) in film_sets:
+            lines.append("%s, F%d, %s, %s" % (name, int(label), _fmt(sink), _fmt(h)))
+    if generation is not None:
+        lines += ["*DFLUX", "EALL, BF, %s" % _fmt(generation)]
+
+    lines += ["*NODE FILE", "NT, RFL", "*END STEP"]
+    with open(path, "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return path

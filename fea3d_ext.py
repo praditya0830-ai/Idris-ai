@@ -1,13 +1,13 @@
-"""POST /fea3d/static: the 3D FEA worker, reached through the route hook.
+"""POST /fea3d/static and /fea3d/thermal: the 3D FEA worker, through the hook.
 
 `fea3d.py` owns the client (timeouts, token handling, the reason string when the
-worker is not deployed). This module only registers the route with `http_ext`, so
+worker is not deployed). This module only registers the routes with `http_ext`, so
 the section never has to edit main.py's POST allowlist — the same pattern
 `assembly_ext` and `report_ext` use.
 """
 from __future__ import annotations
 
-POST_ROUTES = ("/fea3d/static",)
+POST_ROUTES = ("/fea3d/static", "/fea3d/thermal")
 
 
 def handle_post(base, params):

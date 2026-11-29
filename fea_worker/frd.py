@@ -60,7 +60,8 @@ def parse(path):
             except ValueError:
                 break
         # CalculiX lists ALL (the magnitude) as a component but does not print it,
-        # so a record may hold one value fewer than there are components.
+        # so a record may hold one value fewer than there are components. A
+        # single-component set (NDTEMP, RFL) is one value, not three.
         if len(values) >= min(3, len(components)):
             current["values"][node] = values
     if not datasets:
@@ -90,6 +91,31 @@ def stress(datasets):
     if not block:
         raise FrdError("the .frd file has no STRESS dataset")
     return {node: values[:6] for node, values in block["values"].items()}
+
+
+def temperature(datasets):
+    """node -> temperature from NDTEMP, or {} when the run was not thermal.
+
+    CalculiX names the nodal temperature dataset `NDTEMP` (the input keyword is
+    `NT`, which is what you ask for in `*NODE FILE`).
+    """
+    block = datasets.get("NDTEMP") or datasets.get("NT")
+    if not block:
+        return {}
+    return {node: values[0] for node, values in block["values"].items() if values}
+
+
+def heat_flux_reactions(datasets):
+    """node -> heat flow from RFL, or {} when it was not requested.
+
+    Positive means heat flowing into the node from the element; the sum over a
+    fixed-temperature node is the heat the support carried away, which is what
+    the thermal energy balance checks.
+    """
+    block = datasets.get("RFL") or datasets.get("FLUX")
+    if not block:
+        return {}
+    return {node: values[0] for node, values in block["values"].items() if values}
 
 
 def von_mises(components):

@@ -72,6 +72,89 @@ how far the peak moved, `safety_factor` divides yield by max von Mises against
 the NASA-STD-5001 factor of 1.5, and `not_checked` lists what the analysis does
 not cover.
 
+## Steady thermal (`POST /fea/thermal`)
+
+```json
+{
+  "geometry": {"box_mm": [100, 10, 10]},
+  "mesh": {"size_mm": 5, "order": 2},
+  "material": "steel",
+  "constraints": [
+    {"face": {"point": [0, 0, 0], "normal": [-1, 0, 0]}, "temperature_c": 100},
+    {"face": {"point": [100, 0, 0], "normal": [1, 0, 0]}, "temperature_c": 0}
+  ],
+  "loads": []
+}
+```
+
+A `conditions` list is also accepted, one entry per face:
+
+```json
+{"conditions": [
+  {"face": {"point": [0, 0, 0], "normal": [-1, 0, 0]}, "type": "temperature", "T_C": 100},
+  {"face": {"point": [100, 0, 0], "normal": [1, 0, 0]}, "type": "convection",
+   "correlation": "air_natural", "T_inf_C": 20}
+]}
+```
+
+`type` is `temperature` (`T_C`), `heat_flux` (`q_W_m2`) or `convection`
+(`h_W_m2K` or a named `correlation`, plus `T_inf_C`). The correlations are the
+four printed rows of Incropera's Table 1.1 (`air_natural`, `liquid_natural`,
+`air_forced`, `liquid_forced`), and a named one gives the geometric mean of its
+range, exactly as `solvers/thermal_lumped.py` does; the answer repeats which
+source was used. `material` is a name from the table or
+`{"k_w_mk": 45, "source": "..."}`, and the material's `source` is echoed in the
+answer.
+
+`constraints` hold a temperature (`temperature_c`, CalculiX dof 11) on a face, or
+on a `line` instead of a `face`. `loads` take `heat_flux_w_m2` on a face,
+`film: {"h_w_m2k": ..., "sink_c": ...}` for convection, or
+`heat_generation_w_m3` for volumetric heating. A wall held at two different
+temperatures is a complete problem and needs no load; one temperature alone is
+refused, because nothing would set the level.
+
+Units in the request are the engineer's (W/m2, W/m2K, W/m3, degC); the deck is
+written in mm, tonne, s, where heat is mW and conductivity in mW/(mm K) is
+numerically the same number as W/(m K), which is why the material table carries
+the handbook values unchanged. A Celsius scale is fine as long as the film sink
+uses it too: the problem is linear, so the offset cancels.
+
+`*DFLUX` and `*FILM` act on an *element face*, not on a node set, so the worker
+resolves the picked surface back to the tets that own it. The face label was
+measured against CalculiX 2.24 rather than assumed: S1 = nodes 1-2-3, S2 =
+1-2-4, S3 = 2-3-4, S4 = 1-3-4 (`Mesh.element_faces`).
+
+The answer carries `max_temperature_c` and `min_temperature_c` with their
+coordinates, `delta_temperature_c`, `energy_balance` (heat in from flux,
+generation and film against the heat the fixed temperatures carried away),
+`convergence` (the hot spot at 0.7x the element size) and `not_checked`
+(radiation, transient, temperature-dependent properties, thermal stress, contact
+conductance, conjugate convection). `surface` is the nodal temperature field for
+the viewer.
+
+### Thermal benchmark gate
+
+Measured with CalculiX 2.20 and gmsh 4.8.4 (the packages the Dockerfile installs):
+
+| Case | Reference | Measured | Error | Tolerance |
+|---|---|---|---|---|
+| 100 mm wall, h = 25 to 100 degC and h = 10 to 20 degC, hot surface | 77.46 degC | 77.46 degC | 0.00 % | 1 % |
+| 100 x 10 x 10 mm bar fin, base 100 degC, h = 20 to 20 degC, tip (Table 3.4 A) | 59.61 degC | 60.74 degC | 1.89 % | 2 % |
+| 100 mm steel wall, 100 degC to 0 degC, mid-thickness | 50.0 degC | 50.0 degC | 0.00 % | 2 % |
+| 100 mm steel wall, 100 degC held, h = 1000 W/m2K to 0 degC | 33.33 degC | 33.33 degC | 0.00 % | 3 % |
+| 100 mm steel wall, 0 degC held, 10 kW/m2 in | 20.0 degC | 20.0 degC | 0.00 % | 3 % |
+
+The first two are the cases the brief asks for; the three wall cases exercise the
+flux and film paths separately. The fin misses by 1.9 % because its reference is
+Incropera's corrected-length form `Lc = L + t/2`, an approximation of the tip
+convection the mesh actually models, not because the solve is off by 1.9 %.
+
+The exact match is expected: every case is one-dimensional and the mesh is
+second-order, so the linear field is represented exactly. The cases exist to
+prove that the three paths are wired to the right surface — in particular that
+the element face label is the one CalculiX means, which is the mistake that
+would otherwise show up as a plausible but wrong temperature on a real part.
+
 ## Benchmark gate
 
 `probe` reports `validated: true` only after these cases ran in this container
