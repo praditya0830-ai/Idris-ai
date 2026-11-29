@@ -105,5 +105,5 @@ simulation panel). Historical reference only.
 | 3 number labels | `design_rules.label_number`, `unlabelled` | the label contract exists and refuses an unproven number; wiring every report to it is follow-up work |
 | 6 analysis states | `design_rules.analysis_state` | the three states exist and are checked; endpoints adopt them as they are touched |
 | A, B, C stage plans | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the job still runs the older plan/code/build list |
-| 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | follow-up PR: design calls without a total limit, adaptive thinking, stall watchdog, class-based estimates |
+| 8 no time limit | `llm.py`, `cad_codegen.py`, `design_job.py` | done in PR #48: no total limit, streaming, adaptive thinking with effort high, 5-minute stall watchdog retried once, class-based estimates (the Studio shows them in its own PR) |
 | 4, 5, 7 | existing flows | unchanged by these rules and not regressed here |
