@@ -461,6 +461,45 @@ def _cantilever(cfg):
             "elements": int(len(result.mesh.tets))}
 
 
+def _cantilever_root_stress(cfg):
+    """Bending stress at x = L/2, not at the clamp.
+
+    A point load on a fixed end makes the stress singular there, so a value read at
+    x = 0 measures the mesh, not the beam. Half a length away the beam solution is
+    smooth and beam theory is the right reference: sigma = M(x) * c / I with
+    M(x) = F * (L - x). The mesh is 2.5 mm because at 5 mm the second-order tets
+    read 4.5 % high (the 3D block is stiffer than the beam near the load).
+    """
+    L, W, H, E, F = 100.0, 10.0, 10.0, 210000.0, 1000.0
+    inertia = W * H ** 3 / 12.0
+    c = H / 2.0
+    x = L / 2.0
+    reference = F * (L - x) * c / inertia
+    spec = {
+        "builder": meshing.box_builder(L, W, H),
+        "material": {"name": "benchmark steel", "E_mpa": E, "nu": 0.3},
+        "constraints": [{"selector": _node_selector(lambda p: p[:, 0] < 1e-6, "the fixed end"),
+                         "dofs": [1, 2, 3]}],
+        "loads": [{"selector": _node_selector(lambda p: p[:, 0] > L - 1e-6, "the free end"),
+                   "force_n": np.array([0.0, -F, 0.0])}],
+        "order": 2, "yield_mpa": None, "fos_required": FOS_REQUIRED,
+    }
+    size = 2.5
+    workdir = tempfile.mkdtemp(prefix="idris-bench-")
+    try:
+        result = _solve(spec, size, cfg, workdir)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    nodes = result.mesh.nodes
+    band = np.where(np.abs(nodes[:, 0] - x) < size * 0.55)[0]
+    outer = [int(n) for n in band if abs(abs(nodes[n][2]) - c) < 1.0 and int(n) in result.stress]
+    if not outer:
+        raise ValueError("no outer-fibre node was found at x = L/2")
+    measured = float(max(abs(result.stress[n][0]) for n in outer))
+    return {"measured": measured, "reference": reference, "unit": "MPa",
+            "elements": int(len(result.mesh.tets)), "mesh_mm": size}
+
+
 def _tension(cfg):
     L, W, H, F = 100.0, 10.0, 10.0, 10000.0
     reference = F / (W * H)
@@ -537,12 +576,17 @@ def _le10(cfg):
             "elements": int(len(result.mesh.tets)), "node": node}
 
 
+# Tolerances come from the specification, not from what the mesh happens to give:
+# 0.5 % for a uniaxial bar, 2 % for a tip deflection, 3 % for a bending stress and
+# 3 % for NAFEMS LE10. A case that misses its own tolerance stays false.
 BENCHMARKS = (
-    ("cantilever_tip_deflection", _cantilever, 3.0,
+    ("cantilever_tip_deflection", _cantilever, 2.0,
      "100 x 10 x 10 mm steel cantilever, 1000 N at the tip, PL^3/3EI"),
-    ("bar_tension_stress", _tension, 3.0,
+    ("bar_tension_stress", _tension, 0.5,
      "100 x 10 x 10 mm bar, 10 kN, P/A = 100 MPa"),
-    ("nafems_le10", _le10, 10.0,
+    ("cantilever_root_stress", _cantilever_root_stress, 3.0,
+     "sigma_xx at x = L/2 on the outer fibre, M(x) c / I with M = F (L - x)"),
+    ("nafems_le10", _le10, 3.0,
      "NAFEMS LE10 thick plate, 1 MPa, sigma_yy at D = -5.38 MPa"),
 )
 
