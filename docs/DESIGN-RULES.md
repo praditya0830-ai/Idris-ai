@@ -20,6 +20,10 @@ Three flows, one shared base: **part design**, **mini assembly (2-5 parts)**, **
      engineer may change.
 
    An unlabelled number is not allowed, and no number is invented without a source.
+   - A material is named or it is not. `materials.py` knows the standard designations and equivalents
+     (X5CrNi18-10 = 1.4301, 42CrMo4 = 1.7225, AlMgSi1 F31 = EN AW-6082 T6, S235JRG1, S355J0, Inconel 718 =
+     UNS N07718) with their source. A material IDRIS cannot name is never replaced by S235 or PLA: it keeps the
+     engineer's words, and its density and strength stay unknown (in the engine and in the Studio).
 4. **Build first, ask alongside.** A question never replaces the result. IDRIS asks before building only when the
    product itself is unclear, or when a load with human safety behind it was not mentioned - and even then it
    offers a default assumption.
