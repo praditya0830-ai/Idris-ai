@@ -68,6 +68,63 @@ how far the peak moved, `safety_factor` divides yield by max von Mises against
 the NASA-STD-5001 factor of 1.5, and `not_checked` lists what the analysis does
 not cover.
 
+## Steady thermal (`POST /fea/thermal`)
+
+```json
+{
+  "geometry": {"box_mm": [100, 10, 10]},
+  "mesh": {"size_mm": 5, "order": 2},
+  "material": "steel",
+  "constraints": [
+    {"face": {"point": [0, 0, 0], "normal": [-1, 0, 0]}, "temperature_c": 100},
+    {"face": {"point": [100, 0, 0], "normal": [1, 0, 0]}, "temperature_c": 0}
+  ],
+  "loads": []
+}
+```
+
+`constraints` hold a temperature (`temperature_c`, CalculiX dof 11) on a face, or
+on a `line` instead of a `face`. `loads` take `heat_flux_w_m2` on a face,
+`film: {"h_w_m2k": ..., "sink_c": ...}` for convection, or
+`heat_generation_w_m3` for volumetric heating. A wall held at two different
+temperatures is a complete problem and needs no load; one temperature alone is
+refused, because nothing would set the level.
+
+Units in the request are the engineer's (W/m2, W/m2K, W/m3, degC); the deck is
+written in mm, tonne, s, where heat is mW and conductivity in mW/(mm K) is
+numerically the same number as W/(m K), which is why the material table carries
+the handbook values unchanged. A Celsius scale is fine as long as the film sink
+uses it too: the problem is linear, so the offset cancels.
+
+`*DFLUX` and `*FILM` act on an *element face*, not on a node set, so the worker
+resolves the picked surface back to the tets that own it. The face label was
+measured against CalculiX 2.24 rather than assumed: S1 = nodes 1-2-3, S2 =
+1-2-4, S3 = 2-3-4, S4 = 1-3-4 (`Mesh.element_faces`).
+
+The answer carries `max_temperature_c` and `min_temperature_c` with their
+coordinates, `delta_temperature_c`, `energy_balance` (heat in from flux,
+generation and film against the heat the fixed temperatures carried away),
+`convergence` (the hot spot at 0.7x the element size) and `not_checked`
+(radiation, transient, temperature-dependent properties, thermal stress, contact
+conductance, conjugate convection). `surface` is the nodal temperature field for
+the viewer.
+
+### Thermal benchmark gate
+
+Measured here with CalculiX 2.24 and gmsh 4.15.2:
+
+| Case | Reference | Measured | Error | Tolerance |
+|---|---|---|---|---|
+| 100 mm steel wall, 100 degC to 0 degC, mid-thickness | 50.0 degC | 50.0 degC | 0.00 % | 2 % |
+| 100 mm steel wall, 100 degC held, h = 1000 W/m2K to 0 degC | 33.33 degC | 33.33 degC | 0.00 % | 3 % |
+| 100 mm steel wall, 0 degC held, 10 kW/m2 in | 20.0 degC | 20.0 degC | 0.00 % | 3 % |
+
+The exact match is expected: every case is one-dimensional and the mesh is
+second-order, so the linear field is represented exactly. The cases exist to
+prove that the three paths are wired to the right surface — in particular that
+the element face label is the one CalculiX means, which is the mistake that
+would otherwise show up as a plausible but wrong temperature on a real part.
+
 ## Benchmark gate
 
 `probe` reports `validated: true` only after these cases ran in this container
