@@ -229,33 +229,56 @@ def _design_door_wins(cad_ctx, gear_ctx, is_prim, is_obj) -> bool:
     return bool(cad_ctx or (not gear_ctx and not is_prim and is_obj))
 
 
-def _ask_concept_count(routed) -> dict:
-    """The question before any code is written (UI v66 B): the number of concepts, not a design yet.
-
-    It is answered without an AI code call, so asking costs nothing; the router already read the sentence.
-    """
-    return {"success": True, "intent": "discuss", "actions": [], "params": {}, "rejected": [], "select": None,
-            "compare": None, "cad": None, "concepts": [], "provider": None, "route": routed,
-            "answer": "How many concepts should I design?",
-            "ask": {"k": "concept_count", "options": list(CONCEPT_OPTIONS), "default": 3}}
-
-
 def _concept_decision(routed, ctx, concept_count) -> str:
-    """What a message that would write CAD code must do about concepts (UI v66 B).
+    """What a message that would write CAD code must do (rule A, Arya's design-flow task of 30 Nov 2026).
 
-    -> "ask" (how many concepts?), "job" (n >= 5, written in the background), "concepts" (write n now) or "cad"
-    (the one-design path). Only a FRESH free design is asked: a follow-up (`pending_cad`), a repair (`cad_error`)
-    and a change to the open part (`current_cad`) are about the design that is already there, and a library,
-    primitive, gearbox, assembly or other route never carries concepts.
+    -> "job" (rule A runs in the background: read -> research -> calculate -> concept -> variants -> show_and_choose)
+    or "cad" (the one-design/feature path).
+
+    A FRESH part design is a job, always: the engineer's brief must not be answered with a concept question and must
+    not be written as one design inside the ~85 s chat request, which is what the old chat doors did. The concept count no longer decides the door: rule A's default is five, and an
+    explicit `concept_count` (3/5/7/10) only changes how many variants the job writes.
+
+    "cad" stays for the work that is about the design already open - a follow-up (`pending_cad`), a repair
+    (`cad_error`) and a small change to the open part (`current_cad`, "make the holes M10") - and for every route
+    that is not a fresh free design. `IDRIS_CONCEPTS=0` keeps the one-design path for an operator who wants it.
     """
     free = bool(routed and routed.get("route") == "free_design")
     ctx = ctx if isinstance(ctx, dict) else {}
     design_open = any(isinstance(ctx.get(k), dict) for k in ("cad_error", "pending_cad", "current_cad"))
     if not (free and not design_open and _concepts_on()):
         return "cad"
-    if concept_count is None:
-        return "ask"
-    return "job" if int(concept_count) >= 5 else "concepts"
+    return "job"
+
+
+def _design_job_reply(msg: str, ctx, provider=None, concept_count=None) -> dict | None:
+    """Rule A's chat door: start the design job and return the reply the Studio polls.
+
+    -> the chat payload, or None when the design queue is full (the route then answers 503). The payload names
+    the route `design_job`, the job, the six stages and the estimate, so the Studio can draw the stage bar from
+    the moment the engineer presses enter - no chip and no second question.
+    """
+    import design_job as _dj
+    # Rule A shows 3/5/7/10 variants; a count outside that list is not a reason to refuse the brief, so the job
+    # takes rule A's default instead of failing here.
+    count = int(concept_count) if concept_count in CONCEPT_OPTIONS else None
+    job_id = _dj.submit(msg, context=ctx, provider=provider, concept_count=count)
+    if job_id is None:
+        return None
+    planned = _dj.plan(1, count)
+    est = _dj.estimate_s(1, 0)
+    return {"success": True, "intent": "discuss", "actions": [], "params": {}, "rejected": [], "select": None,
+            "compare": None, "cad": None, "concepts": [], "route": "design_job",
+            "read_by": "the design router (a part brief)", "job_id": job_id, "status": "queued",
+            "poll": f"/design/job/{job_id}", "plan": planned, "stages": planned.get("stages"),
+            "stage_count": planned.get("stage_count"),
+            "concept_count": planned.get("variants_per_part"),
+            "concept_options": list(CONCEPT_OPTIONS), "concept_default": 5,
+            "estimate": est, "eta_s": est.get("estimate_s"),
+            "answer": ("Rule A runs this brief as a job: " + " -> ".join(planned.get("stages") or []) + ". "
+                       + str(est.get("message") or "") + " "
+                       + f"{planned.get('variants_per_part')} variants will be shown for you to choose; nothing "
+                         "is built or checked until your browser does it.")}
 
 
 def _fault(e: Exception) -> str:
@@ -903,8 +926,13 @@ class Handler(BaseHTTPRequestHandler):
                              "eta_s": (est or {}).get("eta_s"), "not_checked": not_checked}}
 
     def _chat_cad(self, msg: str, ctx, provider=None, reply_language=None) -> dict:
-        """Non-gearbox object -> CAD the browser builds. v0.43: the design ladder features -> code -> failed
-        report (design_ladder.py); a failed part says what went wrong instead of showing an unlabelled box.
+        """One part in the chat reply: the design ladder features -> hybrid -> code -> failed report.
+
+        Since 30 Nov 2026 this is the EDIT door, not the design door: a fresh part brief goes to rule A's job
+        (`_concept_decision` -> "job"), and _chat_cad answers a change to the part that is already open ("make the
+        holes M10"), a repair, or a labelled fallback when the job cannot be started. It is therefore not cut by
+        the old 85 s HTTP budget: a design has no time limit (rule 8), and the only guard left is the provider's
+        stall watchdog in `llm`.
 
         UI v65: `context.shape_family` is checked here too, so every door that writes CAD code with a context
         (`/chat`, `/cad/try`) reads the same contract and the answer always says what happened to the hint.
@@ -921,15 +949,11 @@ class Handler(BaseHTTPRequestHandler):
                 ctx["part_spec"] = spec
         base = {"success": True, "intent": "discuss", "actions": [], "params": {}, "rejected": [], "select": None,
                 "compare": None}
-        try:
-            budget = float(os.environ.get("IDRIS_CAD_BUDGET_S", "85"))
-        except (TypeError, ValueError):
-            budget = 85.0
-        # Review item 1: the ladder shares one budget with the HTTP limit. Without a deadline a full design
-        # (~85 s) plus the simplified one could reach ~170 s and the Studio showed "chat failed".
+        # Rule 8: no deadline on a design path. The 85 s value this used to read from the environment cut a real
+        # design in half; the only limit now is the stall watchdog of one provider call.
         # v0.43 (design ladder): features -> code -> an honest failure report. A failed part carries NO design
         # geometry; the old envelope is only `preview_cad`, labelled "failed preview", and never a result.
-        r = design_ladder.design(msg, ctx, provider, reply_language, deadline=time.time() + budget)
+        r = design_ladder.design(msg, ctx, provider, reply_language, deadline=None)
         cad = r.get("cad")
         has_geom = bool(isinstance(cad, dict) and (cad.get("code") or cad.get("feature_tree")))
         fidelity = r.get("fidelity") if has_geom else None
@@ -944,37 +968,6 @@ class Handler(BaseHTTPRequestHandler):
                 "validated": bool(r.get("validated")), "target_check": r.get("target_check"),
                 "shape_family": _shape_family_reply(ctx),          # UI v65: accepted, or why it was dropped
                 "not_checked": r.get("not_checked") or []}
-
-    def _chat_concepts(self, msg: str, concepts: list, provider=None, reply_language=None, count=None) -> dict:
-        """Like the gearbox flow: several design concepts at once, each a full `cad` the browser builds and checks.
-
-        UI v66 B: `count` concepts (1-10). When the router proposed fewer than asked, it is asked once more with
-        the number, so seven cards are seven shapes and not three repeated. The /chat time budget is shared: a
-        concept it cannot reach comes back `ok: false` with the reason, not silently missing.
-        """
-        import cad_codegen
-        import cad_router
-        n = int(count or 0) or max(2, min(cad_codegen.CONCEPT_MAX, len(concepts) or 3))
-        if len(concepts) < n:
-            concepts = cad_router.concepts_for(msg, n, provider) or concepts
-        if not concepts:
-            return self._chat_cad(msg, None, provider, reply_language)      # no concept could be proposed
-        try:
-            budget = float(os.environ.get("IDRIS_CAD_BUDGET_S", "85"))
-        except (TypeError, ValueError):
-            budget = 85.0
-        r = cad_codegen.generate_concepts(msg, concepts, provider, reply_language,
-                                          deadline=time.time() + budget)
-        if not r.get("ok"):
-            return self._chat_cad(msg, None, provider, reply_language)      # fall back to one design
-        return {"success": True, "intent": "discuss", "actions": [], "params": {}, "rejected": [], "select": None,
-                "compare": None, "answer": r["answer"], "cad": r["cad"], "provider": r.get("read_by"),
-                "language": "en" if llm.want_english(reply_language) else None,
-                "concept_count": n, "requested": r.get("requested"), "written": r.get("written"),
-                "concepts": [{"name": c["name"], "idea": c["idea"], "ok": c["ok"], "cad": c["cad"],
-                              "error": None if c["ok"] else c.get("error") or c["answer"],
-                              "cad_attempts": c["attempts"]}
-                             for c in r["concepts"]]}
 
     def _cleanup_old_files(self, max_age_s: int = 3600) -> None:
         now = time.time()
@@ -1441,35 +1434,27 @@ class Handler(BaseHTTPRequestHandler):
                 # sentence with a load or a stress word, all of it builds when the router read it as a design;
                 # only a message with nothing to build stays with the bench.
                 if _design_door_wins(cad_ctx, gear_ctx, is_prim, is_obj):
-                    concepts = (routed or {}).get("concepts") or []
-                    decision = _concept_decision(routed, ctx, concept_count)      # UI v66 B
-                    if decision == "ask":
-                        ask = _ask_concept_count(routed)
-                        if ctx and isinstance(ctx.get("brief"), dict):
-                            ask["brief"] = ctx["brief"]
-                        _send(200, ask)
-                        return
+                    decision = _concept_decision(routed, ctx, concept_count)
                     if decision == "job":
-                        import design_job as _dj
-                        job_id = _dj.submit(msg, context=ctx, provider=params.get("provider"),
-                                            concept_count=concept_count)
-                        if job_id is None:
+                        # Rule A is the design door now: the brief starts a job (read -> research -> calculate ->
+                        # concept -> five variants -> choose), so the answer carries the estimate, the six stages
+                        # and the poll route. The concept question that used to stand here is gone: a job with
+                        # rule A's five variants starts at once, and `concept_count` only picks 3/5/7/10.
+                        out = _design_job_reply(msg, ctx, params.get("provider"), concept_count)
+                        if out is None:
                             self._send_json(503, {"success": False,
                                                   "error": "The design queue is full. Please retry in a minute."})
                             return
-                        self._send_json(202, {
-                            "success": True, "intent": "discuss", "actions": [], "params": {}, "rejected": [],
-                            "select": None, "compare": None, "route": routed, "concept_count": concept_count,
-                            "job_id": job_id, "status": "queued", "poll": f"/design/job/{job_id}",
-                            "estimate": _dj.estimate_s(concept_count),
-                            "answer": (f"{concept_count} concepts do not fit in one chat reply, so IDRIS writes them "
-                                       f"in the background; poll GET /design/job/{job_id} and each one appears as it "
-                                       f"is written. Nothing is built or checked until your browser does it.")})
+                        out["routed"] = routed          # the router's own reading, kept beside route "design_job"
+                        if ctx and isinstance(ctx.get("brief"), dict):
+                            out["brief"] = ctx["brief"]
+                        trace.add("Started rule A", (f"job {out['job_id']} · {out['stage_count']} stages · "
+                                                     f"{out['concept_count']} variants · estimate "
+                                                     f"{out['eta_s']} s"), "design_job.py")
+                        _CT.record_build(trace, out)
+                        _send(200, out)
                         return
-                    if decision == "concepts":
-                        out = self._chat_concepts(msg, concepts, params.get("provider"), rl, count=concept_count)
-                    else:
-                        out = self._chat_cad(msg, ctx, params.get("provider"), rl)
+                    out = self._chat_cad(msg, ctx, params.get("provider"), rl)
                     _CT.record_build(trace, out)
                     if routed:
                         out["route"] = routed

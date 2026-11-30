@@ -1,8 +1,10 @@
-"""UI v66 B: the engineer says how many concepts to compare, and only then is code written.
+"""Rule A is the chat's design door (task of 30 Nov 2026, Bagian 1).
 
-Rules under test: a fresh free design is asked first (no AI code call), a follow-up/repair/change is never asked,
-a library or gearbox request is never asked, IDRIS_CONCEPTS=0 keeps the old one-design path, n concepts really are
-n different shapes (written in stages of four), and a concept the time or money does not reach says so.
+Rules under test: a fresh part brief starts the design job at once - no concept question stands between the
+engineer and the six stages - while a follow-up, a repair and a small change to the open part stay on the feature
+path; other routes never start a job; IDRIS_CONCEPTS=0 keeps the old one-design path for an operator; the concept
+count's default is rule A's five, with 3/5/7/10 still accepted; and a job really writes the variants it was asked
+for. `cad_codegen.generate_concepts` is no longer a chat door, and its own behaviour is still covered here.
 """
 import threading
 import time
@@ -10,6 +12,7 @@ import time
 import ai_budget
 import cad_codegen
 import cad_router
+import design_job
 import design_job as dj
 import main
 
@@ -23,17 +26,25 @@ def _concept(name, ok=True, error=None):
 
 
 # ------------------------------------------------------------------ the decision
-def test_a_fresh_free_design_is_asked_before_any_code_is_written(monkeypatch):
+def test_a_fresh_free_design_starts_rule_a_at_once(monkeypatch):
     monkeypatch.setenv("IDRIS_CONCEPTS", "1")
-    assert main._concept_decision(FREE, None, None) == "ask"
-    assert main._concept_decision(FREE, {}, None) == "ask"
+    assert main._concept_decision(FREE, None, None) == "job"
+    assert main._concept_decision(FREE, {}, None) == "job"
 
 
-def test_the_answer_decides_the_path():
-    assert main._concept_decision(FREE, None, 1) == "concepts"
-    assert main._concept_decision(FREE, None, 4) == "concepts"
-    assert main._concept_decision(FREE, None, 5) == "job"
-    assert main._concept_decision(FREE, None, 10) == "job"
+def test_the_concept_count_no_longer_decides_the_door():
+    """Whether or not the engineer names a count, a fresh part design is a job (rule A's default is five)."""
+    for count in (None, 1, 3, 4, 5, 7, 10):
+        assert main._concept_decision(FREE, None, count) == "job", count
+    assert main.CONCEPT_OPTIONS == (3, 5, 7, 10)
+    assert design_job.plan(1)["variants_per_part"] == 5
+    assert design_job.plan(1, 3)["variants_per_part"] == 3
+
+
+def test_the_old_concept_door_is_gone():
+    """`_chat_concepts` (generate_concepts inside the chat request) is not a path any more."""
+    assert not hasattr(main.Handler, "_chat_concepts")
+    assert not hasattr(main, "_ask_concept_count")
 
 
 def test_a_follow_up_a_repair_and_an_open_part_are_never_asked():
@@ -54,13 +65,6 @@ def test_concepts_can_be_switched_off_for_everyone(monkeypatch):
     assert main._concept_decision(FREE, None, None) == "cad"
 
 
-def test_the_question_is_free_and_names_the_options():
-    out = main._ask_concept_count(FREE)
-    assert out["ask"] == {"k": "concept_count", "options": [3, 5, 7, 10], "default": 3}
-    assert out["answer"] == "How many concepts should I design?"
-    assert out["cad"] is None and out["concepts"] == [] and out["route"] == FREE
-
-
 def test_only_an_integer_from_one_to_ten_is_a_count():
     assert main._concept_count(None) == (None, None)
     assert main._concept_count("5") == (5, None)
@@ -70,28 +74,6 @@ def test_only_an_integer_from_one_to_ten_is_a_count():
 
 
 # ------------------------------------------------------------------ writing them
-def test_five_concepts_are_written_even_when_the_router_proposed_two(monkeypatch):
-    asked = {}
-
-    def concepts_for(msg, count, provider=None):
-        asked["count"] = count
-        return [{"name": f"Shape {i}", "idea": "x"} for i in range(count)]
-
-    monkeypatch.setattr(cad_router, "concepts_for", concepts_for)
-
-    def fake_generate(message, concepts, provider=None, reply_language=None, deadline=None):
-        assert asked["count"] == 5 and len(concepts) == 5
-        return {"ok": True, "cad": {"title": "Shape 0"}, "requested": 5, "written": 5,
-                "answer": "5 concepts", "read_by": "fake",
-                "concepts": [_concept(c["name"]) for c in concepts]}
-
-    monkeypatch.setattr(cad_codegen, "generate_concepts", fake_generate)
-    out = main.Handler._chat_concepts(None, "bracket L 40", FREE["concepts"], None, None, count=5)
-    assert out["concept_count"] == 5 and out["written"] == 5
-    assert [c["ok"] for c in out["concepts"]] == [True] * 5
-    assert len({c["name"] for c in out["concepts"]}) == 5
-
-
 def test_at_most_four_concepts_are_written_at_the_same_time(monkeypatch):
     live, peak, lock = {"n": 0}, {"n": 0}, threading.Lock()
 
