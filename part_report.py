@@ -53,6 +53,15 @@ def _benchmark(solver: str) -> str:
         return f"solver registry unavailable ({type(e).__name__})"
 
 
+def _label(source) -> str:
+    """Rule 3 for one number: given, computed, assumed - or `unlabelled` when its source names none of them."""
+    try:
+        import design_rules
+        return str(design_rules.label_for(source).get("label") or "unlabelled")
+    except Exception:
+        return "unlabelled"
+
+
 def _inputs(body: dict) -> list:
     rows = []
     for p in (body.get("cad") or {}).get("params") or []:
@@ -65,11 +74,12 @@ def _inputs(body: dict) -> list:
             src = f"standard table: {p['standard']}"
         elif src.startswith("default"):
             src = src
-        rows.append([_e(p.get("label") or p.get("k")), _num(p.get("value"), str(p.get("unit") or "")), _e(src)])
+        rows.append([_e(p.get("label") or p.get("k")), _num(p.get("value"), str(p.get("unit") or "")), _e(src),
+                     _e(_label(p.get("source") or src))])
     for p in (body.get("requirements") or {}).get("params") or []:
         if isinstance(p, dict):
             rows.append([_e(p.get("label")), _num(p.get("value"), str(p.get("unit") or "")),
-                         _e(p.get("source") or "not stated")])
+                         _e(p.get("source") or "not stated"), _e(_label(p.get("source")))])
     return rows
 
 
@@ -78,13 +88,14 @@ def _material(body: dict) -> list:
     name = mat.get("name") or (body.get("material") if isinstance(body.get("material"), str) else None)
     if not name:
         return []
-    rows = [["material", _e(name), _e(mat.get("source") or "the engineer named it")]]
+    rows = [["material", _e(name), _e(mat.get("source") or "the engineer named it"),
+             _e(_label(mat.get("source") or "the engineer named it"))]]
     if mat.get("density_kg_m3") is not None:
-        rows.append(["density", _num(mat["density_kg_m3"], "kg/m3"), _e(mat.get("density_source") or
-                                                                       "materials table in physics/")])
+        density_src = mat.get("density_source") or "materials table in physics/"
+        rows.append(["density", _num(mat["density_kg_m3"], "kg/m3"), _e(density_src), _e(_label(density_src))])
     if mat.get("yield_mpa") is not None:
-        rows.append(["yield strength", _num(mat["yield_mpa"], "MPa"), _e(mat.get("strength_source") or
-                                                                        "materials table in physics/")])
+        strength_src = mat.get("strength_source") or "materials table in physics/"
+        rows.append(["yield strength", _num(mat["yield_mpa"], "MPa"), _e(strength_src), _e(_label(strength_src))])
     return rows
 
 
@@ -173,9 +184,13 @@ def build(body: dict) -> dict:
     sections = [
         ("1. The request", f"<blockquote>{_e(request) or '<em>no sentence was given</em>'}</blockquote>"),
         ("2. Inputs and where each number comes from",
-         _table(["input", "value", "source"], inputs,
+         "<p class='note'>Label: <b>given</b> came from the engineer, <b>computed</b> from a solver or formula "
+         "(the source names it), <b>assumed</b> from a named reference the engineer may change. "+
+         "<b>unlabelled</b> means the source the engine wrote names none of the three, so the number is not "
+         "one this report can stand behind.</p>" +
+         _table(["input", "value", "source", "label"], inputs,
                 "No input values were sent with the part, so none are listed.")),
-        ("3. Material", _table(["property", "value", "source"], material,
+        ("3. Material", _table(["property", "value", "source", "label"], material,
                                "No material was stated for this part, so no density or strength is claimed.")),
         ("4. Analysis settings",
          _table(["setting", "value", "source"], settings,
