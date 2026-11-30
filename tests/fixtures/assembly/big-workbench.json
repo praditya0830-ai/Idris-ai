@@ -1,0 +1,49 @@
+{
+  "request": "a welded steel workbench 1200 x 600 x 850 mm with a vice plate and an adjustable shelf",
+  "parts": [
+    {"id": "base_frame", "name": "Base frame", "role": "stands on the floor", "qty": 1, "standard": false,
+     "dims": {"length_mm": 1200.0, "width_mm": 600.0, "height_mm": 100.0},
+     "sources": {"length_mm": "you", "width_mm": "you", "height_mm": "you"}, "assumptions": []},
+    {"id": "upright_l", "name": "Left upright", "role": "carries the top", "qty": 1, "standard": false,
+     "dims": {"height_mm": 750.0, "width_mm": 40.0, "thickness_mm": 3.0},
+     "sources": {"height_mm": "you", "width_mm": "you", "thickness_mm": "you"}, "assumptions": []},
+    {"id": "upright_r", "name": "Right upright", "role": "carries the top", "qty": 1, "standard": false,
+     "dims": {"height_mm": 750.0, "width_mm": 40.0, "thickness_mm": 3.0},
+     "sources": {"height_mm": "you", "width_mm": "you", "thickness_mm": "you"}, "assumptions": []},
+    {"id": "gusset", "name": "Gusset", "role": "braces the upright", "qty": 2, "standard": false,
+     "dims": {"length_mm": 120.0, "width_mm": 120.0, "thickness_mm": 4.0},
+     "sources": {"length_mm": "you", "width_mm": "you", "thickness_mm": "you"}, "assumptions": []},
+    {"id": "table_top", "name": "Table top", "role": "the working surface", "qty": 1, "standard": false,
+     "dims": {"length_mm": 1200.0, "width_mm": 600.0, "thickness_mm": 6.0},
+     "sources": {"length_mm": "you", "width_mm": "you", "thickness_mm": "you"}, "assumptions": []},
+    {"id": "shelf", "name": "Shelf", "role": "adjustable storage", "qty": 1, "standard": false,
+     "dims": {"length_mm": 1100.0, "width_mm": 500.0, "thickness_mm": 2.0},
+     "sources": {"length_mm": "you", "width_mm": "you", "thickness_mm": "table: EN 10025-2 S235 sheet"},
+     "assumptions": []},
+    {"id": "bolt_m8", "name": "M8 x 30 bolt", "role": "fastens the shelf brackets", "qty": 8, "standard": true}
+  ],
+  "interfaces": [
+    {"between": ["base_frame", "upright_l"], "kind": "welded", "params": {"width_mm": 40.0},
+     "param_sources": {"width_mm": "you"}, "source": "you", "unsourced": []},
+    {"between": ["base_frame", "upright_r"], "kind": "welded", "params": {"width_mm": 40.0},
+     "param_sources": {"width_mm": "you"}, "source": "you", "unsourced": []},
+    {"between": ["upright_l", "table_top"], "kind": "welded", "params": {"length_mm": 1200.0},
+     "param_sources": {"length_mm": "you"}, "source": "you", "unsourced": []},
+    {"between": ["upright_r", "table_top"], "kind": "welded", "params": {"length_mm": 1200.0},
+     "param_sources": {"length_mm": "you"}, "source": "you", "unsourced": []},
+    {"between": ["upright_l", "gusset"], "kind": "bolted", "params": {"length_mm": 120.0},
+     "param_sources": {"length_mm": "you"}, "source": "you", "unsourced": []},
+    {"between": ["shelf", "bolt_m8"], "kind": "bolted", "params": {"d_mm": 8.0},
+     "param_sources": {"d_mm": "table: ISO 4017 M8"}, "source": "table: ISO 4017 M8", "unsourced": []}
+  ],
+  "frames": [
+    {"part_id": "base_frame", "origin_mm": [0, 0, 0], "axis": [0, 0, 1]},
+    {"part_id": "upright_l", "origin_mm": [-560, 0, 100], "axis": [0, 0, 1]},
+    {"part_id": "upright_r", "origin_mm": [560, 0, 100], "axis": [0, 0, 1]},
+    {"part_id": "gusset", "origin_mm": [-560, 0, 400], "axis": [0, 0, 1]},
+    {"part_id": "table_top", "origin_mm": [0, 0, 850], "axis": [0, 0, 1]},
+    {"part_id": "shelf", "origin_mm": [0, 0, 300], "axis": [0, 0, 1]},
+    {"part_id": "bolt_m8", "origin_mm": [-500, 0, 300], "axis": [0, 0, 1]}
+  ],
+  "sources": {}, "questions": [], "unsourced": []
+}

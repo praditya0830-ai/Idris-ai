@@ -559,11 +559,15 @@ def show_and_choose(variants_out: dict, job_id: str | None = None) -> dict:
 def run(request: str, context: dict | None = None, provider=None, variant_count: int | None = None,
         job_id: str | None = None, on_event=None, searcher=None, project_id=None, lister=None,
         recipe_fn=None, code_fn=None, step_writer=None, deadline=None,
-        measurements: dict | None = None) -> dict:
+        measurements: dict | None = None, shared_research: dict | None = None) -> dict:
     """Rule A end to end. -> {ok, rule, stages, stage, events, numbers, research, concept, variants, ...}.
 
     Each stage logs a `running` event when it starts and a terminal one when it ends, so the stage plan is read
     from what really happened. A stage that raised is logged as `fail` and the job stops there.
+
+    `shared_research` is the research a caller already ran once (an assembly runs it for the whole product and
+    hands the same sources to every part): the `research` stage then logs the shared result instead of searching
+    again, so N parts do not pay for N searches.
     """
     start = time.time()
     count = int(variant_count or rules.variants_for(rules.RULE_PART))
@@ -596,7 +600,8 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         read_out = stage("read", "plan", lambda: read(request, context))
         out["read"] = read_out
         research_out = stage("research", "research",
-                             lambda: research(request, read_out, searcher=searcher, project_id=project_id))
+                             lambda: (shared_research if shared_research else
+                                      research(request, read_out, searcher=searcher, project_id=project_id)))
         out["research"] = research_out
         calc = stage("calculate", "sizing", lambda: calculate(read_out, research_out))
         out["numbers"] = calc["numbers"]
