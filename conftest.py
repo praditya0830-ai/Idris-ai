@@ -1,14 +1,16 @@
 """Pytest configuration.
 
-`tests/test_chat.py` and `tests/test_validation.py` are standalone QA scripts, not
-pytest modules: they execute at import time, hit live services, and call `sys.exit()`.
-`tests/test_waitlist.py` belongs to the Idris-company-web repo and imports `waitlist`,
-which this backend does not ship. Keep all three out of collection so `pytest` works;
-they still run directly with `python3 tests/<file>.py`.
+`tests/test_validation.py` is a standalone QA script, not a pytest module: it executes at import
+time, hits live services, and calls `sys.exit()`. `tests/test_waitlist.py` belongs to the
+Idris-company-web repo and imports `waitlist`, which this backend does not ship. Keep both out of
+collection so `pytest` works; they still run directly with `python3 tests/<file>.py`.
+
+`tests/test_chat.py` used to be in this list for the same reason. It is a real pytest module now
+(its own fixtures start the mock provider and `main.py`), so it runs with the rest of the suite and
+guards the chat again.
 """
 
 collect_ignore = [
-    "tests/test_chat.py",
     "tests/test_validation.py",
     "tests/test_waitlist.py",
     # the same shape: starts main.py, posts to /chat and exits with its own status
