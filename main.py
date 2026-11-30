@@ -780,27 +780,32 @@ class Handler(BaseHTTPRequestHandler):
         if B.wants_assumptions(msg) and any(b.get(k) for k in ("object", "purpose", "key_sizes", "envelope")):
             b = B.with_assumptions(b)
             return {"continue": True, "brief": b, "message": B.as_request(b), "kind": kind}
+
+        def _built(b, dec, extra=None):
+            """Rule 4: the brief is enough, so the design starts now; a remaining question rides beside the result."""
+            b2 = {**b, "assumptions": dec.get("assumptions") or [], "ready": True, "asked": False}
+            asked = list(dec.get("questions") or []) + [q for q in (extra or []) if isinstance(q, dict)]
+            plain = (not prev and not dec.get("assumptions") and not asked)
+            out = {"continue": True, "brief": b2, "message": msg if plain else B.as_request(b2), "kind": kind}
+            if asked:
+                out["questions"] = asked
+            return out
+
+        # Rule 4 (29 Nov 2026): build first, ask alongside. Asking before building is kept for an unclear product,
+        # a size no source gives, and a human-safety load nobody stated.
+        dec = B.build_decision(b)
+        if dec["build"]:
+            return _built(b, dec)
         miss = B.missing(b)
-        # a sentence that is already complete is never asked about (the router normally sends it straight to design)
-        if not miss and not prev:
-            return {"continue": True, "brief": b, "message": msg, "kind": kind}
-        if not miss and kind == "assembly":
-            return {"continue": True, "brief": b, "message": B.as_request(b), "kind": kind}
-        if not miss:
-            b = {**b, "ready": True, "asked": True}
-            return {"continue": False, "brief": b, "out": B.ready_answer(b, kind, lang)}
         w, berr = B.write_detail(msg, b, miss, provider, lang)
         if w is None:
             # the AI could not write the questions: ask them here instead of sliding silently into the design path
             return _brief_fallback(b, miss, kind, lang, berr)
         b = B.merge(b, w.get("brief") or {}, msg)
-        miss = B.missing(b)
-        if not miss and kind == "assembly":
-            b = {**b, "ready": True}
-            return {"continue": True, "brief": b, "message": B.as_request(b), "kind": kind}
-        if not miss:
-            b = {**b, "ready": True, "asked": True}
-            return {"continue": False, "brief": b, "out": B.ready_answer(b, kind, lang)}
+        dec = B.build_decision(b)
+        if dec["build"]:
+            # the reader's own questions are kept: they matter even though the design starts anyway
+            return _built(b, dec, w.get("questions"))
         if not w.get("questions"):
             # the reader filled some fields but asked nothing while the brief is still open: the fixed questions
             return _brief_fallback(b, miss, kind, lang, berr)
@@ -1206,6 +1211,10 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         if code == 200 and isinstance(out, dict) and ctx_reset:
                             out = {**out, "context_reset": ctx_reset}
+                        # Rule 4: a question the brief still has travels beside the design result, once.
+                        qs = (ctx or {}).pop("brief_questions", None) if isinstance(ctx, dict) else None
+                        if qs and isinstance(out, dict):
+                            out = {**out, "brief_questions": qs}
                     except Exception:
                         pass
                     self._send_json(code, out)
@@ -1324,6 +1333,9 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     ctx = dict(ctx or {})
                     ctx["brief"] = br["brief"]
+                    if br.get("questions"):
+                        # rule 4: these questions are shown next to the design, not instead of it
+                        ctx["brief_questions"] = br["questions"]
                     msg = br["message"]
                     kind = br.get("kind") or "part"
                     concept_count = br.get("concept_count") or concept_count

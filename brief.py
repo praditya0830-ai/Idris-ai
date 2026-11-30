@@ -166,6 +166,73 @@ def missing(b: dict) -> list:
     return out
 
 
+# --------------------------------------------------------------------------- rule 4: build first, ask alongside
+# Arya's rule 4 (29 Nov 2026): a question never replaces the result. IDRIS asks before building only when the
+# product itself is unclear, or when a load with human safety behind it was not stated. Everything else is built
+# now, with every gap written down as an assumed value whose `source` says where it came from. Arya's order for an
+# assumed number, highest first:
+#   1. this design's research: a comparable product, a datasheet or an article, with its URL;
+#   2. a sourced table already in IDRIS (ISO 273, ISO 262, the material table, the DFM limits);
+#   3. a typical value from a handbook named with its part (Shigley, Roark, Machinery's Handbook, Incropera).
+# When none of the three has a value, the engineer is asked without a default - that, and the two cases above, are
+# the only questions asked before building.
+ASSUMED_TIERS = ("research", "idris-table", "handbook")
+
+
+def _assumed_size(b: dict, research=None) -> dict | None:
+    """A size from this design's research (tier 1). Tiers 2 and 3 hold no size for an arbitrary part, and this
+    function invents none: with no source the caller asks."""
+    for src in (research or {}).get("sources") or []:
+        url = str((src or {}).get("url") or "")
+        for n in (src or {}).get("numbers_found") or []:
+            try:
+                value = float((n or {}).get("value"))
+            except (TypeError, ValueError):
+                continue
+            if url and str((n or {}).get("unit") or "").lower() == "mm" and value > 0:
+                return {"what": "key size", "value": f"{value:g} mm", "assumed": True,
+                        "tier": "research",
+                        "source": f"assumed: {url} (a comparable product; web - not verified, change it if wrong)"}
+    return None
+
+
+def _question(k: str, text: str, why: str) -> dict:
+    return {"id": f"build_first_{k}", "k": k, "text": text, "why": why, "options": [],
+            "allow_free_text": True, "stage": 1}
+
+
+def build_decision(b: dict, research=None) -> dict:
+    """Rule 4: may the design start now, and which questions travel beside the result?
+
+    -> {build, why, assumptions, questions, blocked_by}. `build` is False only when the product is unclear, when no
+    size is stated or assumable, or when a human-safety load was not stated; those questions come back with the
+    reason, so the caller asks instead of building.
+    """
+    b = b if isinstance(b, dict) else {}
+    assumptions = [a for a in (b.get("assumptions") or []) if isinstance(a, dict)]
+    if not str(b.get("object") or "").strip():
+        return {"build": False, "why": "the product itself is unclear", "assumptions": assumptions,
+                "questions": [_question("object", "What is the part you want designed?",
+                                        "rule 4: a design needs to know what it is building")],
+                "blocked_by": ["object"]}
+    questions, blocked = [], []
+    if not (b.get("key_sizes") or b.get("envelope")):
+        got = _assumed_size(b, research)
+        if got:
+            assumptions.append(got)
+        else:
+            blocked.append("sizes")
+            questions.append(_question("sizes", "What are its key sizes, or the space it must fit?",
+                                       "rule 4: no size was stated and no source in this design gives one"))
+    if needs_load(b) and not b.get("loads"):
+        blocked.append("loads")
+        questions.append(_question("loads", "What load must it carry?",
+                                   "rule 4: a load with human safety behind it is never assumed"))
+    return {"build": not blocked, "why": ("ready to build" if not blocked else
+                                            "blocked by: " + ", ".join(blocked)),
+            "assumptions": assumptions, "questions": questions, "blocked_by": blocked}
+
+
 def with_assumptions(b: dict) -> dict:
     """'just design it': keep going, and write down every gap as an assumption the engineer can see."""
     b = dict(b)

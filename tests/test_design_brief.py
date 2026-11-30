@@ -126,7 +126,7 @@ def test_a_complete_bracket_skips_the_brief_entirely(monkeypatch):
     assert out["message"] == BRACKET
 
 
-def test_turn_two_fills_the_brief_and_asks_how_many_concepts(monkeypatch):
+def test_turn_two_fills_the_brief_and_the_design_starts(monkeypatch):
     _no_code(monkeypatch)
     _ai(monkeypatch, DRONE_ANSWER)
     first = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
@@ -138,13 +138,11 @@ def test_turn_two_fills_the_brief_and_asks_how_many_concepts(monkeypatch):
                           {"label": "battery", "note": "free flight"}, {"label": "tethered", "note": "longer runs"}]}],
                       "suggestions": [{"id": "s1", "text": "Folding arms", "why": "transport"}]})
     out = main.Handler._chat_brief(None, "yang 450 mm, buat kamera 1 kg", ctx, _routed(), None, None)
-    assert not out["continue"]
-    r = out["out"]
-    assert r["ready"] is True and r["brief"]["ready"] is True
-    assert r["ask"] == {"k": "concept_count", "options": [3, 5, 7, 10], "default": 3}
-    assert r["brief"]["envelope"] == "450 mm" and "1 kg" in r["brief"]["loads"]
-    assert "450 mm" in r["answer"]
-    assert "konsep" in r["answer"].lower()          # the engineer wrote Indonesian, so does IDRIS
+    # Rule 4 (29 Nov 2026): the brief is complete, so the design starts; the questions ride beside the result.
+    assert out["continue"] is True
+    assert out["brief"]["ready"] is True
+    assert out["brief"]["envelope"] == "450 mm" and "1 kg" in out["brief"]["loads"]
+    assert out["questions"][0]["text"] == "Battery or tethered?"
 
 
 def test_just_design_it_continues_with_written_assumptions(monkeypatch):
@@ -223,10 +221,10 @@ def test_a_reader_answer_with_no_questions_still_completes_the_brief(monkeypatch
     _ai(monkeypatch, {"understanding": "450 mm class, a 1 kg camera.",
                       "brief": {"envelope": "450 mm", "loads": "1 kg camera"}, "questions": [], "suggestions": []})
     out = main.Handler._chat_brief(None, "yang 450 mm, buat kamera 1 kg", ctx, _routed(), None, None)
-    assert not out["continue"], "a brief that is now complete goes to the start question, not back to design"
-    r = out["out"]
-    assert r["ready"] is True and r["questions"] == [] and r["suggestions"] == []
-    assert r["ask"]["k"] == "concept_count" and "450 mm" in r["answer"]
+    # Rule 4: a complete brief is built now (five variants by default); it no longer waits for a count.
+    assert out["continue"] is True, "a brief that is now complete starts the design"
+    assert out["brief"]["ready"] is True and out.get("questions") in (None, [])
+    assert "450 mm" in out["brief"].get("envelope", "")
 
 
 def test_a_reader_answer_with_no_questions_and_a_still_open_brief_asks_the_fixed_questions(monkeypatch):
