@@ -42,6 +42,7 @@ jobs:
             tests/test_fea_bench.py \
             tests/test_review_and_gear.py \
             tests/test_chat_engineering_route.py \
+            tests/test_chat.py \
             tests/test_design_ladder.py \
             tests/test_feature_recipe.py \
             tests/test_fea_worker.py \

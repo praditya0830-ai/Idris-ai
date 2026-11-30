@@ -606,9 +606,16 @@ def ai_recipe(message: str, numbers: dict | None = None, spec: dict | None = Non
     import llm
     flat = {k: v for k, v in (numbers or {}).items() if isinstance(v, (int, float))}
     name = str((spec or {}).get("name") or "Part")
+    # Review of #53-#59, hole 1: the design basis (labelled numbers, references, process limits, shape class) is
+    # part of the prompt, so research and calculation really reach the recipe instead of only the report.
+    basis = str((spec or {}).get("basis_text") or "").strip()
     prompt = (f"The engineer asked for: {message}\n\nPart: {name} ({shape_class}).\n"
-              f"The sizes the engineer gave (use these and nothing else):\n{_numbers_for_prompt(flat)}\n\n"
-              "Write the recipe for this part.")
+              f"The sizes the engineer gave (use these and nothing else):\n{_numbers_for_prompt(flat)}\n"
+              + (f"\n{basis[:4000]}\n" if basis else "")
+              + ("\nA variant may change the SHAPE; it may not change a number the basis marks as given. Every "
+                 "number you introduce must be one of the numbers above; a number with no source is left out.\n"
+                 if basis else "")
+              + "\nWrite the recipe for this part.")
     if call is None:
         provider = provider or (llm.provider_order() or [None])[0]
         if not provider:

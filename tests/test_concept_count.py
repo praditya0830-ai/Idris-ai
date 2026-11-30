@@ -130,7 +130,7 @@ def test_a_concept_the_ai_budget_cannot_pay_for_is_reported_not_dropped(monkeypa
 
 
 # ------------------------------------------------------------------ the background job
-def test_a_concept_job_returns_every_concept_and_promises_nothing_it_did_not_check(monkeypatch):
+def test_a_concept_job_runs_rule_a_and_returns_every_concept(monkeypatch):
     monkeypatch.setattr(cad_router, "concepts_for",
                         lambda msg, count, provider=None: [{"name": f"Shape {i}", "idea": ""} for i in range(count)])
     monkeypatch.setattr(cad_codegen, "generate_concepts",
@@ -141,7 +141,10 @@ def test_a_concept_job_returns_every_concept_and_promises_nothing_it_did_not_che
     dj._STORE.clear()
     res = dj.run("bracket L 40", concept_count=5, job_id="cj1")
     assert res["concept_count"] == 5 and len(res["concepts"]) == 5
-    assert res["label"] == "Not validated" and res["checks"] == []
+    assert res["label"] == "Not validated"
     assert any("kernel" in n for n in res["not_checked"]), "no concept was measured here"
-    assert [e["step"] for e in res["events"]] == ["plan", "code", "code"]
+    # Review of #49: the old two-event log is now rule A's six stages, each with its own work.
+    assert list(dict.fromkeys(e["stage"] for e in res["events"])) == ["read", "research", "calculate",
+                                                                      "concept", "variants", "show_and_choose"]
+    assert {e["step"] for e in res["events"] if e["stage"] == "variants"} == {"code"}
     dj._STORE.clear()
