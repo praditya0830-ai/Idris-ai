@@ -114,3 +114,50 @@ simulation panel). Historical reference only.
 | 4 build first, ask alongside | `brief.build_decision`, `assumed_size`, `main._chat_brief` | done: a clear product with a stated or source-backed size is built now, and the questions it still has travel beside the result as chips (`brief_questions`). IDRIS asks before building only for an unclear product, a size no source gives, and a human-safety load nobody stated. An assumed number carries its source in Arya's order (research URL, then an IDRIS table, then a named handbook) |
 | 5 AI code step | `ai_code_steps.py`, `design_ladder`, `cad_fallback` | done, hybrid: the part is built from CAD features and only the shape no feature makes (an internal teardrop channel, an organic surface) becomes one named AI code step in the same `feature_tree`, after the features (`design_ladder._hybrid_step`, `ai_code_steps.write_step`). With no code for that shape the tree reports `needs_input` with what is missing; code the static check refuses is `unavailable` with the reason. A whole part goes to code only when the feature rung fails completely, and then it carries one record at `ai_code_step`. That record names the shape it stands for, why no feature makes it, and the first real code lines as the example the future feature must accept, at `ai_code_step` and inside `cad` - the same tree the Studio edits |
 | 7 language | existing flows | unchanged by these rules and not regressed here |
+
+## The design-flow-acceptance gate (mandatory before merge)
+
+The workflow file `.github/workflows/design-flow-acceptance.yml` runs
+the five fixed briefs of `design_acceptance.py`
+(Uji 01-05) through rule A's pipeline, with the search, the concept list and the writer injected, so no key and no
+spend are needed. It runs on every pull request that touches `main.py`, `cad_router.py`, `design_job.py`,
+`design_rules.py`, `design_flow.py`, `design_acceptance.py`, `feature_recipe.py`, `design_ladder.py`, `llm.py`,
+`colleague.py` or `tools/run_live.py`.
+
+Its first step fails when the gate names a test file this checkout does not have. The gate used to name
+`tests/test_design_keywords.py` and `tests/test_design_flow_acceptance.py` while both files lived only on another
+branch, so the job could never pass; a missing file must now fail loudly instead of being skipped. The failure echo is
+a block scalar (`run: |`): a one-line `echo` with a `": "` inside was not valid YAML, and GitHub refused the whole
+workflow ("mapping values are not allowed here"), which is why its first run on `main` reported 0 jobs.
+
+**A pull request that touches those files is not merged while `design-flow-acceptance` is red.** The job checks, for
+every brief: the reader says `design`; read, research, calculate, concept, variants and show_and_choose appear in that
+order from the events that really ran; a part gets five variants; every number carries given / computed / assumed; no
+material is replaced by S235 on its own; and no brief is refused or asked for a closed mesh. It also runs
+`tests/test_design_keywords.py`, the regression that keeps the keyword veto from coming back (a brief mentioning FEA,
+stress, torque, rpm or ratio is still a design; a gearbox request keeps its own flow).
+
+Branch protection has to list this job as a required check for the rule to bind: a workflow can only run, it cannot
+stop a merge on its own.
+
+## A pull request whose base is another branch (lesson of #58)
+
+A PR based on another feature branch is merged into that branch, not into `main`, so its files are missing from
+`main` even after the base PR is merged. Every PR here is based on `main`; when a stacked PR is unavoidable, it is
+retargeted to `main` (or rebased onto `main`) as soon as its base PR lands, and checked with
+`git diff --stat origin/main...origin/<branch>` that it still carries what it was meant to bring.
+
+The live half is `tools/run_live.py`: the same five briefs against the real model and the real search, writing the
+seconds and the provider-reported tokens of every stage to `rounds_data/acceptance-live-*.json`. It spends the
+account's AI budget, so it is run by a person before a release, never in CI. A stage that did not run is written as
+`not_run` with null numbers, and a token count of 0 means the provider did not report usage, not that the call was
+free.
+
+**The design basis (hole 1 of the review).** After the concept stage one `design_basis` object is made - every number
+with its label and source, the references, the process limits, the shape class and the prompt text - and that same text
+is sent to the concept writer (`cad_router.concepts_for(..., basis_text=...)`), the recipe writer (`ai_recipe`) and the
+code writer (`cad_codegen._user_block`). It travels in the job result so the Studio shows it beside the variants.
+
+**Every variant is built on the ladder (hole 2).** A variant is not written by a separate path: it runs
+`design_ladder.design()` (features -> one hybrid code step -> code -> refused) and reports its rung and its failure
+report, so a numbered recipe with no label is refused instead of invented.
