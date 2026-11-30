@@ -300,7 +300,7 @@ def design(message: str, context: dict | None = None, provider: str | None = Non
     # A `cad` without code (or with missing sizes) carries NO geometry: it must not be finished as a design, and the
     # answer must not carry a fidelity at all. The questions are the ones the writer asked, in engineer words.
     if full.get("ok") and full.get("cad") and (full["cad"].get("code") or not full["cad"].get("missing")):
-        return _finish(full, "full", tc)
+        return _finish(full, "full", tc, message)
     reason = _reason(full)
     simple = None
 
@@ -313,7 +313,7 @@ def design(message: str, context: dict | None = None, provider: str | None = Non
         except Exception:
             simple = {"ok": False, "cad": None, "answer": "", "attempts": []}
         if (simple or {}).get("ok") and simple.get("cad") and (simple["cad"].get("code") or not simple["cad"].get("missing")):
-            out = _finish(simple, "simplified", tc)
+            out = _finish(simple, "simplified", tc, message)
             out["answer"] = _headline("simplified", reason) + "\n" + (out.get("answer") or "")
             return out
 
@@ -342,13 +342,19 @@ def design(message: str, context: dict | None = None, provider: str | None = Non
     return out
 
 
-def _finish(result: dict, fidelity: str, tc: dict | None) -> dict:
+def _finish(result: dict, fidelity: str, tc: dict | None, message: str = "") -> dict:
     cad = dict(result.get("cad") or {})
     cad["fidelity"] = fidelity
     cad["validated"] = False                       # the chat path runs no analysis, so this is never a pass
     out = {"ok": True, "cad": cad, "answer": result.get("answer") or "", "read_by": result.get("read_by"),
            "attempts": result.get("attempts") or [], "fidelity": fidelity, "validated": False,
            "target_check": tc, "not_checked": not_checked(cad, fidelity)}
+    if cad.get("code") and not cad.get("feature_tree"):
+        # Rule 5: this part is one AI code step, so it is recorded as the feature IDRIS does not have yet.
+        import ai_code_steps
+        step = ai_code_steps.record(message, cad)
+        cad["ai_code_step"] = step
+        out["ai_code_step"] = step
     if tc and tc.get("verdict") == "not_achievable_by_this_part":
         out["answer"] = ("Target check: " + str(tc.get("reason"))[:300] + ". The geometry below is a concept "
                          "for the shape you described, not a result.\n" + out["answer"])

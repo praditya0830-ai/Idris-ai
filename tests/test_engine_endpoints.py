@@ -39,10 +39,19 @@ def test_main_py_exposes_every_engine_route():
     allow = post[post.index("POST_ROUTES = ("):post.index(")", post.index("POST_ROUTES = ("))]
     for path in ("/model/validate", "/assembly/manifest", "/exchange/step"):
         assert f'"{path}"' in allow, path
-    assert 'startswith("/geometry/")' in src
-    assert 'startswith(("/model/", "/assembly/", "/exchange/"))' in post
+    # This test was red on main, and the code was right. main.py now reaches the engine routes through one tuple in
+    # each method - `startswith(("/geometry/", "/engineer/"))` in do_GET and
+    # `startswith(("/model/", "/assembly/", "/exchange/", "/engineer/"))` in do_POST - so asserting the old
+    # single-prefix / three-prefix spellings failed although `/geometry/checks` and `/model/validate` answered. The
+    # assertions below check the wiring that really exists, per prefix, and that the handlers are called. This test
+    # is about reachability, not about how the tuple is typed.
     get_branch = src[src.index("def do_GET"):src.index("def do_POST")]
+    for prefix in ("/geometry/", "/engineer/"):
+        assert f'"{prefix}"' in get_branch, f"do_GET reaches {prefix}*"
+    for prefix in ("/model/", "/assembly/", "/exchange/", "/engineer/"):
+        assert f'"{prefix}"' in post, f"do_POST reaches {prefix}*"
     assert "handle_get" in get_branch and "handle_post" in post
+    assert "engine_routes.handle_post" in post and "engine_routes" in get_branch
 
 
 def test_route_lists_match_the_handlers():

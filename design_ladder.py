@@ -113,12 +113,20 @@ def _source_rows(numbers: list) -> dict:
 
 
 def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message: str) -> dict:
+    import materials
     title = str(spec.get("name") or recipe.get("title") or "Part")[:80]
     origin = str(recipe.get("origin") or "template")
     tpl = recipe.get("template")
     how = ("the known-good template" if origin == "template" else "an AI-written recipe")
+    # Review item B: the grade decides the family; nothing stated is an assumed steel, labelled as one.
+    named = materials.from_text(message) or materials.from_text(str(spec.get("material") or ""))
+    stated = materials.resolve(str(spec.get("material") or "")) if spec.get("material") else None
+    got_mat = (stated if stated and stated.get("known") else None) or named or materials.resolve("")
+    mat = got_mat["family"] if got_mat.get("family") else (got_mat.get("name") or None)
     cad = {"title": title, "kind": str(spec.get("kind") or "functional"), "process": spec.get("process"),
-           "material": str(spec.get("material") or "steel"), "params": [], "code": None,
+           "material": mat, "material_grade": got_mat.get("grade"),
+           "material_standard": got_mat.get("standard"), "material_source": got_mat.get("source"),
+           "material_known": bool(got_mat.get("known")), "params": [], "code": None,
            "feature_tree": recipe["steps"], "read_by": "IDRIS feature recipe (validated)",
            "numbers": numbers["numbers"], "sources": _source_rows(numbers["numbers"]), "missing": [],
            "shape_class": cls["shape_class"], "feature_template": tpl, "feature_origin": origin,
@@ -216,9 +224,14 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
         code = cad_fallback.design(message, ctx, provider, reply_language, deadline=deadline)
     cad = (code or {}).get("cad") if isinstance(code, dict) else None
     if isinstance(cad, dict) and cad.get("code"):
+        # Rule 5: the part was built by AI code, so that step is recorded as the feature IDRIS does not have yet,
+        # named by the shape it stands for, in the same tree as the features.
+        import ai_code_steps
+        step = ai_code_steps.record(message, cad)
+        cad["ai_code_step"] = step
         return {**code, "rung": "code", "fidelity": "code", "cad": cad, "report": None,
                 "numbers": numbers["numbers"], "questions": numbers["questions"], "shape_class": cls,
-                "features_error": (tried[0]["error"] if tried else None)}
+                "features_error": (tried[0]["error"] if tried else None), "ai_code_step": step}
     tried.append({"rung": "code", "error": str((code or {}).get("detail") or (code or {}).get("answer")
                                                or "the code did not build")[:500]})
 
