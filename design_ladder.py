@@ -133,7 +133,9 @@ def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message
     tpl = recipe.get("template")
     how = ("the known-good template" if origin == "template" else "an AI-written recipe")
     cad = {"title": title, "kind": str(spec.get("kind") or "functional"), "process": spec.get("process"),
-           "material": str(spec.get("material") or "steel"), "params": [], "code": None,
+           # a material nobody named stays unnamed (`material_unknown`), never a silent S235/steel (rule 3)
+           "material": str(spec.get("material") or ""), "material_unknown": not spec.get("material"),
+           "params": [], "code": None,
            "feature_tree": recipe["steps"], "read_by": "IDRIS feature recipe (validated)",
            "numbers": numbers["numbers"], "sources": _source_rows(numbers["numbers"]), "missing": [],
            "shape_class": cls["shape_class"], "feature_template": tpl, "feature_origin": origin,
@@ -166,6 +168,38 @@ def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message
                                          "It is not drawn yet: " + "; ".join(hybrid.get("missing") or
                                                                             [hybrid.get("reason") or ""])[:200]))
     return out
+
+
+def _sourced_values(flat: dict, spec: dict) -> dict:
+    """Every number the engineer's own spec already carries: the sizes, the hole pattern, the fillet, the sheet
+    features. A template may use those; it may not invent one of its own (rule 3)."""
+    out = dict(flat or {})
+    for i, h in enumerate((spec or {}).get("holes") or [], 1):
+        if isinstance(h, dict):
+            for k in ("d_mm", "x_mm", "y_mm", "D", "x", "y"):
+                v = h.get(k)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    out[f"hole{i}_{k}"] = v
+    if isinstance((spec or {}).get("fillet_mm"), (int, float)):
+        out["fillet_mm"] = (spec or {})["fillet_mm"]
+    for j, ft in enumerate((spec or {}).get("sheet_features") or [], 1):
+        for k, v in (((ft or {}) if isinstance(ft, dict) else {}).get("p") or {}).items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[f"sheet{j}_{k}"] = v
+    return out
+
+
+def _recipe_ok(rec: dict, flat: dict, spec: dict | None = None) -> tuple:
+    """-> (ok, errors). A recipe is refused when a step breaks the build, or when it uses a number that is neither
+    one of the basis numbers nor one the spec already carries: rule 3's promise is that no size enters the design
+    unlabelled."""
+    ok, errs = feature_recipe.validate(rec, flat)
+    if not ok:
+        return False, errs
+    bad = feature_recipe.unsourced_numbers(rec, _sourced_values(flat, spec or {}))
+    if bad:
+        return False, ["a number is used outside the design basis: " + b for b in bad]
+    return True, []
 
 
 def _recipe_ai_allowed() -> bool:
@@ -214,7 +248,7 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
                                               spec.get("fillet_mm"), hint=spec.get("template"),
                                               sheet=spec.get("sheet_features"))
         if rec:
-            ok, errs = feature_recipe.validate(rec, numbers["flat"])
+            ok, errs = _recipe_ok(rec, numbers["flat"], spec)
             if ok:
                 return _features_result(spec, cls, rec, numbers, message,
                                         _hybrid_step(spec, cls, message, provider, step_writer))
@@ -227,7 +261,7 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
             got = feature_recipe.ai_recipe(message, numbers["flat"], spec, cls["shape_class"], provider=provider,
                                            deadline=deadline)
             if got.get("steps"):
-                ok, errs = feature_recipe.validate(got, numbers["flat"])
+                ok, errs = _recipe_ok(got, numbers["flat"], spec)
                 if ok:
                     return _features_result(spec, cls, got, numbers, message,
                                             _hybrid_step(spec, cls, message, provider, step_writer))

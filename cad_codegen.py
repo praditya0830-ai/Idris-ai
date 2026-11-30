@@ -568,6 +568,11 @@ def _user_block(message: str, context: dict | None) -> str:
                      + "\nParams: " + json.dumps(cur.get("params"), ensure_ascii=False)[:1500]
                      + "\nRequirements: " + json.dumps(cur.get("requirements"), ensure_ascii=False)[:600]
                      + "\nCode:\n" + str(cur.get("code"))[:MAX_CODE])
+    # Review of #53-#59, hole 1: the design basis of stages 1-4 travels with the request, so the code writer uses
+    # the labelled numbers, the references and the process limits instead of reading the raw sentence alone.
+    basis = ctx.get("design_basis") if isinstance(ctx.get("design_basis"), dict) else None
+    if basis and basis.get("prompt"):
+        parts.append(str(basis["prompt"])[:4000])
     con = ctx.get("concept") if isinstance(ctx.get("concept"), dict) else None
     if con and not cur:
         parts.append(f"Design THIS concept: {str(con.get('name'))[:40]}: {str(con.get('idea'))[:160]}. Other concepts "
