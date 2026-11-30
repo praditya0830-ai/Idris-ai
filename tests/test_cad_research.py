@@ -25,7 +25,9 @@ def _fake(monkeypatch, answers):
     monkeypatch.setenv("GEMINI_API_KEY", "x")
     monkeypatch.setenv("IDRIS_CAD_ORDER", "gemini")
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, thinking=None):
+        # the real llm.call_provider takes `thinking` too (rule 8: a design call asks for high reasoning per
+        # provider); the fake mirrors the signature so the call under test is the call in production
         calls.append(user)
         a = answers[min(len(calls) - 1, len(answers) - 1)]
         return (a if isinstance(a, str) else json.dumps(a)), "gemini-test"
