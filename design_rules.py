@@ -125,6 +125,33 @@ def label_number(value, label: str, source: str | None = None, unit: str | None 
     return out
 
 
+# The source strings the engine already writes, turned into the three labels. Order matters: a value that came
+# from a default stays `assumed` even when its reference is a standard table, because nobody gave it for this part.
+_GIVEN_WORDS = ("user", "you", "the request", "the brief", "the engineer", "engineer")
+_COMPUTED_WORDS = ("standard", "table", "iso ", "solver", "formula", "kernel", "fea", "benchmark", "physics/")
+_ASSUMED_WORDS = ("default", "assum")
+
+
+def label_for(source: str | None, value=None, unit: str | None = None) -> dict:
+    """Rule 3 applied to a number that already names its source: `given`, `computed` or `assumed`.
+
+    The engine's own source strings decide it: `user` / `the request` are given, `standard: ...` / the solver /
+    the kernel are computed, `default: ...` is assumed. A source that is none of these is unlabelled, and this
+    raises instead of guessing - the caller must show that row as unlabelled or fix the source.
+    """
+    text = str(source or "").strip()
+    if not text:
+        raise UnlabelledNumber("a number without a source is not allowed")
+    low = text.lower()
+    if any(w in low for w in _ASSUMED_WORDS):
+        return label_number(value, ASSUMED, source=text, unit=unit)
+    if any(w in low for w in _COMPUTED_WORDS):
+        return label_number(value, COMPUTED, standard=text, unit=unit)
+    if any(w in low for w in _GIVEN_WORDS):
+        return label_number(value, GIVEN, source=text, unit=unit)
+    raise UnlabelledNumber(f"{text!r} does not say where the number came from")
+
+
 def check_number(item: dict) -> dict:
     """The same promise, checked on a number that was built somewhere else."""
     if not isinstance(item, dict):
