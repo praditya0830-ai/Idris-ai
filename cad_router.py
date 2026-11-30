@@ -275,11 +275,14 @@ def topic_reset(message: str, ctx) -> dict | None:
             "from": old, "to": new, "previous": _saved_project(ctx, old_kind)}
 
 
-def route(message: str, has_gearbox: bool = False, provider=None, concepts_wanted: int | None = None):
+def route(message: str, has_gearbox: bool = False, provider=None, concepts_wanted: int | None = None,
+          basis_text: str | None = None):
     """-> {"route", "library_id", "query", "reason", "read_by"} or None (AI off, unreachable or unusable answer).
 
     `concepts_wanted` (UI v66 B): how many concepts the engineer asked to compare (1-10). The same reader proposes
     them, so asking for seven is one question and seven genuinely different shapes, not three repeated.
+    `basis_text` (review of #53-#59): the design basis stage 1-4 established, so a concept is proposed from the
+    numbers, the references and the process limits instead of from the raw sentence alone.
     """
     if not enabled() or not (message or "").strip():
         return None
@@ -289,6 +292,10 @@ def route(message: str, has_gearbox: bool = False, provider=None, concepts_wante
         return None
     user = (f"Sentence: {message.strip()[:800]}\nA gearbox design is open in the workspace: {'yes' if has_gearbox else 'no'}"
             + (f"\nConcepts wanted: {max(1, min(10, int(concepts_wanted)))}" if concepts_wanted else ""))
+    if basis_text:
+        user += ("\n\nPropose the concepts from this design basis: every concept keeps its given numbers, its "
+                 "material, its process and its process limits. Vary the shape, not the sizes.\n"
+                 + str(basis_text)[:4000])
     try:
         text, used = llm.call_provider(order[0], _system(concepts_wanted), user, 450,
                                        timeout=float(os.environ.get("IDRIS_ROUTER_TIMEOUT_S", "12")))
@@ -323,7 +330,7 @@ def route(message: str, has_gearbox: bool = False, provider=None, concepts_wante
     return out
 
 
-def concepts_for(message: str, count: int = 3, provider=None) -> list:
+def concepts_for(message: str, count: int = 3, provider=None, basis_text: str | None = None) -> list:
     """n concept names for one sentence, from the same reader that routes it (UI v66 B).
 
     -> [{name, idea}] with at most `count` entries; [] when the reader cannot be reached, so the caller says
@@ -331,7 +338,7 @@ def concepts_for(message: str, count: int = 3, provider=None) -> list:
     seven that the reader answers with three gives three, and the reply reports the number that was really made.
     """
     n = max(1, min(10, int(count or 3)))
-    out = route(message, False, provider, concepts_wanted=n) or {}
+    out = route(message, False, provider, concepts_wanted=n, basis_text=basis_text) or {}
     concepts = [c for c in (out.get("concepts") or []) if isinstance(c, dict) and c.get("name")][:n]
     for c in concepts:
         c.setdefault("read_by", out.get("read_by"))

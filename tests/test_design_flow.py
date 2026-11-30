@@ -21,28 +21,23 @@ def _rows(query, count):
     return rows[:count], None            # the shape design_refs expects: (rows, error)
 
 
+def _plate(spec, numbers, cls, concept):
+    import feature_recipe
+    return feature_recipe.template_for("prismatic", numbers["flat"])
+
+
 def _patch(monkeypatch, count_override=None):
-    def concepts_for(msg, count, provider=None):
+    def concepts_for(msg, count, provider=None, basis_text=None):
         n = count_override or count
         return [{"name": f"Shape {i}", "idea": "a distinct construction"} for i in range(n)]
 
-    def generate_concepts(message, concepts, provider=None, reply_language=None, deadline=None):
-        return {"ok": True, "read_by": "fake", "answer": "", "requested": len(concepts),
-                "written": len(concepts),
-                "concepts": [{"name": c["name"], "idea": c["idea"], "ok": True,
-                              "cad": {"title": c["name"], "code": "return { body };", "process": "cnc",
-                                      "material": "aluminium",
-                                      "params": [{"k": "t", "value": 3.0, "wall": True, "label": "wall"}]},
-                              "answer": "", "error": None} for c in concepts]}
-
     monkeypatch.setattr(cad_router, "concepts_for", concepts_for)
-    monkeypatch.setattr(cad_codegen, "generate_concepts", generate_concepts)
 
 
 # ------------------------------------------------------------------ the order
 def test_the_six_stages_run_in_the_order_rule_a_names(monkeypatch):
     _patch(monkeypatch)
-    res = flow.run("bracket L 120 x 80 x 6 mm aluminium, CNC, 5 mm wall", searcher=_rows)
+    res = flow.run("bracket L 120 x 80 x 6 mm aluminium, CNC, 5 mm wall", searcher=_rows, recipe_fn=_plate)
     order = list(dict.fromkeys(e["stage"] for e in res["events"]))
     assert order == list(R.PART_STAGES), order
     states = {row["stage"]: row["state"] for row in res["stages"]}
@@ -52,7 +47,7 @@ def test_the_six_stages_run_in_the_order_rule_a_names(monkeypatch):
 
 def test_every_stage_has_its_own_work_not_a_renamed_old_step(monkeypatch):
     _patch(monkeypatch)
-    res = flow.run("bracket 120 x 80 x 6 mm, sheet metal", searcher=_rows)
+    res = flow.run("bracket 120 x 80 x 6 mm, sheet metal", searcher=_rows, recipe_fn=_plate)
     steps = {e["stage"]: e["step"] for e in res["events"]}
     assert steps["read"] == "plan" and steps["research"] == "research" and steps["calculate"] == "sizing"
     assert steps["concept"] == "concept" and steps["variants"] == "code"
@@ -64,16 +59,16 @@ def test_every_stage_has_its_own_work_not_a_renamed_old_step(monkeypatch):
 # ------------------------------------------------------------------ five by default
 def test_a_part_gets_five_variants_by_default_and_the_asked_count_still_works(monkeypatch):
     _patch(monkeypatch)
-    res = flow.run("bracket 120 x 80 mm", searcher=_rows)
+    res = flow.run("bracket 120 x 80 x 6 mm", searcher=_rows, recipe_fn=_plate)
     assert res["variant_count"] == 5 and len(res["variants"]) == 5
-    seven = flow.run("bracket 120 x 80 mm", variant_count=7, searcher=_rows)
+    seven = flow.run("bracket 120 x 80 x 6 mm", variant_count=7, searcher=_rows, recipe_fn=_plate)
     assert seven["variant_count"] == 7 and len(seven["variants"]) == 7
 
 
 def test_the_job_takes_the_pipeline_and_five_variants_when_no_writer_is_injected(monkeypatch):
     _patch(monkeypatch)
     dj._STORE.clear()
-    res = dj.run("bracket 120 x 80 mm", searcher=_rows, job_id="f1")
+    res = dj.run("bracket 120 x 80 x 6 mm", searcher=_rows, job_id="f1")
     assert res["rule"] == R.RULE_PART and res["variant_count"] == 5
     assert len(res["variants"]) == 5
     assert dj.status("f1")["result"]["variants"]
@@ -117,23 +112,21 @@ def test_a_known_material_is_named_and_travels_with_its_words():
 # ------------------------------------------------------------------ a failed variant keeps its reason
 def test_a_variant_that_could_not_be_built_stays_in_the_list_with_its_reason(monkeypatch):
     monkeypatch.setattr(cad_router, "concepts_for",
-                        lambda msg, count, provider=None: [{"name": "a", "idea": ""}, {"name": "b", "idea": ""}])
-    monkeypatch.setattr(cad_codegen, "generate_concepts",
-                        lambda message, concepts, provider=None, reply_language=None, deadline=None: {
-                            "ok": True, "read_by": "fake", "answer": "",
-                            "concepts": [{"name": "a", "ok": True, "cad": {"title": "a", "code": "x"},
-                                          "error": None},
-                                         {"name": "b", "ok": False, "cad": None,
-                                          "error": "the AI could not write valid code"}]})
-    res = flow.run("bracket 120 x 80 mm", searcher=_rows)
+                        lambda msg, count, provider=None, basis_text=None:
+                        [{"name": "a", "idea": ""}, {"name": "b", "idea": ""}])
+    # the second concept's recipe cannot be written, and no route under it builds either
+    res = flow.run("bracket 120 x 80 x 6 mm", searcher=_rows,
+                   recipe_fn=lambda spec, numbers, cls, concept:
+                   None if concept["name"] == "b" else _plate(spec, numbers, cls, concept))
     assert [v["ok"] for v in res["variants"]] == [True, False]
-    assert res["variants"][1]["error"] == "the AI could not write valid code"
+    assert res["variants"][1]["rung"] == "failed"
+    assert res["variants"][1]["error"], "the reason it did not build is kept"
     assert res["choice"]["failed"][0]["name"] == "b"
 
 
 def test_the_kernel_is_never_claimed_to_have_measured_a_variant(monkeypatch):
     _patch(monkeypatch)
-    res = flow.run("bracket 120 x 80 mm", searcher=_rows)
+    res = flow.run("bracket 120 x 80 x 6 mm", searcher=_rows, recipe_fn=_plate)
     for v in res["variants"]:
         assert v["measure"]["state"] == R.UNAVAILABLE
         assert "browser" in v["measure"]["reason"]

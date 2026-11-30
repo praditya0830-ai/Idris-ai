@@ -107,6 +107,51 @@ def test_a_brief_with_feasibility_words_still_runs_every_stage(monkeypatch):
     assert not acc.refusals(res)
 
 
+# ------------------------------------------------------------------ the two holes of the review, on the five briefs
+def test_every_brief_leaves_one_labelled_basis_and_gives_it_to_the_concept_writer(monkeypatch):
+    """Hole 1: the numbers are labelled once, and that same text is what the concept writer is asked with."""
+    seen = []
+
+    def concepts_for(msg, count, provider=None, basis_text=None):
+        seen.append(basis_text)
+        return [{"name": f"Shape {i}", "idea": "a distinct construction"} for i in range(count)]
+
+    monkeypatch.setattr(cad_router, "concepts_for", concepts_for)
+    for name, prompt in acc.PROMPTS:
+        seen.clear()
+        res = _run(prompt)
+        basis = res["basis"]
+        assert basis and basis.get("prompt"), name
+        assert basis["numbers"], (name, "a brief with sizes leaves numbers in the basis")
+        for n in basis["numbers"]:
+            assert n.get("label") in (R.GIVEN, R.COMPUTED, R.ASSUMED), (name, n)
+            assert n.get("source") or n.get("standard"), (name, "a labelled number says where it came from", n)
+        assert isinstance(basis.get("references"), list) and isinstance(basis.get("limits"), list), name
+        # the writer is asked with the basis, and a variant's spec carries it on to the recipe and code writers
+        assert seen and seen[-1] == basis["prompt"], (name, "the concept writer got a different text")
+        spec = flow.variant_spec(basis, res["read"], {"name": "Shape 0", "idea": "idea"}, 0)
+        assert spec["basis_text"] == basis["prompt"], name
+
+
+def test_every_variant_reports_its_rung_and_none_is_drawn_as_a_design_without_geometry(monkeypatch):
+    """Hole 2: a variant comes off the ladder with its rung, and a refused one is `failed`, never a picture."""
+    _patch(monkeypatch)
+    for name, prompt in acc.PROMPTS:
+        res = _run(prompt)
+        assert "design basis" in res["variants_answer"], (name, res["variants_answer"])
+        rungs = res["rungs"]
+        assert set(rungs) == {"features", "hybrid", "code", "failed"}, (name, rungs)
+        assert sum(rungs.values()) == len(res["variants"]), (name, "every variant has exactly one rung")
+        for v in res["variants"]:
+            assert v["rung"] in ("features", "hybrid", "code", "failed"), (name, v)
+            if v["ok"]:
+                assert v["rung"] != "failed", (name, "a built variant is never reported as failed")
+                assert v["cad"], (name, "a built variant carries its geometry")
+                assert v["feature_count"] or v["ai_code_step"], (name, "a built variant says how it was built")
+            else:
+                assert v["cad"] is None and v["error"], (name, "a refused variant has a reason and no drawing")
+
+
 # ------------------------------------------------------------------ the job takes the same pipeline
 def test_the_design_job_runs_the_same_pipeline_for_uji_01(monkeypatch):
     _patch(monkeypatch)
