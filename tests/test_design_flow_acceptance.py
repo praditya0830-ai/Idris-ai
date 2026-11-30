@@ -133,6 +133,65 @@ def test_every_brief_leaves_one_labelled_basis_and_gives_it_to_the_concept_write
         assert spec["basis_text"] == basis["prompt"], name
 
 
+def test_uji_02_runs_the_ladder_the_review_asks_for_a_fixture_recipe(monkeypatch):
+    """The review's own acceptance line for hole 2, on Uji 02 with a fixture recipe instead of a provider.
+
+    Five variants off the feature rung with an editable tree; a variant that names an internal channel is `hybrid`
+    with exactly one AI code step at the end of the tree; the code rung is used only when the fixture recipe fails.
+    """
+    import design_ladder
+    import feature_recipe
+
+    prompt = dict(acc.PROMPTS)["uji-02"]
+    read_out = flow.read(prompt, None)
+    research_out = flow.research(prompt, read_out, searcher=_rows)
+    basis = flow.design_basis(read_out, research_out, flow.calculate(read_out, research_out),
+                              flow.concept(read_out))
+    # Uji 02's own sizes: 140 mm flange, 20 mm thick, 4 bolt holes on a 110 mm circle
+    assert {140, 20, 110} <= {round(n["value"]) for n in basis["numbers"] if n.get("label") == R.GIVEN}
+
+    def plate(spec, numbers, cls, concept):
+        """The fixture recipe of the review: a 140 mm flange 20 mm thick, both sizes straight from the basis."""
+        flat = numbers["flat"]
+        d = float(flat.get("diameter_mm") or flat.get("size_1") or 0)
+        t = float(flat.get("thickness_mm") or flat.get("size_2") or 0)
+        if not d or not t:
+            return None
+        return {"title": "flange", "template": "plate", "origin": "fixture", "steps": [
+            {"id": "base", "type": "sketch", "p": {"prof": "rect", "W": d, "Hh": d, "plane": "XY"}},
+            {"id": "body", "type": "push", "p": {"sketch": "base", "dist": t, "op": "add"}}]}
+
+    def lister(names):
+        return lambda message, count, provider=None, basis_text=None: [
+            {"name": n[0], "idea": n[1]} for n in names][:count]
+
+    five = flow.variants(prompt, read_out, 5, basis=basis, lister=lister(
+        [("Plate", "a flat plate"), ("Gusseted", "a gusset"), ("Ribbed", "two ribs"),
+         ("Folded", "a folded edge"), ("Bossed", "a boss")]), recipe_fn=plate)
+    assert [v["rung"] for v in five["variants"]] == ["features"] * 5, [v["error"] for v in five["variants"]]
+    for v in five["variants"]:
+        tree = (v["cad"] or {}).get("feature_tree") or []
+        assert tree and all(s.get("type") for s in tree), "a features variant has an editable tree"
+        assert not (v["cad"] or {}).get("code"), "a features variant is not a whole part written as code"
+
+    two = flow.variants(prompt, read_out, 2, basis=basis, lister=lister(
+        [("Plate", "a flat plate with four holes"), ("Channelled", "an internal teardrop cooling channel")]),
+        recipe_fn=plate, step_writer=lambda shape, message, spec: "body = body.cut(c);\nreturn { body };")
+    assert [v["rung"] for v in two["variants"]] == ["features", "hybrid"], [v["rung"] for v in two["variants"]]
+    step = two["variants"][1]["ai_code_step"]
+    assert step and step.get("shape") == "internal teardrop channel", step
+    ops = [s.get("op") or s.get("type") for s in two["variants"][1]["cad"]["feature_tree"]]
+    assert ops.count("ai_code_step") == 1 and ops[-1] == "ai_code_step", ops
+
+    code = flow.variants(prompt, read_out, 2, basis=basis, lister=lister([("Plate", "flat"), ("Other", "other")]),
+                         recipe_fn=lambda spec, numbers, cls, concept: (
+                             None if concept["name"] == "Other" else plate(spec, numbers, cls, concept)),
+                         code_fn=lambda message, context=None, provider=None, reply_language=None, deadline=None:
+                         {"ok": True, "cad": {"title": "by code", "code": "return { body };", "process": "cnc"}})
+    assert [v["rung"] for v in code["variants"]] == ["features", "code"]
+    assert code["rungs"] == {"features": 1, "hybrid": 0, "code": 1, "failed": 0}
+
+
 def test_every_variant_reports_its_rung_and_none_is_drawn_as_a_design_without_geometry(monkeypatch):
     """Hole 2: a variant comes off the ladder with its rung, and a refused one is `failed`, never a picture."""
     _patch(monkeypatch)
