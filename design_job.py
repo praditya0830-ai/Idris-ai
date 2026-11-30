@@ -23,6 +23,7 @@ import threading
 import time
 
 from ace_core import jobs
+import design_rules as rules
 from physics import dfm_rules
 
 import design_rules as rules
@@ -453,6 +454,49 @@ def measure_check(cad: dict, measurements: dict | None = None) -> dict:
 
 
 # ------------------------------------------------------------------ step 7: the label (G3)
+# Review item C: every number in the checks table carries rule 3's label. The map is per check, because the
+# source text alone cannot say it: "the CAD kernel in the browser" is computed, "the request" is given, and a
+# visual verdict is not a number at all.
+CHECK_LABELS = {
+    "engineer_sizes": (rules.GIVEN, "the size came from the engineer's request"),
+    "kernel_size": (rules.COMPUTED, "the built solid was measured by the CAD kernel in the browser"),
+    "min_wall": (rules.COMPUTED, "the wall was compared with the DFM table's limit"),
+    "weld_fillet": (rules.COMPUTED, "the fillet leg was compared with AWS D1.1 Table 7.7"),
+    "drill_series": (rules.COMPUTED, "the hole diameter was compared with the DIN 338 / ISO 235 series"),
+    "inside_corner_radius": (rules.COMPUTED, "the corner radius was compared with the cutter guideline"),
+    "hole_spacing": (rules.COMPUTED, "the spacing was compared with the DFM table"),
+    "fea": (rules.COMPUTED, "the safety factor came from the FEA solver, with its own source"),
+    "review": (None, "a visual verdict is not a number, so it carries no number label"),
+}
+
+
+def label_checks(checks: list) -> tuple:
+    """-> (checks with `label`, the rows that could not be labelled). Never guesses a label.
+
+    A check with no number gets no label and is not a problem. A check WITH a number must be labelable: the
+    per-check map decides first, then the engine's own source string. Anything else is listed as unlabelled, so
+    a table can show the gap instead of printing an unlabelled number as if it were proven.
+    """
+    out, unlabelled = [], []
+    for c in checks or []:
+        row = dict(c)
+        has_value = row.get("value") is not None
+        label, why = CHECK_LABELS.get(str(row.get("id") or ""), (None, None))
+        if has_value and label is None:
+            try:
+                label = rules.label_for(str(row.get("source") or ""))["label"]
+                why = "the check's own source string decides it"
+            except rules.UnlabelledNumber as e:
+                why = str(e)
+        if has_value and label:
+            row["label"] = label
+            row["label_why"] = why
+        elif has_value:
+            unlabelled.append({"id": row.get("id"), "check": row.get("check"), "reason": why or "no label"})
+        out.append(row)
+    return out, unlabelled
+
+
 def trust_label(checks: list, load_given: bool, fea_ran: bool) -> str:
     """Validated / Geometry only / Not validated — decided from the checks that actually ran."""
     if any(c.get("status") == "fail" for c in checks):
@@ -702,12 +746,13 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
                                    "from": trial.get("from"), "to": trial.get("to")},
                           source="FEA, trial run")
 
+        checks, unlabelled_checks = label_checks(checks)
         label = trust_label(checks, load_given, fea_ran)
         # UI v66 A: what this round was, in one entry the Studio can show without the code of every round
         rounds_data.append({"round": rnd, "cad_hash": cad_hash(cad), "label": label,
                             "checks": [{k: c.get(k) for k in ("id", "check", "status", "value", "limit", "unit",
-                                                              "message")} for c in checks],
-                            "changed": changed_params})
+                                                              "message", "label")} for c in checks],
+                            "unlabelled_checks": unlabelled_checks, "changed": changed_params})
         with _LOCK:
             store = _STORE.setdefault(job_id or "-", {"events": [], "result": None, "created": time.time()})
             store["rounds_data"] = list(rounds_data)
@@ -730,8 +775,10 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
               source="IDRIS design job")
         last_why = why[:300]
 
+    checks, unlabelled_checks = label_checks(checks)
     result = {"ok": bool(cad) and label != "Not validated", "fidelity": "full", "cad": cad,
-              "checks": checks, "label": label, "rounds": rnd, "rounds_data": rounds_data, "events": events,
+              "checks": checks, "unlabelled_checks": unlabelled_checks,
+              "label": label, "rounds": rnd, "rounds_data": rounds_data, "events": events,
               "elapsed_s": round(time.time() - start, 1), "proposal": proposal,
               "not_checked": not_checked_text(checks), "budget_s": budget,
               "stop_reason": str(answer).strip() or None,
@@ -766,7 +813,8 @@ def answer_text(result: dict) -> str:
     for c in result.get("checks") or []:
         val = "" if c.get("value") is None else f" {c['value']:g}" if isinstance(c["value"], (int, float)) else f" {c['value']}"
         lim = "" if c.get("limit") is None else f" (limit {c['limit']})"
-        rows.append(f"- {c['check']}: {c['status']}{val}{lim} — {c.get('message') or ''}".strip())
+        lab = f" [{c['label']}]" if c.get("label") else ""
+        rows.append(f"- {c['check']}: {c['status']}{val}{lim}{lab} — {c.get('message') or ''}".strip())
     if rows:
         lines.append("Checks:")
         lines.extend(rows[:12])

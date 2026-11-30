@@ -20,6 +20,10 @@ Three flows, one shared base: **part design**, **mini assembly (2-5 parts)**, **
      engineer may change.
 
    An unlabelled number is not allowed, and no number is invented without a source.
+   - A material is named or it is not. `materials.py` knows the standard designations and equivalents
+     (X5CrNi18-10 = 1.4301, 42CrMo4 = 1.7225, AlMgSi1 F31 = EN AW-6082 T6, S235JRG1, S355J0, Inconel 718 =
+     UNS N07718) with their source. A material IDRIS cannot name is never replaced by S235 or PLA: it keeps the
+     engineer's words, and its density and strength stay unknown (in the engine and in the Studio).
 4. **Build first, ask alongside.** A question never replaces the result. IDRIS asks before building only when the
    product itself is unclear, or when a load with human safety behind it was not mentioned - and even then it
    offers a default assumption.
@@ -102,7 +106,7 @@ simulation panel). Historical reference only.
 | Rule | Where | State |
 |---|---|---|
 | 1-2 no keyword veto on design | `main.py::_design_door_wins` | done: the bench veto and the sheet-metal exception are gone, and the tests say so |
-| 3 number labels | `design_rules.label_number`, `label_for`, `unlabelled` | the label contract refuses an unproven number, the part report shows a `label` column for every input and material property, and rule A's `calculate` stage labels every number it hands to the variants (`design_flow.calculate`); the design job's check table still prints its source text without a label |
+| 3 number labels | `design_rules.label_number`, `label_for`, `unlabelled` | the label contract refuses an unproven number, and the part report now shows a `label` column for every input and material property: the engine's own source string decides given / computed / assumed, and a source that names none of them is printed as `unlabelled` (never guessed). The design job's check table now labels each number per check (`design_job.CHECK_LABELS` / `label_checks`), and a number it cannot label is listed in `unlabelled_checks`. Rule A's `calculate` stage labels every number it hands to the variants (`design_flow.calculate`) |
 | 6 analysis states | `design_rules.analysis_state`, `ace_core/analysis.py` | done for the analysis endpoints: a finished run answers `running` with its numbers and the solver each came from (`/part-check`, `/fea`, `/modal`, `/cfd`, `/review`, `/weldment-check`), and a failed job answers `unavailable` with the solver's own reason. `needs_input` exists in the contract; no endpoint names a missing input yet. Rule A reports each variant's DFM and strength as one of the three states |
 | A stage plan in the job | `design_flow.py`, `design_job.stage_plan`, `choose` | done for a part: read -> research -> calculate -> concept -> variants -> show_and_choose really run, in that order, and each logged step names its stage. A stage that did not run is `not_run`, never drawn as done. The design ends at `show_and_choose` (`POST /design/job/<id>/choose`) |
 | B, C stage plans in the assembly job | `design_rules.stages`, `rule_for`, `summary` | stage plans and variant counts are defined and tested; the assembly job still runs its older part list, and its own stage report is the next PR |

@@ -1,0 +1,155 @@
+"""Material names, their equivalents, and the source for each one (review item B).
+
+An engineer writes "X5CrNi18-10" or "1.4301" or "Inconel 718", not "stainless" or "steel". Before this module the
+engine matched a handful of plain words and, when nothing matched, quietly took a default - which is how an
+unknown steel became S235 and an unknown polymer became PLA. Rule 3 forbids that: a number nobody can source is
+not used, and a material nobody can name is not replaced.
+
+Designations and their sources, all standard-system names, not handbook guesses:
+
+  X5CrNi18-10 = 1.4301 (AISI 304)   EN 10088-1 names the steel, EN 10027-2 the number
+  42CrMo4     = 1.7225 (AISI 4140)  EN 10083-3, EN 10027-2
+  AlMgSi1 F31 = EN AW-6082 T6       EN 573-3 (chemical composition), EN 515 (temper F31 = T6)
+  S235JRG1                          EN 10025-2 (S235JR with a guaranteed impact test)
+  S355J0                            EN 10025-2
+  Inconel 718 = UNS N07718          ASTM B637 / UNS
+
+`resolve()` never returns a stand-in: a material IDRIS cannot name comes back `known: False` with the words the
+engineer wrote, and no density, strength or label is invented for it. A family row (the Studio's density table)
+is returned only when the designation really is that family, and the grade is kept next to it, so S355 never
+borrows S235's yield.
+"""
+from __future__ import annotations
+
+import re
+
+# name (normalised) -> one row. `family` is the Studio's density class, `grade` the specific designation, and
+# `properties` an exact row of ai.engineer.MATERIALS only when that row really is this grade.
+_ROWS = (
+    {"names": ("x5crni18-10", "x5crni1810", "1.4301", "aisi 304", "aisi304", "304", "en 1.4301"),
+     "family": "stainless", "grade": "X5CrNi18-10 (1.4301, AISI 304)", "properties": None,
+     "standard": "EN 10088-1 (steel), EN 10027-2 (number 1.4301)",
+     "source": "X5CrNi18-10 is the EN 10027-1 name of 1.4301, the austenitic stainless also sold as AISI 304"},
+    {"names": ("42crmo4", "1.7225", "aisi 4140", "aisi4140", "4140", "en 1.7225"),
+     "family": "steel", "grade": "42CrMo4 (1.7225, AISI 4140)", "properties": None,
+     "standard": "EN 10083-3 (steel), EN 10027-2 (number 1.7225)",
+     "source": "42CrMo4 is the EN 10027-1 name of 1.7225, the quenched and tempered alloy steel also sold as AISI 4140"},
+    {"names": ("almgsi1 f31", "almgsi1", "en aw-6082 t6", "en aw-6082", "6082 t6", "6082", "aw-6082"),
+     "family": "aluminium", "grade": "AlMgSi1 F31 (EN AW-6082 T6)", "properties": None,
+     "standard": "EN 573-3 (composition), EN 515 (temper F31 = T6)",
+     "source": "AlMgSi1 is the EN AW-6082 alloy; temper F31 is the EN 515 name of T6"},
+    {"names": ("s235jrg1", "s235jr", "s235j0", "s235", "1.0038"),
+     "family": "steel", "grade": "S235JR / S235JRG1 (EN 10025-2)", "properties": "steel_s235",
+     "standard": "EN 10025-2",
+     "source": "EN 10025-2 S235JR; the G1 suffix adds a guaranteed Charpy impact test"},
+    {"names": ("s355j0", "s355j2", "s355jr", "s355", "1.0553"),
+     "family": "steel", "grade": "S355J0 (EN 10025-2)", "properties": None,
+     "standard": "EN 10025-2",
+     "source": "EN 10025-2 S355J0: minimum yield 355 MPa at 16 mm, no S235 number is used for it here"},
+    {"names": ("inconel 718", "inconel718", "uns n07718", "n07718", "alloy 718", "gh4169"),
+     "family": None, "grade": "Inconel 718 (UNS N07718)", "properties": None,
+     "standard": "ASTM B637 / UNS N07718",
+     "source": "Inconel 718 is the trade name of UNS N07718, a precipitation-hardened nickel alloy"},
+    {"names": ("aluminium", "aluminum", "alumunium", "al 6061", "6061", "6061-t6", "al_6061_t6"),
+     "family": "aluminium", "grade": "Aluminium 6061-T6", "properties": "al_6061_t6",
+     "standard": "ASTM B221 / Shigley App. A-5 (typical)",
+     "source": "the engine's aluminium row is 6061-T6"},
+    {"names": ("stainless", "stainless steel", "baja stainless"),
+     "family": "stainless", "grade": "Stainless 304", "properties": None,
+     "standard": "AISI 304 / EN 1.4301",
+     "source": "the engine's stainless row is AISI 304"},
+    {"names": ("steel", "baja", "besi", "mild steel", "structural steel"),
+     "family": "steel", "grade": "Structural steel S235 (EN 10025-2)", "properties": "steel_s235",
+     "standard": "EN 10025-2",
+     "source": "the engine's steel row is S235JR, and the answer says so"},
+    {"names": ("titanium", "ti-6al-4v", "ti6al4v", "6al4v", "grade 5"),
+     "family": "titanium", "grade": "Ti-6Al-4V", "properties": "ti_6al4v",
+     "standard": "ASTM B348 (typical, annealed)",
+     "source": "the engine's titanium row is Ti-6Al-4V annealed"},
+    {"names": ("brass", "kuningan", "cw614n"),
+     "family": "brass", "grade": "Brass CW614N", "properties": None,
+     "standard": "EN 12164 (CW614N)",
+     "source": "the Studio's brass row is CW614N"},
+    {"names": ("nylon", "pa66", "pa12", "nylon pa66", "nylon pa12"),
+     "family": "nylon", "grade": "Nylon PA66 (dry)", "properties": "nylon_pa66",
+     "standard": "supplier datasheets (typical, dry as moulded)",
+     "source": "the engine's nylon row is PA66 dry"},
+    {"names": ("pla",), "family": "pla", "grade": "PLA (3D printed, 100 % infill)", "properties": "pla",
+     "standard": "typical filament datasheet",
+     "source": "the engine's PLA row is printed at 100 % infill"},
+    {"names": ("abs",), "family": "abs", "grade": "ABS (FDM, 100 % infill)", "properties": None,
+     "standard": "typical filament datasheet",
+     "source": "the Studio's ABS row is FDM at 100 % infill"},
+)
+_INDEX = {n: row for row in _ROWS for n in row["names"]}
+# Longest names first, so "stainless steel" wins over "steel" and "42CrMo4" over "4".
+_BY_LENGTH = sorted(_INDEX, key=len, reverse=True)
+
+
+def _norm(name: str) -> str:
+    text = re.sub(r"\s+", " ", str(name or "").strip().lower())
+    return text.replace("_", " ")
+
+
+def resolve(name: str) -> dict:
+    """One material name -> its designation and source, or an honest unknown.
+
+    -> {name, known, family, grade, standard, source, properties}
+    `known: False` means IDRIS cannot name it: nothing is substituted, and `properties` is None.
+    """
+    raw = str(name or "").strip()
+    row = _INDEX.get(_norm(raw))
+    if row is None:
+        return {"name": raw[:60], "known": False, "family": None, "grade": raw[:60] or None,
+                "standard": None, "source": None, "properties": None,
+                "why": "this material is not in the IDRIS table, so no density, strength or family is assumed"}
+    short = str(row["grade"]).split(" (")[0]      # the designation without its equivalents, for a compact label
+    return {"name": short[:60], "known": True, "family": row["family"], "grade": row["grade"],
+            "standard": row["standard"], "source": row["source"], "properties": row["properties"]}
+
+
+def from_text(text: str) -> dict | None:
+    """The material a sentence names, if it names one. -> resolve() of it, or None."""
+    low = _norm(text)
+    if not low:
+        return None
+    for alias in _BY_LENGTH:
+        if len(alias) < 3:
+            continue
+        if re.search(r"(?<![a-z0-9])" + re.escape(alias) + r"(?![a-z0-9])", low):
+            return resolve(alias)
+    return None
+
+
+def properties(name_or_resolved) -> dict | None:
+    """The exact engine row for this material, or None. Never another grade's row."""
+    got = name_or_resolved if isinstance(name_or_resolved, dict) else resolve(name_or_resolved)
+    key = got.get("properties") if got.get("known") else None
+    if not key:
+        return None
+    try:
+        from ai import engineer
+        row = dict(engineer.MATERIALS[key])
+    except Exception:
+        return None
+    row["key"] = key
+    row["source_of_row"] = str(row.get("source") or "")[:300]
+    return row
+
+
+def density_kg_m3(name_or_resolved) -> float | None:
+    """Density only from an exact, sourced row. An unknown material gets None, never a family guess."""
+    row = properties(name_or_resolved)
+    try:
+        return float(row["rho_kg_m3"]) if row else None
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def summary(name: str) -> dict:
+    """What a report shows about the material: its designation, its source, and whether it is known."""
+    got = resolve(name)
+    return {"material": got["name"], "known": got["known"], "grade": got.get("grade"),
+            "standard": got.get("standard"), "source": got.get("source"),
+            "density_kg_m3": density_kg_m3(got),
+            "note": got.get("why") or got.get("source")}
