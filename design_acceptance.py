@@ -65,11 +65,40 @@ def refusals(result: dict) -> list:
 
 
 def silent_material(result: dict, prompt: str) -> bool:
-    """True when result names S235 although the engineer never wrote it."""
+    """True when the result turns the engineer's material into S235 without saying where the grade came from.
+
+    Rule 3 forbids a material replaced on its own. The material designations (#54) let the engine name the grade of
+    a family the sentence really names - "welded steel ..." becomes Structural steel S235 (EN 10025-2) with its
+    standard - and that is a named grade, not a substitution, as long as the claim carries its source and the
+    sentence names that family. What still fails: S235 in a brief that names no material, or names another family
+    (aluminium, PA12), and an S235 claim with no source at all.
+    """
     import json
-    if FORBIDDEN_MATERIAL.lower() in str(prompt).lower():
+    text = str(prompt or "").lower()
+    if FORBIDDEN_MATERIAL.lower() in text:
         return False
-    return FORBIDDEN_MATERIAL.lower() in json.dumps(result or {}, default=str).lower()
+    named_steel = any(w in text for w in ("steel", "baja"))
+    claims, seen = [], False
+
+    def walk(o):
+        nonlocal seen
+        if isinstance(o, dict):
+            if "material" in o or "material_grade" in o:
+                claim = {k: o.get(k) for k in ("material", "material_grade", "material_source",
+                                               "material_standard")}
+                if FORBIDDEN_MATERIAL.lower() in json.dumps(claim, default=str).lower():
+                    claims.append(claim)
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v)
+
+    walk(result or {})
+    seen = FORBIDDEN_MATERIAL.lower() in json.dumps(result or {}, default=str).lower()
+    if not claims:
+        return seen                      # S235 printed somewhere that is not a material claim at all
+    return any(not (named_steel and (c.get("material_source") or c.get("material_standard"))) for c in claims)
 
 
 def stage_order(result: dict) -> list:

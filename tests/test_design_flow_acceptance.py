@@ -97,6 +97,19 @@ def test_no_material_is_replaced_by_s235_on_its_own(monkeypatch):
             (name, "an unknown material is kept as written, never swapped for a default")
 
 
+def test_a_sourced_grade_is_kept_but_an_s235_in_an_aluminium_brief_is_still_a_swap():
+    """The material rule, both ways: a grade the table gives to the family the sentence names is named, not swapped;
+    the same grade in a brief that names aluminium is still a silent substitution."""
+    steel = {"variants": [{"cad": {"material": "steel", "material_grade": "Structural steel S235 (EN 10025-2)",
+                                     "material_standard": "EN 10025-2",
+                                     "material_source": "the engine's steel row is S235JR"}}]}
+    assert not acc.silent_material(steel, "welded steel tube frame 1200 x 600 x 850 mm")
+    assert acc.silent_material(steel, "bracket 80 x 50 x 6 mm, aluminium, CNC")
+    unsourced = {"variants": [{"cad": {"material": "steel", "material_grade": "S235"}}]}
+    assert acc.silent_material(unsourced, "welded steel tube frame")
+    assert acc.silent_material({"answer": "we will use S235 here"}, "bracket, aluminium")
+
+
 def test_a_brief_with_feasibility_words_still_runs_every_stage(monkeypatch):
     """Uji 04 carries FEA, stress and torque: the old keyword veto would have sent it to the bench."""
     _patch(monkeypatch)
