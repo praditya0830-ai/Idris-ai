@@ -9,6 +9,7 @@ import json
 
 import cad_router
 import chat_trace
+import design_job
 import llm
 import main
 from research import reference_flow
@@ -36,15 +37,18 @@ BUILT = {"success": True, "answer": "4 feature steps for the bracket.", "rung": 
          "design_shape_class": {"shape_class": "plate"}, "cad": {"title": "Bracket"}, "cad_attempts": []}
 
 
-def _chat(monkeypatch, *, message="a bracket for the snow plow", route=None, refs=None, cad=None, concepts=None):
+def _chat(monkeypatch, *, message="a bracket for the snow plow", route=None, refs=None, cad=None, edit=False,
+          job_id="job-1"):
+    """One /chat turn. A fresh part brief starts rule A's job; `edit=True` opens a part, so the feature path runs."""
     monkeypatch.setattr(llm, "check_rate", lambda *a, **k: None)
     monkeypatch.setattr(cad_router, "route", lambda *a, **k: route if route is not None else dict(ROUTE))
     monkeypatch.setattr(reference_flow, "for_chat", lambda *a, **k: refs)
+    monkeypatch.setattr(design_job, "submit", lambda *a, **k: job_id)
     monkeypatch.setattr(main.Handler, "_chat_cad", lambda self, *a, **k: cad if cad is not None else dict(BUILT))
-    monkeypatch.setattr(main.Handler, "_chat_concepts",
-                        lambda self, *a, **k: (concepts if concepts is not None else
-                                               (dict(cad) if cad is not None else dict(BUILT))))
-    h = _Fake({"message": message, "concept_count": 1})
+    body = {"message": message, "concept_count": 1}
+    if edit:
+        body["context"] = {"current_cad": {"title": "Bracket"}}
+    h = _Fake(body)
     main.Handler.do_POST(h)
     assert h.sent, "the handler sent no answer"
     return h.sent[-1]
@@ -54,14 +58,17 @@ def _steps(answer):
     return [row["step"] for row in answer["trace"]]
 
 
-def test_a_design_turn_reads_briefs_routes_and_builds_in_that_order(monkeypatch):
+def test_a_design_turn_reads_briefs_routes_and_starts_rule_a(monkeypatch):
     status, answer = _chat(monkeypatch)
     assert status == 200
+    assert answer["route"] == "design_job" and answer["job_id"] == "job-1"
     steps = _steps(answer)
     assert steps[0] == chat_trace.STEP_READ
     assert chat_trace.STEP_BRIEF in steps
-    assert steps.index(chat_trace.STEP_ROUTE) < steps.index("Built with features")
-    assert steps[-1] == "Built with features"
+    assert steps.index(chat_trace.STEP_ROUTE) < steps.index("Started rule A")
+    assert steps[-1] == "Started rule A"
+    row = next(r for r in answer["trace"] if r["step"] == "Started rule A")
+    assert "6 stages" in row["detail"] and "5 variants" in row["detail"]
 
 
 def test_the_brief_step_says_what_was_checked(monkeypatch):
@@ -71,13 +78,19 @@ def test_the_brief_step_says_what_was_checked(monkeypatch):
     assert brief["source"] == "brief.py"
 
 
-def test_the_route_step_carries_the_reason_and_the_shape_class(monkeypatch):
+def test_the_route_step_carries_the_reason(monkeypatch):
     _status, answer = _chat(monkeypatch)
     route = next(row for row in answer["trace"] if row["step"] == chat_trace.STEP_ROUTE)
     assert "free_design" in route["detail"]
     assert "a new part with sizes it can build" in route["detail"]
-    assert "shape class: plate" in route["detail"]
     assert route["source"] == "cad_router"
+
+
+def test_a_build_turn_adds_the_shape_class_to_the_route_step(monkeypatch):
+    _status, answer = _chat(monkeypatch, message="make the holes M10", edit=True)
+    route = next(row for row in answer["trace"] if row["step"] == chat_trace.STEP_ROUTE)
+    assert "shape class: plate" in route["detail"]
+    assert _steps(answer)[-1] == "Built with features"
 
 
 def test_no_reference_step_when_the_lookup_never_ran(monkeypatch):
@@ -93,13 +106,13 @@ def test_a_reference_lookup_that_ran_is_shown_with_its_mode_and_count(monkeypatc
     assert row["source"] == "/references/design"
 
 
-def test_a_failed_part_is_a_failed_step_with_the_ladder_reasons(monkeypatch):
+def test_a_failed_edit_is_a_failed_step_with_the_ladder_reasons(monkeypatch):
     failed = {"success": True, "answer": "I could not build this part.", "rung": "failed", "cad": None,
               "design_report": {"part_name": "bracket", "shape_class": "plate",
                                 "rungs_tried": [{"rung": "features", "error": "no template fits"},
                                                 {"rung": "code", "error": "the code did not build"}],
                                 "suggestion": "give the plate thickness"}}
-    _status, answer = _chat(monkeypatch, cad=failed)
+    _status, answer = _chat(monkeypatch, message="make the holes M10", cad=failed, edit=True)
     last = answer["trace"][-1]
     assert last["status"] == "failed"
     assert last["step"] == "Build failed"

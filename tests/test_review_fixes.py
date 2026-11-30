@@ -40,26 +40,11 @@ def _ok(prompt, provider=None):
             "fidelity": "full", "validated": False, "not_checked": []}
 
 
-# ------------------------------------------------------------------ item 1: one time budget for the chat ladder
-def test_a_design_that_used_the_budget_does_not_start_a_second_ai_call(monkeypatch):
+# ------------------------------------------------------------------ item 1: no time budget on a design path (rule 8)
+def test_the_chat_ladder_ignores_the_old_85_s_budget_and_always_tries_the_simplified_version(monkeypatch):
+    """The 85 s cut was removed on 30 Nov 2026: a leftover value in the environment cannot shorten a design."""
     import cad_codegen
     monkeypatch.setenv("IDRIS_CAD_BUDGET_S", "0")
-    calls = []
-
-    def gen(msg, ctx, prov, lang):
-        calls.append(msg)
-        return {"ok": False, "cad": None, "answer": "the AI did not answer in time", "attempts": []}
-
-    monkeypatch.setattr(cad_codegen, "generate", gen)
-    out = main.Handler._chat_cad(None, "plat 120 mm x 80 mm x 6 mm", None)
-    assert len(calls) == 1, "the budget was used up, so the simplified call is not started"
-    assert out["fidelity"] == "placeholder", "the placeholder rung has no AI and always runs"
-    assert [p["value"] for p in out["cad"]["params"]] == [120.0, 80.0, 6.0]
-
-
-def test_the_chat_ladder_still_asks_for_the_simplified_version_while_there_is_time(monkeypatch):
-    import cad_codegen
-    monkeypatch.setenv("IDRIS_CAD_BUDGET_S", "85")
     calls = []
 
     def gen(msg, ctx, prov, lang):
@@ -67,9 +52,10 @@ def test_the_chat_ladder_still_asks_for_the_simplified_version_while_there_is_ti
         return {"ok": False, "cad": None, "answer": "no", "attempts": []}
 
     monkeypatch.setattr(cad_codegen, "generate", gen)
-    out = main.Handler._chat_cad(None, "plat 120 mm x 80 mm", None)
+    out = main.Handler._chat_cad(None, "plat 120 mm x 80 mm x 6 mm", None)
     assert len(calls) == 2 and "simplest valid version" in calls[1].lower()
-    assert out["fidelity"] == "placeholder"
+    assert [p["value"] for p in out["cad"]["params"]] == [120.0, 80.0, 6.0]
+    assert "IDRIS_CAD_BUDGET_S" not in open("main.py", encoding="utf-8").read()
 
 
 # ------------------------------------------------------------------ item 2: honest verdicts
