@@ -46,6 +46,12 @@ def is_design_feedback(base: str) -> bool:
     return p.startswith("/design/job/") and p.endswith("/feedback")
 
 
+def is_design_choice(base: str) -> bool:
+    """True for /design/job/<id>/choose: rule A's show-and-choose stage ends there."""
+    p = str(base or "").rstrip("/")
+    return p.startswith("/design/job/") and p.endswith("/choose")
+
+
 def is_assembly_review(base: str) -> bool:
     """True for /assembly/job/<id>/review: the review gate before a job assembles anything."""
     p = str(base or "").rstrip("/")
@@ -54,7 +60,7 @@ def is_assembly_review(base: str) -> bool:
 
 def known_post(base: str) -> bool:
     """True when one of the modules answers this POST path: main.py's route gate asks this first."""
-    if is_design_feedback(base) or is_assembly_review(base):
+    if is_design_feedback(base) or is_design_choice(base) or is_assembly_review(base):
         return True
     for m in _mods():
         if base in tuple(getattr(m, "POST_ROUTES", ())):
@@ -77,6 +83,9 @@ def handle_post(base: str, params: dict):
     if is_design_feedback(base):
         import design_job                  # the job owns its feedback route
         return design_job.handle_feedback(base, params)
+    if is_design_choice(base):
+        import design_job                  # rule A's show-and-choose stage
+        return design_job.handle_choice(base, params)
     if is_assembly_review(base):
         import assembly_ext                # the assembly job owns its review gate
         return assembly_ext.handle_post(base, params)

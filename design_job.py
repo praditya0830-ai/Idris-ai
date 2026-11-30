@@ -26,12 +26,108 @@ from ace_core import jobs
 import design_rules as rules
 from physics import dfm_rules
 
+import design_rules as rules
+
 # Arya's rules of 29 Nov 2026: a design has no time limit. Both time defaults are 0, which means "no limit"; an
 # operator can still set a positive value, and the only guard left is the provider call's stall watchdog
 # (llm.stall_s). The line and round defaults stay finite, because those are about answer size, not design time.
 DEFAULTS = {"IDRIS_CAD_CALL_S": 0.0, "IDRIS_PART_BUDGET_S": 0.0,
             "IDRIS_CAD_MAX_LINES": 200.0, "IDRIS_DESIGN_ROUNDS": 4.0}
 STEPS = ("plan", "code", "build", "measure", "dfm", "review", "fea", "repair")
+
+# ------------------------------------------------------------------ the stage plan (rules of 29 Nov 2026)
+# Rule A is the one this job runs: one part, from reading the request to the variants the engineer chooses. Every
+# real step is reported under the stage it belongs to, and a stage the job does not run is listed as `not_run`
+# rather than drawn as if it happened.
+#
+# Correction after the review of #49: reading, researching and sizing are not the same work as building, and a
+# build is not a calculation. `plan` reads, a sizing number is calculated, choosing the base shape is the concept,
+# every code/build/measure of a variant belongs to `variants`, and DFM / FEA are the per-variant analysis shown at
+# `show_and_choose` (rule 6). A repair rebuilds a variant.
+STAGE_OF_STEP = {"plan": "read", "research": "research", "sizing": "calculate", "concept": "concept",
+                 "code": "variants", "build": "variants", "measure": "variants", "repair": "variants",
+                 "dfm": "show_and_choose", "review": "show_and_choose", "fea": "show_and_choose"}
+_CONCEPT_STAGE = {"plan": "read", "research": "research", "sizing": "calculate", "concept": "concept",
+                  "code": "variants"}
+_TERMINAL_EVENT = ("pass", "fail", "warn", "not_checked")
+
+
+def plan(parts: int = 1, concept_count: int | None = None) -> dict:
+    """What the engine says before it starts: the rule, its stages and the variants per part.
+
+    A design job writes one part, so what the job itself reports is rule A (see `stage_plan`); this is what the
+    route tells the Studio, including the rule a brief with more than one part follows.
+    """
+    try:
+        n = max(1, int(parts or 1))
+    except (TypeError, ValueError):
+        n = 1
+    out = rules.summary(rules.rule_for(n), n, _variant_count(concept_count, rules.rule_for(n)))
+    out["design_job_rule"] = rules.RULE_PART
+    return out
+
+
+def _variant_count(concept_count, rule: str = rules.RULE_PART):
+    """How many variants: the rule's default (5 for a part), or the engineer's count when the rule allows it.
+
+    Review of #49, item 2: `None` used to mean one design for a part, which contradicts rule A. It now means
+    rule A's default of five, and 3/5/7/10 still work when the engineer asks for them.
+    """
+    if concept_count is None:
+        return rules.variants_for(rule)
+    try:
+        return rules.variants_for(rule, concept_count)
+    except ValueError:
+        return concept_count
+
+
+def stage_of(step: str, concept: bool = False) -> str | None:
+    """Which rule stage a job step belongs to; None for a step the stage list does not name."""
+    return (_CONCEPT_STAGE if concept else STAGE_OF_STEP).get(str(step or ""))
+
+
+def stage_plan(rule: str, events: list) -> list:
+    """The rule's stages, each with what the log proves: done, running, waiting, or not_run in this job."""
+    seen: dict = {}
+    for e in events or []:
+        name = e.get("stage")
+        if name:
+            seen.setdefault(name, []).append(str(e.get("status") or ""))
+    order = list(rules.stages(rule))
+    rows = []
+    for name in order:
+        got = seen.get(name) or []
+        if not got:
+            state = "not_run"
+        elif "waiting" in got:
+            state = "waiting"
+        elif any(s in _TERMINAL_EVENT for s in got):
+            state = "done"
+        else:
+            state = "running"
+        rows.append({"stage": name, "state": state})
+    # Review of #49, item 1: a stage is never drawn as done because a later stage ran. Only its own terminal
+    # event counts, so a stage that did not really run stays `not_run`.
+    return rows
+
+
+def stage_now(rows: list, events: list | None = None) -> str | None:
+    """The stage the job is in: the one it waits at, else the stage of its last logged step.
+
+    The last logged step answers it because the job does not walk the rule's list strictly (the code is written
+    before it is measured), so the stage list alone cannot say where the work is.
+    """
+    for row in rows or []:
+        if row.get("state") == "waiting":
+            return row.get("stage")
+    for e in reversed(events or []):
+        if e.get("stage"):
+            return e["stage"]
+    for row in rows or []:
+        if row.get("state") == "running":
+            return row.get("stage")
+    reached = [r["stage"] for r in (rows or []) if r.get("state") == "done"]
+    return reached[-1] if reached else None
 
 # Sent with every design request, digit-free so it can never be mistaken for an engineer's size: the workspace
 # replays the build order, and the old "keep it short" habit is lifted by IDRIS_CAD_MAX_LINES (Bagian G1/G4).
@@ -227,6 +323,53 @@ def handle_feedback(base: str, params: dict):
                            params.get("review_images"), params.get("part_check"), params.get("cad_hash"))
 
 
+def choose(job_id: str, params: dict):
+    """POST /design/job/<id>/choose: rule A's last stage, `show_and_choose`.
+
+    -> (status, payload). The choice names one of the variants the job wrote, by its 1-based position; the job
+    answers with that variant and records the choice, so a later message can build or refine it. Nothing here
+    builds anything: the browser does, from the variant's own code.
+    """
+    with _LOCK:
+        box = _STORE.get(job_id)
+    if not box:
+        return 404, {"success": False, "error": f"unknown design job '{str(job_id)[:40]}'"}
+    result = box.get("result") or {}
+    concepts = [c for c in (result.get("concepts") or []) if isinstance(c, dict)]
+    if not concepts:
+        return 409, {"success": False, "error": "this job has no variants to choose from; it is a single design",
+                     "job_id": job_id, "status": box.get("status")}
+    raw = params.get("variant", params.get("index"))
+    try:
+        if isinstance(raw, bool):
+            raise ValueError
+        index = int(raw)
+    except (TypeError, ValueError):
+        return 400, {"success": False, "error": "send variant: the 1-based number of the variant you choose",
+                     "variants": len(concepts)}
+    if not 1 <= index <= len(concepts):
+        return 400, {"success": False, "error": f"variant must be between 1 and {len(concepts)}",
+                     "variants": len(concepts)}
+    concept = concepts[index - 1]
+    chosen = {"variant": index, "name": str(concept.get("name") or ""), "chosen_at": time.time(),
+              "of": len(concepts)}
+    with _LOCK:
+        box["chosen"] = chosen
+    return 200, {"success": True, "job_id": job_id, "variant": index, "of": len(concepts),
+                 "concept": concept, "chosen": chosen,
+                 "note": ("the chosen variant is the design; the other variants stay in the job so they can be "
+                          "compared again")}
+
+
+def handle_choice(base: str, params: dict):
+    """Route hook: /design/job/<id>/choose (http_ext asks this before its own modules)."""
+    p = str(base or "").rstrip("/")
+    if not (p.startswith("/design/job/") and p.endswith("/choose")):
+        return None
+    job_id = p[len("/design/job/"):-len("/choose")].strip("/")
+    return choose(job_id, params)
+
+
 def _image_review(request: str, cad: dict, images: list, rnd: int, provider=None):
     """The browser's renders -> the AI reviewer, when the job was not given one (item 8)."""
     def look(cad_now: dict) -> dict:
@@ -370,66 +513,35 @@ def not_checked_text(checks: list) -> list:
 
 
 # ------------------------------------------------------------------ one design, in rounds
-def _concept_job(request: str, context: dict | None, provider, count: int, job_id, on_event=None) -> dict:
-    """UI v66 B: n concepts written in the background, so n >= 5 never hits the Studio's ~110 s limit.
-
-    The concepts come from the router (the same reader that proposes them for /chat) and are written in stages of
-    at most four; a concept the time budget or the AI budget does not reach is reported as not built, not dropped
-    silently. Nothing is checked here: the kernel that builds them runs in the browser.
-    """
-    import cad_codegen
-    import cad_router
-    start = time.time()
-    budget = setting("IDRIS_PART_BUDGET_S")
-    events = []
-
-    def event(step: str, **kw) -> None:
-        e = {"t": round(time.time() - start, 2), "step": step, "round": 0}
-        e.update(kw)
-        events.append(e)
-        _append(job_id, e, on_event)
-
-    event("plan", status="running", message=f"{count} concepts for: {str(request)[:140]}",
-          numbers={"concepts": count, "budget_s": budget}, source="IDRIS concept job")
-    concepts = cad_router.concepts_for(request, count, provider)
-    event("code", status="running", message=f"writing {len(concepts)} concepts in stages of four",
-          numbers={"concepts": len(concepts)},
-          source=str(((concepts[0] or {}).get("read_by") if concepts else "") or "the router"))
-    out = cad_codegen.generate_concepts(request, concepts, provider, None, deadline=time.time() + budget)
-    um = dict(context or {})
-    result = {"ok": bool(out.get("ok")), "fidelity": "full", "cad": out.get("cad"),
-              "concepts": out.get("concepts") or [], "checks": [], "label": "Not validated", "rounds": 0,
-              "events": events, "elapsed_s": round(time.time() - start, 1), "proposal": None,
-              "concept_count": int(count),
-              "not_checked": ["the CAD kernel and the strength check run in the browser: nothing was measured "
-                              "here, so no concept is a validated design"],
-              "answer": str(out.get("answer") or ""), "budget_s": budget,
-              "stop_reason": None if out.get("ok") else "no concept could be written"}
-    event("code", status="pass" if out.get("ok") else "fail",
-          message=f"{len([c for c in result['concepts'] if c.get('ok')])} of {len(result['concepts'])} concepts written",
-          numbers={"ok": len([c for c in result['concepts'] if c.get('ok')])}, source=str(out.get("read_by") or "AI"))
-    with _LOCK:
-        box = _STORE.setdefault(job_id or "-", {"events": [], "result": None, "created": time.time()})
-        box["result"] = result
-        if job_id:
-            _DURATIONS.append(result["elapsed_s"])
-    return result
-
-
 def run(request: str, context: dict | None = None, provider: str | None = None, review=None, fea=None,
         fea_trial=None, cad_fn=None, measurements: dict | None = None, on_event=None, job_id=None,
-        feedback=None, concept_count: int | None = None) -> dict:
-    """The validation circle. Returns the last design with its log, checks and label.
+        feedback=None, concept_count: int | None = None, searcher=None, variant_count: int | None = None,
+        runner=None) -> dict:
+    """One part design. Rule A's six stages run in `design_flow`; a single writer (a test double) runs here.
+
+    Review of #49: a part gets five variants by default, so a job with a real AI writer is rule A's pipeline
+    (read -> research -> calculate -> concept -> variants -> show_and_choose). `cad_fn` is the one-part writer a
+    test injects; that path runs the validation circle below, and its stages are reported as they really ran
+    (research / calculate / concept stay `not_run`).
 
     `fea(cad)` -> {"sf": number, "numbers": {...}} and `fea_trial(cad, target)` -> {"param","from","to","sf"}
     are injected because FEA needs a mesh (the browser builds it); without them the step is honestly
     `not_checked`. `review(cad)` -> {"verdict": "ok"|"revise", "notes": [...]} likewise needs renders.
     """
-    if concept_count:
-        return _concept_job(request, context, provider, int(concept_count), job_id, on_event)
     if cad_fn is None:
-        import cad_codegen
-        cad_fn = lambda msg, ctx, prov: cad_codegen.generate(msg, ctx, prov)     # noqa: E731
+        import design_flow
+        got = (runner or design_flow.run)(request, context, provider,
+                                          variant_count=int(concept_count or variant_count or
+                                                           rules.variants_for(rules.RULE_PART)),
+                                          job_id=job_id, on_event=on_event, searcher=searcher,
+                                          measurements=measurements)
+        with _LOCK:
+            box = _STORE.setdefault(job_id or "-", {"events": [], "result": None, "created": time.time()})
+            box["events"] = list(got.get("events") or [])
+            box["result"] = got
+            if job_id:
+                _DURATIONS.append(got.get("elapsed_s") or 0.0)
+        return got
     rounds = max(1, int(setting("IDRIS_DESIGN_ROUNDS")))
     budget = setting("IDRIS_PART_BUDGET_S")
     start = time.time()
@@ -443,12 +555,14 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
     last_why = None                        # the failed-check/FEA reason the next round is answering
 
     def event(step: str, **kw) -> None:
-        e = {"t": round(time.time() - start, 2), "step": step, "round": rnd}
+        e = {"t": round(time.time() - start, 2), "step": step, "round": rnd, "stage": stage_of(step)}
         e.update(kw)
         events.append(e)
         _append(job_id, e, on_event)
 
-    event("plan", status="running", message=f"request: {str(request)[:160]}",
+    # The plan event is the read stage: what the job read from the request. It is terminal, because the reading
+    # itself is finished; the research and calculate stages are not run on this path and stay `not_run`.
+    event("plan", status="pass", message=f"request read: {str(request)[:160]}",
           numbers={"rounds_max": rounds, "budget_s": budget, "call_s": setting("IDRIS_CAD_CALL_S")},
           source="IDRIS design job")
 
@@ -667,7 +781,14 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
               "label": label, "rounds": rnd, "rounds_data": rounds_data, "events": events,
               "elapsed_s": round(time.time() - start, 1), "proposal": proposal,
               "not_checked": not_checked_text(checks), "budget_s": budget,
-              "stop_reason": str(answer).strip() or None}
+              "stop_reason": str(answer).strip() or None,
+              "rule": rules.RULE_PART, "stage_count": rules.stage_count(rules.RULE_PART),
+              "variants_per_part": rules.variants_for(rules.RULE_PART)}
+    rows = stage_plan(rules.RULE_PART, events)
+    result["stages"] = rows
+    result["stage"] = stage_now(rows, events)
+    result["variant_count"] = 1          # this path writes one part; rule A's five variants are design_flow
+    result.setdefault("questions", [])
     # Review item 7b: when a round stopped early (the AI budget, a rejected design), the reason comes first in
     # the answer; the table below it stays the same.
     result["answer"] = ((str(answer).strip() + "\n") if answer else "") + answer_text(result)
@@ -742,9 +863,19 @@ def status(job_id: str) -> dict | None:
     if job is None and not box:
         return None
     status_ = (job or {}).get("status") or ("done" if box.get("result") else "queued")
+    events = box.get("events") or []
     body = {"job_id": job_id, "status": status_, "stage": (job or {}).get("stage"),
-            "progress": (job or {}).get("progress"), "events": box.get("events") or [],
+            "progress": (job or {}).get("progress"), "events": events,
             "elapsed_s": round(time.time() - box["created"], 1) if box.get("created") else None}
+    # Rule A's stage plan, from the events that really ran (never from the steps a part design does not take).
+    rows = stage_plan(rules.RULE_PART, events)
+    body["rule"] = rules.RULE_PART
+    body["stages"] = rows
+    body["stage"] = stage_now(rows, events) or body.get("stage")
+    body["stage_count"] = rules.stage_count(rules.RULE_PART)
+    body["variants_per_part"] = rules.variants_for(rules.RULE_PART)
+    if box.get("chosen"):
+        body["chosen"] = box["chosen"]
     if status_ == "done":
         body["result"] = (job or {}).get("result") or box.get("result")
     if status_ == "failed":

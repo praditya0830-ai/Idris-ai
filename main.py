@@ -1154,6 +1154,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(503, {"success": False, "error": "The design queue is full. Please retry in a minute."})
                 return
             self._send_json(202, {"success": True, "status": "queued", "job_id": job_id, "estimate": est,
+                                  "plan": design_job.plan(unique_parts, concept_count),
                                   "note": "IDRIS designs in the background and logs every step; poll "
                                           "GET /design/job/<job_id> for the events, the checks and the label."})
             return

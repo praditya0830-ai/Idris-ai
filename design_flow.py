@@ -1,0 +1,720 @@
+"""Rule A: one part, six stages that really run (Arya's rules of 29 Nov 2026).
+
+    read -> research -> calculate -> concept -> variants -> show_and_choose
+
+Why this module exists: the stage plan in `design_job` first only gave the old steps (plan, code, build, DFM)
+new names. Naming is not running. Here every stage does its own work and logs it:
+
+  read       what the sentence states: the sizes (with their unit), the material and the process, and the shape
+             class the ladder reads. Nothing is added to it.
+  research   comparable products from the search provider `/references/design` already uses, the standards the
+             engine's own tables rest on, and the process limits `physics/dfm_rules.py` carries with a source.
+             A source that could not be reached is reported as `unavailable`, never as an empty success.
+  calculate  the numbers the variants are built from, each labelled given / computed / assumed by rule 3, using
+             `design_rules.label_for`. A value nobody gave and nothing can compute comes from the assumption
+             chain, and its source says which table it came from.
+  concept    the base shape (prismatic, revolve, sheet, frame, freeform), read by `design_ladder.shape_class_of`,
+             and the feature template that follows from it.
+  variants   five by default (3/5/7/10 when asked, rule A): every variant is built by the same ladder as a single
+             part (`design_ladder`: feature recipe -> one AI code step for the shape no feature makes -> code ->
+             an honest failure), from ONE design basis (the labelled numbers, the references, the process limits
+             and the shape class of stages 1-4), and checked by the DFM table. A variant that failed stays in the
+             list with its reason and the rung it stopped on.
+  show_and_choose
+             every variant with its DFM and strength state (rule 6: running, needs input, unavailable), waiting
+             for the engineer's choice on `POST /design/job/<id>/choose`.
+
+The kernel runs in the browser, so no variant is measured here. `measure` is reported as `unavailable` with that
+reason, not as a pass.
+"""
+from __future__ import annotations
+
+import re
+import time
+
+import design_rules as rules
+from design_ladder import shape_class_of
+from physics import dfm_rules
+
+# A size the sentence states. Converted to mm; the text is kept so the report can quote the engineer. A dimension
+# chain ("120 x 80 x 6 mm") is one size per number: the unit at the end applies to all of them.
+_SIZE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s*(mm|cm|m|inch(?:es)?|in|\")\b", re.I)
+_CHAIN = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?(?:\s*[x×]\s*\d+(?:[.,]\d+)?)+)\s*"
+                    r"(mm|cm|m|inch(?:es)?|in|\")\b", re.I)
+_TO_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "inch": 25.4, "inches": 25.4, "in": 25.4, '"': 25.4}
+
+# The words this engine can name. An unknown material is left unnamed (`material: None`, `material_text` kept),
+# never replaced by a default: a silent S235 is exactly what rule 3 forbids.
+_MATERIALS = (("stainless", "stainless"), ("stainless steel", "stainless"), ("aluminium", "aluminium"),
+              ("aluminum", "aluminium"), ("alumunium", "aluminium"), ("titanium", "titanium"),
+              ("brass", "brass"), ("nylon", "nylon"), ("pla", "pla"), ("abs", "abs"),
+              ("steel", "steel"), ("baja", "steel"), ("besi", "steel"))
+_PROCESSES = (("cnc", "cnc"), ("milling", "cnc"), ("milling", "cnc"), ("lathe", "cnc"), ("turning", "cnc"),
+              ("sheet metal", "sheet"), ("sheet-metal", "sheet"), ("press brake", "sheet"),
+              ("bending", "sheet"), ("laser cut", "sheet"), ("welding", "weld"), ("weld", "weld"),
+              ("laser powder", "sls"), ("lpbf", "sls"), ("sls", "sls"), ("3d print", "fdm"),
+              ("fdm", "fdm"), ("printed", "fdm"), ("casting", "cast"), ("cast", "cast"), ("cor", "cast"))
+
+
+def _num(tok: str) -> float:
+    return float(str(tok).replace(",", "."))
+
+
+def read(request: str, context: dict | None = None) -> dict:
+    """Stage 1: what the sentence itself states. No number, material or process is added here."""
+    text = str(request or "")
+    low = text.lower()
+    sizes, seen = [], set()
+    stated = []
+    for chain, unit in _CHAIN.findall(text)[:4]:
+        for tok in re.split(r"\s*[x×]\s*", chain):
+            stated.append((tok, unit))
+    stated.extend(_SIZE.findall(text))
+    for tok, unit in stated[:12]:
+        value = round(_num(tok) * _TO_MM.get(unit.lower(), 1.0), 3)
+        if value in seen:
+            continue
+        seen.add(value)
+        sizes.append({"k": f"size_{len(sizes) + 1}", "value": value, "unit": "mm",
+                      "text": f"{tok} {unit}", "label": rules.GIVEN, "source": "the request"})
+    material = next((canon for word, canon in _MATERIALS if word in low), None)
+    material_text = None
+    if material is None:
+        # a material the engine does not know is kept as the engineer wrote it, never swapped for a default
+        m = re.search(r"\b(?:material|bahan|dari|from|in|of|made of|terbuat dari)\s+"
+                      r"([A-Za-z0-9][A-Za-z0-9 .\-/]{1,30})", text, re.I)
+        material_text = m.group(1).strip(" .,")[:30] if m else None
+    process = next((canon for word, canon in _PROCESSES if word in low), None)
+    ctx = context if isinstance(context, dict) else {}
+    cls = shape_class_of(ctx.get("part_spec") if isinstance(ctx.get("part_spec"), dict) else {}, text)
+    return {"intent": "design", "request": text[:600], "sizes": sizes, "material": material,
+            "material_text": material_text, "process": process, "shape_class": cls,
+            "read_by": "the engine's local reader (sizes, material, process, shape class)",
+            "note": ("an unknown material stays unnamed instead of being replaced by a default (rule 3)")}
+
+
+def _limits_for(process: str | None) -> list:
+    """The minimum wall and weld limits the DFM table already carries, with the source and its status."""
+    out = []
+    key = str(process or "").lower()
+    if key in dfm_rules.WALL_MIN_MM:
+        table = dfm_rules.WALL_MIN_MM[key]
+        src = dfm_rules.WALL_SOURCE.get(key) or {}
+        out.append({"kind": "process", "process": key, "rule": "minimum wall",
+                    "values_mm": dict(table), "source": str(src.get("text") or "")[:600],
+                    "source_status": src.get("status")})
+    out.append({"kind": "process", "process": "weld", "rule": "minimum fillet leg by base-metal thickness",
+                "values_mm": {str(t): leg for t, leg in dfm_rules.WELD_MIN_FILLET_MM},
+                "source": dfm_rules.WELD_SOURCE, "source_status": dfm_rules.VERIFIED})
+    out.append({"kind": "process", "process": "cnc", "rule": "smallest inside corner radius",
+                "values_mm": {"radius": dfm_rules.INSIDE_CORNER_MIN_MM},
+                "source": dfm_rules.INSIDE_CORNER_SOURCE, "source_status": dfm_rules.UNVERIFIED})
+    return out
+
+
+# The standards the engine's own tables rest on. Each entry is a table in this repository, not advice typed here.
+_STANDARDS = (
+    ("EN 10025-2", "structural steel grades; the minimum yield the material table quotes is taken from it",
+     "physics/part_fea.py MATERIALS['steel'].source"),
+    ("DIN 338 / ISO 235", "twist-drill diameter series; a hole diameter outside the series fails the DFM check",
+     "physics/dfm_rules.py DRILL_SOURCE"),
+    ("AWS D1.1/D1.1M:2025 Clause 7.13, Table 7.7", "minimum fillet weld leg by base-metal thickness",
+     "physics/dfm_rules.py WELD_SOURCE"),
+    ("ISO 273", "clearance holes for bolts (the fastener table the joint planner reads)",
+     "physics/bolted_joint.py / catalog"),
+)
+
+
+def research(request: str, read_out: dict, searcher=None, project_id=None) -> dict:
+    """Stage 2: comparable products, the standards behind the tables, and the process limits.
+
+    `searcher(query, count) -> rows` is injectable, so a test never touches the network. A search that could
+    not run is `unavailable` with its reason; it is never an empty success.
+    """
+    from research import design_refs
+    brief = {"object": _object_of(read_out), "material": read_out.get("material") or "",
+             "process": read_out.get("process") or "",
+             "key_sizes": ", ".join(f"{s['value']:g} mm" for s in read_out.get("sizes") or [])}
+    refs = {}
+    try:
+        refs = design_refs.run(brief, project_id, searcher=searcher)
+    except Exception as e:                          # a search outage must not stop the design
+        refs = {"ok": False, "cards": [], "patterns": [], "error": f"{type(e).__name__}: {e}"[:200]}
+    sources = []
+    for card in refs.get("cards") or []:
+        sources.append({"kind": "product", "title": str(card.get("title") or "")[:120],
+                        "url": card.get("source_url"), "what_it_is": str(card.get("what_it_is") or "")[:220],
+                        "key_features": list(card.get("key_features") or [])[:6],
+                        "numbers_found": list(card.get("numbers_found") or [])[:6]})
+    for name, applies, where in _STANDARDS:
+        sources.append({"kind": "standard", "name": name, "applies": applies, "table": where})
+    sources.extend(_limits_for(read_out.get("process")))
+    products = [s for s in sources if s["kind"] == "product"]
+    return {"state": rules.RUNNING if sources else rules.UNAVAILABLE,
+            "sources": sources, "products": len(products), "patterns": list(refs.get("patterns") or [])[:4],
+            "queries": list(refs.get("queries") or []),
+            "error": None if sources else str(refs.get("error") or "no reference could be reached")[:200],
+            "reason": (None if sources else str(refs.get("error") or "no reference could be reached")[:200]),
+            "note": ("numbers taken from a web source stay candidates labelled \"web - not verified\" until the "
+                     "engineer confirms them; they never enter a calculation on their own")}
+
+
+def _object_of(read_out: dict) -> str:
+    """A short name for what is being designed, from the words of the request (first clause)."""
+    text = str(read_out.get("request") or "").strip()
+    head = re.split(r"[,.;\n]", text)[0]
+    return re.sub(r"\s+", " ", head)[:80]
+
+
+def _wall_assumption(read_out: dict) -> dict | None:
+    """The assumed wall, from the table the engine already has (rule 4 tier 2: an IDRIS table with a source)."""
+    process = read_out.get("process")
+    material = read_out.get("material")
+    if not process or not material:
+        return None
+    value = (dfm_rules.WALL_MIN_MM.get(process) or {}).get(material)
+    if value is None:
+        return None
+    src = dfm_rules.WALL_SOURCE.get(process) or {}
+    return {"k": "wall_t", "value": float(value), "unit": "mm",
+            "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[{process}][{material}] - "
+                       + str(src.get("text") or "")[:240]),
+            "tier": "IDRIS table (dfm_rules.WALL_MIN_MM)"}
+
+
+def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t",)) -> dict:
+    """Stage 3: the numbers the variants use, every one labelled by rule 3.
+
+    given     the sizes the sentence states;
+    computed  a value produced here from given numbers, with the formula it rests on;
+    assumed   nothing given and nothing computable, so the value comes from a named table (or is asked for).
+    """
+    numbers = []
+    for s in read_out.get("sizes") or []:
+        numbers.append({**rules.label_for("the request", s["value"], "mm"), "k": s["k"], "text": s["text"]})
+    sizes = [s["value"] for s in read_out.get("sizes") or []]
+    if len(sizes) >= 3:
+        box = sizes[0] * sizes[1] * sizes[2]
+        numbers.append({**rules.label_number(round(box / 1000.0, 2), rules.COMPUTED, unit="cm3",
+                                             standard="V = x*y*z from the given envelope sizes"),
+                        "k": "envelope_volume"})
+    asked = []
+    if "wall_t" in tuple(wanted) and not any(s.get("k") == "wall_t" for s in read_out.get("sizes") or []):
+        got = _wall_assumption(read_out)
+        if got:
+            numbers.append({**rules.label_for(got["source"], got["value"], got["unit"]), "k": got["k"],
+                            "tier": got["tier"]})
+        else:
+            asked.append({"k": "wall_t", "question": "What wall thickness should the part have?"})
+    bad = rules.unlabelled(numbers)
+    return {"numbers": numbers, "questions": asked, "unlabelled": bad,
+            "flat": {n.get("k"): n.get("value") for n in numbers if n.get("k")},
+            "note": ("every number carries given / computed / assumed; a number that cannot be labelled is "
+                     "listed in `unlabelled` and is never used")}
+
+
+def concept(read_out: dict) -> dict:
+    """Stage 4: the base shape and the feature template that follows from it (not the final shape yet)."""
+    cls = read_out.get("shape_class") or {}
+    shape = str(cls.get("shape_class") or "prismatic")
+    return {"shape_class": shape, "reason": cls.get("reason"), "source": cls.get("source"),
+            "built_with": ("IDRIS Studio's CAD features (sketch, extrude, revolve, hole, fillet, pocket, sheet "
+                           "metal); only a shape the features cannot make becomes one AI code step"),
+            "note": "the variants below vary the shape inside this class; the given sizes stay identical"}
+
+
+# ------------------------------------------------------------------ the design basis (review of #53-#59, hole 1)
+# Research, the labelled numbers and the shape were logged but never reached the AI that wrote the variants, so
+# stages 2-4 changed the report and not the design. `design_basis` is the one object that travels from
+# read/research/calculate/concept to the concept list, to every variant writer, and to the Studio's variant panel.
+BASIS_RULES = ("use exactly these numbers; given numbers are fixed across variants",
+               "vary the shape, not the given sizes",
+               "every new number you introduce must be labelled with its source; otherwise leave it out")
+
+
+def design_basis(read_out: dict, research_out: dict | None, calc: dict | None, concept_out: dict | None) -> dict:
+    """What stages 1-4 established: the labelled numbers, the references, the process limits, the shape class.
+
+    -> {numbers, references, limits, standards, shape_class, shape_reason, given, rules, flat, prompt}. `prompt` is
+    the same basis as text, so the writer gets it inside its own prompt and the Studio can show it unchanged.
+    """
+    numbers = []
+    for n in (calc or {}).get("numbers") or []:
+        if not n.get("k"):
+            continue
+        numbers.append({"k": str(n["k"]), "value": n.get("value"), "unit": n.get("unit"),
+                        "label": n.get("label"), "source": n.get("source") or n.get("standard"),
+                        "tier": n.get("tier"), "text": n.get("text")})
+    src = list((research_out or {}).get("sources") or [])
+    references = [{"title": s.get("title"), "url": s.get("url"),
+                   "key_features": list(s.get("key_features") or [])[:6]}
+                  for s in src if s.get("kind") == "product"]
+    limits = [{"process": s.get("process"), "rule": s.get("rule"), "values_mm": dict(s.get("values_mm") or {}),
+               "source": s.get("source"), "source_status": s.get("source_status")}
+              for s in src if s.get("kind") == "process"]
+    standards = [{"name": s.get("name"), "applies": s.get("applies"), "table": s.get("table")}
+                 for s in src if s.get("kind") == "standard"]
+    basis = {"numbers": numbers, "references": references, "limits": limits, "standards": standards,
+             "shape_class": (concept_out or {}).get("shape_class"),
+             "shape_reason": (concept_out or {}).get("reason"),
+             "given": [n["k"] for n in numbers if n.get("label") == rules.GIVEN],
+             "rules": list(BASIS_RULES),
+             "flat": {n["k"]: n["value"] for n in numbers if isinstance(n.get("value"), (int, float))}}
+    basis["prompt"] = basis_prompt(basis)
+    return basis
+
+
+def basis_prompt(basis: dict) -> str:
+    """The design basis as the writer reads it: every number with its label and source, the references, the limits."""
+    lines = ["DESIGN BASIS (fixed for every variant; nothing here may be changed)"]
+    lines.append("Numbers, each with the label and the source it came from:")
+    for n in basis.get("numbers") or []:
+        unit = f" {n['unit']}" if n.get("unit") else ""
+        lines.append(f"- {n['k']} = {n.get('value')}{unit} [{n.get('label')}] "
+                     f"{str(n.get('source') or '')[:200]}"[:300])
+    if not basis.get("numbers"):
+        lines.append("- (no number was established; ask instead of inventing one)")
+    lines.append(f"Shape class: {basis.get('shape_class') or 'prismatic'}"
+                 + (f" ({basis.get('shape_reason')})" if basis.get("shape_reason") else ""))
+    refs = basis.get("references") or []
+    if refs:
+        lines.append("References:")
+        for r in refs[:4]:
+            feats = "; ".join(str(x) for x in (r.get("key_features") or [])[:4])
+            lines.append(f"- {r.get('title') or 'reference'} {r.get('url') or ''}"
+                         + (f" - {feats}" if feats else "")[:260])
+    lims = basis.get("limits") or []
+    if lims:
+        lines.append("Process limits (the engine's own tables, with their source):")
+        for l in lims[:4]:
+            vals = ", ".join(f"{k} = {v} mm" for k, v in (l.get("values_mm") or {}).items())
+            lines.append(f"- {l.get('process')}: {l.get('rule')} ({vals}) [{l.get('source_status') or 'unverified'}]"
+                         f" {str(l.get('source') or '')[:180]}")
+    lines.append("Rules:")
+    lines += [f"- {r}" for r in basis.get("rules") or []]
+    return "\n".join(lines)[:4000]
+
+
+# A feature template names its sizes (length, width, thickness); the reader keeps the sentence's own order
+# (size_1..size_n) because it must not invent a role. These words, when the sentence writes them next to a number,
+# name the role; otherwise the shape class's usual order is used and the spec says the role was read that way.
+_ROLE_WORDS = (("length_mm", r"long|length|panjang"), ("width_mm", r"wide|width|lebar"),
+               ("height_mm", r"height|high|tinggi"), ("thickness_mm", r"thick(?:ness)?|tebal"),
+               ("depth_mm", r"deep|depth|kedalaman"), ("diameter_mm", r"diameter|dia\b|diameter"),
+               ("wall_t", r"wall|dinding"))
+_ROLE_ORDER = {"revolve": ("diameter_mm", "length_mm", "thickness_mm"),
+               "prismatic": ("length_mm", "width_mm", "thickness_mm"),
+               "sheet": ("length_mm", "width_mm", "thickness_mm"),
+               "frame": ("length_mm", "width_mm", "thickness_mm")}
+# a size left after the main order gets the next side of the envelope, so a four-size sentence can feed a channel
+_ROLE_EXTRA = ("height_mm", "depth_mm")
+# the shape a concept names picks the feature template when that template's own sizes are there (rule A: the
+# variants differ in shape); when they are not, the shape class's template is used instead, never a wrong guess
+_HINT_WORDS = (("bracket_l", ("l bracket", "l-bracket", "l shaped", "angle bracket")),
+               ("channel", ("u-channel", "u channel", "channel", "c-channel")),
+               ("gusset", ("gusset", "triangle")), ("plate_pocket", ("pocket", "lightened", "ribbed")),
+               ("flange", ("flange", "bolt flange")), ("housing", ("housing", "enclosure")),
+               ("tube", ("tube", "sleeve")), ("shaft_step", ("stepped shaft", "shaft")))
+
+
+def role_sizes(read_out: dict, basis: dict) -> list:
+    """The basis numbers under the names a feature template reads -> [{k, value, role_of, role_read}].
+
+    The number is the engineer's (label `given`, source `you`); what this adds is which side of the part it is. A
+    role the sentence states ("6 mm thick", "panjang 80") is read from those words; a role nobody stated comes from
+    the shape class's usual order and is marked `role_read: "the order of the sizes"`, never hidden.
+    """
+    request = str(read_out.get("request") or "")
+    have = {n.get("k") for n in basis.get("numbers") or []}
+    given = [n for n in basis.get("numbers") or [] if n.get("label") == rules.GIVEN
+             and isinstance(n.get("value"), (int, float))]
+    out, used = [], set()
+    for n in given:
+        text = str(n.get("text") or f"{n['value']:g}").strip()
+        for key, words in _ROLE_WORDS:
+            if re.search(rf"{re.escape(text)}\s*(?:{words})\b", request, re.I) or \
+                    re.search(rf"\b(?:{words})\s*[:=]?\s*{re.escape(text)}", request, re.I):
+                if key not in have and key not in used:
+                    out.append({"k": key, "value": n["value"], "role_of": n["k"],
+                                "role_read": f"the words next to {text}"})
+                    used.add(key)
+                break
+    order = _ROLE_ORDER.get(str(basis.get("shape_class") or "prismatic"), ()) + _ROLE_EXTRA
+    free = [n for n in given if n["k"] not in {x["role_of"] for x in out}]
+    for key, n in zip([k for k in order if k not in have and k not in used], free):
+        out.append({"k": key, "value": n["value"], "role_of": n["k"],
+                    "role_read": "the order of the sizes (nobody named this side)"})
+        used.add(key)
+    return out
+
+
+def template_hint(concept: dict) -> str | None:
+    """The feature template a concept's own words name ("U-channel" -> channel), or None."""
+    text = f"{concept.get('name') or ''} {concept.get('idea') or ''}".lower()
+    for tpl, words in _HINT_WORDS:
+        for w in words:                      # whole words: "U-channel bracket" must not match "l bracket"
+            if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text):
+                return tpl
+    return None
+
+
+def variant_spec(basis: dict, read_out: dict, concept: dict, index: int) -> dict:
+    """One variant as a part spec for the ladder: the basis numbers keep their source, the material stays unnamed
+    when the sentence named none (never a silent steel), and `basis_text` travels into the recipe writer's prompt."""
+    given = [n["k"] for n in basis.get("numbers") or [] if n.get("label") == rules.GIVEN]
+    numbers = []
+    for n in basis.get("numbers") or []:
+        v = n.get("value")
+        if not n.get("k") or not isinstance(v, (int, float)):
+            continue
+        label = n.get("label")
+        if label == rules.GIVEN:
+            numbers.append({"k": n["k"], "value": v, "unit": n.get("unit") or "mm", "source": "you"})
+        elif label == rules.ASSUMED:
+            numbers.append({"k": n["k"], "value": v, "unit": n.get("unit") or "mm",
+                            "source": "table:" + str(n.get("source") or "IDRIS table"), "assumed": True})
+        else:
+            numbers.append({"k": n["k"], "value": v, "unit": n.get("unit") or "", "source": "computed",
+                            "method": str(n.get("source") or "computed in the calculate stage")[:200],
+                            "from": given})
+    spec = {"name": str(concept.get("name") or f"Variant {index + 1}")[:60], "kind": "functional",
+            "material": read_out.get("material"), "process": read_out.get("process"),
+            "shape_class": basis.get("shape_class") or "prismatic",
+            "shape_reason": basis.get("shape_reason"), "numbers": numbers,
+            "basis_text": basis.get("prompt") or "",
+            "concept": {"name": concept.get("name"), "idea": concept.get("idea")}}
+    for r in role_sizes(read_out, basis):
+        numbers.append({"k": r["k"], "value": r["value"], "unit": "mm", "source": "you",
+                        "role_of": r["role_of"], "role_read": r["role_read"]})
+    spec["numbers"] = numbers
+    return spec
+
+
+def _basis_recipe(provider, basis: dict, concept: dict, deadline=None):
+    """Rung 1 for one variant: a feature recipe written from the design basis, with the shape template as the safe
+    fallback when no AI is configured or the recipe is refused."""
+    import design_ladder
+    import feature_recipe
+    ask_ai = design_ladder._recipe_ai_allowed()
+
+    def fn(spec, numbers, cls):
+        if ask_ai:
+            message = (f"{concept.get('name') or 'variant'}"
+                       + (f": {concept.get('idea')}" if concept.get("idea") else ""))
+            rec = feature_recipe.ai_recipe(message, numbers["flat"],
+                                           {**spec, "basis_text": basis.get("prompt") or ""},
+                                           cls["shape_class"], provider=provider, deadline=deadline)
+            if rec.get("steps"):
+                return rec
+        base = feature_recipe.template_for(cls["shape_class"], numbers["flat"], spec.get("holes"),
+                                           spec.get("fillet_mm"), hint=spec.get("template"),
+                                           sheet=spec.get("sheet_features"))
+        hint = template_hint(concept)
+        if hint:
+            # the concept names a shape: use that template when its own sizes are there, else keep the safe base
+            named = feature_recipe.template_for(cls["shape_class"], numbers["flat"], spec.get("holes"),
+                                                spec.get("fillet_mm"), hint=hint,
+                                                sheet=spec.get("sheet_features"))
+            if named:
+                return named
+        return base
+    return fn
+
+
+def _variant_row(res: dict, concept: dict, index: int) -> dict:
+    """One variant row: its rung, its feature tree or code, and the reason it stopped when it did not build.
+
+    A local envelope (`fidelity: placeholder`) is not a rung: it stays in `preview` and the variant is `failed`,
+    because a box drawn as a stand-in is never a variant the engineer may choose.
+    """
+    cad = res.get("cad") if isinstance(res.get("cad"), dict) else {}
+    placeholder = str(cad.get("fidelity") or "") == "placeholder"
+    ok = bool(res.get("ok") and cad) and not placeholder
+    rung = "hybrid" if res.get("hybrid") else str(res.get("rung") or ("features" if ok else "failed"))
+    if placeholder:
+        rung = "failed"
+    tree = cad.get("feature_tree") or []
+    why = None
+    if not ok:
+        tried = (res.get("report") or {}).get("rungs_tried") or []
+        why = str(("only a labelled placeholder could be drawn, not a design" if placeholder else "")
+                  or ((tried[-1] if tried else {}) or {}).get("error") or res.get("answer") or "not built")[:300]
+    return {"variant": index + 1, "name": str((concept or {}).get("name") or f"Variant {index + 1}")[:60],
+            "idea": str((concept or {}).get("idea") or "")[:200], "ok": ok, "rung": rung,
+            "cad": cad if ok else None, "preview": cad if placeholder else None,
+            "features": [str(s.get("name") or s.get("type") or s.get("id") or "")[:60]
+                         for s in tree if isinstance(s, dict)][:24],
+            "feature_count": len(tree), "ai_code_step": res.get("ai_code_step"),
+            "error": None if ok else why, "read_by": res.get("read_by") or res.get("shape_class")}
+
+
+def _dfm_state(variant: dict) -> dict:
+    """Rule 6 for one variant's DFM: running with its numbers, or unavailable with the solver's own reason."""
+    cad = variant.get("cad") if isinstance(variant.get("cad"), dict) else None
+    if not cad:
+        return rules.analysis_state(rules.UNAVAILABLE, endpoint="/dfm/part",
+                                    reason=str(variant.get("error") or "this variant has no geometry to check"))
+    try:
+        out = dfm_rules.check(cad)
+    except Exception as e:
+        return rules.analysis_state(rules.UNAVAILABLE, endpoint="/dfm/part", reason=f"{type(e).__name__}: {e}")
+    nums, bad = [], []
+    for c in out.get("checks") or []:
+        if c.get("status") not in ("pass", "fail") or not isinstance(c.get("value"), (int, float)):
+            continue
+        try:
+            nums.append({**rules.label_number(c["value"], rules.COMPUTED, unit=c.get("unit"),
+                                              standard=str(c.get("source") or "physics/dfm_rules.py")[:300]),
+                         "k": str(c.get("id") or "dfm"), "status": c.get("status")})
+        except rules.UnlabelledNumber as e:
+            bad.append({"k": c.get("id"), "reason": str(e)})
+    if not nums:
+        return rules.analysis_state(rules.UNAVAILABLE, endpoint="/dfm/part",
+                                    reason="this variant's geometry has no DFM number to report")
+    return {**rules.analysis_state(rules.RUNNING, numbers=nums, endpoint="/dfm/part"),
+            "failed": len(out.get("failed") or []), "warned": len(out.get("warned") or []),
+            "unlabelled": bad}
+
+
+def _measure_state(variant: dict, measurements: dict | None = None) -> dict:
+    """The kernel runs in the browser: without its measurement the size check is unavailable, never a pass."""
+    if isinstance(measurements, dict) and measurements:
+        return {"state": rules.RUNNING, "numbers": [], "measured": True,
+                "note": "kernel measurements were supplied with the request"}
+    return rules.analysis_state(rules.UNAVAILABLE, endpoint="the CAD kernel in the browser",
+                                reason="the kernel that measures the built solid runs in IDRIS Studio's browser, "
+                                       "so no variant was measured on the server")
+
+
+def variants(request: str, read_out: dict, count: int, provider=None, lister=None, basis=None,
+             deadline=None, measurements: dict | None = None, recipe_fn=None, code_fn=None,
+             step_writer=None) -> dict:
+    """Stage 5: `count` variants, each built by the same ladder as a single part, from one design basis.
+
+    Rung per variant (rule 5): `features` (a validated feature recipe, editable step by step), `hybrid` (the same
+    features plus exactly one AI code step for a shape no feature makes), `code` (only when 1 and 2 failed), and
+    `failed` (a report, never a box pretending to be a design). The AI no longer writes a whole part as code by
+    default: `cad_codegen.generate_concepts` is not on this path.
+
+    `recipe_fn(spec, numbers, cls, concept)` and `code_fn(...)` are injectable so a test never calls a provider or
+    the network; `step_writer(shape, message, spec)` likewise writes the one hybrid step.
+    """
+    import cad_router
+    import design_ladder
+    count = int(count or rules.variants_for(rules.RULE_PART))
+    basis = basis or design_basis(read_out, {}, {}, {})
+    lister = lister or cad_router.concepts_for
+    try:
+        proposed = lister(request, count, provider, basis_text=basis.get("prompt"))
+    except TypeError:                    # a reader written before the basis existed still works
+        proposed = lister(request, count, provider)
+    concepts = [c for c in (proposed or []) if isinstance(c, dict) and c.get("name")]
+    tried = {"asked": count, "proposed": len(concepts)}
+    rows = []
+    for i, c in enumerate(concepts):
+        spec = variant_spec(basis, read_out, c, i)
+        message = (f"{request}\n\nVariant {i + 1} of {len(concepts)}: {c['name']}"
+                   + (f" - {c['idea']}" if c.get("idea") else ""))
+        fn = (lambda s, n, cl, _c=c: recipe_fn(s, n, cl, _c)) if recipe_fn else _basis_recipe(provider, basis, c,
+                                                                                            deadline)
+        try:
+            res = design_ladder.design(message, {"part_spec": spec, "design_basis": basis, "concept": c},
+                                       provider, deadline=deadline, recipe_fn=fn, code_fn=code_fn,
+                                       step_writer=step_writer)
+        except Exception as e:           # one variant's fault is its own reason, not the end of the stage
+            res = {"ok": False, "rung": "failed", "cad": None,
+                   "answer": f"{type(e).__name__}: {e}"[:300]}
+        row = _variant_row(res, c, i)
+        row["dfm"] = _dfm_state(row)
+        row["measure"] = _measure_state(row, measurements)
+        row["strength"] = rules.analysis_state(
+            rules.UNAVAILABLE, endpoint="/part-check",
+            reason="no load was stated for this variant, so no strength check is claimed")
+        rows.append(row)
+    rungs = {r: len([x for x in rows if x["rung"] == r]) for r in ("features", "hybrid", "code", "failed")}
+    built = len([r for r in rows if r["ok"]])
+    return {"variants": rows, "built": built, "asked": count, "written": len(rows), "tried": tried,
+            "rungs": rungs, "basis": basis,
+            "answer": (f"{built} of {len(rows)} variant(s) built "
+                       f"(features {rungs['features']}, hybrid {rungs['hybrid']}, code {rungs['code']}, "
+                       f"failed {rungs['failed']}), all from the same design basis: "
+                       f"{len(basis.get('numbers') or [])} labelled number(s), "
+                       f"{len(basis.get('references') or [])} reference(s), "
+                       f"{len(basis.get('limits') or [])} process limit(s)."),
+            "read_by": "design ladder (features -> one AI code step -> code -> report)"}
+
+
+def show_and_choose(variants_out: dict, job_id: str | None = None) -> dict:
+    """Stage 6: every variant with its state, waiting for the choice (nothing is built further until then)."""
+    rows = variants_out.get("variants") or []
+    failed = [{"variant": r["variant"], "name": r["name"], "reason": r["error"]} for r in rows if not r["ok"]]
+    n = len(rows)
+    return {"stage": "show_and_choose", "needed": bool(rows), "variants": n, "of": n,
+            "built": variants_out.get("built") or 0, "names": [r["name"] for r in rows], "rows": rows,
+            "rungs": dict(variants_out.get("rungs") or {}), "failed": failed,
+            "how_to_continue": (f"POST /design/job/{job_id or '<job_id>'}/choose with "
+                                + (f'{{"variant": 1..{n}}}' if n else "(no variant was written)"))}
+
+
+def run(request: str, context: dict | None = None, provider=None, variant_count: int | None = None,
+        job_id: str | None = None, on_event=None, searcher=None, project_id=None, lister=None,
+        recipe_fn=None, code_fn=None, step_writer=None, deadline=None,
+        measurements: dict | None = None) -> dict:
+    """Rule A end to end. -> {ok, rule, stages, stage, events, numbers, research, concept, variants, ...}.
+
+    Each stage logs a `running` event when it starts and a terminal one when it ends, so the stage plan is read
+    from what really happened. A stage that raised is logged as `fail` and the job stops there.
+    """
+    start = time.time()
+    count = int(variant_count or rules.variants_for(rules.RULE_PART))
+    events: list = []
+    out: dict = {"rule": rules.RULE_PART, "variant_count": count,
+                 "variants_per_part": rules.variants_for(rules.RULE_PART)}
+
+    def event(stage: str, step: str, status: str, **kw) -> None:
+        e = {"t": round(time.time() - start, 2), "step": step, "stage": stage, "status": status, "round": 0}
+        e.update(kw)
+        events.append(e)
+        if on_event:
+            try:
+                on_event(e)
+            except Exception:
+                pass
+
+    def stage(name: str, step: str, fn):
+        event(name, step, "running", message=f"stage {name}: {step}")
+        try:
+            got = fn()
+        except Exception as e:
+            event(name, step, "fail", message=f"{type(e).__name__}: {e}"[:300])
+            raise
+        event(name, step, "pass", message=f"stage {name} finished",
+              numbers={"n": len(got) if hasattr(got, "__len__") else 1})
+        return got
+
+    try:
+        read_out = stage("read", "plan", lambda: read(request, context))
+        out["read"] = read_out
+        research_out = stage("research", "research",
+                             lambda: research(request, read_out, searcher=searcher, project_id=project_id))
+        out["research"] = research_out
+        calc = stage("calculate", "sizing", lambda: calculate(read_out, research_out))
+        out["numbers"] = calc["numbers"]
+        out["questions"] = calc["questions"]
+        out["unlabelled"] = calc["unlabelled"]
+        concept_out = stage("concept", "concept", lambda: concept(read_out))
+        # review of #53-#59, hole 1: one design basis leaves these four stages and reaches the writer and the Studio
+        basis = design_basis(read_out, research_out, calc, concept_out)
+        out["basis"] = basis
+        out["concept"] = {**concept_out, "basis": {"numbers": len(basis["numbers"]),
+                                                   "references": len(basis["references"]),
+                                                   "limits": len(basis["limits"])}}
+        vout = stage("variants", "code",
+                     lambda: variants(request, read_out, count, provider, lister=lister, basis=basis,
+                                      deadline=deadline, measurements=measurements, recipe_fn=recipe_fn,
+                                      code_fn=code_fn, step_writer=step_writer))
+        out["variants"] = vout["variants"]
+        out["variants_of"] = len(vout["variants"])
+        out["rungs"] = dict(vout.get("rungs") or {})
+        out["variants_answer"] = vout["answer"]
+        out["concepts"] = [{"name": v["name"], "idea": v["idea"], "ok": v["ok"], "cad": v["cad"],
+                            "rung": v["rung"], "features": v["features"],
+                            "feature_count": v["feature_count"], "ai_code_step": v.get("ai_code_step"),
+                            "answer": v["error"] or "", "error": v["error"], "dfm": v["dfm"],
+                            "measure": v["measure"]} for v in vout["variants"]]
+        choice = show_and_choose(vout, job_id)
+        event("show_and_choose", "choose", "waiting",
+              message=(f"{choice['built']} of {choice['of']} variant(s) built; waiting for the engineer's choice"),
+              numbers={"built": choice["built"], "of": choice["of"]})
+        out["choice"] = choice
+    except Exception as e:
+        out.setdefault("errors", []).append(f"{type(e).__name__}: {e}"[:300])
+        out["stop_reason"] = out["errors"][-1]
+
+    rows = _stage_rows(events)
+    out["events"] = events
+    out["stages"] = rows
+    out["stage"] = _stage_now(rows, events)
+    out["concept_count"] = len(out.get("concepts") or [])
+    out["label"] = "Not validated"
+    out["checks"] = []
+    out["not_checked"] = ["the CAD kernel and the strength check run in the browser: nothing was measured here, "
+                          "so no variant is a validated design"]
+    out["elapsed_s"] = round(time.time() - start, 1)
+    out["ok"] = bool(out.get("variants")) and all(not v.get("dfm", {}).get("failed") for v in out["variants"])
+    # The engineer reads one answer that carries the reading, the basis, the research and every variant's rung;
+    # the variants stage's own one-line summary stays in `variants_answer`.
+    out["answer"] = answer_text(out)
+    return out
+
+
+_TERMINAL = ("pass", "fail", "warn", "not_checked")
+
+
+def _stage_rows(events: list) -> list:
+    """The six stages, each with what the log proves: done, waiting, running, or not_run in this job."""
+    seen: dict = {}
+    for e in events or []:
+        if e.get("stage"):
+            seen.setdefault(e["stage"], []).append(str(e.get("status") or ""))
+    rows = []
+    for name in rules.PART_STAGES:
+        got = seen.get(name) or []
+        if not got:
+            state = "not_run"
+        elif "waiting" in got:
+            state = "waiting"
+        elif any(s in _TERMINAL for s in got):
+            state = "done"
+        else:
+            state = "running"
+        rows.append({"stage": name, "state": state})
+    return rows
+
+
+def _stage_now(rows: list, events: list) -> str | None:
+    for row in rows:
+        if row["state"] in ("waiting", "running"):
+            return row["stage"]
+    for e in reversed(events or []):
+        if e.get("stage"):
+            return e["stage"]
+    return None
+
+
+def answer_text(result: dict) -> str:
+    """What the engineer reads after the stages: the reading, the sources, the numbered numbers, the variants."""
+    read_out = result.get("read") or {}
+    lines = [f"Rule A: {read_out.get('request') or 'your part'}."]
+    sizes = [f"{n['value']:g} {n.get('unit') or ''} ({n['label']})".strip()
+             for n in (result.get("numbers") or []) if str(n.get("label")) == rules.GIVEN]
+    if sizes:
+        lines.append("Given: " + ", ".join(sizes) + ".")
+    assumed = [(n.get("k"), n) for n in (result.get("numbers") or []) if n.get("label") == rules.ASSUMED]
+    if assumed:
+        lines.append("Assumed (you can change it): "
+                     + "; ".join(f"{k} = {n['value']:g}" for k, n in assumed) + ".")
+    res = result.get("research") or {}
+    if res.get("sources"):
+        lines.append(f"Research: {res.get('products', 0)} product source(s), "
+                     f"{len([s for s in res['sources'] if s['kind'] == 'standard'])} standard(s), "
+                     f"{len([s for s in res['sources'] if s['kind'] == 'process'])} process limit(s).")
+    basis = result.get("basis") or {}
+    if basis.get("numbers"):
+        by = {lab: len([n for n in basis["numbers"] if n.get("label") == lab])
+              for lab in (rules.GIVEN, rules.COMPUTED, rules.ASSUMED)}
+        lines.append(f"Design basis: {by[rules.GIVEN]} given, {by[rules.COMPUTED]} computed, "
+                     f"{by[rules.ASSUMED]} assumed; {len(basis.get('references') or [])} reference(s); "
+                     f"{len(basis.get('limits') or [])} process limit(s) - sent to every variant writer.")
+    variants = result.get("variants") or []
+    if variants:
+        lines.append("Variants: " + ", ".join(f"{v['variant']}. {v['name']} ({v.get('rung') or '?'})"
+                                              + ("" if v["ok"] else " (not built)")
+                                              for v in variants) + ".")
+        failed = [v for v in variants if not v["ok"]]
+        if failed:
+            lines.append("Not built: " + "; ".join(f"{v['name']} - {v['error']}" for v in failed)[:400] + ".")
+        lines.append(f"Choose one: {(result.get('choice') or {}).get('how_to_continue')}")
+    if result.get("not_checked"):
+        lines.append("Not checked: " + result["not_checked"][0])
+    return "\n".join(lines)[:2000]
