@@ -117,11 +117,18 @@ simulation panel). Historical reference only.
 
 ## The design-flow-acceptance gate (mandatory before merge)
 
-The workflow file `ci/design-flow-acceptance.yml` (move it to `.github/workflows/design-flow-acceptance.yml`) runs
+The workflow file `.github/workflows/design-flow-acceptance.yml` runs
 the five fixed briefs of `design_acceptance.py`
 (Uji 01-05) through rule A's pipeline, with the search, the concept list and the writer injected, so no key and no
 spend are needed. It runs on every pull request that touches `main.py`, `cad_router.py`, `design_job.py`,
-`design_rules.py`, `design_flow.py`, `feature_recipe.py`, `design_ladder.py`, `llm.py` or `colleague.py`.
+`design_rules.py`, `design_flow.py`, `design_acceptance.py`, `feature_recipe.py`, `design_ladder.py`, `llm.py`,
+`colleague.py` or `tools/run_live.py`.
+
+Its first step fails when the gate names a test file this checkout does not have. The gate used to name
+`tests/test_design_keywords.py` and `tests/test_design_flow_acceptance.py` while both files lived only on another
+branch, so the job could never pass; a missing file must now fail loudly instead of being skipped. The failure echo is
+a block scalar (`run: |`): a one-line `echo` with a `": "` inside was not valid YAML, and GitHub refused the whole
+workflow ("mapping values are not allowed here"), which is why its first run on `main` reported 0 jobs.
 
 **A pull request that touches those files is not merged while `design-flow-acceptance` is red.** The job checks, for
 every brief: the reader says `design`; read, research, calculate, concept, variants and show_and_choose appear in that
@@ -132,6 +139,13 @@ stress, torque, rpm or ratio is still a design; a gearbox request keeps its own 
 
 Branch protection has to list this job as a required check for the rule to bind: a workflow can only run, it cannot
 stop a merge on its own.
+
+## A pull request whose base is another branch (lesson of #58)
+
+A PR based on another feature branch is merged into that branch, not into `main`, so its files are missing from
+`main` even after the base PR is merged. Every PR here is based on `main`; when a stacked PR is unavoidable, it is
+retargeted to `main` (or rebased onto `main`) as soon as its base PR lands, and checked with
+`git diff --stat origin/main...origin/<branch>` that it still carries what it was meant to bring.
 
 The live half is `tools/run_live.py`: the same five briefs against the real model and the real search, writing the
 seconds and the provider-reported tokens of every stage to `rounds_data/acceptance-live-*.json`. It spends the

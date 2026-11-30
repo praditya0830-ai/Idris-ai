@@ -38,6 +38,24 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements*.txt
+      # A gate that names a test this checkout does not have must fail, not skip it silently (review item H): the
+      # previous version named tests/test_design_keywords.py while that file lived only on another branch, so the
+      # pytest step below could never pass.
+      - name: Every test the gate names must be in this checkout
+        run: |
+          python - <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          workflow = pathlib.Path(".github/workflows/design-flow-acceptance.yml").read_text(encoding="utf-8")
+          named = sorted(set(re.findall(r"tests/[A-Za-z0-9_]+\.py", workflow)))
+          missing = [p for p in named if not pathlib.Path(p).is_file()]
+          print("gate tests:", ", ".join(named) or "none")
+          if missing:
+              print("MISSING: " + ", ".join(missing), file=sys.stderr)
+              raise SystemExit("the gate names test files this checkout does not have: " + ", ".join(missing))
+          PY
       # The flow itself needs numpy and scipy (the DFM table and the ladder import them); no provider key is needed
       # because every model call in these tests is injected.
       - run: pip install numpy scipy pytest
@@ -48,6 +66,10 @@ jobs:
             tests/test_design_keywords.py \
             tests/test_design_flow.py \
             tests/test_design_stage_plan.py
+      # The quote is built so a plain `echo` may carry a colon: the previous one-liner put ": " inside a YAML value
+      # and GitHub refused the whole file ("mapping values are not allowed here"), which is why the first run on
+      # main reported 0 jobs.
       - name: Say it plainly when the gate did not run
         if: failure()
-        run: echo "The design-flow-acceptance gate failed: rule A's picked-up briefs must pass before this PR is merged."
+        run: |
+          echo "The design-flow-acceptance gate failed: rule A's five fixed briefs must pass before this PR is merged."
