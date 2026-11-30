@@ -20,6 +20,7 @@ checks only; the reply carries "Not checked by IDRIS: ...".
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
@@ -28,6 +29,7 @@ import uuid
 
 import ai_budget
 import assembly_plan
+import design_rules as rules
 import llm
 
 JOB_TTL_S = 3600
@@ -37,6 +39,7 @@ REVIEW_EXPIRED_ERROR = "review expired after 24 h, start the assembly again"
 REVIEW_ACTIONS = ("approve", "redesign")
 DEFAULT_MAX_JOBS = 1                    # review item 3: one assembly designs parts at a time by default
 QUEUE_MAX = 2                           # a job that would be the third one waiting is refused (503), not queued
+STORE_ENV = "IDRIS_ASSEMBLY_DIR"        # where a part is kept the moment it finishes (rule C)
 _JOBS: dict = {}
 _EXPIRED: dict = {}                     # job ids whose review ran out, so a GET can say why instead of "unknown"
 _LOCK = threading.Lock()
@@ -105,6 +108,235 @@ def average_s() -> float:
     return round(_AVG["total"] / _AVG["n"], 1) if _AVG["n"] else 60.0
 
 
+# ------------------------------------------------------------------ the rule and its stages (29 Nov 2026)
+# The assembly job is rule B (2-5 parts) or rule C (more than 5). Its stage table comes from the stages the job
+# really reaches: the plan exists, the parts are designed, the review gate was shown. A stage the job does not run
+# (simulation, dfm of the assembly) is `not_run`, which is the same thing the answer says in `not_checked`.
+def rule_block(plan: dict) -> dict:
+    """Rule B or C and its stage plan, from the number of parts the confirmed plan holds."""
+    try:
+        n = max(1, len((plan or {}).get("parts") or []))
+    except TypeError:
+        n = 1
+    return rules.summary(rules.rule_for(n), n)
+
+
+_RUN_STAGE = {rules.RULE_PART: "concept", rules.RULE_MINI: "part_design", rules.RULE_BIG: "part_design"}
+_REVIEW_STAGE = {rules.RULE_PART: "show_and_choose", rules.RULE_MINI: "assembly_review",
+                 rules.RULE_BIG: "subassembly_review"}
+_DONE_STAGE = {rules.RULE_PART: "show_and_choose", rules.RULE_MINI: "outputs", rules.RULE_BIG: "outputs"}
+
+
+def stage_of(job: dict) -> str | None:
+    """Which stage of its rule the job is in, from its status. None for a job that has not started."""
+    rule = rule_block(job.get("plan") or {})["rule"]
+    status = job.get("status")
+    if status in ("running", "queued", "paused", "redesigning"):
+        return _RUN_STAGE.get(rule)
+    if status == REVIEW_STATUS:
+        return _REVIEW_STAGE.get(rule)
+    if status == "done":
+        return _DONE_STAGE.get(rule)
+    return None
+
+
+def stage_table(job: dict) -> list:
+    """Every stage of the job's rule, with the evidence the job has for it (done, running, waiting, not_run)."""
+    plan = job.get("plan") or {}
+    rule = rule_block(plan)["rule"]
+    parts = job.get("parts") or []
+    designed = [p for p in parts if p.get("status") in ("done", "failed", "standard")]
+    evidence = {
+        "brief": bool(job.get("request")),
+        "references": False,                       # the job runs no references step, and says so
+        "assembly_plan": bool(plan.get("parts")),
+        "concept_layout": bool(plan.get("parts")),
+        "part_design": bool(parts) and len(designed) == len(parts),
+        "joining_manufacturing": bool(plan.get("interfaces")) and bool(designed),
+        "assembly_review": job.get("review") is not None,
+        "subassembly_review": bool(job.get("subassemblies")),
+        "simulation": False,                       # the assembly is not analysed as a system (NOT_CHECKED)
+        "dfm": False,
+        "outputs": job.get("status") == "done",
+    }
+    now = stage_of(job)
+    status = job.get("status")
+    rows = []
+    for name in rules.stages(rule):
+        if evidence.get(name):
+            state = "done"
+        elif name == now:
+            state = "waiting" if status in (REVIEW_STATUS, "paused") else "running"
+        else:
+            state = "not_run"
+        rows.append({"stage": name, "state": state})
+    return rows
+
+
+# ------------------------------------------------------------------ rule C: sub-assembly checks
+# A big assembly is designed part by part, so the moment the parts of a sub-assembly are all done is the moment
+# that sub-assembly can be checked - before the rest of the product is designed on top of a fit nobody looked at.
+# A sub-assembly is a connected group of parts in the interface graph (two parts joined by an interface belong
+# together). The fit is checked from the numbers the plan itself states; interference and clearance in space are
+# reported as unavailable, because that needs the kernel in the browser.
+FIT_TOL_MM = 0.5
+
+
+def subassembly_groups(plan: dict) -> list:
+    """The sub-assemblies of a plan: connected groups of two or more parts through their interfaces."""
+    parts = [p for p in (plan or {}).get("parts") or [] if isinstance(p, dict) and p.get("id")]
+    ids = [p["id"] for p in parts]
+    parent = {i: i for i in ids}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for itf in plan.get("interfaces") or []:
+        pair = [str(x) for x in (itf.get("between") or [])][:2]
+        if len(pair) == 2 and pair[0] in parent and pair[1] in parent:
+            ra, rb = find(pair[0]), find(pair[1])
+            if ra != rb:
+                parent[rb] = ra
+    by_id = {p["id"]: p for p in parts}
+    groups = {}
+    for pid in ids:
+        groups.setdefault(find(pid), []).append(pid)
+    out = []
+    for members in groups.values():
+        if len(members) < 2:
+            continue                        # one part on its own is not a sub-assembly
+        group_interfaces = [x for x in plan.get("interfaces") or []
+                            if len([m for m in (x.get("between") or []) if m in members]) == 2]
+        out.append({"id": "sa_" + "_".join(sorted(members))[:60],
+                    "name": " + ".join(str(by_id[m].get("name") or m) for m in members)[:120],
+                    "parts": members, "interfaces": group_interfaces})
+    return out
+
+
+def _check_one(group: dict, by_id: dict) -> dict:
+    """One sub-assembly: are its parts done, do the shared sizes agree, and what still needs the kernel?"""
+    waiting = [m for m in group["parts"] if (by_id.get(m) or {}).get("status") not in ("done", "standard")]
+    if waiting:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.NEEDS_INPUT, endpoint="/assembly/job/<id>",
+                                       missing=[f"part {m} is not designed yet" for m in waiting]),
+                "checked_at": None,
+                "note": "a sub-assembly is checked as soon as all of its parts are done"}
+    numbers, uncompared, mismatches = [], [], []
+    for itf in group["interfaces"]:
+        pair = [str(x) for x in (itf.get("between") or [])][:2]
+        for k, want in (itf.get("params") or {}).items():
+            if not isinstance(want, (int, float)) or isinstance(want, bool):
+                continue
+            vals = [(m, ((by_id.get(m) or {}).get("dims") or {}).get(k)) for m in pair]
+            if any(v is None for _, v in vals):
+                # the plan states the size on the interface but not on both parts: it is reported, and the other
+                # interfaces of this sub-assembly can still be compared
+                uncompared.append(f"{k} is stated on the interface between {pair[0]} and {pair[1]} but not on both "
+                                  f"parts, so that fit was not compared")
+                continue
+            src = str((itf.get("param_sources") or {}).get(k) or "the request")
+            numbers.append({**rules.label_for(src, float(want), "mm"), "k": k,
+                            "between": pair})
+            for m, v in vals:
+                try:
+                    if abs(float(v) - float(want)) > FIT_TOL_MM:
+                        mismatches.append({"part": m, "k": k, "part_value": float(v), "interface_value": float(want),
+                                           "tol_mm": FIT_TOL_MM})
+                except (TypeError, ValueError):
+                    continue
+    if mismatches:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.RUNNING, numbers=numbers, endpoint="/assembly/job/<id>"),
+                "fit": "mismatch", "mismatches": mismatches, "uncompared": uncompared,
+                "geometry": rules.analysis_state(rules.UNAVAILABLE, endpoint="the CAD kernel in the browser",
+                                                 reason="interference and clearance need the built geometry, which "
+                                                        "runs in IDRIS Studio's browser"),
+                "checked_at": time.time()}
+    if not numbers and uncompared:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.NEEDS_INPUT, missing=uncompared, endpoint="/assembly/job/<id>"),
+                "fit": None, "uncompared": uncompared, "geometry": None, "checked_at": time.time()}
+    if not numbers:
+        return {**{k: group[k] for k in ("id", "name", "parts")},
+                **rules.analysis_state(rules.UNAVAILABLE, endpoint="/assembly/job/<id>",
+                                       reason="the interfaces of this sub-assembly state no size to compare"),
+                "fit": None, "uncompared": [], "geometry": None, "checked_at": time.time()}
+    return {**{k: group[k] for k in ("id", "name", "parts")},
+            **rules.analysis_state(rules.RUNNING, numbers=numbers, endpoint="/assembly/job/<id>"),
+            "fit": "ok", "mismatches": [], "uncompared": uncompared,
+            "geometry": rules.analysis_state(rules.UNAVAILABLE, endpoint="the CAD kernel in the browser",
+                                             reason="interference and clearance need the built geometry, which runs "
+                                                    "in IDRIS Studio's browser"),
+            "checked_at": time.time()}
+
+
+def check_subassemblies(plan: dict, parts: list) -> list:
+    """Check every sub-assembly whose parts are all finished, and say what waits. -> one row per group.
+
+    The sizes come from the plan's own part records (the slot only carries the status after design), so a fit is
+    compared against the numbers the plan stands on, not against a design that dropped them.
+    """
+    plan_by = {p.get("id"): p for p in (plan or {}).get("parts") or [] if isinstance(p, dict)}
+    slots = {p.get("id"): p for p in parts or [] if isinstance(p, dict)}
+    by_id = {}
+    for pid, pp in plan_by.items():
+        slot = slots.get(pid) or {}
+        by_id[pid] = {**pp, **{k: v for k, v in slot.items() if v is not None or k == "status"}}
+    return [_check_one(g, by_id) for g in subassembly_groups(plan)]
+
+
+def progress_of(job: dict) -> dict:
+    """Visible progress in the engineer's words: which part of how many is being designed right now."""
+    parts = job.get("parts") or []
+    total = len(parts)
+    finished = sum(1 for p in parts if p.get("status") in ("done", "failed", "standard"))
+    current = next((p for p in parts if p.get("status") == "designing"), None)
+    index = (parts.index(current) + 1) if current is not None else finished
+    return {"parts_total": total, "parts_done": finished,
+            "current_part": ({"id": current.get("id"), "name": current.get("name"), "index": index}
+                             if current is not None else None),
+            "text": (f"part {index} of {total}" if total else None)}
+
+
+def _store_part(job_id, part: dict) -> bool:
+    """Keep a part the moment it is designed, so a long assembly survives the process (rule C). -> stored?"""
+    if not job_id or not isinstance(part, dict):
+        return False
+    try:
+        out_dir = os.environ.get(STORE_ENV) or os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                                            "rounds_data", "assembly_parts")
+        os.makedirs(out_dir, exist_ok=True)
+        row = {"saved_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "job_id": job_id,
+               "part_id": part.get("id"), "name": part.get("name"), "status": part.get("status"),
+               "fidelity": part.get("fidelity"), "cad": part.get("cad"), "error": part.get("error")}
+        with _LOCK:
+            with open(os.path.join(out_dir, f"{job_id}.jsonl"), "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
+def pause_until_resumed(job: dict):
+    """The function the part loop calls between parts: a pause stops there, never in the middle of a design."""
+    def wait(index: int, total: int, part: dict) -> None:
+        if not job.get("paused"):
+            return
+        ev = job.get("resume") or threading.Event()
+        job["resume"] = ev
+        job.setdefault("events", []).append(
+            {"t": round(time.time(), 2), "step": "pause",
+             "message": f"Paused before part {index} of {total} ({part.get('name') or part.get('id')})",
+             "part": part.get("id")})
+        while job.get("paused"):
+            ev.wait(0.1)
+    return wait
+
+
 def _record_part_time(seconds: float) -> None:
     _AVG["n"] += 1
     _AVG["total"] += max(0.1, float(seconds))
@@ -140,10 +372,15 @@ def _takes_context(fn) -> bool:
         return False
 
 
-def design_parts(plan: dict, designer=None, provider=None, on_event=None) -> tuple:
-    """E3: design every unique part in order. -> (parts, assembly). No AI here: the designer is injected."""
+def design_parts(plan: dict, designer=None, provider=None, on_event=None, pause=None, on_part=None) -> tuple:
+    """E3: design every unique part in order. -> (parts, assembly). No AI here: the designer is injected.
+
+    `pause(index, total, part)` is called at every part boundary (rule C: a pause stops between parts), and
+    `on_part(slot)` once a part is finished, so the caller can keep it right away.
+    """
     designer = designer or (lambda prompt, prov=None: _designer(prompt, prov))
     to_design = [p for p in plan.get("parts") or [] if not p.get("standard")]
+    total = len(plan.get("parts") or [])
     parts = []
     for p in plan.get("parts") or []:
         parts.append({"id": p["id"], "name": p["name"], "qty": p.get("qty", 1),
@@ -152,11 +389,15 @@ def design_parts(plan: dict, designer=None, provider=None, on_event=None) -> tup
     index = {x["id"]: x for x in parts}
     for p in to_design:
         slot = index[p["id"]]
+        if pause is not None:
+            pause(parts.index(slot) + 1, total, p)
         why = ai_budget.gate()             # review item 7b: a job stops, with the reason, when AI is capped
         if why:
             slot.update(status="failed", fidelity=None, cad=None, error=why)
             if on_event:
                 on_event("design", f"{p['name']} not designed: {why}"[:200], p["id"])
+            if on_part:
+                on_part(slot)
             continue
         slot["status"] = "designing"
         if on_event:
@@ -189,9 +430,13 @@ def design_parts(plan: dict, designer=None, provider=None, on_event=None) -> tup
                 slot["cad"] = cad
             if on_event:
                 on_event("design", f"{p['name']}: {slot['error'][:160]}", p["id"])
+            if on_part:
+                on_part(slot)
             continue
         if on_event:
             on_event("design", f"{p['name']} ready ({slot['fidelity']})", p["id"])
+        if on_part:
+            on_part(slot)
     return parts, assembly_of(plan, parts)
 
 
@@ -259,7 +504,13 @@ def review_of(job: dict) -> dict:
     skipped = list(job.get("skipped") or [])
     rows = [_part_review(job.get("plan") or {}, p) for p in job.get("parts") or []]
     blocked = [r["id"] for r in rows if r["rung"] == "failed" and r["id"] not in skipped]
-    return {"parts": rows, "blocked": blocked, "can_assemble": not blocked, "skipped": skipped,
+    subs = job.get("subassemblies") or []
+    # Only a fit that disagrees blocks the gate. A sub-assembly still waiting for a part, or one whose interface
+    # states no size, is reported in the review and does not stop an assembly the engineer already approved: the
+    # missing number is a question on the plan, not a wrong part.
+    blocked_by_sub = [s["id"] for s in subs if s.get("fit") == "mismatch"]
+    return {"parts": rows, "blocked": blocked, "subassemblies": subs, "blocked_by_subassembly": blocked_by_sub,
+            "can_assemble": not blocked and not blocked_by_sub, "skipped": skipped,
             "redesigns": job.get("redesigns") or [],
             "note": "No part is placed and the assembly is not built until this review is approved.",
             "how_to_continue": ("POST /assembly/job/<job_id>/review with action approve (add \"skip\": [part ids] "
@@ -270,13 +521,20 @@ def review_of(job: dict) -> dict:
 def _job_public(job: dict) -> dict:
     elapsed = round((job.get("finished") or time.time()) - job["started"], 1)
     remaining = [p for p in job["parts"] if p["status"] in ("queued", "designing")]
+    rule = rule_block(job.get("plan") or {})
+    rows = stage_table(job)
     return {"success": True, "job_id": job["id"], "status": job["status"], "request": job["request"],
             "plan": job["plan"], "parts": job["parts"], "assembly": job.get("assembly"),
             "review": job.get("review"), "skipped": job.get("skipped") or [],
+            "subassemblies": job.get("subassemblies") or [],
             "review_gate": bool(job.get("review_gate")),
             "events": job["events"][-40:], "elapsed_s": elapsed,
             "eta_s": round(len(remaining) * average_s(), 1), "seconds_per_part": average_s(),
             "not_checked": [NOT_CHECKED],
+            "rule": rule["rule"], "rule_parts": rule["parts"], "stages": rows, "stage": stage_of(job),
+            "variants_per_part": rule["variants_per_part"], "variant_roles": rule["variant_roles"],
+            "needs_approval": rule["needs_approval"],
+            "progress": progress_of(job), "paused": bool(job.get("paused")), "stored": int(job.get("stored") or 0),
             "error": job.get("error"), "stopped": job.get("stopped")}
 
 
@@ -289,11 +547,33 @@ def run_job(job: dict, designer=None, provider=None) -> None:
     _acquire_slot()
     try:
         with _LOCK:
-            job.update(status="running", started=job.get("started") or time.time())
+            # A job that was paused before its first part waits at the boundary (rule C), so it is not "running".
+            job.update(status="paused" if job.get("paused") else "running",
+                       started=job.get("started") or time.time())
+        def keep(part: dict) -> None:
+            """Rule C: a part is kept the moment it is designed, not at the end of a long assembly."""
+            if _store_part(job.get("id"), part):
+                job["stored"] = int(job.get("stored") or 0) + 1
+            # Rule C: a sub-assembly is checked the moment all of its own parts are done, not at the end.
+            seen = job.setdefault("designed", {})
+            seen[part.get("id")] = part
+            rows = [{**p, "status": (seen.get(p.get("id")) or {}).get("status", "queued")}
+                    for p in job.get("plan", {}).get("parts") or [] if isinstance(p, dict)]
+            job["subassemblies"] = check_subassemblies(job.get("plan") or {}, rows)
+            for sub in job["subassemblies"]:
+                if sub.get("state") == rules.NEEDS_INPUT:
+                    continue                   # still waiting for its other parts
+                job["events"].append({"t": round(time.time(), 2), "step": "subassembly",
+                                      "message": (f"Sub-assembly {sub['name']}: "
+                                                  + ("fit ok" if sub.get("fit") == "ok" else
+                                                     "fit mismatch" if sub.get("fit") == "mismatch" else
+                                                     str(sub.get("reason") or "no size to compare")))[:200]})
+
         try:
             parts, asm = design_parts(job["plan"], designer, provider,
                                       on_event=lambda step, msg, pid=None: job["events"].append(
-                                          {"t": round(time.time(), 2), "step": step, "message": msg, "part": pid}))
+                                          {"t": round(time.time(), 2), "step": step, "message": msg, "part": pid}),
+                                      pause=pause_until_resumed(job), on_part=keep)
             job["parts"] = parts
             if job.get("review_gate") and any(p.get("status") != "standard" for p in parts):
                 # The gate: every part is designed, nothing is assembled yet. The assembly is built on approve,
@@ -327,7 +607,8 @@ def start_job(request: str, plan: dict, provider=None, designer=None, review_gat
     job = {"id": job_id, "request": request, "plan": plan, "parts": [], "events": [], "status": "queued",
            "started": time.time(), "finished": None, "error": None, "assembly": None, "stopped": None,
            "provider": provider, "designer": designer, "review": None, "skipped": [], "redesigns": [],
-           "review_gate": bool(review_gate), "review_since": None}
+           "review_gate": bool(review_gate), "review_since": None, "paused": False, "resume": None,
+           "stored": 0}
     with _LOCK:
         now = time.time()
         _JOBS[job_id] = job
@@ -377,6 +658,43 @@ def _unknown_job(job_id: str) -> dict:
     if review_expired(job_id):
         return {"success": False, "expired": True, "error": REVIEW_EXPIRED_ERROR}
     return {"success": False, "error": f"unknown assembly job '{job_id[:40]}' (jobs are kept one hour)"}
+
+
+def pause_job(job_id: str, params: dict):
+    """POST /assembly/job/<id>/pause and /resume: a pause stops between parts, never inside one.
+
+    The part being designed is not interrupted (its AI call is already paid for and its numbers are half done);
+    the loop in `design_parts` waits at the next part boundary until the engineer resumes. Neither action loses
+    a designed part: every finished part is kept on disk (rule C).
+    """
+    job = _job(job_id)
+    if job is None:
+        return 404, _unknown_job(job_id)
+    with _LOCK:
+        if job.get("status") in ("done", "failed"):
+            return 409, {"success": False, "status": job.get("status"),
+                         "error": f"the job is {job.get('status')}: there is nothing left to pause"}
+        want = params.get("paused", True)
+        paused = want is True or str(want).strip().lower() in ("1", "true", "yes", "on", "pause")
+        job["paused"] = paused
+        ev = job.get("resume")
+        if ev is None:
+            ev = threading.Event()
+            job["resume"] = ev
+        if paused:
+            job.setdefault("status_before_pause", job.get("status"))
+            ev.clear()
+            if job.get("status") in ("running", "queued"):
+                job["status"] = "paused"
+            message = ("Paused: the part being designed now finishes, then the job waits before the next part. "
+                       f"POST /assembly/job/{job_id}/resume to continue.")
+        else:
+            if job.get("status") == "paused":
+                job["status"] = job.pop("status_before_pause", None) or "running"
+            ev.set()
+            message = "Resumed: the next part starts now."
+        job.setdefault("events", []).append({"t": round(time.time(), 2), "step": "pause", "message": message})
+    return 200, _job_public(job)
 
 
 def review_job(job_id: str, params: dict):
@@ -517,6 +835,9 @@ def handle_post(base: str, params: dict):
     p = str(base or "").rstrip("/")
     if p.startswith("/assembly/job/") and p.endswith("/review"):
         return review_job(p[len("/assembly/job/"):-len("/review")], params)
+    if p.startswith("/assembly/job/") and (p.endswith("/pause") or p.endswith("/resume")):
+        job_id = p[len("/assembly/job/"):].rsplit("/", 1)[0].strip("/")
+        return pause_job(job_id, {"paused": p.endswith("/pause")})
     if base == "/assembly/plan":
         request = str(params.get("request") or "").strip()
         if not request:
