@@ -1159,6 +1159,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(503, {"success": False, "error": "The design queue is full. Please retry in a minute."})
                 return
             self._send_json(202, {"success": True, "status": "queued", "job_id": job_id, "estimate": est,
+                                  "plan": design_job.plan(unique_parts, concept_count),
                                   "note": "IDRIS designs in the background and logs every step; poll "
                                           "GET /design/job/<job_id> for the events, the checks and the label."})
             return
@@ -1178,6 +1179,16 @@ class Handler(BaseHTTPRequestHandler):
                 import cad_codegen
                 import chat_trace as _CT
                 msg = str(params.get("message") or "")[:llm.MAX_MSG]
+                # v0.41 answers an unmatched sentence in the colleague layer, which sits before llm.interpret and so
+                # before that function's own 400s. These guards keep the /chat contract: an empty message and a
+                # provider name that does not exist are client errors, not a conversation to answer.
+                if not msg.strip():
+                    self._send_json(400, {"success": False, "error": "empty message"})
+                    return
+                if params.get("provider") not in (None, "", "auto") and params.get("provider") not in llm.PROVIDERS:
+                    self._send_json(400, {"success": False, "error": "unknown provider",
+                                          "providers": list(llm.PROVIDERS)})
+                    return
                 # What this turn really does, in the order it happens. Every answer below carries it; a step that
                 # never ran is not in the list, so the Studio never draws a pretend thinking process.
                 trace = _CT.Trace()
