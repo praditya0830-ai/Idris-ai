@@ -128,14 +128,22 @@ def _hybrid_step(spec: dict, cls: dict, message: str, provider, step_writer=None
 
 def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message: str,
                      hybrid: dict | None = None) -> dict:
+    import materials
     title = str(spec.get("name") or recipe.get("title") or "Part")[:80]
     origin = str(recipe.get("origin") or "template")
     tpl = recipe.get("template")
     how = ("the known-good template" if origin == "template" else "an AI-written recipe")
+    # Review item B: the grade decides the family when the sentence or the spec names one; a material nobody
+    # named stays unnamed with `material_unknown: true`, never a silent S235/steel (rule 3).
+    named = materials.from_text(message) or materials.from_text(str(spec.get("material") or ""))
+    stated = materials.resolve(str(spec.get("material") or "")) if spec.get("material") else None
+    got_mat = (stated if stated and stated.get("known") else None) or named or materials.resolve("")
+    mat = got_mat.get("family") or got_mat.get("name") or ""
     cad = {"title": title, "kind": str(spec.get("kind") or "functional"), "process": spec.get("process"),
-           # a material nobody named stays unnamed (`material_unknown`), never a silent S235/steel (rule 3)
-           "material": str(spec.get("material") or ""), "material_unknown": not spec.get("material"),
-           "params": [], "code": None,
+           "material": mat, "material_unknown": not mat,
+           "material_grade": got_mat.get("grade"),
+           "material_standard": got_mat.get("standard"), "material_source": got_mat.get("source"),
+           "material_known": bool(got_mat.get("known")), "params": [], "code": None,
            "feature_tree": recipe["steps"], "read_by": "IDRIS feature recipe (validated)",
            "numbers": numbers["numbers"], "sources": _source_rows(numbers["numbers"]), "missing": [],
            "shape_class": cls["shape_class"], "feature_template": tpl, "feature_origin": origin,

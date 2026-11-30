@@ -20,6 +20,7 @@ import os
 import re
 
 import llm
+import materials
 import shape_family
 
 KINDS = ("functional", "interface", "styling")
@@ -319,10 +320,29 @@ def validate(raw: dict, message: str = "") -> tuple:
                              f"check the mass with the real density")
             break
     nums = message_numbers(message)
+    # Review item B: a material is named or it is not. The grade the engineer wrote decides the family; an unknown
+    # material keeps the engineer's words and gets no density or strength, and no default (S235, PLA) is slipped in.
+    named = materials.from_text(message)
+    raw_mat = str(raw.get("material") or "").strip()
+    got_mat = named or (materials.resolve(raw_mat) if raw_mat else materials.resolve(""))
+    if got_mat.get("known") and got_mat.get("family") in MATERIALS:
+        cad_mat = got_mat["family"]
+    elif got_mat.get("name"):
+        cad_mat = got_mat["name"][:40]
+    else:
+        cad_mat = None
+    if got_mat.get("name") and not (got_mat.get("known") and got_mat.get("properties")):
+        why = ("is not in the IDRIS material table" if not got_mat.get("known") else
+               f"is known ({got_mat.get('standard')}), but IDRIS has no density or strength row for it")
+        warns.append(f"{got_mat.get('grade') or got_mat['name']} {why}, so no density, strength or family is "
+                     f"assumed and no other grade is used in its place. The mass stays unknown until you give the "
+                     f"density")
     cad = {"title": str(raw.get("title") or "Part")[:60],
            "kind": raw.get("kind") if raw.get("kind") in KINDS else "functional",
            "process": raw.get("process") if raw.get("process") in PROCESSES else None,
-           "material": raw.get("material") if raw.get("material") in MATERIALS else "pla",
+           "material": cad_mat,
+           "material_grade": got_mat.get("grade"), "material_standard": got_mat.get("standard"),
+           "material_source": got_mat.get("source"), "material_known": bool(got_mat.get("known")),
            "note": str(raw.get("note") or "")[:400]}
     missing = []
     for m in (raw.get("missing") or [])[:8]:
