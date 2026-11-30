@@ -35,6 +35,7 @@ import llm
 JOB_TTL_S = 3600
 REVIEW_TTL_S = 24 * 3600                # a review nobody answered is dropped; it would otherwise sit in memory
 REVIEW_STATUS = "awaiting_review"      # every part is designed, nothing is assembled until a human says so
+AWAIT_PART_CHOICE = "awaiting_part_choice"   # rule B: every part has its three variants, the engineer picks one
 REVIEW_EXPIRED_ERROR = "review expired after 24 h, start the assembly again"
 REVIEW_ACTIONS = ("approve", "redesign")
 DEFAULT_MAX_JOBS = 1                    # review item 3: one assembly designs parts at a time by default
@@ -67,7 +68,7 @@ def queued_jobs() -> int:
 
 def _is_expired(job: dict, now: float) -> bool:
     """A job that has waited at the gate longer than REVIEW_TTL_S is stale: nobody is going to answer it."""
-    return (job.get("status") == REVIEW_STATUS and job.get("review_since") is not None
+    return (job.get("status") in (REVIEW_STATUS, AWAIT_PART_CHOICE) and job.get("review_since") is not None
             and now - job["review_since"] > REVIEW_TTL_S)
 
 
@@ -135,6 +136,8 @@ def stage_of(job: dict) -> str | None:
         return _RUN_STAGE.get(rule)
     if status == REVIEW_STATUS:
         return _REVIEW_STAGE.get(rule)
+    if status == AWAIT_PART_CHOICE:
+        return "part_design"                  # rule B waits here for the engineer's choice per part
     if status == "done":
         return _DONE_STAGE.get(rule)
     return None
@@ -148,7 +151,7 @@ def stage_table(job: dict) -> list:
     designed = [p for p in parts if p.get("status") in ("done", "failed", "standard")]
     evidence = {
         "brief": bool(job.get("request")),
-        "references": False,                       # the job runs no references step, and says so
+        "references": bool(job.get("research")),   # one research run for the assembly, shared with every part
         "assembly_plan": bool(plan.get("parts")),
         "concept_layout": bool(plan.get("parts")),
         "part_design": bool(parts) and len(designed) == len(parts),
@@ -166,7 +169,7 @@ def stage_table(job: dict) -> list:
         if evidence.get(name):
             state = "done"
         elif name == now:
-            state = "waiting" if status in (REVIEW_STATUS, "paused") else "running"
+            state = "waiting" if status in (REVIEW_STATUS, "paused", AWAIT_PART_CHOICE) else "running"
         else:
             state = "not_run"
         rows.append({"stage": name, "state": state})
@@ -372,13 +375,174 @@ def _takes_context(fn) -> bool:
         return False
 
 
-def design_parts(plan: dict, designer=None, provider=None, on_event=None, pause=None, on_part=None) -> tuple:
-    """E3: design every unique part in order. -> (parts, assembly). No AI here: the designer is injected.
+# ------------------------------------------------------------------ rule A for every part (30 Nov 2026)
+# Before this, a part of an assembly was one AI-written design per part (cad_fallback -> cad_codegen), with no
+# research, no labelled numbers and no variants - the part of rule 5 that says a whole part is not written as code.
+# Now every custom part runs rule A itself: the assembly's research is done once and shared, the interface sizes the
+# plan locked come in as *given* numbers, and the part gets rules.variants_for(rule) variants built on the ladder
+# (features -> one hybrid step -> code -> refused).
+_RUNG_SCORE = {"features": 3, "hybrid": 2, "code": 1, "failed": 0}
+
+
+def _rule_of(plan: dict) -> str:
+    """Rule B for 2-5 parts, rule C for more (rule A never reaches here: one part is not an assembly)."""
+    return rules.rule_for(max(1, len((plan or {}).get("parts") or [])))
+
+
+def _assembly_request(plan: dict) -> str:
+    """One sentence for the assembly's own research, from the plan the engineer confirmed."""
+    named = ", ".join(str(p.get("name") or p.get("id")) for p in (plan or {}).get("parts") or [] if isinstance(p, dict))
+    return str((plan or {}).get("request") or "").strip() or f"assembly of {named}"
+
+
+def assembly_research(plan: dict, searcher=None) -> dict:
+    """Rule B/C stage `references`: the research run ONCE for the assembly and shared with every part.
+
+    A search that could not run is `unavailable` with its reason (design_flow.research), never an empty success, so
+    a part's own basis says so instead of claiming references it does not have.
+    """
+    import design_flow
+    request = _assembly_request(plan)
+    return design_flow.research(request, design_flow.read(request), searcher=searcher)
+
+
+def variant_score(row: dict) -> tuple:
+    """How good one variant is: built first, then the rung that built it, then the fewer DFM failures.
+
+    Rule C's recommendation and rule B's pre-ticked default both come from this order; a variant that did not build
+    can never win, so "the recommended ones" is never a failed part.
+    """
+    dfm = row.get("dfm") if isinstance(row.get("dfm"), dict) else {}
+    return (1 if row.get("ok") else 0, _RUNG_SCORE.get(str(row.get("rung") or "failed"), 0),
+            -int(dfm.get("failed") or 0))
+
+
+def _variant_row(row: dict, chosen: bool) -> dict:
+    """One variant as the Studio and the choice route need it, with its cad kept so a choice can be applied."""
+    dfm = row.get("dfm") if isinstance(row.get("dfm"), dict) else {}
+    return {"variant": row.get("variant"), "name": row.get("name"), "idea": row.get("idea"),
+            "ok": bool(row.get("ok")), "rung": row.get("rung"), "features": list(row.get("features") or [])[:12],
+            "error": row.get("error"), "dfm": {"state": dfm.get("state"), "failed": int(dfm.get("failed") or 0),
+                                               "warned": int(dfm.get("warned") or 0)},
+            "score": list(variant_score(row)), "chosen": bool(chosen), "cad": row.get("cad")}
+
+
+def design_part_rule_a(plan: dict, part: dict, provider=None, rule: str | None = None,
+                       shared_research: dict | None = None, on_event=None) -> dict:
+    """One custom part through rule A. -> {variants, recommended, chosen, cad, status, error}.
+
+    The part's prompt states the interface sizes the plan locked, so they are read as *given* numbers (rule 3) and
+    every variant is built from them; the variants differ in shape, never in those sizes. Rule B leaves `chosen`
+    empty (the engineer picks), rule C pre-chooses the highest-scoring variant and keeps the other two as
+    alternatives.
+    """
+    import design_flow
+    import part_spec
+    rule = rule or _rule_of(plan)
+    count = rules.variants_for(rule)
+    prompt = assembly_plan.part_prompt(plan, part)
+    spec = part_spec.from_plan(part, plan) or None
+    res = design_flow.run(prompt, {"part_spec": spec, "assembly_part": part.get("id")}, provider,
+                          variant_count=count, shared_research=shared_research,
+                          on_event=(lambda e: on_event("design", f"{part.get('name')}: stage {e.get('stage')}",
+                                                       part.get("id")) if on_event else None))
+    rows = [r for r in (res.get("variants") or []) if isinstance(r, dict)]
+    best = max(range(len(rows)), key=lambda i: variant_score(rows[i])) if rows else None
+    chosen = best if (rule == rules.RULE_BIG and best is not None) else None
+    if rows and chosen is not None and not rows[chosen].get("ok"):
+        chosen = None                        # never pre-choose a variant that did not build
+    cad = (rows[chosen].get("cad") if chosen is not None else None)
+    row_of = lambda r, i: _variant_row(r, i == chosen)     # noqa: E731 - one expression, read as a lambda
+    out = {"variants": [row_of(r, i) for i, r in enumerate(rows)], "asked": count,
+           "recommended": best, "chosen": chosen, "cad": cad, "basis": res.get("basis"),
+           "given": [n.get("k") for n in ((res.get("basis") or {}).get("numbers") or [])
+                     if n.get("label") == rules.GIVEN],
+           "rungs": dict(res.get("rungs") or {}), "stages": res.get("stages")}
+    if chosen is not None:
+        out.update(status="done", fidelity=str(rows[chosen].get("rung") or "code"))
+    elif rule == rules.RULE_MINI and any(r.get("ok") for r in rows):
+        out.update(status=AWAIT_PART_CHOICE, fidelity=None)
+    else:
+        why = next((str(r.get("error") or "") for r in rows if r.get("error")), "")
+        out.update(status="failed", fidelity=None,
+                   error=why[:300] or "none of this part's variants could be built")
+    return out
+
+
+def _slot(variants: dict, part: dict) -> dict:
+    """The job's slot for a part: the chosen variant's geometry, the three variants, and what is still needed."""
+    return {"id": part["id"], "name": part["name"], "qty": part.get("qty", 1),
+            "status": variants.get("status"), "fidelity": variants.get("fidelity"),
+            "cad": variants.get("cad"), "error": variants.get("error"), "repaired": False,
+            "variants": variants.get("variants") or [], "recommended": variants.get("recommended"),
+            "chosen": variants.get("chosen"), "given": variants.get("given") or [],
+            "rungs": variants.get("rungs") or {}}
+
+
+def _design_parts_rule_a(plan: dict, provider=None, on_event=None, pause=None, on_part=None,
+                         shared_research: dict | None = None) -> tuple:
+    """Every custom part through rule A, one at a time, with the assembly's research shared."""
+    rule = _rule_of(plan)
+    shared = shared_research if shared_research is not None else assembly_research(plan)
+    total = len(plan.get("parts") or [])
+    parts = []
+    for p in plan.get("parts") or []:
+        parts.append({"id": p["id"], "name": p["name"], "qty": p.get("qty", 1),
+                      "status": "queued" if not p.get("standard") else "standard",
+                      "fidelity": None, "cad": None, "error": None, "repaired": False,
+                      "variants": [], "chosen": None, "given": [], "rungs": {}})
+    index = {x["id"]: x for x in parts}
+    for p in plan.get("parts") or []:
+        if p.get("standard"):
+            continue
+        slot = index[p["id"]]
+        if pause is not None:
+            pause(parts.index(slot) + 1, total, p)
+        why = ai_budget.gate()
+        if why:
+            slot.update(status="failed", error=why)
+            if on_event:
+                on_event("design", f"{p['name']} not designed: {why}"[:200], p["id"])
+            if on_part:
+                on_part(slot)
+            continue
+        slot["status"] = "designing"
+        if on_event:
+            on_event("design", f"Designing {p['name']} ({rules.variants_for(rule)} variants, rule A)", p["id"])
+        t0 = time.time()
+        try:
+            variants = design_part_rule_a(plan, p, provider, rule, shared, on_event)
+        except Exception as e:
+            traceback.print_exc()
+            variants = {"status": "failed", "error": f"{type(e).__name__}: {e}"[:300], "variants": []}
+        _record_part_time(time.time() - t0)
+        slot.update({k: v for k, v in _slot(variants, p).items() if k not in ("id", "name", "qty")})
+        if on_event:
+            n = len(slot.get("variants") or [])
+            on_event("design", f"{p['name']}: {slot['status']}" + (f", {n} variants" if n else
+                                                                 f" - {slot.get('error') or ''}"[:160]), p["id"])
+        if on_part:
+            on_part(slot)
+    return parts, assembly_of(plan, parts)
+
+
+def design_parts(plan: dict, designer=None, provider=None, on_event=None, pause=None, on_part=None,
+                 shared_research: dict | None = None) -> tuple:
+    """Rule A for every custom part of the assembly, one at a time. -> (parts, assembly).
 
     `pause(index, total, part)` is called at every part boundary (rule C: a pause stops between parts), and
     `on_part(slot)` once a part is finished, so the caller can keep it right away.
+
+    `designer` is injected by tests and by the review's redesign path; the DEFAULT is rule A
+    (`design_part_rule_a`), not the old one-design cad_fallback/cad_codegen path.
     """
-    designer = designer or (lambda prompt, prov=None: _designer(prompt, prov))
+    if designer is None:
+        return _design_parts_rule_a(plan, provider, on_event, pause, on_part, shared_research)
+    return _design_parts_with(plan, designer, provider, on_event, pause, on_part)
+
+
+def _design_parts_with(plan: dict, designer, provider=None, on_event=None, pause=None, on_part=None) -> tuple:
+    """The injected-designer loop: one design per part. Only a test or an old caller passes its own designer."""
     to_design = [p for p in plan.get("parts") or [] if not p.get("standard")]
     total = len(plan.get("parts") or [])
     parts = []
@@ -452,7 +616,7 @@ def assembly_of(plan: dict, parts: list) -> dict:
     for p in parts:
         fr = assembly_plan.placed_frame(frames.get(p["id"]) or {})
         placed.append({"id": p["id"], "name": p["name"], "status": p["status"],
-                       "fidelity": p.get("fidelity"), **fr})
+                       "fidelity": p.get("fidelity"), "chosen": p.get("chosen"), **fr})
     return {"parts": placed, "interfaces": plan.get("interfaces") or [],
             "frames_complete": all(p["id"] in frames for p in parts),
             "frame_contract": FRAME_CONTRACT,
@@ -492,6 +656,12 @@ def _part_review(plan: dict, part: dict) -> dict:
                     for n in (spec.get("numbers") or [])][:8],
            "assumptions": [str(a) for a in (ppart.get("assumptions") or [])][:6],
            "questions": [str(q.get("question") or q.get("k")) for q in (spec.get("questions") or [])][:4],
+           "chosen": part.get("chosen"),
+           "variants": [{"variant": v.get("variant"), "name": v.get("name"), "rung": v.get("rung"),
+                         "ok": bool(v.get("ok")), "chosen": bool(v.get("chosen")),
+                         "dfm": v.get("dfm"), "error": v.get("error"),
+                         "features": list(v.get("features") or [])[:6]}
+                        for v in (part.get("variants") or [])],
            "failed_report": None}
     if rung == "failed":
         out["failed_report"] = {"error": part.get("error") or "the part could not be designed",
@@ -535,6 +705,9 @@ def _job_public(job: dict) -> dict:
             "variants_per_part": rule["variants_per_part"], "variant_roles": rule["variant_roles"],
             "needs_approval": rule["needs_approval"],
             "progress": progress_of(job), "paused": bool(job.get("paused")), "stored": int(job.get("stored") or 0),
+            "choice_needed": list(job.get("choice_needed") or []),
+            "how_to_choose": (f"POST /assembly/job/{job['id']}/choose with {{\"part_id\": ..., \"variant\": 1..3}} "
+                              f"per part, or {{\"action\": \"recommended\"}} for the best-scoring variant of each"),
             "error": job.get("error"), "stopped": job.get("stopped")}
 
 
@@ -570,12 +743,28 @@ def run_job(job: dict, designer=None, provider=None) -> None:
                                                      str(sub.get("reason") or "no size to compare")))[:200]})
 
         try:
+            shared = job.get("research")
+            if designer is None and shared is None:
+                shared = job["research"] = assembly_research(job["plan"])
             parts, asm = design_parts(job["plan"], designer, provider,
                                       on_event=lambda step, msg, pid=None: job["events"].append(
                                           {"t": round(time.time(), 2), "step": step, "message": msg, "part": pid}),
-                                      pause=pause_until_resumed(job), on_part=keep)
+                                      pause=pause_until_resumed(job), on_part=keep, shared_research=shared)
             job["parts"] = parts
-            if job.get("review_gate") and any(p.get("status") != "standard" for p in parts):
+            rule = _rule_of(job["plan"])
+            waiting = [p for p in parts if p.get("status") == AWAIT_PART_CHOICE]
+            if rule == rules.RULE_MINI and waiting:
+                # Rule B: every part has its three variants and nothing is placed until the engineer picks one per
+                # part. The job waits here, and the stage table says part_design is waiting, not stuck.
+                with _LOCK:
+                    job["choice_needed"] = [p["id"] for p in waiting]
+                    job["review_since"] = time.time()
+                    job["status"] = AWAIT_PART_CHOICE
+                job["events"].append({"t": round(time.time(), 2), "step": "choose",
+                                      "message": ("Every part has its variants. Choose one per part: "
+                                                  + ", ".join(p.get("name") or p["id"] for p in waiting)
+                                                  + " (or use the recommended ones).")})
+            elif job.get("review_gate") and any(p.get("status") != "standard" for p in parts):
                 # The gate: every part is designed, nothing is assembled yet. The assembly is built on approve,
                 # so a failed part cannot be quietly placed into a rack of parts nobody looked at.
                 with _LOCK:
@@ -697,6 +886,98 @@ def pause_job(job_id: str, params: dict):
     return 200, _job_public(job)
 
 
+def _choose_one(part: dict, index: int) -> None:
+    """Apply one variant to a part: its geometry becomes the part, and the rest stay as alternatives."""
+    options = part.get("variants") or []
+    row = options[index]
+    for i, v in enumerate(options):
+        v["chosen"] = i == index
+    part.update(chosen=index, cad=row.get("cad"), fidelity=row.get("rung"), status="done", error=None)
+
+
+def _settle_choices(job: dict) -> None:
+    """After a choice: if every custom part is chosen, leave the choice stage for the review (or done)."""
+    still = [p for p in job.get("parts") or [] if p.get("status") == AWAIT_PART_CHOICE]
+    job["choice_needed"] = [p["id"] for p in still]
+    if job.get("status") != AWAIT_PART_CHOICE or still:
+        return
+    job["choice_since"] = None
+    if job.get("review_gate") and any(p.get("status") != "standard" for p in job.get("parts") or []):
+        job["review"] = review_of(job)
+        job["review_since"] = time.time()
+        job["status"] = REVIEW_STATUS
+    else:
+        job.update(assembly=assembly_of(job.get("plan") or {}, job.get("parts") or []), status="done",
+                   finished=time.time())
+
+
+def choose_variants(job_id: str, params: dict):
+    """Rule B: choose one variant per part (or the recommended ones); rule C: swap a part for an alternative.
+
+    POST /assembly/job/<id>/choose {"part_id": "lid", "variant": 2} or {"action": "recommended"}.
+    A variant that did not build cannot be chosen: it is shown with its reason, never used.
+    """
+    job = _job(job_id)
+    if job is None:
+        return 404, _unknown_job(job_id)
+    with _LOCK:
+        if job.get("status") not in (AWAIT_PART_CHOICE, REVIEW_STATUS):
+            return 409, {"success": False,
+                         "error": (f"the job is {job.get('status')}, so there is no choice to make"
+                                   if job.get("status") != AWAIT_PART_CHOICE else "no choice is open"),
+                         "status": job.get("status")}
+        action = str(params.get("action") or "").strip().lower()
+        picked = []
+        if action in ("recommended", "use_recommended", "use the recommended ones", "all"):
+            for part in job.get("parts") or []:
+                if part.get("status") != AWAIT_PART_CHOICE and job.get("status") != REVIEW_STATUS:
+                    continue
+                if job.get("status") == REVIEW_STATUS and part.get("chosen") is not None:
+                    continue                    # a swap is one part, never "all"
+                index = part.get("recommended")
+                if index is None or not (part.get("variants") or [])[index].get("ok"):
+                    return 400, {"success": False, "error": f"{part.get('name') or part['id']} has no built "
+                                                              "variant to recommend; choose one by hand",
+                                 "part_id": part["id"]}
+                _choose_one(part, index)
+                picked.append({"part_id": part["id"], "variant": index + 1})
+            if not picked:
+                return 409, {"success": False, "error": "every part already has a chosen variant"}
+        else:
+            part_id = str(params.get("part_id") or "").strip()
+            part = next((p for p in job.get("parts") or [] if p.get("id") == part_id), None)
+            if part is None:
+                return 400, {"success": False, "error": "part_id is required and must name a part of this job"}
+            if part.get("status") == "standard":
+                return 400, {"success": False, "error": f"{part_id} is a standard part: it is bought, not chosen"}
+            options = part.get("variants") or []
+            try:
+                index = int(params.get("variant")) - 1
+            except (TypeError, ValueError):
+                return 400, {"success": False, "error": "variant must be 1, 2 or 3 (the variants shown for the part)"}
+            if not 0 <= index < len(options):
+                return 400, {"success": False, "error": f"{part_id} shows {len(options)} variant(s); "
+                                                        f"variant must be 1..{len(options)}"}
+            if not options[index].get("ok"):
+                return 400, {"success": False,
+                             "error": ("that variant did not build, so it cannot be used: "
+                                       + str(options[index].get("error") or "no geometry")[:200]),
+                             "variant": index + 1}
+            _choose_one(part, index)
+            picked.append({"part_id": part_id, "variant": index + 1})
+        _settle_choices(job)
+        job["events"].append({"t": round(time.time(), 2), "step": "choose",
+                              "message": ("Chosen: " + ", ".join(f"{p['part_id']} variant {p['variant']}"
+                                                               for p in picked))[:200],
+                              "part": picked[0]["part_id"] if picked else None})
+        body = _job_public(job)
+        body["chosen"] = picked
+        body["how_to_continue"] = ("choice open for " + ", ".join(body["choice_needed"]) if body["choice_needed"]
+                                   else (f"POST /assembly/job/{job_id}/review with action approve"
+                                         if job.get("status") == REVIEW_STATUS else "nothing else is needed"))
+        return 200, body
+
+
 def review_job(job_id: str, params: dict):
     """The gate's door: approve (and assemble) at once; a redesign answers 202 and comes back to the gate."""
     job = _job(job_id)
@@ -761,8 +1042,7 @@ def review_job(job_id: str, params: dict):
     # Review WAJIB 3: the design runs off the request thread, in its own assembly slot, so a slow designer cannot
     # hang the HTTP call and a hand redesign cannot race an assembly that is already spending AI money.
     threading.Thread(target=_redesign_worker,
-                     args=(job, part, ppart, part_id, dims, job.get("designer") or _designer,
-                           job.get("provider")),
+                     args=(job, part, ppart, part_id, dims, job.get("designer"), job.get("provider")),
                      daemon=True).start()
     return 202, {**_job_public(job),
                  "how_to_continue": f"poll GET /assembly/design/{job_id} until status is {REVIEW_STATUS}"}
@@ -785,7 +1065,18 @@ def _redesign_worker(job: dict, part: dict, ppart: dict, part_id: str, dims: dic
         ctx = {"part_spec": spec, "assembly_part": part_id} if spec else None
         t0 = time.time()
         try:
-            if _takes_context(designer):
+            if designer is None:
+                # No injected designer: a redesign is rule A again (three variants from the new sizes), and the best
+                # built one is used, so a part never falls back to the one-design cad_fallback path.
+                got = design_part_rule_a(job["plan"], ppart, provider, _rule_of(job["plan"]), job.get("research"))
+                rows = got.get("variants") or []
+                ok_rows = [i for i, v in enumerate(rows) if v.get("ok")]
+                best = max(ok_rows, key=lambda i: variant_score(rows[i])) if ok_rows else None
+                r = {"ok": best is not None, "cad": rows[best].get("cad") if best is not None else None,
+                     "answer": got.get("error") or "", "fidelity": rows[best].get("rung") if best is not None else None}
+                part["variants"], part["recommended"] = rows, got.get("recommended")
+                part["chosen"] = best
+            elif _takes_context(designer):
                 r = designer(assembly_plan.part_prompt(job["plan"], ppart), provider, ctx) or {}
             else:
                 r = designer(assembly_plan.part_prompt(job["plan"], ppart), provider) or {}
@@ -817,6 +1108,12 @@ def _redesign_worker(job: dict, part: dict, ppart: dict, part_id: str, dims: dic
 POST_ROUTES = ("/assembly/plan", "/assembly/design")
 
 
+def is_choice(base: str) -> bool:
+    """True for /assembly/job/<id>/choose: rule B's per-part choice and rule C's swap."""
+    p = str(base or "").rstrip("/")
+    return p.startswith("/assembly/job/") and p.endswith("/choose")
+
+
 def handle_get(path: str):
     p = path.split("?")[0].rstrip("/")
     if p.startswith("/assembly/job/"):
@@ -835,6 +1132,8 @@ def handle_post(base: str, params: dict):
     p = str(base or "").rstrip("/")
     if p.startswith("/assembly/job/") and p.endswith("/review"):
         return review_job(p[len("/assembly/job/"):-len("/review")], params)
+    if p.startswith("/assembly/job/") and p.endswith("/choose"):
+        return choose_variants(p[len("/assembly/job/"):-len("/choose")], params)
     if p.startswith("/assembly/job/") and (p.endswith("/pause") or p.endswith("/resume")):
         job_id = p[len("/assembly/job/"):].rsplit("/", 1)[0].strip("/")
         return pause_job(job_id, {"paused": p.endswith("/pause")})

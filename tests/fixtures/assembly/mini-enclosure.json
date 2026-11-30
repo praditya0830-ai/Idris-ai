@@ -1,0 +1,26 @@
+{
+  "request": "a sealed enclosure 120 x 80 x 60 mm in 3 mm aluminium with a removable lid, four M5 screws",
+  "parts": [
+    {"id": "enclosure", "name": "Enclosure", "role": "holds the electronics", "qty": 1, "standard": false,
+     "dims": {"length_mm": 120.0, "width_mm": 80.0, "height_mm": 60.0, "wall_t": 3.0},
+     "sources": {"length_mm": "you", "width_mm": "you", "height_mm": "you", "wall_t": "you"},
+     "assumptions": []},
+    {"id": "lid", "name": "Lid", "role": "closes the enclosure", "qty": 1, "standard": false,
+     "dims": {"length_mm": 120.0, "width_mm": 80.0, "thickness_mm": 3.0},
+     "sources": {"length_mm": "you", "width_mm": "you", "thickness_mm": "you"},
+     "assumptions": []},
+    {"id": "bolt_m5", "name": "M5 x 12 socket screw", "role": "fastens the lid", "qty": 4, "standard": true}
+  ],
+  "interfaces": [
+    {"between": ["enclosure", "lid"], "kind": "bolted", "params": {"length_mm": 120.0, "width_mm": 80.0},
+     "param_sources": {"length_mm": "you", "width_mm": "you"}, "source": "you", "unsourced": []},
+    {"between": ["lid", "bolt_m5"], "kind": "bolted", "params": {"d_mm": 5.0},
+     "param_sources": {"d_mm": "table: ISO 4017 M5"}, "source": "table: ISO 4017 M5", "unsourced": []}
+  ],
+  "frames": [
+    {"part_id": "enclosure", "origin_mm": [0, 0, 0], "axis": [0, 0, 1]},
+    {"part_id": "lid", "origin_mm": [0, 0, 60], "axis": [0, 0, 1]},
+    {"part_id": "bolt_m5", "origin_mm": [10, 10, 60], "axis": [0, 0, 1]}
+  ],
+  "sources": {}, "questions": [], "unsourced": []
+}
