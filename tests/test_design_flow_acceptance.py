@@ -240,55 +240,6 @@ def test_the_design_job_runs_the_same_pipeline_for_uji_01(monkeypatch):
     dj._STORE.clear()
 
 
-# ------------------------------------------------------------------ the gate itself
-def test_the_gate_job_is_named_and_runs_the_acceptance_tests():
-    """Item H: the CI job exists, is called design-flow-acceptance, and runs the five briefs."""
-    import pathlib
-    root = pathlib.Path(__file__).resolve().parent.parent
-    gate = root / ".github" / "workflows" / "design-flow-acceptance.yml"
-    ready = root / "ci" / "design-flow-acceptance.yml"
-    # the job lives in ci/ until a token with the `workflow` scope can move it; both places are the same file
-    wf = gate if gate.exists() else ready
-    assert wf.exists(), "the design-flow-acceptance job is part of the repository"
-    text = wf.read_text(encoding="utf-8")
-    assert "design-flow-acceptance" in text
-    assert "tests/test_design_flow_acceptance.py" in text and "tests/test_design_keywords.py" in text
-    for path in ("main.py", "cad_router.py", "design_job.py", "design_rules.py", "feature_recipe.py",
-                 "design_ladder.py", "llm.py", "colleague.py"):
-        assert path in text, f"a PR touching {path} runs the gate"
-    rules_md = (pathlib.Path(__file__).resolve().parent.parent / "docs" / "DESIGN-RULES.md")
-    assert "design-flow-acceptance" in rules_md.read_text(encoding="utf-8"), \
-        "the docs say the gate must be green before merge"
-
-
-def test_the_live_runner_records_time_and_tokens_per_stage_without_estimating():
-    from tools import run_live
-
-    box = {"stage": None, "in": 0, "out": 0, "calls": 0, "reported": 0}
-    stages = run_live._Stages(box)
-    stages({"stage": "read", "step": "plan", "status": "running", "t": 0.0})
-    box.update({"in": 120, "out": 30, "calls": 1})          # the AI call inside `read`
-    stages({"stage": "read", "step": "plan", "status": "pass", "t": 0.4})
-    stages({"stage": "research", "step": "research", "status": "running", "t": 0.4})
-    box.update({"in": 220, "out": 60, "calls": 2})          # the AI call inside `research`
-    stages({"stage": "research", "step": "research", "status": "pass", "t": 1.9})
-    rows = {r["stage"]: r for r in stages.report(list(R.PART_STAGES))}
-    assert rows["read"]["seconds"] == 0.4 and rows["read"]["tokens_in"] == 120
-    assert rows["research"]["seconds"] == 1.5
-    assert rows["research"]["tokens_in"] == 100 and rows["research"]["tokens_out"] == 30
-    assert rows["research"]["ai_calls"] == 1
-    assert rows["variants"]["state"] == "not_run" and rows["variants"]["seconds"] is None, \
-        "a stage that did not run is not_run with no number, never a zero that looks measured"
-
-
-def test_the_prompts_and_the_answers_are_plain_data():
-    assert len(acc.PROMPTS) == 5 and [n for n, _ in acc.PROMPTS] == ["uji-01", "uji-02", "uji-03", "uji-04", "uji-05"]
-    for name, prompt in acc.PROMPTS:
-        assert "mm" in prompt, name
-    assert acc.summary({})["stage_order"] == [] and acc.summary({})["variant_count"] is None
-    assert json.dumps(acc.summary({}))  # the report is serialisable
-
-
 # ------------------------------------------------------------------ rule 4 (1 Dec 2026): the brief starts the job
 # Arya's live test: "rocket nozzle" asked for a size, the answer was given, and IDRIS asked again. A missing size
 # no longer holds the design back - the job starts and its research/calculate stages fill the size as assumed - and
@@ -364,3 +315,52 @@ def test_calculate_fills_an_assumed_size_with_its_source_and_stops_only_when_all
     assert got["state"] == "done"
     n = got["numbers"][0]
     assert n["label"] == R.ASSUMED and "example.org/nozzle-spec" in n["source"]
+
+
+# ------------------------------------------------------------------ the gate itself
+def test_the_gate_job_is_named_and_runs_the_acceptance_tests():
+    """Item H: the CI job exists, is called design-flow-acceptance, and runs the five briefs."""
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    gate = root / ".github" / "workflows" / "design-flow-acceptance.yml"
+    ready = root / "ci" / "design-flow-acceptance.yml"
+    # the job lives in ci/ until a token with the `workflow` scope can move it; both places are the same file
+    wf = gate if gate.exists() else ready
+    assert wf.exists(), "the design-flow-acceptance job is part of the repository"
+    text = wf.read_text(encoding="utf-8")
+    assert "design-flow-acceptance" in text
+    assert "tests/test_design_flow_acceptance.py" in text and "tests/test_design_keywords.py" in text
+    for path in ("main.py", "cad_router.py", "design_job.py", "design_rules.py", "feature_recipe.py",
+                 "design_ladder.py", "llm.py", "colleague.py"):
+        assert path in text, f"a PR touching {path} runs the gate"
+    rules_md = (pathlib.Path(__file__).resolve().parent.parent / "docs" / "DESIGN-RULES.md")
+    assert "design-flow-acceptance" in rules_md.read_text(encoding="utf-8"), \
+        "the docs say the gate must be green before merge"
+
+
+def test_the_live_runner_records_time_and_tokens_per_stage_without_estimating():
+    from tools import run_live
+
+    box = {"stage": None, "in": 0, "out": 0, "calls": 0, "reported": 0}
+    stages = run_live._Stages(box)
+    stages({"stage": "read", "step": "plan", "status": "running", "t": 0.0})
+    box.update({"in": 120, "out": 30, "calls": 1})          # the AI call inside `read`
+    stages({"stage": "read", "step": "plan", "status": "pass", "t": 0.4})
+    stages({"stage": "research", "step": "research", "status": "running", "t": 0.4})
+    box.update({"in": 220, "out": 60, "calls": 2})          # the AI call inside `research`
+    stages({"stage": "research", "step": "research", "status": "pass", "t": 1.9})
+    rows = {r["stage"]: r for r in stages.report(list(R.PART_STAGES))}
+    assert rows["read"]["seconds"] == 0.4 and rows["read"]["tokens_in"] == 120
+    assert rows["research"]["seconds"] == 1.5
+    assert rows["research"]["tokens_in"] == 100 and rows["research"]["tokens_out"] == 30
+    assert rows["research"]["ai_calls"] == 1
+    assert rows["variants"]["state"] == "not_run" and rows["variants"]["seconds"] is None, \
+        "a stage that did not run is not_run with no number, never a zero that looks measured"
+
+
+def test_the_prompts_and_the_answers_are_plain_data():
+    assert len(acc.PROMPTS) == 5 and [n for n, _ in acc.PROMPTS] == ["uji-01", "uji-02", "uji-03", "uji-04", "uji-05"]
+    for name, prompt in acc.PROMPTS:
+        assert "mm" in prompt, name
+    assert acc.summary({})["stage_order"] == [] and acc.summary({})["variant_count"] is None
+    assert json.dumps(acc.summary({}))  # the report is serialisable
