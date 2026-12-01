@@ -324,12 +324,102 @@ def handle_feedback(base: str, params: dict):
                            params.get("review_images"), params.get("part_check"), params.get("cad_hash"))
 
 
-def choose(job_id: str, params: dict):
-    """POST /design/job/<id>/choose: rule A's last stage, `show_and_choose`.
+_BUILDS: dict = {}                       # (job_id, variant) -> "building" | "done" | "failed"
 
-    -> (status, payload). The choice names one of the variants the job wrote, by its 1-based position; the job
-    answers with that variant and records the choice, so a later message can build or refine it. Nothing here
-    builds anything: the browser does, from the variant's own code.
+
+def _variant_index(params: dict, count: int):
+    raw = (params or {}).get("variant", (params or {}).get("index"))
+    try:
+        if isinstance(raw, bool):
+            raise ValueError
+        index = int(raw)
+    except (TypeError, ValueError):
+        return None, (400, {"success": False, "error": "send variant: the 1-based number of the variant you pick",
+                            "variants": count})
+    if not 1 <= index <= count:
+        return None, (400, {"success": False, "error": f"variant must be between 1 and {count}",
+                            "variants": count})
+    return index, None
+
+
+def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
+    """POST /design/job/<id>/build: build ONE variant the engineer picked (rule 10).
+
+    -> (status, payload). A variant that is already built is returned as it is (`reused: true`) and is never
+    built twice. Only the picked variant runs the ladder; the others stay previews. With `wait=False` the build
+    runs on a thread and the answer is 202, which is what the route does so the HTTP request is short.
+    """
+    with _LOCK:
+        box = _STORE.get(job_id)
+        if not box:
+            return 404, {"success": False, "error": f"unknown design job '{str(job_id)[:40]}'"}
+        result = box.get("result") or {}
+        rows = list(result.get("variants") or [])
+        status_ = (jobs.status(job_id) or {}).get("status")
+    if not rows:
+        return 409, {"success": False, "error": "this job has no variants yet; it is still reading the brief",
+                     "job_id": job_id, "status": status_}
+    index, bad = _variant_index(params, len(rows))
+    if bad:
+        return bad
+    row = rows[index - 1]
+    if row.get("built"):
+        return 200, {"success": True, "job_id": job_id, "variant": index, "reused": True,
+                     "row": row, "note": "this variant is already built; picking it again opens it"}
+    key = (job_id, index)
+    with _LOCK:
+        if _BUILDS.get(key) == "building":
+            return 202, {"success": True, "job_id": job_id, "variant": index, "status": "building",
+                         "note": "this variant is already being built"}
+        _BUILDS[key] = "building"
+
+    def work():
+        feed = feed_for(job_id)
+        try:
+            if build_fn is not None:
+                got = build_fn(row, result.get("basis") or {}, result.get("read") or {},
+                               str((result.get("read") or {}).get("request") or ""), index)
+            else:
+                import design_flow
+                got = design_flow.build_variant(
+                    row, result.get("basis") or {}, result.get("read") or {},
+                    str((result.get("read") or {}).get("request") or ""), feed=feed)
+            got = got if isinstance(got, dict) and got else {**row, "built": False,
+                                                             "error": "the build returned nothing"}
+        except Exception as e:                  # the preview stays; the reason goes next to it
+            got = {**row, "built": False, "ok": False, "error": f"{type(e).__name__}: {e}"[:300]}
+        got["preview"] = row.get("preview")     # a failed build never loses its picture
+        with _LOCK:
+            result["variants"][index - 1] = got
+            result["built"] = len([v for v in result["variants"] if v.get("built")])
+            box["result"] = result
+            _BUILDS[key] = "done" if got.get("built") else "failed"
+        return got
+
+    if not wait:
+        threading.Thread(target=work, daemon=True, name=f"idris-build-{index}").start()
+        return 202, {"success": True, "job_id": job_id, "variant": index, "status": "building",
+                     "preview": row.get("preview"), "poll": f"/design/job/{job_id}"}
+    got = work()
+    return 200, {"success": bool(got.get("built")), "job_id": job_id, "variant": index, "row": got,
+                 "preview": row.get("preview"), "status": "built" if got.get("built") else "failed",
+                 "error": got.get("error")}
+
+
+def handle_build(base: str, params: dict):
+    """Route hook: /design/job/<id>/build."""
+    p = str(base or "").rstrip("/")
+    if not (p.startswith("/design/job/") and p.endswith("/build")):
+        return None
+    job_id = p[len("/design/job/"):-len("/build")].strip("/")
+    return build(job_id, params, wait=False)
+
+
+def choose(job_id: str, params: dict, build_fn=None):
+    """POST /design/job/<id>/choose: build the picked variant and select it (rule 10, "build dan pilih").
+
+    -> (status, payload). A variant that is already built is only selected; one that is still a preview is built
+    first. Nothing else is built: the other variants stay previews they can build later.
     """
     with _LOCK:
         box = _STORE.get(job_id)
@@ -340,26 +430,24 @@ def choose(job_id: str, params: dict):
     if not concepts:
         return 409, {"success": False, "error": "this job has no variants to choose from; it is a single design",
                      "job_id": job_id, "status": box.get("status")}
-    raw = params.get("variant", params.get("index"))
-    try:
-        if isinstance(raw, bool):
-            raise ValueError
-        index = int(raw)
-    except (TypeError, ValueError):
-        return 400, {"success": False, "error": "send variant: the 1-based number of the variant you choose",
-                     "variants": len(concepts)}
-    if not 1 <= index <= len(concepts):
-        return 400, {"success": False, "error": f"variant must be between 1 and {len(concepts)}",
-                     "variants": len(concepts)}
-    concept = concepts[index - 1]
-    chosen = {"variant": index, "name": str(concept.get("name") or ""), "chosen_at": time.time(),
-              "of": len(concepts)}
+    index, bad = _variant_index(params, len(concepts))
+    if bad:
+        return bad
+    status_, built = build(job_id, {"variant": index}, build_fn=build_fn, wait=True)
+    if status_ == 404:
+        return status_, built
     with _LOCK:
+        concept = concepts[index - 1]
+        chosen = {"variant": index, "name": str(concept.get("name") or ""), "chosen_at": time.time(),
+                  "of": len(concepts)}
         box["chosen"] = chosen
-    return 200, {"success": True, "job_id": job_id, "variant": index, "of": len(concepts),
-                 "concept": concept, "chosen": chosen,
-                 "note": ("the chosen variant is the design; the other variants stay in the job so they can be "
-                          "compared again")}
+    ok = bool(built.get("success"))
+    return (200 if ok else 502), {"success": ok, "job_id": job_id, "variant": index,
+                                  "of": len(concepts), "concept": concept, "chosen": chosen,
+                                  "built": built.get("status"), "row": built.get("row"),
+                                  "error": built.get("error"),
+                                  "note": ("the chosen variant was built and is the design; the other variants "
+                                           "stay previews you can build later")}
 
 
 def handle_choice(base: str, params: dict):
@@ -918,7 +1006,8 @@ def status(job_id: str) -> dict | None:
     if box.get("chosen"):
         body["chosen"] = box["chosen"]
     if status_ == "done":
-        body["result"] = (job or {}).get("result") or box.get("result")
+        # the box wins: a variant built after the job finished lives here, not in the queue's snapshot
+        body["result"] = box.get("result") or (job or {}).get("result")
     if status_ == "failed":
         body["error"] = (job or {}).get("error")
     if box.get("request"):

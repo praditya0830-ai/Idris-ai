@@ -29,8 +29,10 @@ reason, not as a pass.
 """
 from __future__ import annotations
 
+import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import design_feed
 import design_rules as rules
@@ -542,21 +544,166 @@ def _measure_state(variant: dict, measurements: dict | None = None) -> dict:
                                        "so no variant was measured on the server")
 
 
-def variants(request: str, read_out: dict, count: int, provider=None, lister=None, basis=None,
-             deadline=None, measurements: dict | None = None, recipe_fn=None, code_fn=None,
-             step_writer=None, feed=None) -> dict:
-    """Stage 5: `count` variants, each built by the same ladder as a single part, from one design basis.
+PREVIEW_LABEL = "Preview — not built"          # rule 10: on every card, until it is built
+ESTIMATE_LABEL = "estimated from concept"      # the only kind of score a preview may carry
+WORKERS_ENV = "IDRIS_VARIANT_WORKERS"
 
-    Rung per variant (rule 5): `features` (a validated feature recipe, editable step by step), `hybrid` (the same
-    features plus exactly one AI code step for a shape no feature makes), `code` (only when 1 and 2 failed), and
-    `failed` (a report, never a box pretending to be a design). The AI no longer writes a whole part as code by
-    default: `cad_codegen.generate_concepts` is not on this path.
 
-    `recipe_fn(spec, numbers, cls, concept)` and `code_fn(...)` are injectable so a test never calls a provider or
-    the network; `step_writer(shape, message, spec)` likewise writes the one hybrid step.
+def preview_workers(count: int) -> int:
+    """IDRIS_VARIANT_WORKERS, capped at the number of previews and at 5 by default (rule 10)."""
+    try:
+        want = int(os.environ.get(WORKERS_ENV, "") or 5)
+    except ValueError:
+        want = 5
+    return max(1, min(int(count or 1), want if want > 0 else 1))
+
+
+_SVG_NUM = re.compile(r"-?\d+(?:[.,]\d+)?")
+# coordinates, viewBox sizes, stroke widths and the common path constants a drawing needs. They are drawing
+# numbers, not part numbers; a number that is neither one nor in the design basis refuses the sketch.
+_SVG_BOILER = {0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 30, 32, 36, 40, 44, 45, 48, 50, 56, 60,
+               64, 70, 72, 75, 80, 90, 96, 100, 110, 120, 128, 140, 150, 160, 180, 200, 210, 220, 240, 250,
+               260, 280, 300, 320, 330, 340, 350, 360, 400, 420, 480, 500, 560, 600, 640, 700, 800, 900, 1000}
+
+
+def _numbers_in(text: str) -> set:
+    out = set()
+    for tok in _SVG_NUM.findall(str(text or "")):
+        try:
+            out.add(abs(float(tok.replace(",", "."))))
+        except ValueError:
+            continue
+    return out
+
+
+def sketch_numbers_ok(svg: str, basis: dict) -> tuple:
+    """-> (ok, the numbers that were not allowed). A sketch may not introduce a size nobody established."""
+    allowed = {abs(float(n["value"])) for n in (basis or {}).get("numbers") or []
+               if isinstance(n.get("value"), (int, float))}
+    extra = sorted(_numbers_in(svg) - allowed - _SVG_BOILER)
+    return (not extra), extra
+
+
+def _template_svg(basis: dict, spec: dict, template: dict) -> str:
+    """A front and a side outline of the template, drawn at the concept's own sizes (no kernel, no AI)."""
+    flat = {n.get("k"): n.get("value") for n in spec.get("numbers") or []
+            if isinstance(n.get("value"), (int, float))}
+    vals = [v for v in flat.values() if isinstance(v, (int, float))]
+    L = flat.get("length_mm") or flat.get("diameter_mm") or (vals[0] if vals else 100)
+    W = flat.get("width_mm") or flat.get("diameter_mm") or (vals[1] if len(vals) > 1 else L)
+    T = flat.get("thickness_mm") or (vals[2] if len(vals) > 2 else max(1.0, L / 20))
+    name = str(template.get("title") or spec.get("name") or "part")[:40]
+    sw = max(L, W)
+    sc = 200.0 / sw if sw else 1.0
+    l, w, t = L * sc, W * sc, max(4.0, T * sc)
+
+    def esc(s):
+        return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200" '
+            f'role="img" aria-label="{esc(name)} - preview">'
+            f'<rect x="24" y="24" width="{l:.1f}" height="{w:.1f}" fill="#e8eef8" stroke="#44536b" stroke-width="1.5"/>'
+            f'<rect x="24" y="148" width="{l:.1f}" height="{t:.1f}" fill="#e8eef8" stroke="#44536b" stroke-width="1.5"/>'
+            f'<text x="24" y="16" font-family="system-ui" font-size="11" fill="#44536b">front {L:g} × {W:g} mm</text>'
+            f'<text x="24" y="140" font-family="system-ui" font-size="11" fill="#44536b">side, {T:g} mm thick</text>'
+            f'<text x="24" y="186" font-family="system-ui" font-size="10" fill="#7a8698">template outline, not built</text>'
+            f'</svg>')
+
+
+SKETCH_SYSTEM = ("You draw a 2D preview sketch of an engineering concept as one SVG. "
+                 "Front view on the left, side view on the right, thin dark lines on a light background, no colour "
+                 "gradients. Label each view with its size. Use ONLY the numbers given in the design basis: never "
+                 "invent, round to a new number, or add a size. Answer with the SVG element only, no prose, no "
+                 "markdown fence.")
+
+
+def sketch_svg(concept: dict, basis: dict, provider=None) -> dict:
+    """Claude draws the concept as a 2D SVG at effort low. -> {svg} or {error}.
+
+    The drawing is refused when it contains a number the design basis does not have (rule 10): an invented
+    dimension in a picture is still an invented number.
+    """
+    try:
+        prompt = (f"Concept: {concept.get('name') or 'variant'}"
+                  + (f" - {concept.get('idea')}" if concept.get("idea") else "")
+                  + f"\n\n{basis.get('prompt') or ''}\n\nDraw the front and side views as one SVG 320x200.")
+        text, _model = llm.call_provider(provider or (llm.provider_order() or [None])[0], SKETCH_SYSTEM,
+                                         prompt, 900, thinking="low")
+    except Exception as e:
+        return {"error": f"no preview: the sketch could not be drawn ({type(e).__name__}: {str(e)[:160]})"}
+    m = re.search(r"<svg\b.*?</svg>", str(text or ""), re.S | re.I)
+    if not m:
+        return {"error": "no preview: the answer carried no SVG"}
+    ok, extra = sketch_numbers_ok(m.group(0), basis)
+    if not ok:
+        return {"error": "no preview: the sketch used a number that is not in the design basis ("
+                         + ", ".join(f"{x:g}" for x in extra[:4]) + ")"}
+    return {"svg": m.group(0)}
+
+
+def score_for(basis: dict, read_out: dict, concept: dict) -> dict:
+    """What can honestly be scored before anything is built: how well the concept matches the brief.
+
+    No mass, no measured size, no DFM and no strength: those need the kernel and would be claims about a part
+    nobody built. Every value is labelled `estimated from concept`.
+    """
+    words = {w for w in re.findall(r"[a-z]{4,}", str(read_out.get("request") or "").lower())
+             if w not in ("with", "from", "that", "this", "make", "made", "into", "design")}
+    text = f"{concept.get('name') or ''} {concept.get('idea') or ''}".lower()
+    hit = len([w for w in words if w in text])
+    fit = round(hit / len(words), 2) if words else 0.0
+    values = [{"k": "brief_fit", "value": fit, "unit": "ratio", "label": ESTIMATE_LABEL,
+               "source": f"{hit} of {len(words)} content words of the brief appear in the concept's name and idea"}]
+    wall = next((n for n in basis.get("numbers") or [] if n.get("k") == "wall_t"
+                 and isinstance(n.get("value"), (int, float))), None)
+    limit = None
+    for row in basis.get("limits") or []:
+        if row.get("rule") == "minimum wall":
+            limit = (row.get("values_mm") or {}).get(read_out.get("material") or "") or None
+    if wall and limit:
+        values.append({"k": "min_wall", "value": wall["value"], "unit": "mm", "label": ESTIMATE_LABEL,
+                       "limit": limit, "pass": float(wall["value"]) >= float(limit),
+                       "source": "the basis wall against the DFM table's minimum for this process and material"})
+    return {"label": ESTIMATE_LABEL, "values": values,
+            "basis": "the concept text and the design basis only; nothing was built or measured"}
+
+
+def preview_for(basis: dict, read_out: dict, concept: dict, index: int, provider=None, svg_fn=None) -> dict:
+    """One preview: a template outline (cheap, no AI) or a 2D sketch from Claude. Never a built part."""
+    import feature_recipe
+    spec = variant_spec(basis, read_out, concept, index)
+    flat = {n.get("k"): n.get("value") for n in spec.get("numbers") or []
+            if isinstance(n.get("value"), (int, float))}
+    hint = template_hint(concept)
+    template = feature_recipe.template_for(str(basis.get("shape_class") or "prismatic"), flat, hint=hint)
+    row = {"variant": index + 1, "name": str(concept.get("name") or f"Variant {index + 1}")[:60],
+           "idea": str(concept.get("idea") or "")[:200], "concept": concept, "spec": spec,
+           "label": PREVIEW_LABEL, "score": score_for(basis, read_out, concept),
+           "built": False, "ok": False, "rung": None, "cad": None, "build": None,
+           "checks": {"state": "not_built", "reason": "nothing is measured or checked before it is built"}}
+    if template and template.get("steps"):
+        row["preview"] = {"state": "ok", "kind": "template", "label": PREVIEW_LABEL,
+                          "svg": _template_svg(basis, spec, template),
+                          "source": f"feature template '{template.get('template') or 'shape class'}', "
+                                    f"drawn as an outline (not built)"}
+        return row
+    got = (svg_fn(concept, basis) if svg_fn else sketch_svg(concept, basis, provider)) or {}
+    if got.get("svg"):
+        row["preview"] = {"state": "ok", "kind": "sketch", "label": PREVIEW_LABEL, "svg": got["svg"],
+                          "source": "a 2D sketch from the concept (not built)"}
+    else:
+        row["preview"] = {"state": "unavailable", "kind": "none", "label": PREVIEW_LABEL,
+                          "reason": str(got.get("error") or "no preview could be drawn")[:300]}
+    return row
+
+
+def previews(request: str, read_out: dict, count: int, provider=None, lister=None, basis=None,
+             feed=None, preview_fn=None, workers: int | None = None) -> dict:
+    """Stage 5 as rule 10 defines it: concepts plus a preview each, drawn in parallel, nothing built.
+
+    `concepts_for` runs once (never once per variant), the previews are drawn by several threads, and each one
+    is written to the feed as it finishes while `variants` keeps the variant order.
     """
     import cad_router
-    import design_ladder
     count = int(count or rules.variants_for(rules.RULE_PART))
     basis = basis or design_basis(read_out, {}, {}, {})
     lister = lister or cad_router.concepts_for
@@ -565,74 +712,148 @@ def variants(request: str, read_out: dict, count: int, provider=None, lister=Non
     except TypeError:                    # a reader written before the basis existed still works
         proposed = lister(request, count, provider)
     concepts = [c for c in (proposed or []) if isinstance(c, dict) and c.get("name")]
-    tried = {"asked": count, "proposed": len(concepts)}
-    rows = []
-    for i, c in enumerate(concepts):
-        _say(feed, "variants", "note", f"Variant {i + 1}: {c.get('name') or 'variant'}",
-             str(c.get("idea") or ""), variant=i + 1)
-        feed and feed.step(f"variant {i + 1} of {len(concepts)}: {c.get('name') or 'variant'}")
-        spec = variant_spec(basis, read_out, c, i)
-        message = (f"{request}\n\nVariant {i + 1} of {len(concepts)}: {c['name']}"
-                   + (f" - {c['idea']}" if c.get("idea") else ""))
-        fn = (lambda s, n, cl, _c=c: recipe_fn(s, n, cl, _c)) if recipe_fn else _basis_recipe(provider, basis, c,
-                                                                                            deadline)
+    rows: list = [None] * len(concepts)
+    made, failed = 0, 0
+    if concepts:
+        fn = preview_fn or (lambda c, b, i: preview_for(b, read_out, c, i, provider))
+        pool = ThreadPoolExecutor(max_workers=preview_workers(len(concepts)) if workers is None
+                                  else max(1, int(workers)))
+        sink = llm.current_thinking_sink()
+
+        def carry_sink(c, b, i):
+            """A worker thread has its own slot: carry the job's thinking sink into it, then clear it."""
+            if sink:
+                llm.set_thinking_sink(sink)
+            try:
+                return fn(c, b, i)
+            finally:
+                llm.clear_thinking_sink()
+
         try:
-            res = design_ladder.design(message, {"part_spec": spec, "design_basis": basis, "concept": c},
-                                       provider, deadline=deadline, recipe_fn=fn, code_fn=code_fn,
-                                       step_writer=step_writer)
-        except Exception as e:           # one variant's fault is its own reason, not the end of the stage
-            res = {"ok": False, "rung": "failed", "cad": None,
-                   "answer": f"{type(e).__name__}: {e}"[:300]}
-        row = _variant_row(res, c, i)
-        row["dfm"] = _dfm_state(row)
-        row["measure"] = _measure_state(row, measurements)
-        row["strength"] = rules.analysis_state(
-            rules.UNAVAILABLE, endpoint="/part-check",
-            reason="no load was stated for this variant, so no strength check is claimed")
-        rows.append(row)
-        # the feature steps the ladder really produced, in order, then the build's own outcome
-        for step in (row.get("features") or []):
-            _say(feed, "variants", "recipe_step", str(step), f"variant {row['variant']}", variant=row["variant"])
-        if row["ok"]:
-            _say(feed, "variants", "build", f"Variant {row['variant']} built ({row['rung']})",
-                 f"{row['feature_count']} feature step(s) from {row.get('read_by') or 'the ladder'}",
-                 variant=row["variant"])
-        else:
-            _say(feed, "variants", "error", f"Variant {row['variant']} not built",
-                 str(row.get("error") or "not built"), variant=row["variant"])
-        if row["dfm"].get("state") == rules.RUNNING:
-            _say(feed, "variants", "check", f"DFM variant {row['variant']}: {row['dfm'].get('failed', 0)} failed",
-                 f"{len(row['dfm'].get('numbers') or [])} rule(s) reported", variant=row["variant"])
-    rungs = {r: len([x for x in rows if x["rung"] == r]) for r in ("features", "hybrid", "code", "failed")}
-    built = len([r for r in rows if r["ok"]])
-    return {"variants": rows, "built": built, "asked": count, "written": len(rows), "tried": tried,
-            "rungs": rungs, "basis": basis,
-            "answer": (f"{built} of {len(rows)} variant(s) built "
-                       f"(features {rungs['features']}, hybrid {rungs['hybrid']}, code {rungs['code']}, "
-                       f"failed {rungs['failed']}), all from the same design basis: "
+            futures = {pool.submit(carry_sink, c, basis, i): i for i, c in enumerate(concepts)}
+            for fut in as_completed(futures):
+                i = futures[fut]
+                c = concepts[i]
+                try:
+                    row = fut.result()
+                except Exception as e:   # one preview's fault is its own reason
+                    row = preview_for(basis, read_out, c, i, provider=provider,
+                                      svg_fn=lambda *_: {"error": f"{type(e).__name__}: {e}"[:200]})
+                rows[i] = row
+                if row.get("preview", {}).get("state") == "ok":
+                    made += 1
+                    _say(feed, "variants", "preview", f"Preview {row['variant']}: {row['name']}",
+                         str(row["preview"].get("source") or ""), variant=row["variant"])
+                else:
+                    failed += 1
+                    _say(feed, "variants", "error", f"No preview for variant {row['variant']}",
+                         str((row.get("preview") or {}).get("reason") or ""), variant=row["variant"])
+        finally:
+            pool.shutdown(wait=True)
+    rows = [r for r in rows if r]
+    return {"variants": rows, "built": 0, "previews": made, "no_preview": failed,
+            "asked": count, "written": len(rows), "tried": {"asked": count, "proposed": len(concepts)},
+            "basis": basis, "label": PREVIEW_LABEL, "score_label": ESTIMATE_LABEL,
+            "answer": (f"{len(rows)} concept(s), {made} with a preview and {failed} without; "
+                       f"nothing is built until you pick one, all from the same design basis: "
                        f"{len(basis.get('numbers') or [])} labelled number(s), "
                        f"{len(basis.get('references') or [])} reference(s), "
                        f"{len(basis.get('limits') or [])} process limit(s)."),
-            "read_by": "design ladder (features -> one AI code step -> code -> report)"}
+            "read_by": "concepts once, previews in parallel (template outline or 2D sketch), nothing built"}
+
+
+def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider=None, recipe_fn=None,
+                  code_fn=None, step_writer=None, measurements: dict | None = None, deadline=None,
+                  feed=None, check_fn=None) -> dict:
+    """Build ONE preview into a real variant: the full ladder, then DFM, measurement and the visual check.
+
+    The preview stays on the row whatever happens, so a failed build is a reason next to the picture rather
+    than a lost variant.
+    """
+    import design_ladder
+    index = max(0, int(row.get("variant") or 1) - 1)
+    concept = row.get("concept") or {"name": row.get("name"), "idea": row.get("idea")}
+    spec = row.get("spec") or variant_spec(basis, read_out, concept, index)
+    message = (f"{request}\n\nVariant {index + 1}: {concept.get('name') or 'variant'}"
+               + (f" - {concept['idea']}" if concept.get("idea") else ""))
+    if recipe_fn is not None:
+        fn = lambda s, n, cl: recipe_fn(s, n, cl, concept)
+    else:
+        fn = _basis_recipe(provider, basis, concept, deadline)
+    _say(feed, "variants", "build", f"Building variant {index + 1}: {row.get('name')}", "full ladder",
+         variant=index + 1)
+    started = time.time()
+    try:
+        res = design_ladder.design(message, {"part_spec": spec, "design_basis": basis, "concept": concept},
+                                   provider, deadline=deadline, recipe_fn=fn, code_fn=code_fn,
+                                   step_writer=step_writer)
+    except Exception as e:
+        res = {"ok": False, "rung": "failed", "cad": None, "answer": f"{type(e).__name__}: {e}"[:300]}
+    built = _variant_row(res, concept, index)
+    out = {**row, "ok": built["ok"], "rung": built["rung"], "cad": built["cad"],
+           "features": built["features"], "feature_count": built["feature_count"],
+           "ai_code_step": built.get("ai_code_step"), "error": built.get("error"),
+           "read_by": built.get("read_by"),
+           "built": bool(built["ok"]), "preview": row.get("preview"),
+           "build": {"rung": built["rung"], "ok": bool(built["ok"]), "seconds": round(time.time() - started, 1)}}
+    for step in out.get("features") or []:
+        _say(feed, "variants", "recipe_step", str(step), f"variant {index + 1}", variant=index + 1)
+    if out["ok"]:
+        out["dfm"] = _dfm_state(out)
+        out["measure"] = _measure_state(out, measurements)
+        out["strength"] = rules.analysis_state(
+            rules.UNAVAILABLE, endpoint="/part-check",
+            reason="no load was stated for this variant, so no strength check is claimed")
+        out["checks"] = out["dfm"]
+        _say(feed, "variants", "build", f"Variant {index + 1} built ({out['rung']})",
+             f"{out['feature_count']} feature step(s)", variant=index + 1)
+    else:
+        # the preview survives; the reason is next to it
+        out["checks"] = {"state": "not_built", "reason": out.get("error") or "not built"}
+        _say(feed, "variants", "error", f"Variant {index + 1} not built", str(out.get("error") or ""),
+             variant=index + 1)
+    if check_fn is not None and out["ok"]:
+        out = check_fn(out, basis, read_out, index, feed) or out
+    return out
+
+
+def variants(request: str, read_out: dict, count: int, provider=None, lister=None, basis=None,
+             deadline=None, measurements: dict | None = None, recipe_fn=None, code_fn=None,
+             step_writer=None, feed=None, preview_fn=None) -> dict:
+    """Stage 5 as rule 10 defines it: concepts and their previews. Nothing is built here.
+
+    The name is kept because stage 5 is still called Variants; the building happens in `build_variant`, when
+    the engineer picks one. `recipe_fn`/`code_fn` are accepted for callers of the old signature and are used by
+    `build_variant`, not here.
+    """
+    return previews(request, read_out, count, provider=provider, lister=lister, basis=basis, feed=feed,
+                    preview_fn=preview_fn)
 
 
 def show_and_choose(variants_out: dict, job_id: str | None = None) -> dict:
-    """Stage 6: every variant with its state, waiting for the choice (nothing is built further until then)."""
+    """Stage 6: every preview with its state, waiting for the engineer to pick one and build it."""
     rows = variants_out.get("variants") or []
-    failed = [{"variant": r["variant"], "name": r["name"], "reason": r["error"]} for r in rows if not r["ok"]]
+    built = [r for r in rows if r.get("built")]
+    failed = [{"variant": r["variant"], "name": r["name"], "reason": r.get("error")} for r in built
+              if not r.get("ok")]
+    no_preview = [{"variant": r["variant"], "name": r["name"],
+                   "reason": (r.get("preview") or {}).get("reason")} for r in rows
+                  if (r.get("preview") or {}).get("state") != "ok"]
     n = len(rows)
     return {"stage": "show_and_choose", "needed": bool(rows), "variants": n, "of": n,
-            "built": variants_out.get("built") or 0, "names": [r["name"] for r in rows], "rows": rows,
-            "rungs": dict(variants_out.get("rungs") or {}), "failed": failed,
-            "how_to_continue": (f"POST /design/job/{job_id or '<job_id>'}/choose with "
-                                + (f'{{"variant": 1..{n}}}' if n else "(no variant was written)"))}
+            "previews": int(variants_out.get("previews") or 0), "built": len([r for r in built if r.get("ok")]),
+            "names": [r["name"] for r in rows], "rows": rows, "label": PREVIEW_LABEL,
+            "rungs": dict(variants_out.get("rungs") or {}), "failed": failed, "no_preview": no_preview,
+            "how_to_continue": (f"POST /design/job/{job_id or '<job_id>'}/build with "
+                                + (f'{{"variant": 1..{n}}}' if n else "(no concept was written)")
+                                + " builds the one you pick; /choose builds it and selects it")}
 
 
 def run(request: str, context: dict | None = None, provider=None, variant_count: int | None = None,
         job_id: str | None = None, on_event=None, searcher=None, project_id=None, lister=None,
         recipe_fn=None, code_fn=None, step_writer=None, deadline=None,
         measurements: dict | None = None, shared_research: dict | None = None,
-        feed=None, heartbeat: bool = True) -> dict:
+        feed=None, heartbeat: bool = True, preview_fn=None) -> dict:
     """Rule A end to end. -> {ok, rule, stages, stage, events, numbers, research, concept, variants, ...}.
 
     Each stage logs a `running` event when it starts and a terminal one when it ends, so the stage plan is read
@@ -726,22 +947,27 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         vout = stage("variants", "code",
                      lambda: variants(request, read_out, count, provider, lister=lister, basis=basis,
                                       deadline=deadline, measurements=measurements, recipe_fn=recipe_fn,
-                                      code_fn=code_fn, step_writer=step_writer, feed=feed))
+                                      code_fn=code_fn, step_writer=step_writer, feed=feed,
+                                      preview_fn=preview_fn))
         out["variants"] = vout["variants"]
         out["variants_of"] = len(vout["variants"])
+        out["previews"] = int(vout.get("previews") or 0)
         out["rungs"] = dict(vout.get("rungs") or {})
         out["variants_answer"] = vout["answer"]
-        out["concepts"] = [{"name": v["name"], "idea": v["idea"], "ok": v["ok"], "cad": v["cad"],
-                            "rung": v["rung"], "features": v["features"],
-                            "feature_count": v["feature_count"], "ai_code_step": v.get("ai_code_step"),
-                            "answer": v["error"] or "", "error": v["error"], "dfm": v["dfm"],
-                            "measure": v["measure"]} for v in vout["variants"]]
+        out["concepts"] = [{"name": v["name"], "idea": v["idea"], "ok": bool(v.get("built")),
+                            "cad": v.get("cad"), "rung": v.get("rung"), "features": v.get("features") or [],
+                            "feature_count": v.get("feature_count") or 0, "ai_code_step": v.get("ai_code_step"),
+                            "answer": v.get("error") or "", "error": v.get("error"),
+                            "dfm": v.get("dfm"), "measure": v.get("measure"),
+                            "preview": v.get("preview"), "label": v.get("label") or PREVIEW_LABEL,
+                            "score": v.get("score")} for v in vout["variants"]]
         choice = show_and_choose(vout, job_id)
         event("show_and_choose", "choose", "waiting",
-              message=(f"{choice['built']} of {choice['of']} variant(s) built; waiting for the engineer's choice"),
-              numbers={"built": choice["built"], "of": choice["of"]})
+              message=(f"{choice['previews']} preview(s) ready, {choice['built']} built; waiting for the "
+                       f"engineer to pick one"),
+              numbers={"previews": choice["previews"], "built": choice["built"], "of": choice["of"]})
         _say(feed, "choose", "note",
-             f"{choice['built']} of {choice['of']} variant(s) built; waiting for the engineer's choice", "")
+             f"{choice['previews']} preview(s) ready, nothing built yet; pick one to build", "")
         out["choice"] = choice
     except Exception as e:
         out.setdefault("errors", []).append(f"{type(e).__name__}: {e}"[:300])
@@ -763,7 +989,8 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
     out["not_checked"] = ["the CAD kernel and the strength check run in the browser: nothing was measured here, "
                           "so no variant is a validated design"]
     out["elapsed_s"] = round(time.time() - start, 1)
-    out["ok"] = bool(out.get("variants")) and all(not v.get("dfm", {}).get("failed") for v in out["variants"])
+    out["built"] = len([v for v in out.get("variants") or [] if v.get("built")])
+    out["ok"] = bool(out.get("variants"))
     # The engineer reads one answer that carries the reading, the basis, the research and every variant's rung;
     # the variants stage's own one-line summary stays in `variants_answer`.
     out["answer"] = answer_text(out)
@@ -830,10 +1057,15 @@ def answer_text(result: dict) -> str:
                      f"{len(basis.get('limits') or [])} process limit(s) - sent to every variant writer.")
     variants = result.get("variants") or []
     if variants:
-        lines.append("Variants: " + ", ".join(f"{v['variant']}. {v['name']} ({v.get('rung') or '?'})"
-                                              + ("" if v["ok"] else " (not built)")
-                                              for v in variants) + ".")
-        failed = [v for v in variants if not v["ok"]]
+        built = [v for v in variants if v.get("built")]
+        if built:
+            lines.append("Variants: " + ", ".join(f"{v['variant']}. {v['name']} ({v.get('rung') or '?'})"
+                                                  + ("" if v["ok"] else " (not built)")
+                                                  for v in variants) + ".")
+        else:
+            lines.append("Previews (nothing built yet): " + ", ".join(
+                f"{v['variant']}. {v['name']} ({PREVIEW_LABEL})" for v in variants) + ".")
+        failed = [v for v in built if not v.get("ok")]
         if failed:
             lines.append("Not built: " + "; ".join(f"{v['name']} - {v['error']}" for v in failed)[:400] + ".")
         lines.append(f"Choose one: {(result.get('choice') or {}).get('how_to_continue')}")

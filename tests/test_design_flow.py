@@ -114,23 +114,24 @@ def test_a_variant_that_could_not_be_built_stays_in_the_list_with_its_reason(mon
     monkeypatch.setattr(cad_router, "concepts_for",
                         lambda msg, count, provider=None, basis_text=None:
                         [{"name": "a", "idea": ""}, {"name": "b", "idea": ""}])
-    # the second concept's recipe cannot be written, and no route under it builds either
-    res = flow.run("bracket 120 x 80 x 6 mm", searcher=_rows,
-                   recipe_fn=lambda spec, numbers, cls, concept:
-                   None if concept["name"] == "b" else _plate(spec, numbers, cls, concept))
-    assert [v["ok"] for v in res["variants"]] == [True, False]
-    assert res["variants"][1]["rung"] == "failed"
-    assert res["variants"][1]["error"], "the reason it did not build is kept"
-    assert res["choice"]["failed"][0]["name"] == "b"
+    # rule 10: the previews are drawn first, and only the picked variant runs the ladder
+    res = flow.run("bracket 120 x 80 x 6 mm", searcher=_rows)
+    row = res["variants"][1]
+    assert row["built"] is False and row["preview"] is not None
+    out = flow.build_variant(row, res["basis"], res["read"], "bracket 120 x 80 x 6 mm",
+                             recipe_fn=lambda *a: None)
+    assert out["built"] is False and out["error"]
+    assert out["preview"] is not None, "the picture survives a failed build"
 
 
 def test_the_kernel_is_never_claimed_to_have_measured_a_variant(monkeypatch):
     _patch(monkeypatch)
     res = flow.run("bracket 120 x 80 x 6 mm", searcher=_rows, recipe_fn=_plate)
     for v in res["variants"]:
-        assert v["measure"]["state"] == R.UNAVAILABLE
-        assert "browser" in v["measure"]["reason"]
-        assert v["dfm"]["state"] in R.ANALYSIS_STATES
+        # nothing is built in stage 5, so there is no measurement and no DFM claim to make
+        assert "measure" not in v and "dfm" not in v
+        assert v["checks"]["state"] == "not_built"
+        assert v["built"] is False
 
 
 # ------------------------------------------------------------------ the research stage is honest
