@@ -236,3 +236,35 @@ def test_a_recipe_step_carries_the_feature_id_of_the_tree_node(monkeypatch):
     steps = [r for r in feed.after(0) if r["kind"] == "recipe_step"]
     assert [r["title"] for r in steps] == ["Sketch on XY", "Extrude 10 mm"]
     assert [r.get("feature_id") for r in steps] == ["f1", "f2"]
+
+
+# ------------------------------------------------------------------ Stop keeps what is made
+def test_stop_keeps_the_previews_already_made(monkeypatch):
+    import design_feed
+    monkeypatch.setenv("IDRIS_FEED_HEARTBEAT_S", "0")
+    read_out = flow.read("bracket 120 x 80 x 6 mm aluminium, CNC", None)
+    basis = flow.design_basis(read_out, {}, {}, {})
+    feed = design_feed.Feed()
+    made = []
+
+    def one_at_a_time(concept, b, index):
+        made.append(index)
+        feed.stop()                    # the engineer presses Stop after the first preview
+        return _preview(concept, b, index)
+
+    res = flow.run("bracket 120 x 80 x 6 mm aluminium, CNC", searcher=_rows, lister=_concepts(5),
+                   preview_fn=one_at_a_time, feed=feed, heartbeat=False)
+    assert res.get("stopped") is True
+    assert 0 < len(res["variants"]) <= 5
+    assert any(r["title"] == "Stopped by the engineer" for r in res["activity"])
+
+
+def test_the_stop_route_sets_the_flag_and_the_status_says_so():
+    dj._STORE.clear()
+    dj.feed_for("stop-job")
+    status, body = dj.stop("stop-job")
+    assert status == 200 and body["stopped"] is True
+    assert dj.status("stop-job")["stopped"] is True
+    assert dj.events_after("stop-job", 0)[1]["events"][-1]["title"] == "Stop requested"
+    assert dj.stop("nope")[0] == 404
+    dj._STORE.clear()

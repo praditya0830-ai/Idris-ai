@@ -49,6 +49,15 @@ class Feed:
         self._step = "reading the brief"
         self.max_rows = max(1, int(max_rows))
         self.on_event = None            # optional: the job's legacy `events` sink
+        self._stop = threading.Event()  # the engineer pressed Stop: finish the unit of work, then stop
+
+    def stop(self) -> None:
+        """Ask the job to stop at the next safe point (between previews, between stages)."""
+        self._stop.set()
+
+    @property
+    def stopped(self) -> bool:
+        return self._stop.is_set()
 
     # -- what the job is doing, for a heartbeat row
     @property
@@ -135,6 +144,10 @@ class Heartbeat(threading.Thread):
 
     def stop(self) -> None:
         self._stop.set()
+
+
+class Stopped(Exception):
+    """Raised at a safe point when the engineer pressed Stop; the work already done is kept."""
 
 
 def start_heartbeat(feed: Feed, interval: float | None = None) -> Heartbeat:

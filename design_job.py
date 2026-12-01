@@ -383,7 +383,8 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
                 import design_flow
                 got = design_flow.build_variant(
                     row, result.get("basis") or {}, result.get("read") or {},
-                    str((result.get("read") or {}).get("request") or ""), feed=feed)
+                    str((result.get("read") or {}).get("request") or ""), feed=feed,
+                    renders=(params or {}).get("views") or (params or {}).get("renders"))
             got = got if isinstance(got, dict) and got else {**row, "built": False,
                                                              "error": "the build returned nothing"}
         except Exception as e:                  # the preview stays; the reason goes next to it
@@ -414,6 +415,30 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
     return 200, {"success": bool(got.get("built")), "job_id": job_id, "variant": index, "row": got,
                  "preview": row.get("preview"), "status": "built" if got.get("built") else "failed",
                  "error": got.get("error")}
+
+
+def stop(job_id: str):
+    """POST /design/job/<id>/stop: stop at the next safe point and keep every variant already made."""
+    with _LOCK:
+        box = _STORE.get(job_id)
+    if not box:
+        return 404, {"success": False, "error": f"unknown design job '{str(job_id)[:40]}'"}
+    feed = feed_for(job_id)
+    feed.stop()
+    feed.add("variants", "note", "Stop requested",
+             "the job stops at the next safe point; the variants already made are kept")
+    with _LOCK:
+        box["stopped"] = True
+    return 200, {"success": True, "job_id": job_id, "stopped": True,
+                 "note": "the job stops between steps; the variants already made are kept"}
+
+
+def handle_stop(base: str, params: dict):
+    """Route hook: /design/job/<id>/stop."""
+    p = str(base or "").rstrip("/")
+    if not (p.startswith("/design/job/") and p.endswith("/stop")):
+        return None
+    return stop(p[len("/design/job/"):-len("/stop")].strip("/"))
 
 
 def set_variant_count(job_id: str, params: dict):
@@ -1064,6 +1089,8 @@ def status(job_id: str) -> dict | None:
     rounds_data = box.get("rounds_data")
     if rounds_data:
         body["rounds_data"] = rounds_data
+    if box.get("stopped"):
+        body["stopped"] = True
     feed = box.get("feed")
     if isinstance(feed, design_feed.Feed):
         # rule 9: the same rows the /events route serves, so one poll still shows the whole picture
