@@ -155,3 +155,28 @@ def test_a_variant_number_outside_the_list_is_refused():
     status, body = dj.build("nope", {"variant": 1}, wait=True)
     assert status == 404
     dj._STORE.clear()
+
+
+# ------------------------------------------------------------------ problem 5: a recipe step names its feature
+def test_a_recipe_step_carries_the_feature_id_of_the_tree_node(monkeypatch):
+    """A `recipe_step` row has the same id as its node in the built feature tree, so the Studio can highlight it."""
+    import design_feed
+    import design_ladder
+
+    def fake_design(message, ctx, provider=None, **kw):
+        return {"ok": True, "rung": "features", "read_by": "fixture", "cad": {
+            "code": "", "fidelity": "features", "feature_tree": [
+                {"id": "f1", "type": "sketch", "name": "Sketch on XY"},
+                {"id": "f2", "type": "push", "name": "Extrude 10 mm"}]}}
+
+    monkeypatch.setattr(design_ladder, "design", fake_design)
+    read_out = flow.read("bracket 120 x 80 x 6 mm aluminium, CNC", None)
+    basis = flow.design_basis(read_out, {}, {}, {})
+    feed = design_feed.Feed()
+    row = _preview({"name": "Shape 1", "idea": ""}, basis, 0)
+    built = flow.build_variant(row, basis, read_out, "bracket 120 x 80 x 6 mm", recipe_fn=lambda *a: None,
+                               feed=feed)
+    assert built["built"] is True
+    steps = [r for r in feed.after(0) if r["kind"] == "recipe_step"]
+    assert [r["title"] for r in steps] == ["Sketch on XY", "Extrude 10 mm"]
+    assert [r.get("feature_id") for r in steps] == ["f1", "f2"]

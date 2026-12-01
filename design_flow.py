@@ -796,8 +796,18 @@ def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider
            "read_by": built.get("read_by"),
            "built": bool(built["ok"]), "preview": row.get("preview"),
            "build": {"rung": built["rung"], "ok": bool(built["ok"]), "seconds": round(time.time() - started, 1)}}
+    # One row per feature step, carrying the tree node's own id: the Studio opens the built tree and highlights
+    # the node the engineer clicked (review of 1 Dec 2026, problem 5). A step without an id still gets its row.
+    tree = ((out.get("cad") or {}).get("feature_tree") or []) if isinstance(out.get("cad"), dict) else []
+    for step in tree:
+        if not isinstance(step, dict):
+            continue
+        fid = str(step.get("id") or "")
+        _say(feed, "variants", "recipe_step", str(step.get("name") or step.get("type") or fid or "step"),
+             f"variant {index + 1}", variant=index + 1, feature_id=fid or None)
     for step in out.get("features") or []:
-        _say(feed, "variants", "recipe_step", str(step), f"variant {index + 1}", variant=index + 1)
+        if not tree:
+            _say(feed, "variants", "recipe_step", str(step), f"variant {index + 1}", variant=index + 1)
     if out["ok"]:
         out["dfm"] = _dfm_state(out)
         out["measure"] = _measure_state(out, measurements)

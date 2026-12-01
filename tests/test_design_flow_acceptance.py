@@ -146,14 +146,62 @@ def test_every_brief_leaves_one_labelled_basis_and_gives_it_to_the_concept_write
         assert spec["basis_text"] == basis["prompt"], name
 
 
+# ------------------------------------------------------------------ stage 5 is previews, the ladder runs on build
+# Arya's review of 1 Dec 2026 (problem 1): the Variants stage draws previews and nothing else,
+# so the two tests below follow the new contract instead of being loosened. Every old check - five variants off the
+# `features` rung with an editable tree, `hybrid` for a named internal channel, `code` when the recipe cannot make
+# the shape, nothing without geometry drawn as a design - still runs, after `POST /design/job/<id>/build` for that
+# variant, which is the only moment a design may exist.
+
+def _plate(spec, numbers, cls, concept):
+    """The fixture recipe of the review: a 140 mm flange 20 mm thick, both sizes straight from the basis."""
+    flat = numbers["flat"]
+    d = float(flat.get("diameter_mm") or flat.get("size_1") or 0)
+    t = float(flat.get("thickness_mm") or flat.get("size_2") or 0)
+    if not d or not t:
+        return None
+    return {"title": "flange", "template": "plate", "origin": "fixture", "steps": [
+        {"id": "base", "type": "sketch", "p": {"prof": "rect", "W": d, "Hh": d, "plane": "XY"}},
+        {"id": "body", "type": "push", "p": {"sketch": "base", "dist": t, "op": "add"}}]}
+
+
+def _lister(names):
+    return lambda message, count, provider=None, basis_text=None: [
+        {"name": n[0], "idea": n[1]} for n in names][:count]
+
+
+def _preview_row(concept, basis, read_out, index):
+    """A preview row exactly as `flow.preview_for` writes it: a drawing and a score, never a built part."""
+    return {"variant": index + 1, "name": str(concept["name"]), "idea": str(concept.get("idea") or ""),
+            "concept": concept, "spec": flow.variant_spec(basis, read_out, concept, index),
+            "label": flow.PREVIEW_LABEL, "built": False, "ok": False, "rung": None, "cad": None,
+            "build": None,
+            "preview": {"state": "ok", "kind": "sketch", "label": flow.PREVIEW_LABEL,
+                        "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 140'></svg>",
+                        "source": "fixture"},
+            "score": {"label": flow.ESTIMATE_LABEL, "values": []},
+            "checks": {"state": "not_built",
+                       "reason": "nothing is measured or checked before it is built"}}
+
+
+def _job_with(previews, basis, read_out, job_id="acc-build"):
+    """A job whose Variants stage is done: the same store `POST /design/job/<id>/build` reads."""
+    import time
+    dj._STORE[job_id] = {"events": [], "created": time.time(),
+                         "result": {"variants": previews, "basis": basis, "read": read_out, "built": 0}}
+    return job_id
+
+
 def test_uji_02_runs_the_ladder_the_review_asks_for_a_fixture_recipe(monkeypatch):
     """The review's own acceptance line for hole 2, on Uji 02 with a fixture recipe instead of a provider.
 
-    Five variants off the feature rung with an editable tree; a variant that names an internal channel is `hybrid`
-    with exactly one AI code step at the end of the tree; the code rung is used only when the fixture recipe fails.
+    First the Variants stage: five previews labelled `Preview — not built`, with no rung, no geometry, no mass, no
+    DFM and no measured size, and the design ladder is not called once. Then one build per variant through the
+    job's own build route: five variants off the feature rung with an editable tree, a variant that names an
+    internal channel is `hybrid` with exactly one AI code step at the end of the tree, and the code rung is used
+    only when the fixture recipe fails.
     """
     import design_ladder
-    import feature_recipe
 
     prompt = dict(acc.PROMPTS)["uji-02"]
     read_out = flow.read(prompt, None)
@@ -163,65 +211,121 @@ def test_uji_02_runs_the_ladder_the_review_asks_for_a_fixture_recipe(monkeypatch
     # Uji 02's own sizes: 140 mm flange, 20 mm thick, 4 bolt holes on a 110 mm circle
     assert {140, 20, 110} <= {round(n["value"]) for n in basis["numbers"] if n.get("label") == R.GIVEN}
 
-    def plate(spec, numbers, cls, concept):
-        """The fixture recipe of the review: a 140 mm flange 20 mm thick, both sizes straight from the basis."""
-        flat = numbers["flat"]
-        d = float(flat.get("diameter_mm") or flat.get("size_1") or 0)
-        t = float(flat.get("thickness_mm") or flat.get("size_2") or 0)
-        if not d or not t:
-            return None
-        return {"title": "flange", "template": "plate", "origin": "fixture", "steps": [
-            {"id": "base", "type": "sketch", "p": {"prof": "rect", "W": d, "Hh": d, "plane": "XY"}},
-            {"id": "body", "type": "push", "p": {"sketch": "base", "dist": t, "op": "add"}}]}
+    real, ladder_calls = design_ladder.design, []
 
-    def lister(names):
-        return lambda message, count, provider=None, basis_text=None: [
-            {"name": n[0], "idea": n[1]} for n in names][:count]
+    def spy(*a, **k):
+        ladder_calls.append(str(a[0])[:60] if a else "")
+        return real(*a, **k)
 
-    five = flow.variants(prompt, read_out, 5, basis=basis, lister=lister(
+    monkeypatch.setattr(design_ladder, "design", spy)
+
+    five = flow.variants(prompt, read_out, 5, basis=basis, lister=_lister(
         [("Plate", "a flat plate"), ("Gusseted", "a gusset"), ("Ribbed", "two ribs"),
-         ("Folded", "a folded edge"), ("Bossed", "a boss")]), recipe_fn=plate)
-    assert [v["rung"] for v in five["variants"]] == ["features"] * 5, [v["error"] for v in five["variants"]]
+         ("Folded", "a folded edge"), ("Bossed", "a boss")]),
+        preview_fn=lambda c, b, i: _preview_row(c, b, read_out, i))
+    assert five["built"] == 0 and five["previews"] == 5, five
+    assert ladder_calls == [], "the Variants stage built a design; it may only draw previews"
+    assert len(five["variants"]) == 5
     for v in five["variants"]:
+        assert v["label"] == flow.PREVIEW_LABEL and v["built"] is False, v
+        assert v["rung"] is None and v["cad"] is None, v
+        assert v["checks"]["state"] == "not_built", v
+        assert v["score"]["label"] == flow.ESTIMATE_LABEL, v
+        for key in ("dfm", "measure", "strength", "mass"):
+            assert key not in v, (key, "a preview carries no measured or checked number")
+
+    job_id = _job_with(five["variants"], basis, read_out)
+
+    def build_row(row, b, read, request, index):
+        return flow.build_variant(row, b, read, request, recipe_fn=_plate)
+
+    built = []
+    for n in range(1, 6):
+        status, body = dj.build(job_id, {"variant": n}, build_fn=build_row, wait=True)
+        assert status == 200 and body["status"] == "built", body
+        built.append(body["row"])
+    assert [v["rung"] for v in built] == ["features"] * 5, [v.get("error") for v in built]
+    for v in built:
         tree = (v["cad"] or {}).get("feature_tree") or []
         assert tree and all(s.get("type") for s in tree), "a features variant has an editable tree"
         assert not (v["cad"] or {}).get("code"), "a features variant is not a whole part written as code"
+        assert v["preview"]["label"] == flow.PREVIEW_LABEL, "the picture stays next to the built part"
+        given = {round(float(n["value"])) for n in v["spec"]["numbers"] if n.get("source") == "you"}
+        assert {140, 20, 110} <= given, given
+    assert ladder_calls, "the build must have run the ladder"
+    dj._STORE.clear()
 
-    two = flow.variants(prompt, read_out, 2, basis=basis, lister=lister(
-        [("Plate", "a flat plate with four holes"), ("Channelled", "an internal teardrop cooling channel")]),
-        recipe_fn=plate, step_writer=lambda shape, message, spec: "body = body.cut(c);\nreturn { body };")
-    assert [v["rung"] for v in two["variants"]] == ["features", "hybrid"], [v["rung"] for v in two["variants"]]
-    step = two["variants"][1]["ai_code_step"]
+    a = flow.build_variant(_preview_row({"name": "Plate", "idea": "a flat plate with four holes"},
+                                        basis, read_out, 0), basis, read_out, prompt, recipe_fn=_plate)
+    b = flow.build_variant(_preview_row({"name": "Channelled", "idea": "an internal teardrop cooling channel"},
+                                        basis, read_out, 1), basis, read_out, prompt, recipe_fn=_plate,
+                           step_writer=lambda shape, message, spec: "body = body.cut(c);\nreturn { body };")
+    assert [a["rung"], b["rung"]] == ["features", "hybrid"], [a.get("error"), b.get("error")]
+    step = b["ai_code_step"]
     assert step and step.get("shape") == "internal teardrop channel", step
-    ops = [s.get("op") or s.get("type") for s in two["variants"][1]["cad"]["feature_tree"]]
+    ops = [s.get("op") or s.get("type") for s in b["cad"]["feature_tree"]]
     assert ops.count("ai_code_step") == 1 and ops[-1] == "ai_code_step", ops
 
-    code = flow.variants(prompt, read_out, 2, basis=basis, lister=lister([("Plate", "flat"), ("Other", "other")]),
-                         recipe_fn=lambda spec, numbers, cls, concept: (
-                             None if concept["name"] == "Other" else plate(spec, numbers, cls, concept)),
-                         code_fn=lambda message, context=None, provider=None, reply_language=None, deadline=None:
-                         {"ok": True, "cad": {"title": "by code", "code": "return { body };", "process": "cnc"}})
-    assert [v["rung"] for v in code["variants"]] == ["features", "code"]
-    assert code["rungs"] == {"features": 1, "hybrid": 0, "code": 1, "failed": 0}
+    c = flow.build_variant(_preview_row({"name": "Other", "idea": "other"}, basis, read_out, 0), basis,
+                           read_out, prompt,
+                           recipe_fn=lambda spec, numbers, cls, concept: None,
+                           code_fn=lambda message, context=None, provider=None, reply_language=None,
+                           deadline=None: {"ok": True,
+                                           "cad": {"title": "by code", "code": "return { body };",
+                                                   "process": "cnc"}})
+    assert c["rung"] == "code", c.get("error")
 
 
-def test_every_variant_reports_its_rung_and_none_is_drawn_as_a_design_without_geometry(monkeypatch):
-    """Hole 2: a variant comes off the ladder with its rung, and a refused one is `failed`, never a picture."""
+def test_every_variant_is_a_preview_until_it_is_built_and_none_is_a_design_without_geometry(monkeypatch):
+    """Hole 2, the new contract: five previews per brief, and a rung only once that variant is built.
+
+    For all five briefs the Variants stage draws previews: no rung, no geometry, no mass, no DFM, and every card is
+    labelled `Preview — not built`. Uji 02's previews are then built through the job's build route, and each built
+    variant reports the `features` rung and the engineer's own sizes. A variant the ladder cannot make is `failed`
+    with its reason and no geometry, before and after the build; it is never drawn as a design.
+    """
     _patch(monkeypatch)
     for name, prompt in acc.PROMPTS:
         res = _run(prompt)
         assert "design basis" in res["variants_answer"], (name, res["variants_answer"])
-        rungs = res["rungs"]
-        assert set(rungs) == {"features", "hybrid", "code", "failed"}, (name, rungs)
-        assert sum(rungs.values()) == len(res["variants"]), (name, "every variant has exactly one rung")
-        for v in res["variants"]:
-            assert v["rung"] in ("features", "hybrid", "code", "failed"), (name, v)
-            if v["ok"]:
-                assert v["rung"] != "failed", (name, "a built variant is never reported as failed")
-                assert v["cad"], (name, "a built variant carries its geometry")
-                assert v["feature_count"] or v["ai_code_step"], (name, "a built variant says how it was built")
-            else:
-                assert v["cad"] is None and v["error"], (name, "a refused variant has a reason and no drawing")
+        assert res["rungs"] == {}, (name, res["rungs"], "a preview is not a rung")
+        rows = res["variants"]
+        assert len(rows) == 5, (name, len(rows))
+        for v in rows:
+            assert v["label"] == flow.PREVIEW_LABEL and v["built"] is False, (name, v)
+            assert v["rung"] is None and v["cad"] is None, (name, "a preview carries no geometry")
+            assert v["checks"]["state"] == "not_built", (name, v)
+            for key in ("dfm", "measure", "strength", "mass"):
+                assert key not in v, (name, key)
+
+    prompt = dict(acc.PROMPTS)["uji-02"]
+    res = _run(prompt)
+    basis, read_out = res["basis"], res["read"]
+    job_id = _job_with(res["variants"], basis, read_out, "acc-preview-build")
+
+    def build_row(row, b, read, request, index):
+        return flow.build_variant(row, b, read, request, recipe_fn=_plate)
+
+    status, first = dj.build(job_id, {"variant": 1}, build_fn=build_row, wait=True)
+    assert status == 200 and first["status"] == "built", first
+    built = first["row"]
+    assert built["rung"] == "features" and built["cad"]["feature_tree"]
+    given = {round(float(n["value"])) for n in built["spec"]["numbers"] if n.get("source") == "you"}
+    assert {140, 20, 110} <= given, given
+    # a second click opens the built variant; it never builds it again
+    again_status, again = dj.build(job_id, {"variant": 1}, build_fn=build_row, wait=True)
+    assert again_status == 200 and again.get("reused") is True, again
+    dj._STORE.clear()
+
+    # a variant the recipe cannot make stays failed: its reason, no geometry, and its preview is still there
+    refused = _preview_row({"name": "Unmakeable", "idea": "a shape the fixture refuses"}, basis, read_out, 0)
+    row = flow.build_variant(refused, basis, read_out, prompt, recipe_fn=lambda *a: None,
+                             code_fn=lambda **k: {"ok": False, "cad": None,
+                                                  "answer": "the code writer refused this shape"})
+    assert row["built"] is False and row["ok"] is False
+    assert row["cad"] is None and row["rung"] == "failed", row
+    assert row["error"], "a refused variant says why"
+    assert row["preview"]["state"] == "ok", "the preview survives the failed build"
 
 
 # ------------------------------------------------------------------ the job takes the same pipeline
