@@ -41,8 +41,15 @@ PROCEED = re.compile(r"(langsung( aja| saja)?( desain| design| buat| kerjakan)?|
                      r"|with your assumptions|lanjut( aja| saja)?|kerjakan( aja| saja)?)", re.I)
 START = re.compile(r"^(ya|yes|yep|ok|oke|okay|siap|go|start|mulai|lanjut|gas|kerjakan|desain(kan)?|buat(kan)?"
                    r"|start design|plan the assembly|rencanakan rakitan)\b", re.I)
-_LOAD_WORDS = re.compile(r"\b(load|loads|force|beban|gaya|menahan|menopang|strength|kekuatan|safety factor"
-                         r"|faktor aman)\b|\d+(?:[.,]\d+)?\s*(?:n|kn)\b", re.I)
+# A load or a size the engineer wrote, taken as given. Rule 4 (1 Dec 2026): a number the engineer stated is never
+# asked for again, whatever field it lands in. Only a load whose answer rests on a person's safety is asked before
+# the design starts, and whether that is the case is the reader's decision (`brief.human_safety`), not a word list.
+_LOAD_TOKEN = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s*(kn|n·m|nm|mpa|bar|kg|rpm|n|°c)\b", re.I)
+_DIM_TOKEN = re.compile(r"(?<![\w.])([a-z][a-z ]{0,18}?)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*(mm|cm)\b", re.I)
+# A word in front of a number is not a size name: "yang 450 mm" names no size, "throat 30 mm" does.
+_DIM_STOP = frozenset(("a", "an", "the", "of", "for", "with", "is", "it", "about", "roughly", "sekitar",
+                       "yang", "dan", "untuk", "dengan", "buat", "ukuran", "kira", "kurang", "lebih", "sampai",
+                       "at", "to", "by", "in", "on", "per", "max", "min", "size", "panjang", "lebar", "tinggi"))
 _ID_WORDS = re.compile(r"\b(buat|buatkan|aku|saya|yang|dan|untuk|dengan|desain|konsep|mau|bisa|tolong|dari|ini|itu"
                        r"|gimana|kenapa|jadi|pengin|butuh|juga|aja|saja|banget|lebih)\b", re.I)
 _UNIT = {"cm": 10.0, "m": 1000.0, "inch": 25.4, "inches": 25.4, "in": 25.4, '"': 25.4}
@@ -56,6 +63,7 @@ def blank(kind: str = "part") -> dict:
     b = {k: "" for k in SCALARS}
     b.update({k: [] for k in LISTS})
     b["kind"] = kind if kind in ("part", "assembly") else "part"
+    b["human_safety"] = False   # the reader's decision: this part carries people (a ladder, a chair, a lifting hook)
     b["ready"] = False
     b["asked"] = False
     b["assumed"] = False
@@ -75,6 +83,7 @@ def from_context(ctx) -> dict | None:
         out[k] = str(b.get(k) or "")[:400]
     for k in LISTS:
         out[k] = [x for x in (b.get(k) or []) if isinstance(x, (dict, str))][:20]
+    out["human_safety"] = bool(b.get("human_safety"))
     out["ready"] = bool(b.get("ready"))
     out["asked"] = bool(b.get("asked"))
     out["assumed"] = bool(b.get("assumed"))
@@ -104,6 +113,38 @@ def _numbers(value) -> set:
 def _grounded(value, allowed: set) -> bool:
     """A value with digits is kept only when every digit was stated. Words are always allowed."""
     return _numbers(value) <= allowed
+
+
+def _adds(old, found, limit: int = 200) -> str:
+    """Append the engineer's own words to a brief field, once. The pieces come from the sentence, so no digit here
+    is invented: its source is the message itself."""
+    text = str(old or "").strip()
+    for piece in found or []:
+        piece = str(piece or "").strip()
+        if piece and piece.lower() not in text.lower():
+            text = (text + "; " + piece).strip("; ")
+    return text[:limit]
+
+
+def stated_loads(message: str) -> list:
+    """Every load with its unit, as the engineer wrote it: '5 kN', '25 kg', '3000 rpm', '120 °C'."""
+    out = []
+    text = str(message or "")
+    for num, unit in _LOAD_TOKEN.findall(text):
+        if num:
+            out.append(f"{num} {unit}")
+    return out
+
+
+def stated_sizes(message: str) -> list:
+    """Named sizes the engineer wrote: 'throat 30 mm, exit 90 mm'. A dimension chain is the reader's job, not this."""
+    out = []
+    for name, num, unit in _DIM_TOKEN.findall(str(message or "")):
+        name = re.sub(r"\s+", " ", str(name or "")).strip()
+        words = name.lower().split()
+        if words and not (set(words) & _DIM_STOP):
+            out.append(f"{name} {num} {unit}")
+    return out[:4]
 
 
 def merge(prev, new, message: str = "") -> dict:
@@ -141,15 +182,25 @@ def merge(prev, new, message: str = "") -> dict:
                 continue
             if x and x not in b[k]:
                 b[k].append(x)
+    if isinstance(incoming.get("human_safety"), bool):
+        b["human_safety"] = incoming["human_safety"]
+    # the engineer's own numbers go into the brief as given, so a load that was written is never asked for again
+    b["loads"] = _adds(b.get("loads"), stated_loads(message))
+    if not str(b.get("key_sizes") or "").strip():
+        # a named size ("throat 30 mm") is a key size; a size that merely follows the object ("drone 450 mm") is not
+        # one, and the envelope/sizes stay the reader's reading of the sentence
+        obj = str(b.get("object") or "").lower()
+        named = [s for s in stated_sizes(message)
+                 if not obj or not s.lower().startswith(obj.split()[0])]
+        b["key_sizes"] = _adds(b.get("key_sizes"), named)
     return b
 
 
 def needs_load(b: dict) -> bool:
-    if b.get("loads") or "loads" in (b.get("needs") or []):
-        return True
-    text = " ".join(str(b.get(k) or "") for k in ("object", "purpose", "constraints", "key_sizes"))
-    text += " " + " ".join(str(x.get("text") if isinstance(x, dict) else x) for x in (b.get("features") or []))
-    return bool(_LOAD_WORDS.search(text))
+    """Is a load with human safety behind it still missing? Decided by the reader (Claude), never by a word list:
+    a rocket nozzle, a bracket or an enclosure has a load, but a ladder, a chair, a harness, a lifting hook or a
+    guardrail carries people, and that load is the one rule 4 never assumes."""
+    return bool(b.get("human_safety")) and not b.get("loads")
 
 
 def missing(b: dict) -> list:
@@ -196,9 +247,12 @@ def _assumed_size(b: dict, research=None) -> dict | None:
     return None
 
 
-def _question(k: str, text: str, why: str) -> dict:
-    return {"id": f"build_first_{k}", "k": k, "text": text, "why": why, "options": [],
-            "allow_free_text": True, "stage": 1}
+def _question(k: str, text: str, why: str, blocking: bool = True, suggested: dict | None = None) -> dict:
+    q = {"id": f"build_first_{k}", "k": k, "text": text, "why": why, "options": [],
+         "allow_free_text": True, "stage": 1, "blocking": blocking}
+    if suggested:
+        q["suggested"] = suggested
+    return q
 
 
 def build_decision(b: dict, research=None) -> dict:
@@ -221,13 +275,20 @@ def build_decision(b: dict, research=None) -> dict:
         if got:
             assumptions.append(got)
         else:
-            blocked.append("sizes")
+            # Rule 4 (1 Dec 2026): a size no one stated does not hold the design back. The job's research and
+            # calculate stages fill an assumed size with its source (research -> IDRIS table -> handbook); only if
+            # all three are empty does calculate stop and ask, with a suggested default. The question therefore
+            # travels beside the result and never replaces it.
             questions.append(_question("sizes", "What are its key sizes, or the space it must fit?",
-                                       "rule 4: no size was stated and no source in this design gives one"))
-    if needs_load(b) and not b.get("loads"):
+                                       "rule 4: no size was stated; the design starts and the job fills it as "
+                                       "assumed until you give one", blocking=False))
+    if needs_load(b):
         blocked.append("loads")
-        questions.append(_question("loads", "What load must it carry?",
-                                   "rule 4: a load with human safety behind it is never assumed"))
+        questions.append(_question(
+            "loads", "What load must it carry?",
+            "rule 4: this part carries people, and a human-safety load is never assumed",
+            suggested={"value": "100 kg per person", "assumed": True,
+                       "source": "handbook: Machinery's Handbook - a person's design load (suggested, not given)"}))
     return {"build": not blocked, "why": ("ready to build" if not blocked else
                                             "blocked by: " + ", ".join(blocked)),
             "assumptions": assumptions, "questions": questions, "blocked_by": blocked}
@@ -337,7 +398,8 @@ def _system(lang: str) -> str:
 the design brief. Output ONE JSON object only, no prose:
 {{"understanding": "one or two sentences that show you understood the request",
  "brief": {{"object": "", "purpose": "", "envelope": "", "key_sizes": "", "loads": "", "material": "", "process": "",
-            "quantity": "", "standards": "", "constraints": "", "features": [], "needs": []}},
+            "quantity": "", "standards": "", "constraints": "", "features": [], "needs": [],
+            "human_safety": false}},
  "questions": [{{"id": "q1", "text": "", "options": [{{"label": "", "note": ""}}]}}],
  "suggestions": [{{"id": "s1", "text": "", "why": ""}}]}}
 
@@ -350,8 +412,14 @@ Rules:
 - One to three feature suggestions for THIS object, each with why it matters. No performance claims and no
   performance numbers (never "flies 25 minutes", "lasts 8 hours", "reaches 40 km/h").
 - Numbers: only a size or class the engineer wrote, or a common size class that names the option itself
-  ("5-inch", "450 mm", "750 W"). Never invent an envelope, a load, a weight or a strength value.
+  ("5-inch", "450 mm", "750 W"). Never invent an envelope, a load, a weight or a strength value. A missing size is
+  not a question before the design: the job's research and calculate stages fill it as assumed.
 - Fill `brief` only with what the engineer stated in this turn or earlier. Leave everything else "" or [].
+- `loads`: every load the engineer wrote, with its unit, exactly as written ("5 kN", "25 kg", "3000 rpm").
+- `human_safety`: true ONLY when a person's safety rests on this load and nobody stated it - a ladder, steps, a
+  chair, a harness, a lifting hook, a guardrail, a platform people stand on. A rocket nozzle, a bracket, an
+  enclosure, an impeller or a shaft is false even when it carries a load. This flag is your decision, not a keyword
+  match: judge the object and its use.
 - `needs` lists extra facts this object really needs ("loads" when strength matters, "standards" for a thread).
 - Never write CAD code, never promise a design, never say the design has started.
 """
@@ -520,8 +588,14 @@ def fallback_questions(b: dict, miss: list = None, lang: str = "en") -> dict:
     out = []
     for k in list(miss if miss is not None else missing(b))[:3]:
         text, opts = table.get(k, table["purpose"])
-        out.append({"id": f"fallback_{k}", "text": text, "options": [{"label": a, "note": n} for a, n in opts],
-                    "allow_free_text": True, "fallback": True, "stage": 1})
+        q = {"id": f"fallback_{k}", "k": k, "text": text, "options": [{"label": a, "note": n} for a, n in opts],
+             "allow_free_text": True, "fallback": True, "stage": 1}
+        if k == "loads":
+            # rule 4: the one load asked before building comes with the default it suggests, never a silent guess
+            q["blocking"] = True
+            q["suggested"] = {"value": "100 kg per person", "assumed": True,
+                              "source": "handbook: Machinery's Handbook - a person's design load (suggested, not given)"}
+        out.append(q)
     return {"understanding": "", "brief": {}, "questions": out, "suggestions": [],
             "read_by": "fallback questions (no AI)"}
 

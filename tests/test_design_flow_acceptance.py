@@ -240,6 +240,83 @@ def test_the_design_job_runs_the_same_pipeline_for_uji_01(monkeypatch):
     dj._STORE.clear()
 
 
+# ------------------------------------------------------------------ rule 4 (1 Dec 2026): the brief starts the job
+# Arya's live test: "rocket nozzle" asked for a size, the answer was given, and IDRIS asked again. A missing size
+# no longer holds the design back - the job starts and its research/calculate stages fill the size as assumed - and
+# only a human-safety load is asked before building, decided by the reader (Claude), never by a word list.
+CHAT_ROUTE = {"route": "brief", "kind": "part", "library_id": None, "query": {}, "concepts": [],
+              "reason": "the reader read a part brief", "read_by": "fixture reader"}
+
+
+def _post_chat(monkeypatch, message, context=None, brief=None, route=None):
+    """POST /chat in process: the router is a fixture, design_job.submit does not start a real job, nothing is paid."""
+    import io
+    import main
+
+    monkeypatch.setattr(cad_router, "route", lambda *a, **k: dict(route or CHAT_ROUTE, brief=brief or {}))
+    monkeypatch.setattr(dj, "submit", lambda *a, **k: "job-chat")
+    h = object.__new__(main.Handler)
+    raw = json.dumps({"message": message, "context": context or {}}).encode()
+    h.path = "/chat"
+    h.headers = {"Content-Length": str(len(raw))}
+    h.rfile = io.BytesIO(raw)
+    h.client_address = ("127.0.0.1", 1)
+    got = {}
+    h._send_json = lambda code, payload: got.update(code=code, d=payload)
+    h.do_POST()
+    assert "d" in got, "the chat handler sent no answer"
+    return got["code"], got["d"]
+
+
+def test_a_rocket_nozzle_starts_the_job_and_asks_the_size_beside_it(monkeypatch):
+    code, d = _post_chat(monkeypatch, "Design a rocket nozzle with a bell contour",
+                         brief={"object": "rocket nozzle"})
+    assert code == 200 and d["route"] == "design_job", d.get("answer")
+    assert d["job_id"] == "job-chat" and d["stages"] == list(R.PART_STAGES)
+    qs = d.get("brief_questions") or []
+    assert any(q.get("k") == "sizes" and q.get("blocking") is False for q in qs), qs
+
+
+def test_a_5kn_bell_nozzle_starts_and_keeps_its_load_as_given(monkeypatch):
+    code, d = _post_chat(monkeypatch, "bell nozzle for a 5 kN engine", brief={"object": "bell nozzle"})
+    assert code == 200 and d["route"] == "design_job", d.get("answer")
+    assert "5 kN" in (d["brief"].get("loads") or ""), d["brief"].get("loads")
+
+
+def test_the_size_the_engineer_answers_is_not_asked_again(monkeypatch):
+    _code, first = _post_chat(monkeypatch, "Design a rocket nozzle", brief={"object": "rocket nozzle"})
+    assert any(q.get("k") == "sizes" for q in first.get("brief_questions") or []), first.get("brief_questions")
+    _code2, second = _post_chat(monkeypatch, "throat 30 mm, exit 90 mm",
+                                context={"brief": first["brief"]}, brief={"object": "rocket nozzle"})
+    assert second["route"] == "design_job", second.get("answer")
+    assert "throat 30 mm" in (second["brief"].get("key_sizes") or ""), second["brief"].get("key_sizes")
+    assert not any(q.get("k") == "sizes" for q in second.get("brief_questions") or []), \
+        "a question the engineer answered is asked again"
+
+
+def test_a_ladder_asks_once_with_the_default_it_suggests(monkeypatch):
+    code, d = _post_chat(monkeypatch, "design a ladder for 2 people",
+                         brief={"object": "ladder", "purpose": "climb to a roof", "key_sizes": "1500 mm",
+                                "human_safety": True})
+    assert code == 200 and d["route"]["route"] == "brief", d.get("route")
+    qs = [q for q in d.get("questions") or [] if q.get("k") == "loads"]
+    assert len(qs) == 1, d.get("questions")
+    assert qs[0]["suggested"]["assumed"] is True and qs[0]["suggested"]["source"].startswith("handbook:")
+
+
+def test_calculate_fills_an_assumed_size_with_its_source_and_stops_only_when_all_three_tiers_are_empty():
+    read = flow.read("Design a rocket nozzle", None)
+    empty = flow.calculate(read, None)
+    assert empty["state"] == "needs_input" and empty["numbers"] == []
+    assert empty["questions"] and empty["questions"][0]["suggested"]["assumed"] is True
+    research = {"sources": [{"url": "https://example.org/nozzle-spec",
+                             "numbers_found": [{"value": 90.0, "unit": "mm"}]}]}
+    got = flow.calculate(read, research)
+    assert got["state"] == "done"
+    n = got["numbers"][0]
+    assert n["label"] == R.ASSUMED and "example.org/nozzle-spec" in n["source"]
+
+
 # ------------------------------------------------------------------ the gate itself
 def test_the_gate_job_is_named_and_runs_the_acceptance_tests():
     """Item H: the CI job exists, is called design-flow-acceptance, and runs the five briefs."""

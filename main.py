@@ -804,9 +804,13 @@ class Handler(BaseHTTPRequestHandler):
             b = B.with_assumptions(b)
             return {"continue": True, "brief": b, "message": B.as_request(b), "kind": kind}
 
-        def _built(b, dec, extra=None):
+        def _built(b, dec, extra=None, w=None):
             """Rule 4: the brief is enough, so the design starts now; a remaining question rides beside the result."""
             b2 = {**b, "assumptions": dec.get("assumptions") or [], "ready": True, "asked": False}
+            suggested = (w or {}).get("suggestions") or []
+            if suggested:
+                # the chips the reader wrote stay in the brief, so a click is matched by id on the next turn
+                b2["suggested"] = [{"id": s["id"], "text": s["text"]} for s in suggested][:3]
             asked = list(dec.get("questions") or []) + [q for q in (extra or []) if isinstance(q, dict)]
             plain = (not prev and not dec.get("assumptions") and not asked)
             out = {"continue": True, "brief": b2, "message": msg if plain else B.as_request(b2), "kind": kind}
@@ -814,21 +818,28 @@ class Handler(BaseHTTPRequestHandler):
                 out["questions"] = asked
             return out
 
-        # Rule 4 (29 Nov 2026): build first, ask alongside. Asking before building is kept for an unclear product,
-        # a size no source gives, and a human-safety load nobody stated.
-        dec = B.build_decision(b)
-        if dec["build"]:
-            return _built(b, dec)
+        # Rule 4 (29 Nov 2026, tightened 1 Dec): build first, ask alongside. Asking before building is kept for an
+        # unclear product and a human-safety load nobody stated; a missing size starts the job, whose research and
+        # calculate stages fill it as assumed. Research the chat already has is handed over when it exists, so a
+        # size it found is used here instead of waiting for the job to search again.
+        refs = (ctx or {}).get("references") if isinstance(ctx, dict) else None
+        research = refs if isinstance(refs, dict) and refs.get("sources") else None
+        dec = B.build_decision(b, research)
         miss = B.missing(b)
+        if dec["build"] and not miss:
+            return _built(b, dec)                  # nothing is open: no reader call, no question, design starts
         w, berr = B.write_detail(msg, b, miss, provider, lang)
         if w is None:
+            if dec["build"]:
+                # rule 4: the design starts anyway; the fixed questions ride beside the result, not in front of it
+                return _built(b, dec, B.fallback_questions(b, miss, lang)["questions"])
             # the AI could not write the questions: ask them here instead of sliding silently into the design path
             return _brief_fallback(b, miss, kind, lang, berr)
         b = B.merge(b, w.get("brief") or {}, msg)
-        dec = B.build_decision(b)
+        dec = B.build_decision(b, research)
         if dec["build"]:
             # the reader's own questions are kept: they matter even though the design starts anyway
-            return _built(b, dec, w.get("questions"))
+            return _built(b, dec, w.get("questions"), w)
         if not w.get("questions"):
             # the reader filled some fields but asked nothing while the brief is still open: the fixed questions
             return _brief_fallback(b, miss, kind, lang, berr)

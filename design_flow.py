@@ -182,17 +182,43 @@ def _wall_assumption(read_out: dict) -> dict | None:
             "tier": "IDRIS table (dfm_rules.WALL_MIN_MM)"}
 
 
+def _research_size(research_out: dict | None) -> dict | None:
+    """Rule 4 tier 1: a size this design's own research gives, with the URL that gave it. A product card's number
+    stays a candidate labelled assumed, never a given size."""
+    for src in (research_out or {}).get("sources") or []:
+        url = str((src or {}).get("url") or "")
+        for n in (src or {}).get("numbers_found") or []:
+            try:
+                value = float((n or {}).get("value"))
+            except (TypeError, ValueError):
+                continue
+            if url and str((n or {}).get("unit") or "").lower() == "mm" and value > 0:
+                return {"k": "size_1", "value": value, "unit": "mm", "tier": "research",
+                        "source": f"assumed: {url} (a comparable product; web - not verified, change it if wrong)"}
+    return None
+
+
 def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t",)) -> dict:
     """Stage 3: the numbers the variants use, every one labelled by rule 3.
 
     given     the sizes the sentence states;
     computed  a value produced here from given numbers, with the formula it rests on;
     assumed   nothing given and nothing computable, so the value comes from a named table (or is asked for).
+
+    Arya's rule 4 (1 Dec 2026): a brief with no size is not held back in the chat. This stage fills the size from
+    the three tiers in order - this design's research, an IDRIS table, a named handbook - and only when all three
+    are empty does it stop with `state: "needs_input"`, one question and a suggested default.
     """
     numbers = []
     for s in read_out.get("sizes") or []:
         numbers.append({**rules.label_for("the request", s["value"], "mm"), "k": s["k"], "text": s["text"]})
     sizes = [s["value"] for s in read_out.get("sizes") or []]
+    if not sizes:
+        got = _research_size(research_out)
+        if got:
+            numbers.append({**rules.label_for(got["source"], got["value"], got["unit"]), "k": got["k"],
+                            "tier": got["tier"]})
+            sizes = [got["value"]]
     if len(sizes) >= 3:
         box = sizes[0] * sizes[1] * sizes[2]
         numbers.append({**rules.label_number(round(box / 1000.0, 2), rules.COMPUTED, unit="cm3",
@@ -205,9 +231,13 @@ def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t"
             numbers.append({**rules.label_for(got["source"], got["value"], got["unit"]), "k": got["k"],
                             "tier": got["tier"]})
         else:
-            asked.append({"k": "wall_t", "question": "What wall thickness should the part have?"})
+            asked.append({"k": "wall_t", "question": "What wall thickness should the part have?",
+                          "suggested": {"value": "3 mm", "assumed": True,
+                                        "source": "handbook: Machinery's Handbook - a typical machined wall "
+                                                  "(suggested, not given)"}})
     bad = rules.unlabelled(numbers)
     return {"numbers": numbers, "questions": asked, "unlabelled": bad,
+            "state": ("needs_input" if (asked and not numbers) else "done"),
             "flat": {n.get("k"): n.get("value") for n in numbers if n.get("k")},
             "note": ("every number carries given / computed / assumed; a number that cannot be labelled is "
                      "listed in `unlabelled` and is never used")}
@@ -604,6 +634,7 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
                                       research(request, read_out, searcher=searcher, project_id=project_id)))
         out["research"] = research_out
         calc = stage("calculate", "sizing", lambda: calculate(read_out, research_out))
+        out["calc_state"] = calc.get("state")          # rule 4: needs_input only when all three tiers are empty
         out["numbers"] = calc["numbers"]
         out["questions"] = calc["questions"]
         out["unlabelled"] = calc["unlabelled"]

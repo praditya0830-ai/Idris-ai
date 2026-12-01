@@ -40,19 +40,33 @@ def test_the_product_itself_being_unclear_is_a_reason_to_ask():
 
 
 def test_a_human_safety_load_nobody_stated_is_asked_before_building():
+    """The reader (Claude) decides that people stand on it; the word list no longer does (1 Dec 2026)."""
     b = _brief("platform", "design a platform 800 x 600 x 40 mm that menahan orang", "menahan orang",
                "800 x 600 x 40 mm")
+    b["human_safety"] = True
     dec = B.build_decision(b)
     assert dec["build"] is False and "loads" in dec["blocked_by"]
-    assert dec["questions"][0]["k"] == "loads"
-    assert dec["questions"][0]["why"].startswith("rule 4")
+    q = next(q for q in dec["questions"] if q["k"] == "loads")
+    assert q["why"].startswith("rule 4")
+    # one question, and it carries the default it suggests instead of inventing a number
+    assert q["suggested"]["assumed"] is True and q["suggested"]["source"].startswith("handbook:")
 
 
-def test_a_size_no_source_gives_is_asked_without_a_default():
+def test_a_human_safety_word_alone_does_not_block_a_nozzle():
+    """A rocket nozzle, a bracket and an enclosure carry a load, but no person's safety rests on them."""
+    for obj in ("rocket nozzle", "bracket", "enclosure"):
+        b = B.merge(B.blank("part"), {"object": obj}, f"design a {obj} 200 mm that must carry 5 kN")
+        dec = B.build_decision(b)
+        assert dec["build"] is True and dec["blocked_by"] == [], obj
+
+
+def test_a_size_no_source_gives_does_not_hold_the_design_back():
+    """Rule 4 (1 Dec 2026): the job starts; its research and calculate stages fill the size as assumed."""
     b = B.merge(B.blank("part"), {"object": "bracket"}, "design a bracket for a shelf")
     dec = B.build_decision(b)
-    assert dec["build"] is False and dec["blocked_by"] == ["sizes"]
-    assert dec["questions"][0]["k"] == "sizes"
+    assert dec["build"] is True and dec["blocked_by"] == []
+    q = [q for q in dec["questions"] if q["k"] == "sizes"]
+    assert q and q[0]["blocking"] is False, "the size question rides beside the result"
 
 
 # ------------------------------------------------------------------ the assumption chain
@@ -84,8 +98,10 @@ def test_the_chat_path_starts_the_design_instead_of_asking():
     routed = {"route": "brief", "kind": "part",
               "brief": {"object": "bracket", "key_sizes": "120 x 80 x 6 mm"}}
     out = M.Handler._chat_brief(None, "design a bracket 120 x 80 x 6 mm for a shelf", None, routed, None, None)
-    assert out["continue"] is True and out.get("questions") in (None, [])
+    assert out["continue"] is True
     assert out["brief"]["ready"] is True
+    # nothing blocking is asked: with no AI the fixed questions ride beside the design, not in front of it
+    assert all(q.get("blocking") is not True for q in out.get("questions") or [])
 
 
 def test_the_chat_path_still_asks_for_a_product_it_cannot_name():
@@ -98,9 +114,9 @@ def test_the_chat_path_still_asks_for_a_product_it_cannot_name():
 def test_a_human_safety_load_is_the_one_question_kept_before_building():
     routed = {"route": "brief", "kind": "part",
               "brief": {"object": "platform", "key_sizes": "800 x 600 x 40 mm",
-                        "purpose": "menahan orang"}}
+                        "purpose": "menahan orang", "human_safety": True}}
     out = M.Handler._chat_brief(None, "design a platform 800 x 600 x 40 mm that menahan orang",
                                 None, routed, None, None)
-    # the load is a human-safety load, so rule 4 keeps one question in front - and it names its reason
+    # the reader said people stand on it, so rule 4 keeps one question in front - and it names its reason
     assert out["continue"] is False
     assert any(str(q.get("id") or "").endswith("loads") for q in out["out"]["questions"])
