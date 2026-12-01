@@ -73,13 +73,16 @@ def test_a_general_drone_request_becomes_a_brief_with_questions_and_never_writes
     _no_code(monkeypatch)
     seen = _ai(monkeypatch, DRONE_ANSWER)
     out = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
-    assert not out["continue"], "a vague request must not fall through to design"
-    r = out["out"]
-    assert r["route"]["route"] == "brief" and r["route"]["of"] == "free_design"
-    assert r["ready"] is False
-    assert len(r["questions"]) >= 1 and all(len(q["options"]) >= 2 for q in r["questions"])
-    assert all(q["allow_free_text"] is True for q in r["questions"])
-    assert len(r["suggestions"]) >= 1
+    # Rule 4 (1 Dec 2026): the product is clear, so the design starts. A missing size no longer holds it back; the
+    # questions travel beside the result and the job's calculate stage fills the size as assumed.
+    assert out["continue"] is True, "a clear product must not wait for a size before it is designed"
+    assert out["brief"]["ready"] is True
+    qs = out["questions"]
+    # the reader's own questions carry real options; the size question travels as free text (it is a number)
+    with_opts = [q for q in qs if q.get("options")]
+    assert len(with_opts) >= 1 and all(len(q["options"]) >= 2 for q in with_opts)
+    assert all(q["allow_free_text"] is True for q in qs)
+    assert len(out["brief"]["suggested"]) >= 1
     assert seen["max_tokens"] == 1800 and seen["timeout"] == 30         # room for questions + options + suggestions
     assert "one to three feature suggestions" in seen["system"].lower() or "feature suggestions" in seen["system"]
 
@@ -106,12 +109,13 @@ def test_the_motor_brief_asks_power_size_and_use_and_sells_no_performance(monkey
             {"id": "s3", "text": "IP54 sealing", "why": "dust and splash protection"}],
     })
     out = main.Handler._chat_brief(None, MOTOR, None, _routed(), None, None)
-    r = out["out"]
-    text = " ".join([r["answer"]] + [o["note"] for q in r["questions"] for o in q["options"]]
-                    + [s["text"] + " " + s["why"] for s in r["suggestions"]])
+    assert out["continue"] is True
+    text = " ".join([out["message"]] + [q["text"] for q in out["questions"]]
+                    + [o["note"] for q in out["questions"] for o in q["options"]]
+                    + [s["text"] for s in out["brief"]["suggested"]])
     assert "power" in text.lower() and "size" in text.lower() and "used" in text.lower()
-    assert any("cooling" in s["text"].lower() for s in r["suggestions"])
-    assert any("magnet skew" in s["text"].lower() for s in r["suggestions"])
+    assert any("cooling" in s["text"].lower() for s in out["brief"]["suggested"])
+    assert any("magnet skew" in s["text"].lower() for s in out["brief"]["suggested"])
     # a performance claim the AI made up never reaches the engineer
     assert not re.search(r"\d+\s*(min|menit|jam|hours?|km|wh|db)\b", text, re.I), text
 
@@ -130,8 +134,8 @@ def test_turn_two_fills_the_brief_and_the_design_starts(monkeypatch):
     _no_code(monkeypatch)
     _ai(monkeypatch, DRONE_ANSWER)
     first = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
-    assert not first["continue"]
-    ctx = {"brief": first["out"]["brief"]}
+    assert first["continue"] is True                    # rule 4: the design starts, the questions ride beside it
+    ctx = {"brief": first["brief"]}
     _ai(monkeypatch, {"understanding": "450 mm camera class, 1 kg camera.",
                       "brief": {"envelope": "450 mm", "loads": "1 kg camera"},
                       "questions": [{"id": "q1", "text": "Battery or tethered?", "options": [
@@ -149,7 +153,7 @@ def test_just_design_it_continues_with_written_assumptions(monkeypatch):
     _no_code(monkeypatch)
     _ai(monkeypatch, DRONE_ANSWER)
     first = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
-    ctx = {"brief": first["out"]["brief"]}
+    ctx = {"brief": first["brief"]}
     out = main.Handler._chat_brief(None, "langsung aja desain", ctx, _routed(), None, None)
     assert out["continue"] is True
     a = out["brief"]["assumptions"]
@@ -161,11 +165,12 @@ def test_just_design_it_continues_with_written_assumptions(monkeypatch):
 
 def test_an_indonesian_message_is_answered_in_indonesian(monkeypatch):
     _no_code(monkeypatch)
-    _ai(monkeypatch, {**DRONE_ANSWER, "understanding": "Kamu mau konsep drone dulu, belum airframe final."})
+    seen = _ai(monkeypatch, {**DRONE_ANSWER, "understanding": "Kamu mau konsep drone dulu, belum airframe final."})
     out = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
-    r = out["out"]
-    assert r["language"] == "id"
-    assert "Atau bilang" in r["answer"]          # the fixed line, not only the AI text
+    assert out["continue"] is True
+    assert B.language(DRONE) == "id"
+    # the reader was asked in the engineer's language, so its questions and chips come back in Indonesian
+    assert "Write everything in Indonesian" in seen["system"]
     assert B.language("design concept electric motor that is quiet") == "en"
 
 
@@ -190,7 +195,11 @@ def test_readiness_needs_an_object_a_purpose_and_a_size_and_a_load_only_when_it_
     assert B.missing(b) == []
     c = B.merge(B.blank(), {"object": "bracket", "purpose": "carry a 500 N load", "key_sizes": "200 mm"},
                 "bracket 200 mm that must carry a 500 N load")
-    assert B.missing(c) == ["loads"]
+    # rule 4 (1 Dec 2026): a stated load is given, so nothing is missing; only a human-safety load is asked first
+    assert c["loads"] and B.missing(c) == []
+    d = B.merge(B.blank(), {"object": "ladder", "purpose": "climb to a roof", "key_sizes": "1500 mm",
+                            "human_safety": True}, "design a ladder 1500 mm")
+    assert B.missing(d) == ["loads"] and B.build_decision(d)["build"] is False
 
 
 def test_the_resume_needs_an_explicit_start_and_keeps_the_brief():
@@ -217,7 +226,7 @@ def test_a_reader_answer_with_no_questions_still_completes_the_brief(monkeypatch
     _no_code(monkeypatch)
     _ai(monkeypatch, DRONE_ANSWER)
     first = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
-    ctx = {"brief": first["out"]["brief"]}
+    ctx = {"brief": first["brief"]}
     _ai(monkeypatch, {"understanding": "450 mm class, a 1 kg camera.",
                       "brief": {"envelope": "450 mm", "loads": "1 kg camera"}, "questions": [], "suggestions": []})
     out = main.Handler._chat_brief(None, "yang 450 mm, buat kamera 1 kg", ctx, _routed(), None, None)
@@ -231,14 +240,13 @@ def test_a_reader_answer_with_no_questions_and_a_still_open_brief_asks_the_fixed
     _no_code(monkeypatch)
     _ai(monkeypatch, DRONE_ANSWER)
     first = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
-    ctx = {"brief": first["out"]["brief"]}
+    ctx = {"brief": first["brief"]}
     _ai(monkeypatch, {"understanding": "Sizes still unknown.", "brief": {}, "questions": [], "suggestions": []})
     out = main.Handler._chat_brief(None, "yang kedua aja", ctx, _routed(), None, None)
-    assert out["continue"] is False, "an open brief is never skipped because the reader asked nothing"
+    # rule 4: the reader asking nothing does not hold the design back; the size question rides beside it
+    assert out["continue"] is True
     assert out["brief"]["object"] == "drone"          # the memory is kept
-    r = out["out"]
-    assert r["brief"]["source"] == "fallback questions (AI unavailable)"
-    assert r["questions"] and all(q["fallback"] for q in r["questions"])
+    assert any(q.get("k") == "sizes" for q in out["questions"]), out.get("questions")
 
 
 def test_with_no_ai_the_fixed_questions_are_asked_instead_of_designing_anyway(monkeypatch):
@@ -246,7 +254,8 @@ def test_with_no_ai_the_fixed_questions_are_asked_instead_of_designing_anyway(mo
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("IDRIS_LLM_ORDER", "claude")
     out = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
-    assert out["continue"] is False, "no AI must not mean 'design it anyway'"
+    # with no AI the router cannot even name the product, and rule 4 still asks instead of designing anyway
+    assert out["continue"] is False
     r = out["out"]
     assert r["questions"] and len(r["questions"]) <= 3
     assert r["brief"]["source"] == "fallback questions (AI unavailable)"
