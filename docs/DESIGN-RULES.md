@@ -42,8 +42,12 @@ Three flows, one shared base: **part design**, **mini assembly (2-5 parts)**, **
 8. **No design time limit.**
    - A simple part may be quick; a complex part may take as long as accuracy needs.
    - The 90 s per AI call and the per-part time budget are removed for design work.
-   - Claude may think for long: adaptive thinking with `effort` high (never `budget_tokens`, which the newer
-     models reject with a 400), `max_tokens` up to 128K, and streaming for long requests.
+   - Claude may think for long: `thinking: {"type": "adaptive", "display": "summarized"}` plus
+     `output_config: {"effort": "high"}` (never `budget_tokens`, and never `effort` inside `thinking`: the API
+     answers HTTP 400 `thinking.adaptive.effort: Extra inputs are not permitted`), `max_tokens` up to 128K, and
+     streaming for long requests. No `temperature`/`top_p`/`top_k` on Claude: a non-default value is a 400 on
+     Claude 5 and later (source: platform.claude.com, adaptive thinking / effort).
+     A 400 is reported as it is and never retried as if the connection had stalled.
    - The only remaining guard is a stalled connection: no data for five minutes, one retry, then a report.
    - Before starting, IDRIS says what it expects ("This design is complex. Estimated about 20 minutes..."), from
      real durations of earlier designs, with initial ranges of 1-3, 5-15 and 20-60 minutes when there is no data.

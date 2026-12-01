@@ -374,8 +374,19 @@ def stall_s() -> float:
 
 
 def _claude_thinking(level: str | None) -> dict | None:
-    """Adaptive thinking with an effort level, never budget_tokens (the newer models reject it with HTTP 400)."""
-    return {"type": "adaptive", "effort": str(level)} if level else None
+    """Adaptive thinking, never budget_tokens and never effort inside this object.
+
+    Source: platform.claude.com/docs/en/build-with-claude/thinking ("Effort is set at output_config.effort, not
+    inside the thinking object") and the Bedrock note that `thinking.adaptive.effort` is rejected with HTTP 400
+    ("Extra inputs are not permitted"). `display: summarized` is what makes the thinking text readable; Claude 5
+    and later hide it by default.
+    """
+    return {"type": "adaptive", "display": "summarized"} if level else None
+
+
+def _claude_output_config(level: str | None) -> dict | None:
+    """The effort level, at the top level of the body, where the Messages API reads it."""
+    return {"effort": str(level)} if level else None
 
 
 def _sse_text(event: dict) -> list:
@@ -441,6 +452,8 @@ def _ask(provider, model, system, user, max_tokens, timeout=None, thinking=None)
             try:
                 return _call_one(provider, model, system, user, max_tokens, 0, thinking)
             except LLMError as e:
+                # only a silent connection is retried. A 400 is the request's own fault (a wrong field, a model
+                # that does not take it): retrying it would burn the design's time on a call that cannot succeed.
                 if e.stalled and attempt == 0:
                     continue
                 raise
@@ -458,11 +471,18 @@ def _call_one(provider: str, model: str, system: str, user: str, max_tokens: int
     if provider == "claude":
         base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
         headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
-        body = {"model": model, "max_tokens": min(int(max_tokens), CLAUDE_MAX_TOKENS), "temperature": 0,
+        # No `temperature` at all. Source: platform.claude.com/docs/en/build-with-claude/thinking, "Sampling
+        # parameters": on Claude 5 and later any non-default temperature is a 400 on every request, and from API
+        # version 2026-10-21 any value at all is. IDRIS used to send temperature 0 next to thinking, which is
+        # exactly the request the provider refused.
+        body = {"model": model, "max_tokens": min(int(max_tokens), CLAUDE_MAX_TOKENS),
                 "system": system, "messages": [{"role": "user", "content": user}]}
         th = _claude_thinking(thinking)
         if th:
             body["thinking"] = th
+            oc = _claude_output_config(thinking)
+            if oc:
+                body["output_config"] = oc
         if design:
             body["stream"] = True
             return _claude_stream(base + "/v1/messages", headers, body, t, provider, model)
@@ -524,8 +544,11 @@ VISION_PROVIDERS = ("claude", "openai", "gemini")
 
 
 def call_vision(provider: str, system: str, text: str, images: list, max_tokens: int = 4000,
-                timeout: float = 90.0) -> tuple:
-    """images = [{"mime": "image/png", "data": base64}] -> (text, model). Same retry/fallback as call_provider."""
+                timeout: float = 90.0, thinking: str | None = None) -> tuple:
+    """images = [{"mime": "image/png", "data": base64}] -> (text, model). Same retry/fallback as call_provider.
+
+    `thinking` (Bagian 4 uses `medium`) puts adaptive thinking and `output_config.effort` on the Claude body.
+    """
     if provider not in VISION_PROVIDERS:
         raise LLMError(f"{provider} has no image input in IDRIS", 400)
     key = os.environ.get(KEY_ENV[provider])
@@ -538,9 +561,17 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
                 base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
                 content = [{"type": "image", "source": {"type": "base64", "media_type": im["mime"], "data": im["data"]}}
                            for im in images] + [{"type": "text", "text": text}]
+                # no temperature: the same sampling-parameter rule as _call_one (Claude 5+ rejects it)
+                body = {"model": model, "max_tokens": max_tokens, "system": system,
+                        "messages": [{"role": "user", "content": content}]}
+                th = _claude_thinking(thinking)
+                oc = _claude_output_config(thinking)
+                if th:
+                    body["thinking"] = th
+                if oc:
+                    body["output_config"] = oc
                 d = _post_t(base + "/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                          {"model": model, "max_tokens": max_tokens, "temperature": 0, "system": system,
-                           "messages": [{"role": "user", "content": content}]}, timeout=timeout)
+                          body, timeout=timeout)
                 return "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text"), model
             if provider == "gemini":
                 base = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
