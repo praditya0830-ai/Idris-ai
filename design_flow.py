@@ -863,7 +863,7 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         job_id: str | None = None, on_event=None, searcher=None, project_id=None, lister=None,
         recipe_fn=None, code_fn=None, step_writer=None, deadline=None,
         measurements: dict | None = None, shared_research: dict | None = None,
-        feed=None, heartbeat: bool = True, preview_fn=None) -> dict:
+        feed=None, heartbeat: bool = True, preview_fn=None, count_fn=None) -> dict:
     """Rule A end to end. -> {ok, rule, stages, stage, events, numbers, research, concept, variants, ...}.
 
     Each stage logs a `running` event when it starts and a terminal one when it ends, so the stage plan is read
@@ -953,6 +953,14 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         out["concept"] = {**concept_out, "basis": {"numbers": len(basis["numbers"]),
                                                    "references": len(basis["references"]),
                                                    "limits": len(basis["limits"])}}
+        # the engineer may still change the count while the job runs, up to this stage (problem 3): the job reads it
+        # here, once, so a later request never rewrites a stage that already started
+        if count_fn is not None:
+            try:
+                count = int(count_fn() or count)
+            except (TypeError, ValueError):
+                pass
+            out["variant_count"] = count
         feed.step(f"writing {count} variant(s)")
         vout = stage("variants", "code",
                      lambda: variants(request, read_out, count, provider, lister=lister, basis=basis,
@@ -965,6 +973,7 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         out["rungs"] = dict(vout.get("rungs") or {})
         out["variants_answer"] = vout["answer"]
         out["concepts"] = [{"name": v["name"], "idea": v["idea"], "ok": bool(v.get("built")),
+                            "built": bool(v.get("built")), "checks": v.get("checks"),
                             "cad": v.get("cad"), "rung": v.get("rung"), "features": v.get("features") or [],
                             "feature_count": v.get("feature_count") or 0, "ai_code_step": v.get("ai_code_step"),
                             "answer": v.get("error") or "", "error": v.get("error"),

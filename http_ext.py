@@ -58,6 +58,12 @@ def is_design_build(base: str) -> bool:
     return p.startswith("/design/job/") and p.endswith("/build")
 
 
+def is_design_variants(base: str) -> bool:
+    """True for /design/job/<id>/variants: the count, while the Variants stage has not started."""
+    p = str(base or "").rstrip("/")
+    return p.startswith("/design/job/") and p.endswith("/variants")
+
+
 def is_assembly_review(base: str) -> bool:
     """True for /assembly/job/<id>/review: the review gate before a job assembles anything."""
     p = str(base or "").rstrip("/")
@@ -79,6 +85,7 @@ def is_assembly_choice(base: str) -> bool:
 def known_post(base: str) -> bool:
     """True when one of the modules answers this POST path: main.py's route gate asks this first."""
     if (is_design_feedback(base) or is_design_choice(base) or is_design_build(base)
+            or is_design_variants(base)
             or is_assembly_review(base) or is_assembly_control(base) or is_assembly_choice(base)):
         return True
     for m in _mods():
@@ -108,6 +115,9 @@ def handle_post(base: str, params: dict):
     if is_design_build(base):
         import design_job                  # rule 10: build the picked variant only
         return design_job.handle_build(base, params)
+    if is_design_variants(base):
+        import design_job                  # rule A: the count, before the Variants stage starts
+        return design_job.handle_variants(base, params)
     if is_assembly_review(base) or is_assembly_control(base) or is_assembly_choice(base):
         import assembly_ext                # the assembly job owns its review gate, its pause and its choice
         return assembly_ext.handle_post(base, params)

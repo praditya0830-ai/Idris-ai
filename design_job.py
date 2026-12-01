@@ -391,6 +391,16 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
         got["preview"] = row.get("preview")     # a failed build never loses its picture
         with _LOCK:
             result["variants"][index - 1] = got
+            # the Studio reads `concepts`; a build must show up there too, or the card it just built still looks
+            # like a preview (problem 2 of the review of 1 Dec 2026)
+            concepts = result.get("concepts")
+            if isinstance(concepts, list) and 0 < index <= len(concepts) and isinstance(concepts[index - 1], dict):
+                keep = {k: concepts[index - 1].get(k) for k in ("name", "idea")}
+                built_row = {k: got.get(k) for k in (
+                    "ok", "rung", "cad", "features", "feature_count", "ai_code_step", "error", "read_by",
+                    "built", "preview", "dfm", "measure", "strength", "checks", "visual_check",
+                    "visual_note", "build", "spec")}
+                concepts[index - 1] = {**concepts[index - 1], **keep, **built_row}
             result["built"] = len([v for v in result["variants"] if v.get("built")])
             box["result"] = result
             _BUILDS[key] = "done" if got.get("built") else "failed"
@@ -404,6 +414,43 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
     return 200, {"success": bool(got.get("built")), "job_id": job_id, "variant": index, "row": got,
                  "preview": row.get("preview"), "status": "built" if got.get("built") else "failed",
                  "error": got.get("error")}
+
+
+def set_variant_count(job_id: str, params: dict):
+    """POST /design/job/<id>/variants: the count, while the Variants stage has not started.
+
+    -> (status, payload). Once that stage started, the count a running job uses can no longer be rewritten
+    honestly, so the answer is 409 and says the count applies to the next design instead.
+    """
+    with _LOCK:
+        box = _STORE.get(job_id)
+    if not box:
+        return 404, {"success": False, "error": f"unknown design job '{str(job_id)[:40]}'"}
+    raw = (params or {}).get("concept_count", (params or {}).get("count"))
+    try:
+        if isinstance(raw, bool):
+            raise ValueError
+        count = rules.variants_for(rules.RULE_PART, int(raw))
+    except (TypeError, ValueError):
+        return 400, {"success": False, "error": "send concept_count: 3, 5, 7 or 10",
+                     "options": list(rules.PART_VARIANTS_ALLOWED)}
+    feed = feed_for(job_id)
+    if feed.stage in ("variants", "choose") or box.get("result"):
+        return 409, {"success": False, "applied": False, "job_id": job_id, "concept_count": count,
+                     "error": "the Variants stage already started; the count applies to the next design"}
+    with _LOCK:
+        box["variant_count"] = count
+    feed.add("read", "note", f"Variants set to {count}",
+             "the Variants stage has not started, so this job uses it")
+    return 200, {"success": True, "applied": True, "job_id": job_id, "concept_count": count}
+
+
+def handle_variants(base: str, params: dict):
+    """Route hook: /design/job/<id>/variants."""
+    p = str(base or "").rstrip("/")
+    if not (p.startswith("/design/job/") and p.endswith("/variants")):
+        return None
+    return set_variant_count(p[len("/design/job/"):-len("/variants")].strip("/"), params)
 
 
 def handle_build(base: str, params: dict):
@@ -624,8 +671,10 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
                                         rules.variants_for(rules.RULE_PART)),
                       job_id=job_id, on_event=on_event, searcher=searcher, measurements=measurements)
         if runner is None:
-            # the job's own pipeline: it writes the activity feed the Studio polls (rule 9)
-            got = design_flow.run(request, context, provider, feed=feed, **common)
+            # the job's own pipeline: it writes the activity feed the Studio polls (rule 9). `count_fn` reads the
+            # count the Studio may still have changed before the Variants stage (problem 3).
+            got = design_flow.run(request, context, provider, feed=feed,
+                                  count_fn=lambda: (_STORE.get(job_id) or {}).get("variant_count"), **common)
         else:
             got = runner(request, context, provider, **common)
         with _LOCK:

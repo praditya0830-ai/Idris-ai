@@ -119,7 +119,10 @@ def _job(i=1):
     rows = [_preview({"name": f"Shape {n}", "idea": ""}, {}, n - 1) for n in range(1, 4)]
     dj._STORE["build-job"] = {"events": [], "created": time.time(),
                               "result": {"variants": rows, "read": {"request": "bracket 120 x 80 x 6 mm"},
-                                         "basis": {"numbers": [], "prompt": ""}}}
+                                         "basis": {"numbers": [], "prompt": ""},
+                                         # a real job also has `concepts`, the list the Studio draws
+                                         "concepts": [{"name": r["name"], "idea": r["idea"], "built": False,
+                                                       "preview": r["preview"]} for r in rows]}}
     return rows
 
 
@@ -146,6 +149,59 @@ def test_a_build_that_fails_keeps_the_preview_in_the_job():
     stored = dj._STORE["build-job"]["result"]["variants"][1]
     assert stored["preview"]["state"] == "ok" and stored["built"] is False
     dj._STORE.clear()
+
+
+def test_a_build_shows_up_in_the_job_concepts_the_studio_reads():
+    """The Studio draws `result.concepts`; a built variant must not still look like a preview there."""
+    _job()
+    status, _body = dj.build("build-job", {"variant": 1}, wait=True,
+                             build_fn=lambda row, *a: {**row, "built": True, "ok": True, "rung": "features",
+                                                       "cad": {"feature_tree": [{"id": "f1", "type": "sketch"}]}})
+    assert status == 200
+    result = dj.status("build-job")["result"]
+    assert result["concepts"][0]["built"] is True
+    assert result["concepts"][0]["cad"]["feature_tree"]
+    assert result["concepts"][1]["built"] is False, "the other variants are still previews"
+    dj._STORE.clear()
+
+
+# ------------------------------------------------------------------ the count, before the stage starts
+def test_the_variant_count_can_be_changed_before_the_stage_starts():
+    import http_ext
+
+    dj._STORE.clear()
+    dj.feed_for("count-job")
+    status, body = dj.set_variant_count("count-job", {"concept_count": 7})
+    assert status == 200 and body["applied"] is True and body["concept_count"] == 7
+    assert dj._STORE["count-job"]["variant_count"] == 7
+    assert dj.set_variant_count("count-job", {"concept_count": 4})[0] == 400
+    assert dj.set_variant_count("count-job", {"concept_count": "many"})[0] == 400
+    assert dj.set_variant_count("nope", {"concept_count": 5})[0] == 404
+    assert http_ext.known_post("/design/job/count-job/variants") is True
+    dj._STORE.clear()
+
+
+def test_the_count_is_refused_once_the_variants_stage_started():
+    dj._STORE.clear()
+    feed = dj.feed_for("late-job")
+    feed.stage = "variants"
+    status, body = dj.set_variant_count("late-job", {"concept_count": 7})
+    assert status == 409 and body["applied"] is False
+    assert "next design" in body["error"]
+    dj._STORE.clear()
+
+
+def test_the_count_the_engineer_set_is_the_one_the_stage_uses(monkeypatch):
+    monkeypatch.setenv("IDRIS_FEED_HEARTBEAT_S", "0")
+    seen = {}
+
+    def lister(msg, count, provider=None, basis_text=None):
+        seen["asked"] = count
+        return [{"name": f"Shape {i}", "idea": ""} for i in range(count)]
+
+    res = flow.run("bracket 120 x 80 x 6 mm aluminium, CNC", searcher=_rows, lister=lister,
+                   preview_fn=_preview, heartbeat=False, count_fn=lambda: 7)
+    assert seen["asked"] == 7 and len(res["variants"]) == 7 and res["variant_count"] == 7
 
 
 def test_a_variant_number_outside_the_list_is_refused():
