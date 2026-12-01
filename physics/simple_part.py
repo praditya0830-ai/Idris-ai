@@ -272,7 +272,9 @@ def make_part(spec: dict, out_dir: str, tag: str) -> dict:
 _NUM = r"(\d+(?:[.,]\d+)?)"
 PART_WORDS = ("kubus", "cube", "box", "balok", "block", "silinder", "cylinder", "tabung", "tube", "pipa", "pipe",
               "bola", "sphere", "ball", "plat", "plate")
-GEAR_WORDS = ("gear", "gearbox", "roda gigi", "reducer", "rasio", "ratio", "kw", "rpm", "torsi", "torque")
+# Only a NAMED gearbox keeps a sentence out of the plain-shape builder. "ratio", "rpm", "kW" and "torque" used to
+# be here too, so a shaft at 3000 rpm or an impeller's ratio could not reach the designer (Arya, 1 Dec 2026).
+GEAR_WORDS = ("gear", "gearbox", "gear box", "roda gigi", "reducer", "gear ratio")
 
 
 # A primitive word inside a real design request is not a primitive: "pillow block bearing housing", "engine block",

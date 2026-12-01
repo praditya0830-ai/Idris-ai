@@ -364,3 +364,80 @@ def test_the_prompts_and_the_answers_are_plain_data():
         assert "mm" in prompt, name
     assert acc.summary({})["stage_order"] == [] and acc.summary({})["variant_count"] is None
     assert json.dumps(acc.summary({}))  # the report is serialisable
+
+
+# ------------------------------------------------------------------ rule 1: no keyword veto in the design door
+# Arya, 1 Dec 2026: the design door must not be closed or bent by a keyword. These sentences name a method, a
+# standard, or a number ("rpm", "ratio", "torque") the gearbox parser used to catch - every one of them is a
+# design brief, and every one of them reaches rule A. The last one names a gearbox and must stay in that flow.
+# (a) is Arya's Uji A brief with the quoted phrase held verbatim; specs/perintah-manus-uji-3-alur-desain.md is not in
+# this repository, so the sentence is repeated here and can be replaced with the file's own line when it lands.
+FREE_FIXTURE = {"route": "free_design", "kind": "part", "library_id": None, "query": {}, "concepts": [],
+                "reason": "the router read a part brief", "read_by": "fixture router"}
+GEAR_FIXTURE = {"route": "gearbox", "kind": "part", "library_id": None, "query": {}, "concepts": [],
+                "reason": "the router read a gearbox", "read_by": "fixture router"}
+
+DESIGN_BRIEFS = (
+    ("uji-a", "Design a rocket nozzle for a 5 kN thrust engine, bell contour, in the style of LEAP 71's "
+              "computational rocket engines"),
+    ("topology", "Design a topology-optimised bracket for 3 kN, aluminium, LPBF"),
+    ("generative", "Generative design of a lattice drone arm, 250 mm"),
+    ("organic", "Organic, bionic bike stem in the style of LEAP 71"),
+    ("standard", "Design a flange per AGMA 2001 bolt pattern"),
+    ("impeller", "Design a pump impeller, 3000 rpm, ratio of outlet to inlet diameter 2"),
+)
+
+
+def _post_chat_free(monkeypatch, message, route=None):
+    """POST /chat in process: the router is a fixture and the design job is not started for real (nothing is paid)."""
+    import io
+    import main
+
+    monkeypatch.setattr(cad_router, "route", lambda *a, **k: dict(route or FREE_FIXTURE))
+    monkeypatch.setattr(dj, "submit", lambda *a, **k: "job-free")
+    h = object.__new__(main.Handler)
+    raw = json.dumps({"message": message}).encode()
+    h.path = "/chat"
+    h.headers = {"Content-Length": str(len(raw))}
+    h.rfile = io.BytesIO(raw)
+    h.client_address = ("127.0.0.1", 1)
+    got = {}
+    h._send_json = lambda code, payload: got.update(code=code, d=payload)
+    h.do_POST()
+    assert "d" in got, "the chat handler sent no answer"
+    return got["code"], got["d"]
+
+
+def test_no_design_brief_is_diverted_by_a_method_a_standard_or_a_gear_number(monkeypatch):
+    for name, prompt in DESIGN_BRIEFS:
+        code, d = _post_chat_free(monkeypatch, prompt)
+        assert code == 200, (name, code)
+        assert d.get("route") == "design_job", (name, d.get("route"), str(d.get("answer"))[:200])
+        assert d.get("stages") == list(R.PART_STAGES), (name, d.get("stages"))
+        assert d.get("job_id") == "job-free", name
+
+
+def test_a_sentence_that_names_a_gearbox_still_goes_to_the_gearbox_flow(monkeypatch):
+    import llm
+
+    monkeypatch.setattr(llm, "interpret", lambda *a, **k: {
+        "success": True, "intent": "set_params", "answer": "the gearbox reader owns this sentence",
+        "params": {}, "actions": [], "rejected": [], "select": None, "compare": None})
+    code, d = _post_chat_free(monkeypatch, "Design a gearbox, 15 kW, 1500 rpm, ratio 8", route=GEAR_FIXTURE)
+    # a gearbox sentence is answered by the gearbox reader, never turned into a rule A part job
+    assert code == 200 and d.get("answer") == "the gearbox reader owns this sentence", d.get("answer")
+    assert d.get("route") != "design_job" and d.get("job_id") is None
+
+
+def test_the_solver_word_lists_no_longer_read_a_weak_gear_word_as_a_gearbox():
+    """`ratio`, `rpm`, `kw` and `torque` are numbers a design brief may carry; only a named gearbox is a gearbox."""
+    import cad_codegen
+    from physics import simple_part
+
+    for word in ("ratio", "rpm", "kw", "torque", "torsi"):
+        assert word not in cad_codegen.GEAR_WORDS, word
+        assert word not in simple_part.GEAR_WORDS, word
+    assert "gearbox" in cad_codegen.GEAR_WORDS and "gearbox" in simple_part.GEAR_WORDS
+    assert cad_codegen.looks_like_object_request("Design a pump impeller, 3000 rpm, ratio 2")
+    assert cad_codegen.looks_like_object_request("Design a topology-optimised bracket for 3 kN")
+    assert not cad_codegen.looks_like_object_request("Design a gearbox, 15 kW, 1500 rpm, ratio 8")

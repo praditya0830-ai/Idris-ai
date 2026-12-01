@@ -1289,7 +1289,10 @@ class Handler(BaseHTTPRequestHandler):
                 # v0.40: a brief that is ready and an explicit "start" wins over the router: the design path gets the
                 # decided brief, not a fresh reading of the sentence "3" or "ya".
                 resumed = None
-                if not (gear_ctx or cad_ctx or eng_ctx):
+                # Rule 1 (Arya, 1 Dec 2026): the bench finding a number in the sentence ("3 kN", "AGMA 2001") is not
+                # a reason to skip the reader. The router reads every fresh sentence; the bench's own numbers still
+                # travel beside the answer. Only an open gearbox/repair keeps its track without a new reading.
+                if not (gear_ctx or cad_ctx):
                     try:
                         resumed = _BRIEF.resume(ctx, msg, concept_count)
                     except Exception:
@@ -1310,7 +1313,7 @@ class Handler(BaseHTTPRequestHandler):
                     routed = {"route": "brief", "kind": (open_brief or {}).get("kind") or "part", "brief": {},
                               "library_id": None, "query": {}, "concepts": [],
                               "reason": "an open brief: this message answers it", "read_by": "design brief (open)"}
-                elif not (gear_ctx or cad_ctx or eng_ctx):
+                elif not (gear_ctx or cad_ctx):
                     try:
                         import cad_router
                         routed = cad_router.route(msg, has_gearbox, params.get("provider"))
