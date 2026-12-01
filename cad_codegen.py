@@ -181,18 +181,20 @@ OBJECT_WORDS = (
 DESIGN_VERBS = ("desain", "design", "buat", "bikin", "buatkan", "bikinin", "rancang", "rancangkan", "modelkan",
                 "make", "create", "generate", "draw", "gambar", "entwirf", "entwerfen", "konstruiere", "zaprojektuj",
                 "zrób", "stwórz")
-GEAR_WORDS = ("gearbox", "roda gigi", "reducer", "gear ratio", "rasio", "ratio", " kw", "rpm", "torsi", "torque",
-              "varian", "variant", "getriebe", "przekładnia", "drehmoment", "moment obrotowy")
+# The words that keep a message in the gearbox flow: a gearbox or a gear pair is NAMED, so the part reader stays out
+# of it. A weak gear word (ratio, rpm, torque, kW) is not a veto - Arya, 1 Dec 2026: "area ratio" in a nozzle brief,
+# "3000 rpm" in an impeller brief and "torque" on a shaft are design briefs, not gearboxes. Only the router's own
+# reading and these strong words decide the gearbox flow.
+GEAR_WORDS = ("gearbox", "gear box", "gear ratio", "roda gigi", "reducer", "getriebe", "przekładnia",
+              "drehmoment", "moment obrotowy")
 
 
-# The gear words that keep a message in the gearbox flow: a gearbox is named, so the part reader stays out of it.
-GEAR_STRONG = ("gearbox", "gear ratio", "roda gigi", "reducer", "getriebe", "przekładnia", "moment obrotowy",
-               "drehmoment")
+# Kept as the one list `looks_like_object_request` reads, so the two names can never drift apart again.
+GEAR_STRONG = GEAR_WORDS
 
 
 def looks_like_object_request(message: str, has_gearbox: bool = False) -> bool:
     m = " " + (message or "").lower() + " "
-    gearish = any(w in m for w in GEAR_WORDS)
     # "the" is an article, not an edit: "design an enclosure with the removable lid" is a design request, and a
     # word list that reads it as an edit refused real briefs. A real edit still matches its own word (thicker,
     # change, ganti, ...).
@@ -207,12 +209,6 @@ def looks_like_object_request(message: str, has_gearbox: bool = False) -> bool:
     if any(w in m for w in GEAR_STRONG):
         # a gearbox is named: that flow keeps the message (it reads power, ratio and speeds, not a part)
         return False
-    if gearish:
-        # A weak gear word (torque, rpm, ratio) does not veto a design (Arya, 29 Nov 2026: no keyword veto).
-        # "design a bracket, check the torque on the screws" names its object, so it is a design; "berapa torsi
-        # baut M10" names no object and no design verb, so it stays with the bench. With a gearbox open, only
-        # "design a new X" is new.
-        return bool(noun and not edit)
     if noun:
         return True
     # "buatkan aku design X": a design verb with no gearbox words is a free-form object request,
