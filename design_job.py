@@ -23,6 +23,7 @@ import threading
 import time
 
 from ace_core import jobs
+import design_feed
 import design_rules as rules
 from physics import dfm_rules
 
@@ -530,15 +531,20 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
     """
     if cad_fn is None:
         import design_flow
-        got = (runner or design_flow.run)(request, context, provider,
-                                          variant_count=int(concept_count or variant_count or
-                                                           rules.variants_for(rules.RULE_PART)),
-                                          job_id=job_id, on_event=on_event, searcher=searcher,
-                                          measurements=measurements)
+        feed = feed_for(job_id)
+        common = dict(variant_count=int(concept_count or variant_count or
+                                        rules.variants_for(rules.RULE_PART)),
+                      job_id=job_id, on_event=on_event, searcher=searcher, measurements=measurements)
+        if runner is None:
+            # the job's own pipeline: it writes the activity feed the Studio polls (rule 9)
+            got = design_flow.run(request, context, provider, feed=feed, **common)
+        else:
+            got = runner(request, context, provider, **common)
         with _LOCK:
             box = _STORE.setdefault(job_id or "-", {"events": [], "result": None, "created": time.time()})
             box["events"] = list(got.get("events") or [])
             box["result"] = got
+            box["feed"] = feed
             if job_id:
                 _DURATIONS.append(got.get("elapsed_s") or 0.0)
         return got
@@ -851,8 +857,43 @@ def submit(request: str, interactive: bool | None = None, **kw) -> str | None:
     holder["id"] = job_id
     with _LOCK:
         _STORE[job_id] = {"events": [], "result": None, "created": time.time(), "request": str(request)[:300]}
+    feed_for(job_id)                       # a poll in the first second already finds the feed
     gate.set()
     return job_id
+
+
+def feed_for(job_id: str | None) -> design_feed.Feed:
+    """The activity feed of one job, created with the job so a poll from the first second already works."""
+    if not job_id:
+        return design_feed.Feed()
+    with _LOCK:
+        box = _STORE.setdefault(job_id, {"events": [], "result": None, "created": time.time()})
+        feed = box.get("feed")
+        if not isinstance(feed, design_feed.Feed):
+            feed = design_feed.Feed(start=box.get("created"))
+            box["feed"] = feed
+        return feed
+
+
+def events_after(job_id: str, after: int = 0) -> tuple:
+    """GET /design/job/<id>/events?after=<n>: only the rows the Studio has not seen yet.
+
+    Polling this is what keeps a tablet working: no SSE, no long connection, and `after` makes the answer small.
+    """
+    with _LOCK:
+        box = _STORE.get(job_id)
+    if not box:
+        return 404, {"success": False, "error": f"unknown design job '{str(job_id)[:40]}'"}
+    feed = feed_for(job_id)
+    try:
+        after_n = max(0, int(after or 0))
+    except (TypeError, ValueError):
+        after_n = 0
+    rows = feed.after(after_n)
+    last = feed.last()
+    return 200, {"success": True, "job_id": job_id, "events": rows, "count": len(rows),
+                 "next_after": feed.next_after(), "last": last,
+                 "elapsed_s": feed.elapsed_s(), "status": (jobs.status(job_id) or {}).get("status")}
 
 
 def status(job_id: str) -> dict | None:
@@ -885,6 +926,11 @@ def status(job_id: str) -> dict | None:
     rounds_data = box.get("rounds_data")
     if rounds_data:
         body["rounds_data"] = rounds_data
+    feed = box.get("feed")
+    if isinstance(feed, design_feed.Feed):
+        # rule 9: the same rows the /events route serves, so one poll still shows the whole picture
+        body["activity"] = feed.after(0)[-200:]
+        body["next_after"] = feed.next_after()
     wait = waiting_for(job_id)             # review item 8: what the Studio has to send right now
     if wait:
         body["waiting_for"] = wait["need"]

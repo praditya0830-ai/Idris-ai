@@ -378,6 +378,32 @@ def _claude_thinking(level: str | None) -> dict | None:
     return {"type": "adaptive", "effort": str(level)} if level else None
 
 
+_sink = threading.local()
+
+
+def set_thinking_sink(fn) -> None:
+    """Send each finished thinking block to `fn(text)` on this thread (rule 9: the engineer sees the thoughts)."""
+    _sink.fn = fn
+
+
+def clear_thinking_sink() -> None:
+    _sink.fn = None
+
+
+def current_thinking_sink():
+    """The sink of this thread, so a worker thread can carry it into its own thread-local slot."""
+    return getattr(_sink, "fn", None)
+
+
+def _emit_thinking(text: str) -> None:
+    fn = getattr(_sink, "fn", None)
+    if fn and str(text or "").strip():
+        try:
+            fn(str(text))
+        except Exception:                    # a feed that fails must never break the model call
+            pass
+
+
 def _sse_text(event: dict) -> list:
     """The text pieces in one Anthropic streaming event. Pure, so the parser is tested without a network."""
     if not isinstance(event, dict):
@@ -393,13 +419,18 @@ def _sse_text(event: dict) -> list:
 
 
 def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: str, model: str) -> str:
-    """A long answer, read as it arrives. No total limit: the only timeout is the silence between two events."""
+    """A long answer, read as it arrives. No total limit: the only timeout is the silence between two events.
+
+    A thinking block is one event for the activity feed: its deltas are collected and handed to the sink once,
+    when the block closes. Nothing is invented when the model sends no thinking text.
+    """
     import ai_budget
     why = ai_budget.gate()
     if why:
         raise LLMError(why, 429)
     req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
     pieces: list = []
+    block, thinking = None, []
     try:
         with urllib.request.urlopen(req, timeout=stall) as r:
             for raw in r:
@@ -413,6 +444,18 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
                     ev = json.loads(payload)
                 except ValueError:
                     continue
+                if isinstance(ev, dict):
+                    kind = ev.get("type")
+                    if kind == "content_block_start":
+                        block = str((ev.get("content_block") or {}).get("type") or "")
+                    elif kind == "content_block_delta":
+                        d = ev.get("delta") or {}
+                        if block == "thinking" and d.get("type") == "thinking_delta":
+                            thinking.append(str(d.get("thinking") or ""))
+                    elif kind == "content_block_stop":
+                        if thinking:
+                            _emit_thinking("".join(thinking))
+                        thinking = []
                 pieces.extend(_sse_text(ev))
     except urllib.error.HTTPError as e:
         ai_budget.record(url, body)

@@ -32,7 +32,9 @@ from __future__ import annotations
 import re
 import time
 
+import design_feed
 import design_rules as rules
+import llm
 from design_ladder import shape_class_of
 from physics import dfm_rules
 
@@ -478,6 +480,30 @@ def _variant_row(res: dict, concept: dict, index: int) -> dict:
             "error": None if ok else why, "read_by": res.get("read_by") or res.get("shape_class")}
 
 
+# ------------------------------------------------------------------ the activity feed (rule 9)
+def _say(feed, stage: str, kind: str, title: str, detail: str = "", variant=None, **extra) -> None:
+    """One row of what the job really did. A missing feed (a unit test) simply writes nothing."""
+    if feed is None:
+        return
+    feed.stage = stage
+    feed.add(stage, kind, title, detail, variant, **extra)
+
+
+def _thinking_row(feed):
+    """The sink llm streams thinking blocks into: one row per block, its first sentence as the title.
+
+    Nothing is made up here: when the model sends no thinking text the sink is never called (rule 9).
+    """
+    def sink(text: str) -> None:
+        body = str(text or "").strip()
+        if not body:
+            return
+        first = re.split(r"(?<=[.!?])\s+", body, 1)[0]
+        title = (first[:117] + "…") if len(first) > 120 else first
+        _say(feed, feed.stage, "thinking", title, body[:4000])
+    return sink
+
+
 def _dfm_state(variant: dict) -> dict:
     """Rule 6 for one variant's DFM: running with its numbers, or unavailable with the solver's own reason."""
     cad = variant.get("cad") if isinstance(variant.get("cad"), dict) else None
@@ -518,7 +544,7 @@ def _measure_state(variant: dict, measurements: dict | None = None) -> dict:
 
 def variants(request: str, read_out: dict, count: int, provider=None, lister=None, basis=None,
              deadline=None, measurements: dict | None = None, recipe_fn=None, code_fn=None,
-             step_writer=None) -> dict:
+             step_writer=None, feed=None) -> dict:
     """Stage 5: `count` variants, each built by the same ladder as a single part, from one design basis.
 
     Rung per variant (rule 5): `features` (a validated feature recipe, editable step by step), `hybrid` (the same
@@ -542,6 +568,9 @@ def variants(request: str, read_out: dict, count: int, provider=None, lister=Non
     tried = {"asked": count, "proposed": len(concepts)}
     rows = []
     for i, c in enumerate(concepts):
+        _say(feed, "variants", "note", f"Variant {i + 1}: {c.get('name') or 'variant'}",
+             str(c.get("idea") or ""), variant=i + 1)
+        feed and feed.step(f"variant {i + 1} of {len(concepts)}: {c.get('name') or 'variant'}")
         spec = variant_spec(basis, read_out, c, i)
         message = (f"{request}\n\nVariant {i + 1} of {len(concepts)}: {c['name']}"
                    + (f" - {c['idea']}" if c.get("idea") else ""))
@@ -561,6 +590,19 @@ def variants(request: str, read_out: dict, count: int, provider=None, lister=Non
             rules.UNAVAILABLE, endpoint="/part-check",
             reason="no load was stated for this variant, so no strength check is claimed")
         rows.append(row)
+        # the feature steps the ladder really produced, in order, then the build's own outcome
+        for step in (row.get("features") or []):
+            _say(feed, "variants", "recipe_step", str(step), f"variant {row['variant']}", variant=row["variant"])
+        if row["ok"]:
+            _say(feed, "variants", "build", f"Variant {row['variant']} built ({row['rung']})",
+                 f"{row['feature_count']} feature step(s) from {row.get('read_by') or 'the ladder'}",
+                 variant=row["variant"])
+        else:
+            _say(feed, "variants", "error", f"Variant {row['variant']} not built",
+                 str(row.get("error") or "not built"), variant=row["variant"])
+        if row["dfm"].get("state") == rules.RUNNING:
+            _say(feed, "variants", "check", f"DFM variant {row['variant']}: {row['dfm'].get('failed', 0)} failed",
+                 f"{len(row['dfm'].get('numbers') or [])} rule(s) reported", variant=row["variant"])
     rungs = {r: len([x for x in rows if x["rung"] == r]) for r in ("features", "hybrid", "code", "failed")}
     built = len([r for r in rows if r["ok"]])
     return {"variants": rows, "built": built, "asked": count, "written": len(rows), "tried": tried,
@@ -589,7 +631,8 @@ def show_and_choose(variants_out: dict, job_id: str | None = None) -> dict:
 def run(request: str, context: dict | None = None, provider=None, variant_count: int | None = None,
         job_id: str | None = None, on_event=None, searcher=None, project_id=None, lister=None,
         recipe_fn=None, code_fn=None, step_writer=None, deadline=None,
-        measurements: dict | None = None, shared_research: dict | None = None) -> dict:
+        measurements: dict | None = None, shared_research: dict | None = None,
+        feed=None, heartbeat: bool = True) -> dict:
     """Rule A end to end. -> {ok, rule, stages, stage, events, numbers, research, concept, variants, ...}.
 
     Each stage logs a `running` event when it starts and a terminal one when it ends, so the stage plan is read
@@ -601,6 +644,9 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
     """
     start = time.time()
     count = int(variant_count or rules.variants_for(rules.RULE_PART))
+    feed = feed if feed is not None else design_feed.Feed(start)
+    feed.step("reading the brief")
+    beat = design_feed.start_heartbeat(feed) if heartbeat else None
     events: list = []
     out: dict = {"rule": rules.RULE_PART, "variant_count": count,
                  "variants_per_part": rules.variants_for(rules.RULE_PART)}
@@ -626,29 +672,61 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
               numbers={"n": len(got) if hasattr(got, "__len__") else 1})
         return got
 
+    llm.set_thinking_sink(_thinking_row(feed))
     try:
+        _say(feed, "read", "note", "Reading brief…", str(request or "")[:400])
         read_out = stage("read", "plan", lambda: read(request, context))
         out["read"] = read_out
+        _say(feed, "read", "note",
+             f"Read: {len(read_out.get('sizes') or [])} size(s)"
+             + (f", {read_out['material']}" if read_out.get("material") else "")
+             + (f", {read_out['process']}" if read_out.get("process") else ""),
+             ", ".join(f"{s['value']:g} mm" for s in read_out.get("sizes") or []) or
+             (f"material written as '{read_out.get('material_text')}'" if read_out.get("material_text") else
+              "no size was stated; it comes from research or a table"))
+        feed.step("searching references")
         research_out = stage("research", "research",
                              lambda: (shared_research if shared_research else
                                       research(request, read_out, searcher=searcher, project_id=project_id)))
         out["research"] = research_out
+        for q in (research_out.get("queries") or [])[:6]:
+            _say(feed, "research", "search", f"Searching references: {q}", "")
+        for src in (research_out.get("sources") or []):
+            if src.get("kind") == "product":
+                _say(feed, "research", "read_doc", str(src.get("title") or "reference"),
+                     str(src.get("url") or ""))
+            elif src.get("kind") == "process":
+                vals = ", ".join(f"{k} {v} mm" for k, v in (src.get("values_mm") or {}).items())
+                _say(feed, "research", "note", f"Process limit: {src.get('process')} {src.get('rule')}",
+                     f"{vals} [{src.get('source_status') or 'unverified'}]")
+        if research_out.get("error"):
+            _say(feed, "research", "error", "Research unavailable", str(research_out["error"]))
+        feed.step("labelling the numbers")
         calc = stage("calculate", "sizing", lambda: calculate(read_out, research_out))
         out["calc_state"] = calc.get("state")          # rule 4: needs_input only when all three tiers are empty
         out["numbers"] = calc["numbers"]
         out["questions"] = calc["questions"]
         out["unlabelled"] = calc["unlabelled"]
+        for n in (calc.get("numbers") or []):
+            _say(feed, "calculate", "solver",
+                 f"{n.get('k')} = {n.get('value')}{(' ' + n['unit']) if n.get('unit') else ''} "
+                 f"({n.get('label')})", str(n.get("source") or "")[:300])
+        for q in (calc.get("questions") or []):
+            _say(feed, "calculate", "note", f"Needs input: {q.get('k')}", str(q.get("question") or ""))
         concept_out = stage("concept", "concept", lambda: concept(read_out))
+        _say(feed, "concept", "note", f"Concept: {concept_out.get('shape_class')} base shape",
+             str(concept_out.get("reason") or ""))
         # review of #53-#59, hole 1: one design basis leaves these four stages and reaches the writer and the Studio
         basis = design_basis(read_out, research_out, calc, concept_out)
         out["basis"] = basis
         out["concept"] = {**concept_out, "basis": {"numbers": len(basis["numbers"]),
                                                    "references": len(basis["references"]),
                                                    "limits": len(basis["limits"])}}
+        feed.step(f"writing {count} variant(s)")
         vout = stage("variants", "code",
                      lambda: variants(request, read_out, count, provider, lister=lister, basis=basis,
                                       deadline=deadline, measurements=measurements, recipe_fn=recipe_fn,
-                                      code_fn=code_fn, step_writer=step_writer))
+                                      code_fn=code_fn, step_writer=step_writer, feed=feed))
         out["variants"] = vout["variants"]
         out["variants_of"] = len(vout["variants"])
         out["rungs"] = dict(vout.get("rungs") or {})
@@ -662,13 +740,21 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         event("show_and_choose", "choose", "waiting",
               message=(f"{choice['built']} of {choice['of']} variant(s) built; waiting for the engineer's choice"),
               numbers={"built": choice["built"], "of": choice["of"]})
+        _say(feed, "choose", "note",
+             f"{choice['built']} of {choice['of']} variant(s) built; waiting for the engineer's choice", "")
         out["choice"] = choice
     except Exception as e:
         out.setdefault("errors", []).append(f"{type(e).__name__}: {e}"[:300])
         out["stop_reason"] = out["errors"][-1]
+        _say(feed, "variants", "error", "The design stopped", out["stop_reason"])
 
+    if beat is not None:
+        beat.stop()
+    llm.clear_thinking_sink()
     rows = _stage_rows(events)
     out["events"] = events
+    out["activity"] = feed.after(0)
+    out["next_after"] = feed.next_after()
     out["stages"] = rows
     out["stage"] = _stage_now(rows, events)
     out["concept_count"] = len(out.get("concepts") or [])
