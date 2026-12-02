@@ -1015,8 +1015,9 @@ def review(request: str, cad: dict, images: list, measurements: dict | None = No
     attempts = []
     for prov in cands:
         try:
+            # rule 8: a design review has no total limit either, only the stall watchdog (timeout 0)
             out, model = llm.call_vision(prov, REVIEW_SYSTEM, text, imgs,
-                                         int(os.environ.get("IDRIS_CAD_MAX_TOKENS", "8000")), 90.0)
+                                         int(os.environ.get("IDRIS_CAD_MAX_TOKENS", "8000")), 0)
             raw = llm.extract_json(out)
         except llm.LLMError as e:
             attempts.append({"provider": prov, "error": str(e)})

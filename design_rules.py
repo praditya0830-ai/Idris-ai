@@ -1,6 +1,7 @@
 """The design rules Arya set on 29 Nov 2026, in the form the engine reads.
 
-`docs/DESIGN-RULES.md` carries the prose. This module is the part the code needs: which rule applies to a brief,
+`specs/aturan-desain-idris.md` carries the prose (updated 1 and 2 Dec 2026; it supersedes `docs/DESIGN-RULES.md`).
+This module is the part the code needs: which rule applies to a brief,
 the stage plan each rule runs, how many variants a part gets, the label every number must carry, and the three
 states an analysis may report.
 

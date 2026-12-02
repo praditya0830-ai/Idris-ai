@@ -1,5 +1,9 @@
 # IDRIS design rules (29 Nov 2026)
 
+> **Superseded on 2 Dec 2026.** The rules that apply now are `specs/aturan-desain-idris.md` (Arya, 29 Nov 2026,
+> updated 1 Dec and 2 Dec). This page stays for its history; where the two disagree, the `specs/` document is
+> right. The engine reads the machine-checkable half from `design_rules.py`.
+
 Arya's rules, replacing every earlier design-flow rule. If code, a spec or a command disagrees with this page,
 this page is right. The engine reads the machine-checkable half of it from `design_rules.py`.
 
