@@ -591,6 +591,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(200, {"success": True, **rec})
             return
 
+        if self.path.split("?")[0].rstrip("/").startswith("/design/job/") and \
+                self.path.split("?")[0].rstrip("/").endswith("/events"):
+            # rule 9: the activity feed, polled with ?after=<n>; a tablet needs no long connection
+            import design_job
+            from urllib.parse import urlparse, parse_qs
+            job_id = self.path.split("?")[0].rstrip("/")[len("/design/job/"):-len("/events")].strip("/")
+            qs = parse_qs(urlparse(self.path).query)
+            self._send_json(*design_job.events_after(job_id, (qs.get("after") or ["0"])[0]))
+            return
+
         if self.path.split("?")[0].rstrip("/").startswith("/design/job/"):
             # Bagian G1: the design runs in the background; this is what the workspace polls
             import design_job
