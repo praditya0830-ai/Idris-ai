@@ -15,12 +15,16 @@ import time
 # The shapes rule 5 names, recognised by the words an engineer uses. A shape that matches nothing is recorded with
 # the shape class the ladder read, never with an invented name.
 SHAPE_HINTS = (
-    ("internal teardrop channel", ("teardrop", "internal channel", "cooling channel", "saluran pendingin")),
+    # Bagian 3: the nozzle's helix is the shape the features cannot make, so it is the one named AI code step.
+    ("internal helical cooling channel", ("helix cooling", "helical cooling", "cooling helix", "helical channel",
+                                          "saluran pendingin")),
+    ("internal teardrop channel", ("teardrop", "internal channel")),
     ("organic surface", ("organic", "lattice", "gyroid", "sculpted", "aerodynamic", "airfoil", "fairing",
                          "moldboard", "double curve", "double-curved", "freeform", "free-form", "impeller",
                          "blade", "helmet", "nose cone", "bodyshell", "body shell", "saddle", "spoiler")),
     ("threaded or knurled solid", ("thread", "knurl", "ulir")),
-    ("swept or helical form", ("helix", "helical", "sweep", "spring", "worm", "auger", "screw conveyor")),
+    ("swept or helical form", ("helical spring", "helix spring", "sweep", "spring", "worm", "auger",
+                               "screw conveyor")),
 )
 
 

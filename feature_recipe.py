@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 
+import nozzle
 import sheet_features
 
 # The stage a step belongs to. Sheet-metal steps join the same order: the base flange is the additive step, the folds
@@ -86,7 +87,7 @@ def plate_steps(numbers: dict, holes: list, fillet=None, plane="XY") -> list:
 
 TITLES = {"plate": "Plate with holes", "plate_pocket": "Plate with a pocket", "bracket_l": "L bracket",
           "channel": "Channel bracket", "gusset": "Gusset", "flange": "Bolt flange", "shaft_step": "Stepped shaft",
-          "tube": "Tube", "housing": "Housing"}
+          "tube": "Tube", "housing": "Housing", "nozzle": "Rocket nozzle (bell)"}
 
 
 def _ents(pts: list) -> list:
@@ -243,8 +244,15 @@ def template_for(shape_class: str, numbers: dict, holes: list | None = None, fil
     cls = str(shape_class or "prismatic").lower()
     n = numbers or {}
     tpl = str(hint or "").lower()
-    # a sheet part with folds or a punch: the base flange carries t and R, and the features follow it
-    if isinstance(sheet, dict) and sheet.get("features") and cls in ("sheet", "prismatic", "revolve"):
+    # Bagian 3 (2 Dec 2026): a nozzle is a body of revolution and gets its own template - never the flange, never
+    # the sheet path. It needs no AI: the profile is the convergent cone plus the Rao bell, offset by the wall.
+    if tpl == "nozzle" or (cls == "revolve" and n.get("throat_d_mm") and n.get("exit_d_mm")):
+        steps = nozzle.steps(n, holes or [])
+        return ({"title": TITLES["nozzle"], "shape_class": "revolve", "steps": steps, "template": "nozzle",
+                 "origin": "template"} if steps else None)
+    # a sheet part with folds or a punch: the base flange carries t and R, and the features follow it. A revolved
+    # body is not sheet metal even when `sheet_features` read a bend word somewhere: its class is revolve.
+    if isinstance(sheet, dict) and sheet.get("features") and cls in ("sheet", "prismatic"):
         feats = [x for x in sheet["features"] if isinstance(x, dict) and x.get("ok", True)]
         steps = sheet_steps(n, feats, str(sheet.get("material") or "steel"), sheet.get("R"))
         if steps:

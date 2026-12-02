@@ -50,6 +50,7 @@ jobs:
             tests/test_assembly_parts_rule_a.py \
             tests/test_design_ladder.py \
             tests/test_feature_recipe.py \
+            tests/test_nozzle_template.py \
             tests/test_fea_worker.py \
             tests/test_fea_static.py \
             tests/test_fea3d_client.py
