@@ -1,0 +1,75 @@
+name: cad-worker
+
+# The CAD worker is the kernel on the server. Two checks, because both can fail on their own:
+#   unit      — the real kernel in node, ten tests (a cube, a hole, a revolved tube's wall, a taper, renders, STEP);
+#   container — build the image and post three recipes to the running container, which is what deploy will run.
+on:
+  push:
+    paths:
+      - "cad_worker/**"
+      - "cad_worker_client.py"
+      - "tests/test_cad_worker_client.py"
+      - ".github/workflows/cad-worker.yml"
+  pull_request:
+    paths:
+      - "cad_worker/**"
+      - "cad_worker_client.py"
+      - "tests/test_cad_worker_client.py"
+      - ".github/workflows/cad-worker.yml"
+  workflow_dispatch:
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cad_worker/package-lock.json
+      - name: npm ci
+        working-directory: cad_worker
+        run: npm ci --no-audit --no-fund
+      - name: kernel tests
+        working-directory: cad_worker
+        run: npm test
+      - name: solver client tests
+        run: |
+          python3 -m pip install --quiet pytest
+          python3 -m pytest -q tests/test_cad_worker_client.py
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: build the image
+        run: docker build -f cad_worker/Dockerfile -t idris-cad-worker:ci .
+      - name: run it
+        run: |
+          docker run -d --name cad-worker -p 8080:8080 \
+            -e IDRIS_CAD_WORKER_TOKEN=dev -e IDRIS_COMMIT="${GITHUB_SHA::7}" idris-cad-worker:ci
+      - name: wait for the kernel
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS -H "x-idris-token: dev" http://127.0.0.1:8080/health > /tmp/health.json; then
+              python3 -c "import json,sys; h=json.load(open('/tmp/health.json')); sys.exit(0 if h.get('ok') else 1)" && break
+            fi
+            sleep 2
+          done
+          cat /tmp/health.json || true
+          python3 -c "import json; h=json.load(open('/tmp/health.json')); assert h['kernel']=='ready', h"
+      - name: three recipes through the running container
+        run: node cad_worker/tests/container_check.mjs http://127.0.0.1:8080 dev
+      - name: logs on failure
+        if: failure()
+        run: docker logs cad-worker --tail 100
+      - name: stop
+        if: always()
+        run: docker rm -f cad-worker || true

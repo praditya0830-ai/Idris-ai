@@ -1,0 +1,165 @@
+/* The CAD worker's HTTP surface: build, measure, render and STEP, one small service.
+ *
+ * The kernel is loaded once at start (OpenCascade's wasm, ~15 s cold), so the container's startup probe waits for
+ * /health to say `kernel: "ready"`. Everything is millimetres; nothing is cached, so a measurement always describes
+ * the recipe that was sent.
+ */
+import http from "node:http";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import * as R from "replicad";
+import opencascade from "replicad-opencascadejs";
+import { build, STEP_TYPES } from "./builder.mjs";
+import { measurePart, clash } from "./measure.mjs";
+import { renderPNG, VIEWS, SIZE } from "./render.mjs";
+
+const require = createRequire(import.meta.url);
+const PORT = Number(process.env.PORT || 8080);
+const TOKEN = process.env.IDRIS_CAD_WORKER_TOKEN || "";
+const MAX_BODY = Number(process.env.IDRIS_CAD_WORKER_MAX_BODY || 8 * 1024 * 1024);
+const MAX_STEPS = Number(process.env.IDRIS_CAD_WORKER_MAX_STEPS || 400);
+const COMMIT = process.env.IDRIS_COMMIT || process.env.GIT_COMMIT || "dev";
+const started = Date.now();
+
+let kernel = { state: "loading", error: null };
+async function initKernel() {
+  try {
+    const wasm = require.resolve("replicad-opencascadejs/wasm");
+    const OC = await opencascade({ locateFile: () => wasm });
+    R.setOC(OC);
+    kernel = { state: "ready", error: null, name: "replicad 1.2.1 / OpenCascade", wasm_bytes: fs.statSync(wasm).size };
+  } catch (e) {
+    kernel = { state: "failed", error: String((e && e.message) || e).slice(0, 300) };
+  }
+}
+
+function json(res, code, obj) {
+  const body = Buffer.from(JSON.stringify(obj));
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "content-length": body.length });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const parts = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new Error(`body over ${MAX_BODY} bytes`)); req.destroy(); return; }
+      parts.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(parts)));
+    req.on("error", reject);
+  });
+}
+
+async function table(req) {
+  const body = await readBody(req);
+  let data = {};
+  try { data = body.length ? JSON.parse(body.toString("utf8")) : {}; }
+  catch (e) { throw new Error("the request is not JSON"); }
+  return data;
+}
+
+/** Build a recipe and, when asked, measure and render it. Shared by /build and /measure. */
+export function runRecipe(data) {
+  const steps = data.steps || (data.recipe && data.recipe.steps);
+  if (!Array.isArray(steps) || !steps.length) throw new Error("send `steps` (an array of feature steps)");
+  if (steps.length > MAX_STEPS) throw new Error(`the recipe has ${steps.length} steps; this worker builds up to ${MAX_STEPS}`);
+  const t0 = Date.now();
+  const built = build(steps);
+  const opts = data.measure || {};
+  const measured = measurePart(built.body, built.record, {
+    sections: opts.sections || {}, tolerance: opts.tolerance, density: opts.density,
+  });
+  const probes = [];
+  for (const [name, spec] of Object.entries(opts.probes || {})) {
+    try {
+      const p = build(spec.steps || []).body;
+      const c = clash(built.body, p);
+      probes.push({ name, ...c, volume: c.volume });
+    } catch (e) {
+      probes.push({ name, clashing: false, volume: 0, error: String((e && e.message) || e).slice(0, 200) });
+    }
+  }
+  const mesh = measured.mesh;
+  return { built, mesh, measured: { ...measured, mesh: undefined }, probes, ms: Date.now() - t0 };
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || "/", "http://worker");
+  try {
+    if (TOKEN && req.headers["x-idris-token"] !== TOKEN) return json(res, 401, { ok: false, error: "missing or wrong x-idris-token" });
+    if (req.method === "GET" && url.pathname === "/health") {
+      return json(res, kernel.state === "ready" ? 200 : 503, {
+        ok: kernel.state === "ready", service: "idris-cad-worker", commit: COMMIT,
+        kernel: kernel.state, kernel_name: kernel.name, kernel_error: kernel.error,
+        kernel_wasm_bytes: kernel.wasm_bytes, uptime_s: Math.round((Date.now() - started) / 1000),
+      });
+    }
+    if (req.method === "GET" && url.pathname === "/capabilities") {
+      return json(res, 200, {
+        ok: true,
+        build: { steps: STEP_TYPES },
+        measure: {
+          sections: ["diameter", "outer_diameter", "inner_diameter", "wall", "at_center"],
+          probes: true, volume: true, area: true, bounds: true, mass: "volume x density (g/cm^3)",
+          method: "kernel mesh section at the height asked for; a single-wall section reads directly",
+        },
+        render: { views: VIEWS, size: [SIZE.width, SIZE.height], format: "image/png", camera: "orthographic, fixed angle per view" },
+        step: { format: "base64 STEP" }, units: "mm",
+      });
+    }
+    if (req.method !== "POST") return json(res, 405, { ok: false, error: "GET /health, GET /capabilities, POST /build, /measure, /render, /step" });
+    if (kernel.state !== "ready") return json(res, 503, { ok: false, error: "the kernel is not ready", kernel_error: kernel.error });
+
+    const data = await table(req);
+    if (url.pathname === "/build" || url.pathname === "/measure") {
+      const out = runRecipe(data);
+      const png = {};
+      if (url.pathname === "/build") {
+        for (const v of (data.render || []).slice(0, 4)) {
+          if (VIEWS.includes(String(v))) png[v] = renderPNG(out.mesh, String(v)).toString("base64");
+        }
+      }
+      return json(res, 200, {
+        ok: true, commit: COMMIT,
+        volume: out.measured.volume, area: out.measured.area, bounds: out.measured.bounds,
+        mass_g: out.measured.mass_g, sections: out.measured.sections, holes: out.measured.holes,
+        probes: out.probes, source: out.measured.source, png, ms: out.ms,
+      });
+    }
+    if (url.pathname === "/render") {
+      const steps = data.steps || (data.recipe && data.recipe.steps);
+      if (!Array.isArray(steps) || !steps.length) throw new Error("send `steps`");
+      const shape = build(steps).body;
+      const mesh = shape.mesh({ tolerance: data.tolerance ?? 0.08, angularTolerance: 0.25 });
+      const meshData = { vertices: Array.from(mesh.vertices), triangles: Array.from(mesh.triangles) };
+      const view = String(data.view || "iso");
+      if (!VIEWS.includes(view)) throw new Error(`view '${view}' is not one of ${VIEWS.join(", ")}`);
+      const png = renderPNG(meshData, view, data.size || SIZE);
+      res.writeHead(200, { "content-type": "image/png", "content-length": png.length, "x-idris-view": view });
+      return res.end(png);
+    }
+    if (url.pathname === "/step") {
+      const steps = data.steps || (data.recipe && data.recipe.steps);
+      if (!Array.isArray(steps) || !steps.length) throw new Error("send `steps`");
+      const shape = build(steps).body;
+      const buf = Buffer.from(await shape.blobSTEP().arrayBuffer());
+      return json(res, 200, { ok: true, format: "step", base64: buf.toString("base64"), bytes: buf.length });
+    }
+    return json(res, 404, { ok: false, error: `no route ${url.pathname}` });
+  } catch (e) {
+    return json(res, 400, { ok: false, error: String((e && e.message) || e).slice(0, 500), commit: COMMIT });
+  }
+});
+
+if (process.env.IDRIS_CAD_WORKER_NO_LISTEN !== "1") {
+  initKernel().then(() => {
+    server.listen(PORT, "0.0.0.0", () => {
+      console.log(`idris-cad-worker on :${PORT} — kernel ${kernel.state}${kernel.error ? ": " + kernel.error : ""}`);
+    });
+  });
+}
+
+export { server, initKernel, kernel };
