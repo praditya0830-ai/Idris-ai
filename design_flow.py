@@ -714,6 +714,9 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
     concepts = [c for c in (proposed or []) if isinstance(c, dict) and c.get("name")]
     rows: list = [None] * len(concepts)
     made, failed = 0, 0
+    if feed is not None:
+        feed.stage = "variants"
+        feed.step(f"drawing {len(concepts)} preview(s)")
     if concepts:
         fn = preview_fn or (lambda c, b, i: preview_for(b, read_out, c, i, provider))
         pool = ThreadPoolExecutor(max_workers=preview_workers(len(concepts)) if workers is None
@@ -732,6 +735,11 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
         try:
             futures = {pool.submit(carry_sink, c, basis, i): i for i, c in enumerate(concepts)}
             for fut in as_completed(futures):
+                # Stop is checked after at least one preview is stored, so a stop never throws away work
+                if feed is not None and feed.stopped and any(rows):
+                    for f in futures:
+                        f.cancel()
+                    break
                 i = futures[fut]
                 c = concepts[i]
                 try:
@@ -752,6 +760,7 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
             pool.shutdown(wait=True)
     rows = [r for r in rows if r]
     return {"variants": rows, "built": 0, "previews": made, "no_preview": failed,
+            "stopped": bool(feed is not None and feed.stopped),
             "asked": count, "written": len(rows), "tried": {"asked": count, "proposed": len(concepts)},
             "basis": basis, "label": PREVIEW_LABEL, "score_label": ESTIMATE_LABEL,
             "answer": (f"{len(rows)} concept(s), {made} with a preview and {failed} without; "
@@ -764,7 +773,7 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
 
 def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider=None, recipe_fn=None,
                   code_fn=None, step_writer=None, measurements: dict | None = None, deadline=None,
-                  feed=None, check_fn=None) -> dict:
+                  feed=None, check_fn=None, renders=None, vision_fn=None) -> dict:
     """Build ONE preview into a real variant: the full ladder, then DFM, measurement and the visual check.
 
     The preview stays on the row whatever happens, so a failed build is a reason next to the picture rather
@@ -824,6 +833,41 @@ def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider
              variant=index + 1)
     if check_fn is not None and out["ok"]:
         out = check_fn(out, basis, read_out, index, feed) or out
+    if out["ok"]:
+        # Bagian 4: three views from the browser, one vision check, at most one repair round
+        import design_check
+
+        def rebuild(c2):
+            msg2 = f"{request}\n\nVariant {index + 1}: {c2.get('name') or ''}\n{c2.get('idea') or ''}"
+            fn2 = ((lambda s, n, cl, _c=c2: recipe_fn(s, n, cl, _c)) if recipe_fn is not None
+                   else _basis_recipe(provider, basis, c2, deadline))
+            res2 = design_ladder.design(
+                msg2, {"part_spec": variant_spec(basis, read_out, c2, index), "design_basis": basis,
+                       "concept": c2}, provider, deadline=deadline, code_fn=code_fn,
+                recipe_fn=fn2, step_writer=step_writer)
+            return _variant_row(res2, c2, index)
+
+        checked = design_check.check_and_repair(out.get("cad"), request, concept, renders, provider,
+                                                vision_fn=vision_fn, build_fn=rebuild)
+        out["visual_check"] = checked.get("visual_check") or {"state": "unavailable"}
+        out["visual_note"] = checked.get("note")
+        vc = out["visual_check"]
+        if vc.get("state") == "running":
+            _say(feed, "variants", "check",
+                 f"Visual check variant {index + 1}: " + ("no concrete defect" if vc.get("ok")
+                                                          else f"{len(vc.get('defects') or [])} defect(s)"),
+                 "; ".join(vc.get("defects") or [])[:600], variant=index + 1)
+        else:
+            _say(feed, "variants", "check", f"Visual check variant {index + 1} did not run",
+                 str(vc.get("reason") or "")[:300], variant=index + 1)
+        if checked.get("repaired") and isinstance(checked.get("cad"), dict):
+            out["cad"] = checked["cad"]
+            again = _variant_row({"ok": True, "rung": out.get("rung") or "features", "cad": out["cad"],
+                                  "read_by": out.get("read_by")}, concept, index)
+            out.update({"features": again["features"], "feature_count": again["feature_count"],
+                        "dfm": _dfm_state(out)})
+            _say(feed, "variants", "check", f"Fixed after visual check: variant {index + 1}",
+                 str(checked.get("note") or "")[:300], variant=index + 1)
     return out
 
 
@@ -893,6 +937,8 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
                 pass
 
     def stage(name: str, step: str, fn):
+        if feed.stopped:
+            raise design_feed.Stopped("stopped by the engineer")
         event(name, step, "running", message=f"stage {name}: {step}")
         try:
             got = fn()
@@ -980,6 +1026,8 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
                             "dfm": v.get("dfm"), "measure": v.get("measure"),
                             "preview": v.get("preview"), "label": v.get("label") or PREVIEW_LABEL,
                             "score": v.get("score")} for v in vout["variants"]]
+        if vout.get("stopped"):
+            raise design_feed.Stopped("stopped by the engineer")
         choice = show_and_choose(vout, job_id)
         event("show_and_choose", "choose", "waiting",
               message=(f"{choice['previews']} preview(s) ready, {choice['built']} built; waiting for the "
@@ -988,6 +1036,12 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         _say(feed, "choose", "note",
              f"{choice['previews']} preview(s) ready, nothing built yet; pick one to build", "")
         out["choice"] = choice
+    except design_feed.Stopped:
+        # rule 9: Stop keeps what is already made and says so; it never pretends the design finished
+        out["stopped"] = True
+        out["stop_reason"] = "stopped by the engineer; the variants already made are kept"
+        _say(feed, "variants", "note", "Stopped by the engineer",
+             "the work already done is kept; nothing else was started")
     except Exception as e:
         out.setdefault("errors", []).append(f"{type(e).__name__}: {e}"[:300])
         out["stop_reason"] = out["errors"][-1]
