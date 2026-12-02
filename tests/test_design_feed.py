@@ -25,20 +25,22 @@ def _concepts(n=5):
         {"name": f"Shape {i}", "idea": "a distinct construction"} for i in range(n)]
 
 
-def _plate(spec, numbers, cls, concept):
-    import feature_recipe
-    return feature_recipe.template_for("prismatic", numbers["flat"])
+def _preview_row(concept, index):
+    return {"variant": index + 1, "name": concept["name"], "idea": concept.get("idea") or "",
+            "label": flow.PREVIEW_LABEL, "built": False, "ok": False, "score": {"label": flow.ESTIMATE_LABEL},
+            "preview": {"state": "ok", "kind": "template", "label": flow.PREVIEW_LABEL,
+                        "svg": "<svg xmlns='http://www.w3.org/2000/svg'></svg>", "source": "fixture"}}
 
 
-def _run(monkeypatch, recipe_fn, **kw):
+def _run(monkeypatch, preview_fn=None, **kw):
     monkeypatch.setenv("IDRIS_FEED_HEARTBEAT_S", "0.05")
     return flow.run("bracket 120 x 80 x 6 mm aluminium, CNC", searcher=_rows, lister=_concepts(5),
-                    recipe_fn=recipe_fn, **kw)
+                    preview_fn=preview_fn or (lambda c, b, i: _preview_row(c, i)), **kw)
 
 
 # ------------------------------------------------------------------ the rows
 def test_the_feed_has_one_row_per_step_of_all_six_stages_in_order(monkeypatch):
-    res = _run(monkeypatch, _plate)
+    res = _run(monkeypatch)
     rows = res["activity"]
     assert rows and res["next_after"] == rows[-1]["n"]
     stages = [r["stage"] for r in rows if r["kind"] != "heartbeat"]
@@ -47,10 +49,10 @@ def test_the_feed_has_one_row_per_step_of_all_six_stages_in_order(monkeypatch):
     assert [r["n"] for r in rows] == list(range(1, len(rows) + 1))
     assert all(isinstance(r["t"], (int, float)) for r in rows)
     kinds = {r["kind"] for r in rows}
-    assert {"read_doc", "solver", "recipe_step", "build"} <= kinds
+    assert {"read_doc", "solver", "preview"} <= kinds
     # the rows carry what the stages really produced, not a plan written ahead of them
     assert any("wall_t" in r["title"] for r in rows if r["kind"] == "solver")
-    assert any(r["variant"] == 3 for r in rows if r["kind"] == "build")
+    assert any(r["variant"] == 3 for r in rows if r["kind"] == "preview")
 
 
 def test_a_streamed_thinking_block_becomes_one_thinking_row(monkeypatch):
@@ -79,12 +81,12 @@ def test_a_streamed_thinking_block_becomes_one_thinking_row(monkeypatch):
 
     monkeypatch.setattr(llm.urllib.request, "urlopen", urlopen)
 
-    def recipe(spec, numbers, cls, concept):
+    def preview(concept, basis, index):
         if concept["name"] == "Shape 0":
             llm._claude_stream("https://api.anthropic.com/v1/messages", {}, {}, 300, "claude", "m")
-        return _plate(spec, numbers, cls, concept)
+        return _preview_row(concept, index)
 
-    res = _run(monkeypatch, recipe)
+    res = _run(monkeypatch, preview_fn=preview)
     assert seen["calls"] == 1
     thoughts = [r for r in res["activity"] if r["kind"] == "thinking"]
     assert len(thoughts) == 1
@@ -94,12 +96,11 @@ def test_a_streamed_thinking_block_becomes_one_thinking_row(monkeypatch):
 
 
 def test_a_heartbeat_appears_while_a_call_is_slow(monkeypatch):
-    def slow(spec, numbers, cls, concept):
-        if concept["name"] == "Shape 0":
-            time.sleep(0.25)
-        return _plate(spec, numbers, cls, concept)
+    def slow(concept, basis, index):
+        time.sleep(0.25)
+        return _preview_row(concept, index)
 
-    res = _run(monkeypatch, slow)
+    res = _run(monkeypatch, preview_fn=slow)
     beats = [r for r in res["activity"] if r["kind"] == "heartbeat"]
     assert len(beats) >= 2
     assert all(r["detail"] == "" and r["title"].startswith("Working: ") for r in beats)

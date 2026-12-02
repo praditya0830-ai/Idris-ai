@@ -58,10 +58,15 @@ Three flows, one shared base: **part design**, **mini assembly (2-5 parts)**, **
 - Research covers comparable products, the physics and standards behind them (ISO, EN, Shigley, Roark, Incropera,
   VDI 2230 and others), and the process limits (CNC, LPBF, sheet bending, turning, welding, printing).
 - Variants: 5 by default, or 3/5/7/10 as asked. They vary shape only (ribs, fillets, pockets, thickness,
-  topology); the `given` sizes are identical in all of them. Each is built with the CAD tools, measured by the
-  kernel, and scored separately for physics/material and for design.
-- Selecting a variant opens it in the viewport and keeps the others; simulation and DFM status of the selected
-  variant is shown next to it.
+  topology); the `given` sizes are identical in all of them.
+- A variant is a **preview** until the engineer picks it (rule 10): the concept list is written once, each card
+  gets a template outline or a 2D sketch, and the card says `Preview — not built` with a score marked
+  `estimated from concept`. No mass, DFM, measured size or strength is claimed before it is built.
+- Picking a variant builds that one with the full ladder (features -> one AI code step -> code -> report), then
+  measures it, checks DFM, checks it visually and runs the solver when a load was given. The other variants stay
+  previews, and a built variant is never rebuilt.
+- Effort per AI call: concept and recipe `high`; preview sketch, formatting, summaries and labels `low`; the
+  visual check `medium`. Nothing is shortened to save time (rule 8).
 
 ## B. Mini assembly (2-5 parts) - 9 stages
 
