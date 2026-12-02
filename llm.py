@@ -363,6 +363,44 @@ STALL_ENV = "IDRIS_LLM_STALL_S"
 DEFAULT_STALL_S = 300.0            # five minutes with no data; a stalled connection, not a design limit
 CLAUDE_MAX_TOKENS = 128000         # the model's own maximum
 
+# Adaptive thinking is billed inside `max_tokens`: a call that asks for thinking and leaves a few hundred tokens
+# spends all of them on the thinking blocks, and the answer comes back empty (the 2 Dec 2026 nozzle test: 900
+# tokens, thinking high, "the model returned nothing"). Every thinking call therefore gets at least this much
+# room, whatever number the caller passed. The cap stays the model's own maximum (rule 8).
+THINKING_MIN_ENV = "IDRIS_THINKING_MIN_TOKENS"
+DEFAULT_THINKING_MIN_TOKENS = 16000
+
+
+def thinking_min_tokens() -> int:
+    """The floor for a thinking call's `max_tokens`: IDRIS_THINKING_MIN_TOKENS, else 16000."""
+    try:
+        v = int(float(os.environ.get(THINKING_MIN_ENV, "") or DEFAULT_THINKING_MIN_TOKENS))
+    except (TypeError, ValueError):
+        return DEFAULT_THINKING_MIN_TOKENS
+    return v if v > 0 else DEFAULT_THINKING_MIN_TOKENS
+
+
+def _token_room(max_tokens: int, thinking: str | None) -> int:
+    """The `max_tokens` a request is sent with: the caller's number, lifted to the thinking floor when thinking
+    is on, and never past the model's own maximum.
+
+    A caller still bounds the answer it wants through the prompt ("return only the JSON, at most 40 lines"); the
+    token budget is not the place to do it, because the thinking shares that budget.
+    """
+    asked = int(max_tokens)
+    if thinking:
+        asked = max(asked, thinking_min_tokens())
+    return min(asked, CLAUDE_MAX_TOKENS)
+
+
+def _thinking_used_it_all(provider: str, model: str, stop_reason, saw_thinking: bool) -> LLMError:
+    """The clear error for a call the thinking ate: never "the model returned nothing", never retried silently."""
+    return LLMError(
+        f"thinking used the whole token budget: {provider} ({model}) stopped with stop_reason={stop_reason or '?'}"
+        f" and returned no text" + (" after thinking blocks" if saw_thinking else "") +
+        f". Raise IDRIS_THINKING_MIN_TOKENS (now {thinking_min_tokens()}) or lower the effort; IDRIS did not retry "
+        f"the call.")
+
 
 def stall_s() -> float:
     """How long a design call may go without a byte before it is treated as a stalled connection."""
@@ -442,6 +480,7 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
     req = urllib.request.Request(url, json.dumps(body).encode(), {"Content-Type": "application/json", **headers})
     pieces: list = []
     block, thinking = None, []
+    saw_thinking, stop_reason = False, None
     try:
         with urllib.request.urlopen(req, timeout=stall) as r:
             for raw in r:
@@ -459,10 +498,17 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
                     kind = ev.get("type")
                     if kind == "content_block_start":
                         block = str((ev.get("content_block") or {}).get("type") or "")
+                        if block in ("thinking", "redacted_thinking"):
+                            saw_thinking = True
                     elif kind == "content_block_delta":
                         d = ev.get("delta") or {}
                         if block == "thinking" and d.get("type") == "thinking_delta":
                             thinking.append(str(d.get("thinking") or ""))
+                            saw_thinking = True
+                    elif kind == "message_delta":
+                        d = ev.get("delta") or {}
+                        if d.get("stop_reason"):
+                            stop_reason = d["stop_reason"]
                     elif kind == "content_block_stop":
                         if thinking:
                             _emit_thinking("".join(thinking))
@@ -478,6 +524,8 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
                        f"limit, so this is a connection problem, not a cut-off ({type(e).__name__})", stalled=True)
     text = "".join(pieces)
     if not text.strip():
+        if saw_thinking or stop_reason == "max_tokens":
+            raise _thinking_used_it_all(provider, model, stop_reason, saw_thinking)
         raise LLMError(f"empty answer from {provider} ({model}, streaming)")
     ai_budget.record(url, body, {"content": [{"type": "text", "text": text}]})
     _note(provider, model, "stream")
@@ -518,9 +566,9 @@ def _call_one(provider: str, model: str, system: str, user: str, max_tokens: int
         # parameters": on Claude 5 and later any non-default temperature is a 400 on every request, and from API
         # version 2026-10-21 any value at all is. IDRIS used to send temperature 0 next to thinking, which is
         # exactly the request the provider refused.
-        body = {"model": model, "max_tokens": min(int(max_tokens), CLAUDE_MAX_TOKENS),
-                "system": system, "messages": [{"role": "user", "content": user}]}
         th = _claude_thinking(thinking)
+        body = {"model": model, "max_tokens": _token_room(max_tokens, thinking),
+                "system": system, "messages": [{"role": "user", "content": user}]}
         if th:
             body["thinking"] = th
             oc = _claude_output_config(thinking)
@@ -531,7 +579,13 @@ def _call_one(provider: str, model: str, system: str, user: str, max_tokens: int
             return _claude_stream(base + "/v1/messages", headers, body, t, provider, model)
         d = _post_t(base + "/v1/messages", headers, body, timeout=t)
         _note(provider, model, d.get("stop_reason"))
-        return "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text")
+        blocks = d.get("content") or []
+        text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        if not text.strip():
+            saw_thinking = any(b.get("type") in ("thinking", "redacted_thinking") for b in blocks)
+            if saw_thinking or d.get("stop_reason") == "max_tokens":
+                raise _thinking_used_it_all(provider, model, d.get("stop_reason"), saw_thinking)
+        return text
     if provider == "gemini":
         base = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
         d = _gemini_post(f"{base}/v1beta/models/{model}:generateContent", key,
@@ -605,9 +659,9 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
                 content = [{"type": "image", "source": {"type": "base64", "media_type": im["mime"], "data": im["data"]}}
                            for im in images] + [{"type": "text", "text": text}]
                 # no temperature: the same sampling-parameter rule as _call_one (Claude 5+ rejects it)
-                body = {"model": model, "max_tokens": max_tokens, "system": system,
-                        "messages": [{"role": "user", "content": content}]}
                 th = _claude_thinking(thinking)
+                body = {"model": model, "max_tokens": _token_room(max_tokens, thinking), "system": system,
+                        "messages": [{"role": "user", "content": content}]}
                 oc = _claude_output_config(thinking)
                 if th:
                     body["thinking"] = th
@@ -615,7 +669,13 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
                     body["output_config"] = oc
                 d = _post_t(base + "/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"},
                           body, timeout=timeout)
-                return "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text"), model
+                blocks = d.get("content") or []
+                text_out = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+                if not text_out.strip():
+                    saw = any(b.get("type") in ("thinking", "redacted_thinking") for b in blocks)
+                    if saw or d.get("stop_reason") == "max_tokens":
+                        raise _thinking_used_it_all(provider, model, d.get("stop_reason"), saw)
+                return text_out, model
             if provider == "gemini":
                 base = os.environ.get("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
                 parts = [{"inline_data": {"mime_type": im["mime"], "data": im["data"]}} for im in images] + [{"text": text}]
