@@ -35,7 +35,7 @@ def _mods():
 
 def calls_ai(base: str) -> bool:
     """True when a module route can spend AI money: the caller rate limits it per IP first."""
-    if base in AI_POSTS:
+    if base in AI_POSTS or is_design_build(base):
         return True
     return any(base in tuple(getattr(m, "AI_POST_ROUTES", ())) for m in _mods())
 
@@ -50,6 +50,24 @@ def is_design_choice(base: str) -> bool:
     """True for /design/job/<id>/choose: rule A's show-and-choose stage ends there."""
     p = str(base or "").rstrip("/")
     return p.startswith("/design/job/") and p.endswith("/choose")
+
+
+def is_design_build(base: str) -> bool:
+    """True for /design/job/<id>/build: rule 10 builds only the variant the engineer picked."""
+    p = str(base or "").rstrip("/")
+    return p.startswith("/design/job/") and p.endswith("/build")
+
+
+def is_design_variants(base: str) -> bool:
+    """True for /design/job/<id>/variants: the count, while the Variants stage has not started."""
+    p = str(base or "").rstrip("/")
+    return p.startswith("/design/job/") and p.endswith("/variants")
+
+
+def is_design_stop(base: str) -> bool:
+    """True for /design/job/<id>/stop: rule 9's Stop, which keeps the variants already made."""
+    p = str(base or "").rstrip("/")
+    return p.startswith("/design/job/") and p.endswith("/stop")
 
 
 def is_assembly_review(base: str) -> bool:
@@ -72,7 +90,8 @@ def is_assembly_choice(base: str) -> bool:
 
 def known_post(base: str) -> bool:
     """True when one of the modules answers this POST path: main.py's route gate asks this first."""
-    if (is_design_feedback(base) or is_design_choice(base)
+    if (is_design_feedback(base) or is_design_choice(base) or is_design_build(base)
+            or is_design_variants(base) or is_design_stop(base)
             or is_assembly_review(base) or is_assembly_control(base) or is_assembly_choice(base)):
         return True
     for m in _mods():
@@ -99,6 +118,15 @@ def handle_post(base: str, params: dict):
     if is_design_choice(base):
         import design_job                  # rule A's show-and-choose stage
         return design_job.handle_choice(base, params)
+    if is_design_build(base):
+        import design_job                  # rule 10: build the picked variant only
+        return design_job.handle_build(base, params)
+    if is_design_variants(base):
+        import design_job                  # rule A: the count, before the Variants stage starts
+        return design_job.handle_variants(base, params)
+    if is_design_stop(base):
+        import design_job                  # rule 9: stop, and keep what is already made
+        return design_job.handle_stop(base, params)
     if is_assembly_review(base) or is_assembly_control(base) or is_assembly_choice(base):
         import assembly_ext                # the assembly job owns its review gate, its pause and its choice
         return assembly_ext.handle_post(base, params)

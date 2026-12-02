@@ -85,8 +85,15 @@ def test_the_pipeline_ends_at_show_and_choose(monkeypatch):
     assert res["stage"] == "show_and_choose"
     assert res["variants_per_part"] == 5
 
-    code, body = dj.choose("c1", {"variant": 2})
+    # stage 5 is previews now, so the choice builds the picked variant first: the build is injected here
+    def build_it(row, basis, read, request, index):
+        return {**row, "built": True, "ok": True, "rung": "features",
+                "cad": {"title": row["name"], "fidelity": "features", "numbers": [],
+                        "feature_tree": [{"id": "f1", "type": "sketch", "name": "Sketch on XY"}]}}
+
+    code, body = dj.choose("c1", {"variant": 2}, build_fn=build_it)
     assert code == 200 and body["variant"] == 2 and body["concept"]["name"] == "Shape 1"
+    assert body["built"] == "built" and body["row"]["rung"] == "features", body
     assert dj.status("c1")["chosen"]["variant"] == 2, "the choice is kept, so a later message can build it"
 
     assert dj.choose("c1", {"variant": 9})[0] == 400
@@ -110,9 +117,18 @@ def test_the_choice_route_is_registered_and_dispatches(monkeypatch):
                         lambda message, concepts, provider=None, reply_language=None, deadline=None: {
                             "ok": True, "cad": {"title": "a"}, "read_by": "fake", "requested": 1, "written": 1,
                             "answer": "", "concepts": [_concept("a")]})
+    # the route builds the picked preview before it selects it; the ladder is injected, not a provider
+    import design_flow
+
+    def build_variant(row, basis, read_out, request, provider=None, **kw):
+        return {**row, "built": True, "ok": True, "rung": "features",
+                "cad": {"title": row["name"], "fidelity": "features", "numbers": [],
+                        "feature_tree": [{"id": "f1", "type": "sketch", "name": "Sketch on XY"}]}}
+
+    monkeypatch.setattr(design_flow, "build_variant", build_variant)
     dj._STORE.clear()
     dj.run("bracket", concept_count=3, job_id="r1")
     assert http_ext.known_post("/design/job/r1/choose") is True
     code, body = http_ext.handle_post("/design/job/r1/choose", {"variant": 1})
-    assert code == 200 and body["success"] is True
+    assert code == 200 and body["success"] is True and body["row"]["rung"] == "features", body
     dj._STORE.clear()
