@@ -8,9 +8,11 @@ import llm
 
 # ---------------------------------------------------------------- the thinking request
 def test_adaptive_thinking_with_effort_and_never_a_token_budget():
-    assert llm._claude_thinking("high") == {"type": "adaptive", "effort": "high"}
-    assert llm._claude_thinking(None) is None
-    assert "budget_tokens" not in llm._claude_thinking("high")
+    th = llm._claude_thinking("high")
+    assert th == {"type": "adaptive", "display": "summarized"}
+    assert llm._claude_output_config("high") == {"effort": "high"}     # effort lives at the top level, not in thinking
+    assert llm._claude_thinking(None) is None and llm._claude_output_config(None) is None
+    assert "budget_tokens" not in th and "effort" not in th
 
 
 def test_a_design_call_streams_with_thinking_and_the_model_maximum(monkeypatch):
@@ -26,7 +28,10 @@ def test_a_design_call_streams_with_thinking_and_the_model_maximum(monkeypatch):
     out = llm._call_one("claude", "claude-sonnet-5-5", "system", "user", 200000, 0, "high")
     assert out == "the code"
     assert seen["stream"] is True
-    assert seen["thinking"] == {"type": "adaptive", "effort": "high"}
+    assert seen["thinking"] == {"type": "adaptive", "display": "summarized"}
+    assert seen["output_config"] == {"effort": "high"}
+    assert "effort" not in seen["thinking"]
+    assert "temperature" not in seen                     # any temperature next to thinking is a 400
     assert seen["max_tokens"] == llm.CLAUDE_MAX_TOKENS == 128000      # capped at the model's maximum
     assert seen["stall"] == llm.stall_s()                             # silence, not a total limit
 

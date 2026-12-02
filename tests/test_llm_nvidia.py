@@ -1,3 +1,5 @@
+import pytest
+
 import llm
 
 
@@ -32,12 +34,15 @@ def test_ping_ok(monkeypatch):
     assert r["ok"] and all(m["ok"] for m in r["models"])
 
 
-def test_model_that_refuses_temperature_is_called_again_without_it(monkeypatch):
-    """v0.31.2: claude-haiku-5-5 answers HTTP 400 '`temperature` is deprecated for this model'."""
+def test_a_model_that_refuses_temperature_is_never_sent_one(monkeypatch):
+    """v0.31.2: claude-haiku-5-5 answers HTTP 400 '`temperature` is deprecated for this model'.
+
+    Since 1 Dec 2026 no sampling parameter is sent at all (Claude 5+ rejects any value), so the refusal cannot
+    happen and a request that is still refused with a 400 is reported at once instead of being retried.
+    """
     import llm
     sent = []
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
-    llm._NO_TEMPERATURE.discard("claude-test")
 
     def post(url, headers, body, timeout=25.0):
         sent.append(dict(body))
@@ -46,7 +51,12 @@ def test_model_that_refuses_temperature_is_called_again_without_it(monkeypatch):
         return {"content": [{"type": "text", "text": "{}"}]}
     monkeypatch.setattr(llm, "_post", post)
     assert llm._call_one("claude", "claude-test", "s", "u", 100) == "{}"
-    assert ["temperature" in b for b in sent] == [True, False]
-    llm._call_one("claude", "claude-test", "s", "u", 100)            # remembered: no wasted first call
-    assert ["temperature" in b for b in sent] == [True, False, False]
-    llm._NO_TEMPERATURE.discard("claude-test")
+    assert ["temperature" in b for b in sent] == [False]
+
+    def refuse(url, headers, body, timeout=25.0):
+        sent.append(dict(body))
+        raise llm.LLMError("provider returned HTTP 400: unknown field", http=400)
+    monkeypatch.setattr(llm, "_post", refuse)
+    with pytest.raises(llm.LLMError):
+        llm._call_one("claude", "claude-test", "s", "u", 100)
+    assert len(sent) == 2                                             # the 400 was not retried

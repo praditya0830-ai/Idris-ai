@@ -179,7 +179,11 @@ def test_provider_answer_and_headers(api, prov, key_hdr):
     assert "k-" not in json.dumps(ans[2]) and "k-" not in ans[0]
     temp = ans[2].get("temperature", ans[2].get("generationConfig", {}).get("temperature"))
     assert "language layer" in json.dumps(ans[2]), "the system prompt is missing"
-    assert temp == 0
+    if prov == "claude":
+        # no sampling parameter next to thinking: Claude 5 and later reject any temperature with a 400
+        assert "temperature" not in ans[2] and "temperature" not in ans[2].get("generationConfig", {})
+    else:
+        assert temp == 0
 
 
 def test_out_of_range_and_junk_values_are_dropped(api):
