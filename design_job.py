@@ -324,7 +324,55 @@ def handle_feedback(base: str, params: dict):
                            params.get("review_images"), params.get("part_check"), params.get("cad_hash"))
 
 
-_BUILDS: dict = {}                       # (job_id, variant) -> "building" | "done" | "failed"
+_BUILDS: dict = {}                       # (job_id, variant) -> "building" | "round n · retrying" | loop status
+
+
+def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=None) -> dict:
+    """Rule 11 behind the build: measure and check the variant on the server kernel, and only then call it done.
+
+    -> the variant row with `status`, `exportable` and `work_loop`. A variant whose geometry built but whose checks
+    are red (or were never measured because no kernel is configured) is never `done`: it is `not_finished` or
+    `not_checked`, with the reason, and the preview and geometry are kept so the engineer can see what happened.
+    """
+    if not got.get("built"):
+        return got
+    try:
+        import design_loop
+    except ImportError:                     # an older build without the loop still returns the built variant
+        return got
+    cad = got.get("cad") if isinstance(got.get("cad"), dict) else {}
+    steps = [s for s in (cad.get("feature_tree") or []) if isinstance(s, dict)]
+    if not steps:
+        return got
+    if key is not None:
+        with _LOCK:
+            _BUILDS[key] = "building"
+    # a worker that is still waking up (Cloud Run with `--min-instances 0`) is a cold start, not a failure
+    if feed is not None and design_loop.kernel_status().get("state") != "ok":
+        feed.add("variants", "note", "Starting the CAD kernel…",
+                 "the server kernel is waking up (cold start); the first round waits for it, and the number it "
+                 "reports is still measured, never guessed", variant=index + 1)
+    if feed is not None:
+        feed.add("variants", "build", f"Variant {index + 1}: checking it against every given number",
+                 "the work loop runs on the server kernel, round by round", variant=index + 1)
+
+    def each(entry):
+        if key is None:
+            return
+        with _LOCK:
+            _BUILDS[key] = f"round {entry.get('n')} · retrying"
+
+    report = design_loop.run_variant(brief=brief, steps=steps, feed=feed, variant=index + 1, on_round=each)
+    state = design_loop.apply(report)
+    out = {**got, "status": state["status"], "exportable": state["exportable"],
+           "work_loop": {**state, "checks": report.get("checks"), "red": report.get("red"),
+                         "changed_from_given": report.get("changed_from_given"),
+                         "steps": report.get("steps"), "history": report.get("history")}}
+    if feed is not None:
+        feed.add("variants", "pass" if state["status"] == "done" else "check",
+                 f"Variant {index + 1}: {state['label']}", str(state.get("message") or "")[:400],
+                 variant=index + 1, round=state.get("round"))
+    return out
 
 
 def _variant_index(params: dict, count: int):
@@ -390,6 +438,10 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
         except Exception as e:                  # the preview stays; the reason goes next to it
             got = {**row, "built": False, "ok": False, "error": f"{type(e).__name__}: {e}"[:300]}
         got["preview"] = row.get("preview")     # a failed build never loses its picture
+        # Rule 11 (Bagian 3 of 3 Dec 2026): the build runs the work loop, so a variant is never shown as done
+        # before it has been measured and checked. `building` -> `round n · retrying` -> `done` | not_finished |
+        # not_checked; every round goes into the activity feed.
+        got = _run_work_loop(job_id, index, got, str((result.get("read") or {}).get("request") or ""), feed, key)
         with _LOCK:
             result["variants"][index - 1] = got
             # the Studio reads `concepts`; a build must show up there too, or the card it just built still looks
@@ -400,11 +452,12 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
                 built_row = {k: got.get(k) for k in (
                     "ok", "rung", "cad", "features", "feature_count", "ai_code_step", "error", "read_by",
                     "built", "preview", "dfm", "measure", "strength", "checks", "visual_check",
-                    "visual_note", "build", "spec")}
+                    "visual_note", "build", "spec", "status", "exportable", "work_loop")}
                 concepts[index - 1] = {**concepts[index - 1], **keep, **built_row}
             result["built"] = len([v for v in result["variants"] if v.get("built")])
             box["result"] = result
-            _BUILDS[key] = "done" if got.get("built") else "failed"
+            loop_status = (got.get("work_loop") or {}).get("status")
+            _BUILDS[key] = str(loop_status or ("done" if got.get("built") else "failed"))
         return got
 
     if not wait:

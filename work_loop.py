@@ -33,6 +33,8 @@ GROW = "grow_feature"
 CHANGE_GIVEN = "change_given"
 FIX_VISUAL = "fix_visual"
 SIMPLIFY = "simplify_shape"
+RE_RECIPE = "re_recipe"          # Claude rewrites the recipe (a different way, not a different number)
+AI_TRIES = 2                     # how often a rejected recipe is asked for again before the round falls back
 
 # what each remedy does, in the words the engineer reads
 REMEDY_TEXT = {
@@ -43,6 +45,7 @@ REMEDY_TEXT = {
     CHANGE_GIVEN: "widen {what} to {new:g} mm, the smallest change that makes the part buildable",
     FIX_VISUAL: "fix what the visual check found: {what}",
     SIMPLIFY: "simplify the part around {what}",
+    RE_RECIPE: "a different approach: {what}",
 }
 
 
@@ -109,13 +112,59 @@ def choose_remedy(round_no: int, verdict: dict, visual: dict | None = None, buil
     return base
 
 
+def _needs_new_approach(fixed: dict, build_error, visual, ai_used: bool) -> bool:
+    """Is the cheap rule remedy not enough, so this round has to change the way rather than the number?
+
+    The rule remedy stays the first cheap step (`SHRINK`/`GROW`/`CHANGE_GIVEN`). A build that failed, a remedy the
+    loop already tried, and a visual defect are the cases a number cannot fix: those rounds ask Claude for a recipe.
+    """
+    if ai_used or build_error:
+        return True
+    if (fixed or {}).get("repeat_of"):
+        return True
+    return (fixed or {}).get("kind") in (FIX_VISUAL, SIMPLIFY)
+
+
+def _ask_recipe(re_recipe, brief, verdict, history, measured, build_error, visual, tried, tries) -> tuple:
+    """Ask for a new recipe until one is usable and unlike every recipe already tried. -> (remedy or None, rejected)."""
+    import work_loop_ai
+    rejected = []
+    hashes = {t.get("hash") for t in tried if t.get("hash")}
+    for _ in range(max(1, int(tries or AI_TRIES))):
+        note = None
+        if rejected:
+            note = ("Your previous answer was rejected: " + str(rejected[-1].get("why") or "it was not usable")
+                    + ". Change the approach; do not return the same recipe again.")
+        try:
+            got = re_recipe({"brief": brief, "checks": (verdict or {}).get("checks"), "history": history,
+                             "measured": measured, "build_error": build_error, "visual": visual,
+                             "tried": list(tried), "note": note}) or {}
+        except Exception as e:
+            rejected.append({"why": f"{type(e).__name__}: {str(e)[:160]}"})
+            continue
+        if not isinstance(got, dict) or got.get("state") != "ok" or not isinstance(got.get("steps"), list) \
+                or not got["steps"]:
+            rejected.append({"why": str((got or {}).get("error") or "the model returned no recipe")[:200]})
+            continue
+        h = str(got.get("hash") or work_loop_ai.hash_steps(got["steps"]))
+        if h in hashes:
+            rejected.append({"why": "the recipe repeats one that was already tried", "hash": h})
+            continue
+        return ({"kind": RE_RECIPE, "apply": {}, "round": None, "steps": got["steps"], "recipe_hash": h,
+                 "what": "a different approach: " + (str(got.get("approach") or "a rewritten recipe")[:200]),
+                 "model": got.get("model")}, rejected)
+    return None, rejected
+
+
 def run(brief: str, build, checks=None, vision=None, max_rounds: int = MAX_ROUNDS,
-        continue_url: str | None = None, on_round=None) -> dict:
+        continue_url: str | None = None, on_round=None, re_recipe=None, ai_tries: int = AI_TRIES) -> dict:
     """Loop until every given number holds. -> the report the engineer sees.
 
     `build(round_no, remedy) -> {"state": "ok"|"failed", "measured": {...}, "error": ...}`; `measured` is the CAD
     worker's answer (or the Studio's, in the same shape). `vision(measured, build_result)` is optional and returns
-    `{"ok": bool, "reason": str}`.
+    `{"ok": bool, "reason": str}`. `re_recipe(context) -> {"state": "ok", "steps": [...], "hash": ...,
+    "approach": ...}` is optional (Claude, through `work_loop_ai.ask`): when the rule remedy cannot make it green,
+    the round asks for a recipe that takes a different approach, and a repeated recipe is rejected and asked again.
     """
     brief = str(brief or "")
     checks = list(checks if checks is not None else given_checks.checks_from_brief(brief))
@@ -131,6 +180,11 @@ def run(brief: str, build, checks=None, vision=None, max_rounds: int = MAX_ROUND
     remedy = None
     last = None
     unknown_tries = 0
+    tried_ai: list = []
+    rejected_all: list = []
+    ai_used = False
+    built_steps = None
+    last_measured = None
     for n in range(1, max_rounds + 1):
         try:
             built = build(n, remedy) or {}
@@ -150,6 +204,9 @@ def run(brief: str, build, checks=None, vision=None, max_rounds: int = MAX_ROUND
                     "message": ("Not checked: " + str(build_error) + ". Nothing measured this part, so nothing "
                                 "is claimed about its sizes.")}
         verdict = given_checks.run(checks, measured)
+        last_measured = measured
+        if isinstance(built.get("steps"), list) and built["steps"]:
+            built_steps = built["steps"]
         visual = None
         if vision is not None and not build_error:
             try:
@@ -157,7 +214,7 @@ def run(brief: str, build, checks=None, vision=None, max_rounds: int = MAX_ROUND
             except Exception as e:
                 visual = {"ok": False, "reason": f"the visual check could not run ({type(e).__name__}: {e})"}
         entry = {"n": n, "remedy": remedy, "built": {k: v for k, v in built.items() if k != "measured"},
-                 "checks": verdict, "visual": visual}
+                 "checks": verdict, "visual": visual, "steps": built_steps}
         history.append(entry)
         if on_round is not None:
             try:
@@ -173,6 +230,7 @@ def run(brief: str, build, checks=None, vision=None, max_rounds: int = MAX_ROUND
             return {
                 "status": "done", "rounds": n, "max_rounds": max_rounds, "history": history, "red": [],
                 "changed_from_given": changed, "checks": verdict, "continue_url": None,
+                "steps": built_steps, "rejected": rejected_all,
                 "message": f"All {len(checks)} given number(s) held on round {n}.",
             }
         if build_error is None and not _red(verdict) and verdict.get("unmeasured") and not green_checks:
@@ -188,16 +246,39 @@ def run(brief: str, build, checks=None, vision=None, max_rounds: int = MAX_ROUND
         elif not build_error:
             unknown_tries = 0
         remedy = choose_remedy(n + 1, verdict, visual, build_error, used)
+        if re_recipe is not None and _needs_new_approach(remedy, build_error, visual, ai_used):
+            ai, rejected = _ask_recipe(re_recipe, brief, verdict, history, last_measured, build_error, visual,
+                                       tried_ai, ai_tries)
+            rejected_all.extend({**r, "round": n + 1} for r in rejected)
+            if ai is not None:
+                ai["round"] = n + 1
+                ai_used = True
+                tried_ai.append({"hash": ai.get("recipe_hash"), "approach": ai.get("what"),
+                                 "round": n + 1})
+                remedy = ai
+            elif rejected:
+                # no usable new recipe: the round says so instead of pretending a rule change is a new way
+                remedy = {**remedy, "what": remedy.get("what", "") + " (no new recipe came back from the model: "
+                          + str(rejected[-1].get("why") or "rejected")[:120] + ")",
+                          "rejected": [r.get("why") for r in rejected]}
         if n == max_rounds:
             break
     red = _red(last or {}) + _unknown(last or {})
     return {
         "status": "not_finished", "rounds": max_rounds, "max_rounds": max_rounds, "history": history,
         "red": red, "changed_from_given": changed, "checks": last, "continue_url": continue_url,
+        "steps": built_steps, "rejected": rejected_all,
         "message": (f"Not finished after {max_rounds} rounds (the safety limit, not a time limit). "
                     + given_checks.summary(last or {})
                     + " Continue working to take it further; nothing is shown as done."),
     }
+
+
+def next_steps(steps, remedy) -> list:
+    """The recipe the next round builds: Claude's new recipe when there is one, else this round's numbers changed."""
+    if isinstance((remedy or {}).get("steps"), list) and remedy["steps"]:
+        return [dict(s) if isinstance(s, dict) else s for s in remedy["steps"]]
+    return apply_override(steps, remedy)
 
 
 def apply_override(steps, remedy) -> list:

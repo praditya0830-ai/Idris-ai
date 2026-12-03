@@ -78,8 +78,10 @@ def review(cad: dict, brief: str, concept: dict, renders, provider=None) -> dict
         try:
             # rule 8 (2 Dec 2026): a design call has no total limit, only the stall watchdog. The 90 s this used
             # to take was the per-call design limit the rules delete, and a slow vision model was cut off by it.
+            # rule 11 (3 Dec 2026): the visual check gets room for its thinking pass - at least 16k tokens, effort
+            # `medium`, and still no total time limit (0 = the design call of rule 8)
             text, model = llm.call_vision(provider or (llm.provider_order() or [None])[0], SYSTEM, prompt,
-                                          imgs, 800, 0, thinking="medium")
+                                          imgs, 16000, 0, thinking="medium")
         except TypeError as e:              # a build older than the effort parameter: the call still runs
             if "thinking" not in str(e):
                 raise

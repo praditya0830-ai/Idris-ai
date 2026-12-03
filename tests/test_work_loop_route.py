@@ -6,8 +6,14 @@ import work_loop_ext
 
 BRIEF = ("nozzle, throat diameter 22 mm at 96 mm from the inlet, exit diameter 50 mm at 180 mm from the inlet, "
          "wall thickness 3 mm, overall length 180 mm")
-STEPS = [{"id": 1, "type": "sketch", "p": {"points": [[10, 0], [20, 0]]}},
-         {"id": 2, "type": "revolve", "p": {}}]
+# the Studio's feature vocabulary, as the route receives it: a revolved wall profile (four corners, so the
+# kernel has a closed profile), translated by `cad_steps` into the worker's own steps before it is built
+STEPS = [{"id": 1, "type": "sketch", "p": {"prof": "ents", "plane": "XZ",
+                                            "ents": [{"t": "line", "a": [31, 0], "b": [31, 180]},
+                                                     {"t": "line", "a": [31, 180], "b": [34, 180]},
+                                                     {"t": "line", "a": [34, 180], "b": [34, 0]},
+                                                     {"t": "line", "a": [34, 0], "b": [31, 0]}]}},
+         {"id": 2, "type": "revolve", "p": {"axis": [0, 0, 1], "angle": 360}}]
 
 
 def answer(throat=22.0, exit_d=50.0, wall=3.0, length=180.0):
