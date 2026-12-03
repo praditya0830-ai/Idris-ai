@@ -211,6 +211,11 @@ def looks_like_object_request(message: str, has_gearbox: bool = False) -> bool:
         return False
     if noun:
         return True
+    # a power and a speed with no object named is a gearbox requirement ("design 3 kW 3000 rpm"), not a part: the
+    # gearbox door reads power, ratio and speeds. Reading it as a free-form object request built a random part
+    # for a gearbox brief (the test at the bottom of this file caught it on main, 3 Dec 2026)
+    if re.search(r"(?<!\w)\d+(?:[.,]\d+)?\s*(?:kw|w|hp)(?!\w)", m) and re.search(r"(?<!\w)\d+(?:[.,]\d+)?\s*rpm", m):
+        return False
     # "buatkan aku design X": a design verb with no gearbox words is a free-form object request,
     # but "buat lebih ringan" / "make it stronger" edits the current design
     if re.search(r"(?<!\w)(lebih|kurang|more|less|change|ubah|ganti|naikkan|turunkan|tambah|kurangi|it|itu|ini)(?!\w)", m):

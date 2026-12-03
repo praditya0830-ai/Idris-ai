@@ -75,11 +75,15 @@ def test_main_uses_the_router_before_the_keyword_rules():
     chat = src[src.index('if base == "/chat":'):]
     # the AI router is asked first; the keyword rules only answer once it has nothing usable to say
     assert chat.index("cad_router.route(") < chat.index("plib.match_sentence(msg)") < chat.index("self._chat_cad(msg, ctx")
-    # a follow-up or a repair (pending_cad, cad_error, current_cad) never goes through the router, and neither
-    # does a message the bench already computed: the guard sits between `routed = None` and the router call
+    # Only an OPEN GEARBOX or a repair keeps its track without a new reading (rule 1, Arya 1 Dec 2026). A bench
+    # finding a number ("3 kN", "AGMA 2001") is no longer a reason to skip the reader: the guard between
+    # `routed = None` and the router call names gear_ctx and cad_ctx, and `eng_ctx` only stops the product
+    # fallback that runs after the reader came back with nothing. This test used to assert the older guard
+    # `not (gear_ctx or cad_ctx or eng_ctx)` here, which was the rule-1 bug the design door kept hitting.
     guard = chat[chat.index("routed = None"):chat.index("cad_router.route(")]
-    assert "if not (gear_ctx or cad_ctx or eng_ctx):" in guard
-    assert "gear_ctx" in guard and "cad_ctx" in guard and "eng_ctx" in guard
+    assert "if not (gear_ctx or cad_ctx):" in guard
+    assert "gear_ctx" in guard and "cad_ctx" in guard
+    assert "if not routed and not (gear_ctx or cad_ctx or eng_ctx):" in chat
 
 
 def test_free_design_brings_three_concepts_without_numbers(monkeypatch):
