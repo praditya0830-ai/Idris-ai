@@ -61,7 +61,8 @@ jobs:
     # branch that carries only part of it is red by design (the reds live on main).
     #
     # Serial, measured both here and on the runner:
-    #   * whole suite on a GitHub runner: 5 min 29 s (run 47113985460), well inside the 15 minute limit;
+    #   * whole suite on a GitHub runner: 5 min 29 s and 9 min 6 s on two runs (47113985460, 47115426912), both
+    #     inside the 15 minute limit;
     #   * whole suite on a 4 vCPU machine: 9 min 42 s, 0 failed (1407 passed, 11 skipped);
     #   * parallel was tried first and is worse: `-n auto --maxprocesses 4` ran past 15 minutes and was cancelled at
     #     93% (run 144247414195), and with 4 workers on a loaded machine two real-time tests fail under contention
