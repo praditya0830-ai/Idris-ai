@@ -259,7 +259,9 @@ def _open_design(ctx) -> dict:
 def _open_text(ctx) -> str:
     """The words that name the open part, from whatever the Studio sent about it."""
     blk = _open_design(ctx)
-    return " ".join(str(blk.get(k) or "") for k in ("request", "title", "object", "name"))
+    # stripped: joining three empty fields gives "  ", which is truthy, and that whitespace made every context look
+    # like an open design (a sentence naming any object then counted as a new brief and started a job).
+    return " ".join(str(blk.get(k) or "") for k in ("request", "title", "object", "name")).strip()
 
 
 def _objects_named(text: str) -> set:
@@ -305,12 +307,15 @@ def _new_design_message(message: str, ctx) -> bool:
     named = _objects_named(msg)
     open_named = _objects_named(open_text)
     looks = cad_codegen.looks_like_object_request(msg) or looks_like_part_request(msg)
-    if named and looks and not (named & open_named):
-        return True
     verb = any(re.search(rf"(?<!\w){re.escape(v)}(?!\w)", msg.lower()) for v in
                ("design", "desain", "rancang", "rancangkan", "buatkan", "bikin", "create"))
-    size = re.search(r"\d+(?:[.,]\d+)?\s*(?:mm|cm|m\b|inch)", msg.lower())
-    return bool(verb and size and looks)
+    # A design verb is required. "make the holes M10" is a change to the open part: it names a feature of that part
+    # (a hole), not a new one, and treating it as a brief started a second job for every edit (chat_trace caught it).
+    if not (verb and looks):
+        return False
+    if re.search(r"\d+(?:[.,]\d+)?\s*(?:mm|cm|m\b|inch)", msg.lower()):
+        return True                                   # a design verb and a size: a brief, not a change
+    return bool(named and not (named & open_named))    # no size: only a part the open one does not name
 
 
 def _concept_decision(routed, ctx, concept_count, message: str = "") -> str:
@@ -341,11 +346,20 @@ def _concept_decision(routed, ctx, concept_count, message: str = "") -> str:
         # without a sentence there is nothing to tell a new brief from a change; the open part keeps its door
         if not str(message or "").strip() and _open_design(ctx):
             return "cad"
+        # beside an open design, a sentence that is not a new brief is a change to that part: the edit door, exactly
+        # as before #74. The router reads every fresh sentence (that is this PR's point) but its route cannot tell an
+        # edit from a brief, so the fallback decides and only a real brief starts rule A's job.
+        if _open_design(ctx) and not _new_design_message(message, ctx):
+            return "cad"
         return "job"
     # The reader gave nothing usable (None = off, unreachable or an unreadable answer) or read "other". With no
     # sentence to read, the old contract stands (an open design is an edit). With a sentence, the fallback decides.
     if not str(message or "").strip():
         return "cad"
+    # nothing is open: the sentence the door already read as a design is rule A's brief, whatever the fallback rules
+    # say (the nozzle test's own path). Beside an open design only a real new brief is a job, as above.
+    if not _open_design(ctx):
+        return "job"
     if _new_design_message(message, ctx):
         return "job"
     return "cad"
