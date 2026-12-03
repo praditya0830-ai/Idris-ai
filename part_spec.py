@@ -275,6 +275,19 @@ def from_message(message: str, context: dict | None = None) -> dict:
         if not any(n.get("k") == row.get("k") for n in numbers):
             numbers.append(row)
 
+    # a pocket's plan size: rule 3's computed number, not a constant hidden inside the recipe. The pocket is inset
+    # by one wall thickness on each side (shop rule of thumb, not a standard), so it is written down here with its
+    # method and inputs, the engineer can type the size instead, and the feature template may use it.
+    if "pocket_depth_mm" in dims and {"length_mm", "width_mm", "thickness_mm"} <= set(dims):
+        for k, base in (("pocket_w_mm", "length_mm"), ("pocket_h_mm", "width_mm")):
+            v = _f(float(dims[base]) - 2 * float(dims["thickness_mm"]))
+            if v and v > 0 and not any(n.get("k") == k for n in numbers):
+                numbers.append({"k": k, "value": v, "unit": "mm", "source": "computed",
+                                "method": ("pocket is inset by one wall thickness on each side (shop rule of "
+                                           "thumb, not a standard); type the pocket size to change it"),
+                                "from": [base, "thickness_mm"]})
+                dims[k] = v
+
     if not dims:
         return {}
     tpl = hint
