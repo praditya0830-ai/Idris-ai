@@ -154,3 +154,34 @@ def test_the_prompt_carries_the_red_numbers_the_failure_the_findings_and_the_tri
     for needle in ("exit: given 50.0, measured 54.0", "the profile is not closed", "cuts the outer wall",
                    "shrink the exit", "abc", "different approach", "Tried"):
         assert needle in text, needle
+
+
+def test_a_rule_remedy_after_claudes_recipe_changes_claudes_recipe(monkeypatch):
+    """The round after Claude's must build Claude's recipe, not the one the engineer started from.
+
+    Found on a real worker run: the loop measured Claude's recipe, the visual check could not run, and the next
+    round took a rule remedy that rebuilt the first recipe — the loop went backwards to a shape it had already
+    rejected. The recipe in play is the last one the kernel built.
+    """
+    import cad_steps
+    import work_loop_ext
+
+    built = []
+
+    class Worker:
+        @staticmethod
+        def build(steps, sections=None, density=None):
+            built.append(steps)
+            return {"state": "ok", "measured": measured(throat=24.0)}
+
+    monkeypatch.setattr(work_loop_ext, "_worker", lambda: Worker)
+    build = work_loop_ext._build_with_worker(BASE, [], None)
+    build(1, None)
+    build(2, {"kind": w.RE_RECIPE, "steps": CHANNEL_MID_WALL})
+    build(3, {"kind": w.SHRINK, "apply": {"throat": 22.0}})
+
+    first = cad_steps.to_worker(BASE)["steps"]
+    rewritten = cad_steps.to_worker(CHANNEL_MID_WALL)["steps"]
+    assert built[0] == first
+    assert built[1] == rewritten
+    assert built[2] == rewritten, "the round after Claude's recipe fell back to the first recipe"

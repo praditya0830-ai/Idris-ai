@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import llm
 
-VIEWS = ("iso", "top", "side")
+# the three views the worker renders (GET /capabilities). "side" is not one of them: asking for it made every
+# visual check report "2 of 3 views supplied", so no design could ever be called done.
+VIEWS = ("iso", "top", "front")
 
 SYSTEM = ("You are a mechanical design reviewer looking at three views (iso, top, side) of one CAD part. "
           "Compare the part with the brief and the concept it came from. List only concrete, visible defects "
@@ -73,7 +75,7 @@ def review(cad: dict, brief: str, concept: dict, renders, provider=None) -> dict
               f"Concept: {str((concept or {}).get('name') or '')} — {str((concept or {}).get('idea') or '')[:300]}\n"
               f"Built part: {str(cad.get('title') or '')} ({str(cad.get('shape_class') or '')}), "
               f"{len(cad.get('feature_tree') or [])} feature step(s).\n"
-              "The three images are the iso, top and side views, in that order.")
+              "The three images are the iso, top and front views, in that order.")
     try:
         try:
             # rule 8 (2 Dec 2026): a design call has no total limit, only the stall watchdog. The 90 s this used

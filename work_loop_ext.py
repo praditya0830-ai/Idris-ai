@@ -52,11 +52,16 @@ def _provider_ready(provider=None) -> bool:
 
 
 def _build_with_worker(steps: list, checks: list, density: float | None):
-    """The loop's `build` callable: this round's recipe (rule remedy or Claude's) built and measured on the worker."""
+    """The loop's `build` callable: this round's recipe (rule remedy or Claude's) built and measured on the worker.
+
+    `current` is the recipe in play: a rule remedy changes the numbers of the recipe that was just built, so after
+    Claude rewrote the recipe the next round still builds Claude's recipe (it does not fall back to the first one).
+    """
     worker = _worker()
+    current = {"steps": list(steps)}
 
     def build(round_no, remedy):
-        this_round = work_loop.next_steps(steps, remedy)
+        this_round = work_loop.next_steps(current["steps"], remedy)
         sections = given_checks.sections_for(checks)
         try:
             wk = cad_steps.to_worker(this_round)
@@ -64,6 +69,8 @@ def _build_with_worker(steps: list, checks: list, density: float | None):
             return {"state": "failed", "error": str(e), "steps": this_round, "round": round_no}
         got = worker.build(wk["steps"], sections=sections, density=density)
         got = got if isinstance(got, dict) else {"state": "failed", "error": "the worker answered with no report"}
+        if (got.get("state") or "failed") == "ok":
+            current["steps"] = this_round            # the next round builds on what the kernel actually built
         return {"state": got.get("state", "failed"), "error": got.get("error") or got.get("reason"),
                 "measured": got, "steps": this_round, "round": round_no}
 

@@ -137,14 +137,18 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
                             "shown as it is, without a 'done'.")}
     sections = given_checks.sections_for(checks)
 
+    current = {"steps": list(steps)}                 # the recipe in play: a rule remedy changes the last recipe built
+
     def build(round_no, remedy):
-        this_round = work_loop.next_steps(steps, remedy)
+        this_round = work_loop.next_steps(current["steps"], remedy)
         try:
             wk = cad_steps.to_worker(this_round)
         except cad_steps.Unbuildable as e:
             return {"state": "failed", "error": str(e), "steps": this_round, "round": round_no}
         got = worker.build(wk["steps"], sections=sections, density=density)
         got = got if isinstance(got, dict) else {"state": "failed", "error": "the worker answered with no report"}
+        if (got.get("state") or "failed") == "ok":
+            current["steps"] = this_round            # the next round builds on what the kernel actually built
         return {"state": got.get("state") or "failed", "error": got.get("error") or got.get("reason"),
                 "measured": got, "steps": this_round, "round": round_no}
 

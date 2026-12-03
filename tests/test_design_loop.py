@@ -150,3 +150,16 @@ def test_the_build_says_the_kernel_is_starting_and_never_marks_a_variant_done_wi
 def test_the_checks_are_the_given_numbers_of_the_brief():
     checks = given_checks.checks_from_brief(BRIEF)
     assert [c["name"] for c in checks][:2] == ["throat", "exit"]
+
+
+def test_the_visual_check_asks_for_views_the_worker_renders():
+    """`side` is not a worker view, so every check reported "2 of 3 views supplied" and nothing could be done.
+
+    The worker lists iso, front, top and right in GET /capabilities; a view outside that list is an error, not a
+    picture, so the three the visual check asks for must be inside it.
+    """
+    import design_check
+
+    worker_views = {"iso", "front", "top", "right"}
+    assert set(design_check.VIEWS) <= worker_views, design_check.VIEWS
+    assert len(design_check.VIEWS) == 3
