@@ -1,7 +1,8 @@
 """Bagian 4: the eyes after a build — three views, one vision check, at most one repair round.
 
 Where the pictures come from: the CAD kernel runs in IDRIS Studio's browser, so the three renders (iso, top,
-side) are made there and sent with the build. This module never pretends to render a solid it does not have: with
+front) are made there and sent with the build. Those are the three views the server's kernel really renders
+(`GET /capabilities` on cad_worker/); asking for `side` made every check report "2 of 3 views supplied". This module never pretends to render a solid it does not have: with
 fewer than three views it answers `unavailable` with that reason, and nothing is marked as checked.
 
 What it does with them: one Claude vision call at effort `medium` that compares the part with the brief and the
@@ -18,7 +19,7 @@ import llm
 # visual check report "2 of 3 views supplied", so no design could ever be called done.
 VIEWS = ("iso", "top", "front")
 
-SYSTEM = ("You are a mechanical design reviewer looking at three views (iso, top, side) of one CAD part. "
+SYSTEM = ("You are a mechanical design reviewer looking at three views (iso, top, front) of one CAD part. "
           "Compare the part with the brief and the concept it came from. List only concrete, visible defects "
           "(a feature that is missing, a wall that does not meet another, a hole outside the material, a shape "
           "that contradicts the concept). Do not comment on style, and do not invent numbers. "
@@ -69,7 +70,7 @@ def review(cad: dict, brief: str, concept: dict, renders, provider=None) -> dict
         return {"state": "unavailable", "ok": None, "defects": [],
                 "reason": (f"no visual check: {len(imgs)} of 3 views were supplied (missing: {', '.join(missing)}). "
                            "The kernel that renders them runs in IDRIS Studio's browser."),
-                "views": [i["view"] for i in imgs], "source": "iso/top/side renders from the browser"}
+                "views": [i["view"] for i in imgs], "source": "iso/top/front renders from the browser"}
     cad = cad if isinstance(cad, dict) else {}
     prompt = (f"Brief: {str(brief or '')[:800]}\n"
               f"Concept: {str((concept or {}).get('name') or '')} — {str((concept or {}).get('idea') or '')[:300]}\n"
@@ -95,7 +96,7 @@ def review(cad: dict, brief: str, concept: dict, renders, provider=None) -> dict
                 "views": [i["view"] for i in imgs], "source": "vision check"}
     got = verdict(text)
     got.update({"views": [i["view"] for i in imgs], "model": model,
-                "source": f"vision check on iso/top/side ({model})"})
+                "source": f"vision check on iso/top/front ({model})"})
     return got
 
 

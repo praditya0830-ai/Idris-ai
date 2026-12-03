@@ -4,15 +4,17 @@ import design_feed
 import design_flow as flow
 
 
+# The three views the worker actually renders (`GET /capabilities` on cad_worker/): iso, top, front. The fixtures used
+# `side` until PR #79 asked for the worker's own views; a `side` render could never satisfy the check (rule 11).
 def _views(n=3):
     out = []
-    for i, view in enumerate(("iso", "top", "side")[:n]):
+    for i, view in enumerate(("iso", "top", "front")[:n]):
         out.append({"view": view, "mime": "image/png", "data": f"ZmFrZQ{i}"})
     return out
 
 
 def _finding(*defects):
-    return {"state": "running", "ok": not defects, "defects": list(defects), "views": ["iso", "top", "side"],
+    return {"state": "running", "ok": not defects, "defects": list(defects), "views": ["iso", "top", "front"],
             "source": "vision check (fixture)"}
 
 
@@ -24,7 +26,7 @@ def _cad(title="bracket"):
 def test_without_three_views_the_check_is_unavailable_and_says_why():
     got = design_check.review(_cad(), "bracket 100 mm", {"name": "A"}, _views(2))
     assert got["state"] == "unavailable" and got["ok"] is None
-    assert "side" in got["reason"] and "browser" in got["reason"]
+    assert "front" in got["reason"] and "browser" in got["reason"]      # the view the worker renders and this lacks
     assert got["defects"] == []
 
 
@@ -73,7 +75,7 @@ def test_a_clean_part_is_not_rebuilt():
 
 def test_a_reviewer_that_only_complains_without_a_defect_changes_nothing():
     calls = []
-    vague = {"state": "running", "ok": False, "defects": [], "views": ["iso", "top", "side"]}
+    vague = {"state": "running", "ok": False, "defects": [], "views": ["iso", "top", "front"]}
     got = design_check.check_and_repair(_cad(), "bracket", {"name": "A"}, _views(), vision_fn=lambda *a: vague,
                                        build_fn=lambda c: calls.append(c))
     assert calls == [] and "nothing was changed" in got["note"]
