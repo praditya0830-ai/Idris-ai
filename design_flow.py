@@ -56,8 +56,38 @@ _MATERIALS = (("stainless", "stainless"), ("stainless steel", "stainless"), ("al
 _PROCESSES = (("cnc", "cnc"), ("milling", "cnc"), ("milling", "cnc"), ("lathe", "cnc"), ("turning", "cnc"),
               ("sheet metal", "sheet"), ("sheet-metal", "sheet"), ("press brake", "sheet"),
               ("bending", "sheet"), ("laser cut", "sheet"), ("welding", "weld"), ("weld", "weld"),
-              ("laser powder", "sls"), ("lpbf", "sls"), ("sls", "sls"), ("3d print", "fdm"),
+              # Bagian 3 (4 Dec 2026): metal powder-bed fusion is its own process with its own limits. It used to be
+              # read as `sls`, so a LPBF nozzle was shown the SLS nylon wall, the weld fillet and the CNC corner
+              # radius - three limits that do not apply to it. The synonyms come before the generic "3d print" and
+              # "sls" rows on purpose: "laser powder bed fusion" contains neither, but "metal 3d print" does.
+              ("laser powder bed fusion", "lpbf"), ("powder bed fusion", "lpbf"), ("laser powder", "lpbf"),
+              ("lpbf", "lpbf"), ("slm", "lpbf"), ("dmls", "lpbf"), ("metal 3d print", "lpbf"),
+              ("metal am", "lpbf"), ("metal additive", "lpbf"), ("direct metal laser", "lpbf"),
+              ("sls", "sls"), ("selective laser sintering", "sls"), ("3d print", "fdm"),
               ("fdm", "fdm"), ("printed", "fdm"), ("casting", "cast"), ("cast", "cast"), ("cor", "cast"))
+
+# The limits a metal powder-bed fusion (LPBF / PBF-LB/M) part has, with where each one comes from (rule 4: research,
+# then an IDRIS table, then a named handbook - never a number typed from memory).
+#   overhang   iso.org/standard/72951.html (ISO/ASTM 52911-1:2019, design recommendations for PBF-LB/M); 45 deg is
+#              the usual self-supporting limit (Thomas' empirical guideline for 316L; NRC ML20351A217: "45 deg is
+#              commonly viewed as the maximum achievable overhang angle")
+#   powder     the same standard: a closed cavity needs powder removal holes, and a non-through channel's minimum
+#              section is set by depowdering (Ceccanti et al., IOP Conf. Ser. 1038 (2021) 012065)
+#   wall       physics/dfm_rules.py WALL_MIN_MM["lpbf"], whose own source is a vendor design guide, marked as one
+LPBF_LIMITS = (
+    {"process": "lpbf", "rule": "unsupported overhang needs support",
+     "values_mm": {"self_supporting_angle_deg": 45},
+     "source": ("ISO/ASTM 52911-1:2019, Additive manufacturing - Design - Part 1: Laser-based powder bed fusion of "
+                "metals (design recommendations, support structures). 45 deg is the usual self-supporting limit; "
+                "a down-facing surface below it needs support or a changed orientation."),
+     "source_status": dfm_rules.UNVERIFIED},
+    {"process": "lpbf", "rule": "powder evacuation for a closed cavity",
+     "values_mm": {},
+     "source": ("ISO/ASTM 52911-1:2019 (design recommendations, powder removal) and Ceccanti et al., IOP Conf. "
+                "Ser. Mater. Sci. Eng. 1038 (2021) 012065: every closed cavity needs powder exit holes, and a "
+                "non-through channel's smallest section is set by what can be depowdered."),
+     "source_status": dfm_rules.UNVERIFIED},
+)
 
 
 def _num(tok: str) -> float:
@@ -98,7 +128,12 @@ def read(request: str, context: dict | None = None) -> dict:
 
 
 def _limits_for(process: str | None) -> list:
-    """The minimum wall and weld limits the DFM table already carries, with the source and its status."""
+    """The limits of the process the brief names, with the source and its status. Never another process's limits.
+
+    Before Bagian 3 (4 Dec 2026) this always added the weld fillet and the CNC corner radius, whatever the part was
+    made by: the LPBF nozzle was told about a weld leg and a 3 mm cutter, and its own process was read as SLS. A
+    limit that does not apply to the process is not research, it is noise in a design stage.
+    """
     out = []
     key = str(process or "").lower()
     if key in dfm_rules.WALL_MIN_MM:
@@ -107,12 +142,16 @@ def _limits_for(process: str | None) -> list:
         out.append({"kind": "process", "process": key, "rule": "minimum wall",
                     "values_mm": dict(table), "source": str(src.get("text") or "")[:600],
                     "source_status": src.get("status")})
-    out.append({"kind": "process", "process": "weld", "rule": "minimum fillet leg by base-metal thickness",
-                "values_mm": {str(t): leg for t, leg in dfm_rules.WELD_MIN_FILLET_MM},
-                "source": dfm_rules.WELD_SOURCE, "source_status": dfm_rules.VERIFIED})
-    out.append({"kind": "process", "process": "cnc", "rule": "smallest inside corner radius",
-                "values_mm": {"radius": dfm_rules.INSIDE_CORNER_MIN_MM},
-                "source": dfm_rules.INSIDE_CORNER_SOURCE, "source_status": dfm_rules.UNVERIFIED})
+    if key == "lpbf":
+        out.extend({"kind": "process", **row} for row in LPBF_LIMITS)
+    if key == "weld":
+        out.append({"kind": "process", "process": "weld", "rule": "minimum fillet leg by base-metal thickness",
+                    "values_mm": {str(t): leg for t, leg in dfm_rules.WELD_MIN_FILLET_MM},
+                    "source": dfm_rules.WELD_SOURCE, "source_status": dfm_rules.VERIFIED})
+    if key == "cnc":
+        out.append({"kind": "process", "process": "cnc", "rule": "smallest inside corner radius",
+                    "values_mm": {"radius": dfm_rules.INSIDE_CORNER_MIN_MM},
+                    "source": dfm_rules.INSIDE_CORNER_SOURCE, "source_status": dfm_rules.UNVERIFIED})
     return out
 
 

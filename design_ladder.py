@@ -35,8 +35,13 @@ _WORDS = (
                "bending", "flat pattern", "hem", "jog", "emboss", "lance", "louvre", "louver", "forming tool",
                "lipat tepi", "tekuk")),
     ("frame", ("frame", "rangka", "truss", "chassis", "tube frame", "weldment", "weld frame")),
+    # Bagian 3 (4 Dec 2026): the nozzle test read "prismatic" - "no shape was named" - because none of these words
+    # was here, so a bell on a throat went to the plate templates. #75's fix never reached `shape_class_of`; this is
+    # the fallback only (the main class comes from the reader, Bagian 1), and it must know the shape by its names.
     ("revolve", ("shaft", "poros", "bushing", "bos", "pulley", "sleeve", "spacer", "collar", "flange disc",
-                 "turned part", "cylinder", "silinder", "tube", "tabung")),
+                 "turned part", "cylinder", "silinder", "tube", "tabung", "nozzle", "nosel", "nozel",
+                 "bell nozzle", "bell", "cone", "kerucut", "venturi", "throat", "funnel", "corong",
+                 "diffuser", "difuser")),
 )
 _NOT_CHECKED = ("strength (FEA): this path runs no analysis", "manufacturability (DFM): not run here",
                 "the fit of this part in its assembly: checked in the assembly step")
