@@ -11,3 +11,6 @@ generated/
 .env
 .env.*
 !.env.example
+
+# node dependencies (the CAD worker installs its own)
+node_modules/

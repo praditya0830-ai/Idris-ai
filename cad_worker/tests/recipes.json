@@ -1,0 +1,36 @@
+[
+  {
+    "name": "cube 50",
+    "steps": [
+      {"id": 1, "type": "sketch", "p": {"points": [[0, 0], [50, 0], [50, 50], [0, 50]], "closed": true}},
+      {"id": 2, "type": "push", "p": {"depth": 50}}
+    ],
+    "sections": {"mid": {"z": 25}},
+    "volume": 125000,
+    "tolerance": 125,
+    "wall": null
+  },
+  {
+    "name": "tube 40 od / 20 id x 30",
+    "steps": [
+      {"id": 1, "type": "sketch", "p": {"plane": "XZ", "points": [[10, 0], [20, 0], [20, 30], [10, 30]], "closed": true}},
+      {"id": 2, "type": "revolve", "p": {}}
+    ],
+    "sections": {"mid": {"z": 15}},
+    "volume": 28274.333882308139,
+    "tolerance": 30,
+    "wall": 10
+  },
+  {
+    "name": "cube 50 with a 10 mm hole",
+    "steps": [
+      {"id": 1, "type": "sketch", "p": {"points": [[0, 0], [50, 0], [50, 50], [0, 50]], "closed": true}},
+      {"id": 2, "type": "push", "p": {"depth": 50}},
+      {"id": 3, "type": "hole", "p": {"d": 10, "at": [25, 25], "thru": true}}
+    ],
+    "sections": {"mid": {"z": 25}},
+    "volume": 121073.00440846295,
+    "tolerance": 300,
+    "inner_diameter": 10
+  }
+]

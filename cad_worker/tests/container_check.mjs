@@ -1,0 +1,54 @@
+/* Post the three recipes to a running container and check the numbers it answers with.
+ *
+ *   node tests/container_check.mjs http://127.0.0.1:8080 dev
+ *
+ * No dependencies: `node:fs` and `fetch`, so the host runner does not need the image's node_modules.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const base = (process.argv[2] || "http://127.0.0.1:8080").replace(/\/+$/, "");
+const token = process.argv[3] || "";
+const recipes = JSON.parse(fs.readFileSync(path.join(here, "recipes.json"), "utf8"));
+
+const headers = { "content-type": "application/json" };
+if (token) headers["x-idris-token"] = token;
+
+function fail(msg) {
+  console.error(`FAIL: ${msg}`);
+  process.exitCode = 1;
+}
+
+const health = await fetch(base + "/health", { headers });
+const h = await health.json();
+if (!h.ok || h.kernel !== "ready") fail(`health: ${JSON.stringify(h)}`);
+else console.log(`health ok: kernel ${h.kernel} · ${h.kernel_name} · commit ${h.commit} · ${h.kernel_wasm_bytes} bytes of wasm`);
+
+const caps = await fetch(base + "/capabilities", { headers }).then((r) => r.json());
+if (!caps.build?.steps?.includes("revolve")) fail(`capabilities: ${JSON.stringify(caps).slice(0, 200)}`);
+
+for (const r of recipes) {
+  const t0 = Date.now();
+  const res = await fetch(base + "/build", {
+    method: "POST", headers,
+    body: JSON.stringify({ steps: r.steps, measure: { sections: r.sections }, render: ["iso"] }),
+  });
+  const body = await res.json();
+  if (res.status !== 200) { fail(`${r.name}: HTTP ${res.status} ${body.error}`); continue; }
+  const dv = Math.abs(body.volume - r.volume);
+  if (dv > r.tolerance) fail(`${r.name}: volume ${body.volume}, expected ${r.volume} ± ${r.tolerance}`);
+  const sec = body.sections && body.sections[Object.keys(r.sections)[0]];
+  if (!sec || sec.state !== "measured") fail(`${r.name}: no measured section`);
+  if (r.wall != null && (!sec.wall || Math.abs(sec.wall.value - r.wall) > 0.5)) fail(`${r.name}: wall ${JSON.stringify(sec.wall)}, expected ${r.wall}`);
+  if (r.inner_diameter != null && Math.abs(sec.inner_diameter.value - r.inner_diameter) > 0.5) fail(`${r.name}: inner ${sec.inner_diameter.value}, expected ${r.inner_diameter}`);
+  if (!body.png || !body.png.iso) fail(`${r.name}: no iso png`);
+  else if (Buffer.from(body.png.iso, "base64").subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") fail(`${r.name}: the iso render is not a PNG`);
+  console.log(`ok ${r.name}: ${body.volume.toFixed(3)} mm3, section ${sec.outer_diameter.value.toFixed(2)} mm, ${Date.now() - t0} ms`);
+}
+
+const step = await fetch(base + "/step", { method: "POST", headers, body: JSON.stringify({ steps: recipes[0].steps }) }).then((r) => r.json());
+if (!step.ok || !Buffer.from(step.base64, "base64").toString("utf8").includes("ISO-10303-21")) fail("no STEP file");
+
+if (!process.exitCode) console.log("container check: all three recipes, their measurements, a render and a STEP file");

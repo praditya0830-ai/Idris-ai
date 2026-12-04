@@ -101,6 +101,15 @@ def _occt_status():
         return {"available": False, "error": f"{type(e).__name__}: {e}"}
 
 
+def _cad_worker_status():
+    """Is the kernel on the server reachable (cad_worker/)? 2 s, so a down worker never hangs /health."""
+    try:
+        import cad_worker_client
+        return cad_worker_client.status(timeout=2.0)
+    except Exception as e:      # never break /health
+        return {"state": "failed", "reason": f"{type(e).__name__}: {e}"}
+
+
 def _requirements_from(params):
     return Requirements(
         power_kw=float(params["power_kw"]),
@@ -539,6 +548,7 @@ class Handler(BaseHTTPRequestHandler):
                 "commit": running_commit(),      # the deploy check: which commit is really running
                 "ace_solvers": "ok" if not ACE_IMPORT_ERROR else f"failed to load: {ACE_IMPORT_ERROR}",
                 "occt": _occt_status(),
+                "cad_worker": _cad_worker_status(),
             })
             return
         if self.path.split("?")[0].rstrip("/") == "/ai/usage":

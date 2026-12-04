@@ -1,0 +1,19 @@
+{
+  "name": "idris-cad-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "IDRIS CAD worker: the same replicad/OpenCascade kernel the Studio runs, on the server, so a build and its measurements happen where the solver and the design check can see them.",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/worker.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "replicad": "1.2.1",
+    "replicad-opencascadejs": "1.2.1"
+  }
+}
