@@ -16,11 +16,87 @@ from __future__ import annotations
 
 import os
 import re
+import threading
+import time
 
 import llm
 from physics import parts_library as plib
 
 ROUTES = ("library", "primitive", "gearbox", "assembly", "free_design", "other", "brief")
+
+# --------------------------------------------------------------------------- one call, one answer, said honestly
+# The 4 Dec 2026 nozzle test: `concepts_for` borrowed the routing call - 450 tokens, the 12 s router timeout, and
+# `except Exception: return None`. The five concepts plus the design basis did not fit in 450 tokens, so the answer
+# was cut off, `extract_json` failed, `route()` returned None and the job finished in 10 s with 0 previews and not
+# one line saying why. The token budget and the timeout now belong to the work each call does:
+#
+#   route      the route name and a short brief: a complete JSON object fits in a few thousand tokens. The router's
+#              own timeout may stay (a chat sentence must not wait forever), and its failure is reported.
+#   concepts   five shapes with a reason each, plus thinking: >= 16000 tokens, effort high, streaming, and NO total
+#              time limit (rule 8 of specs/aturan-desain-idris.md). Only the 5-minute stall watchdog applies.
+#
+# A JSON answer that was cut off (`stop_reason == "max_tokens"`) or that cannot be read raises an error that names
+# the call, the provider and the token limit. Nothing here answers `None` without saying why: `last_error()` keeps
+# the reason on this thread for the caller to show.
+ROUTER_MIN_TOKENS = 2000
+CONCEPTS_MIN_TOKENS = 16000
+CONCEPTS_EFFORT = "high"
+_ERR = threading.local()
+
+
+class ConceptError(llm.LLMError):
+    """The concept call could not be read. `str(e)` names the provider and what went wrong; never an empty list."""
+
+
+def _remember(err: llm.LLMError, provider: str | None = None) -> llm.LLMError:
+    """Keep the last failure of a JSON call on this thread, so a caller can show it instead of an empty answer."""
+    _ERR.v = {"provider": provider, "status": getattr(err, "http", None), "error": str(err)[:400],
+              "at": time.time()}
+    return err
+
+
+def last_error() -> dict | None:
+    """{provider, status, error, at} of this thread's last failed reader call, or None. Never a key or a prompt."""
+    row = getattr(_ERR, "v", None)
+    return dict(row) if row else None
+
+
+def clear_last_error() -> None:
+    """Forget the last failure (a test, or a caller that already showed it)."""
+    _ERR.v = None
+
+
+def providers_for(provider=None) -> list:
+    """The providers that may answer, in order: the one asked for, else IDRIS's own order; only keyed ones."""
+    order = [provider] if provider and provider != "auto" else llm.provider_order()
+    return [p for p in order if p in llm.KEY_ENV and os.environ.get(llm.KEY_ENV[p])]
+
+
+def _json_call(purpose: str, provider: str, system: str, user: str, max_tokens: int,
+               timeout: float | None, thinking: str | None = None):
+    """One call that must answer JSON -> (parsed object, model used). Raises LLMError with the real reason.
+
+    A cut-off answer says so (`the answer was cut off at N tokens`), a provider fault keeps its HTTP status, and
+    both are recorded in `last_error()`. A caller never has to guess why it got nothing back.
+    """
+    try:
+        text, used = llm.call_provider(provider, system, user, max_tokens, timeout=timeout, thinking=thinking)
+    except llm.LLMError as e:
+        raise _remember(llm.LLMError(f"{purpose}: {e}"[:600], getattr(e, "http", None), getattr(e, "attempts", None),
+                                     http=getattr(e, "http", None), stalled=getattr(e, "stalled", False)), provider)
+    except Exception as e:                       # a provider that raised something else is still a reason
+        raise _remember(llm.LLMError(f"{purpose}: {type(e).__name__}: {e}"[:600], 502), provider)
+    meta = llm.last_meta()
+    try:
+        raw = llm.extract_json(text)
+    except llm.LLMError as e:
+        cut = str(meta.get("stop_reason") or "") == "max_tokens"
+        msg = (f"{purpose}: the answer was cut off at {max_tokens} tokens (stop_reason=max_tokens, {provider} "
+               f"{used}); the call needs more room or fewer items" if cut else
+               f"{purpose}: the answer from {provider} ({used}) could not be read as JSON ({e}); "
+               f"stop_reason={meta.get('stop_reason') or '?'}, {len(text or '')} chars")
+        raise _remember(llm.LLMError(msg[:600], 502), provider)
+    return raw, used
 
 
 def enabled() -> bool:
@@ -35,12 +111,16 @@ def _library_lines() -> str:
     return "\n".join(out)
 
 
-def _system(concept_count: int | None = None) -> str:
-    n_concepts = max(1, min(10, int(concept_count or 3)))
+def _system() -> str:
+    """The routing reader's own prompt: a route and a short brief. The concepts are a different call (v0.44).
+
+    They used to share this prompt and this answer, inside 450 tokens: the router's answer was cut off before the
+    concepts were written, and the job started with none. One question per call, each with the room it needs.
+    """
     text = ("""You are the first reader in IDRIS, an engineering design tool. Read ONE sentence from an engineer and decide
 who handles it. Output ONE JSON object only, no prose:
 {"route": "brief"|"library"|"primitive"|"gearbox"|"assembly"|"free_design"|"other", "library_id": string|null,
- "query": {}, "concepts": [], "kind": "part"|"assembly", "brief": {}, "reason": "max 12 words"}
+ "query": {}, "kind": "part"|"assembly", "brief": {}, "reason": "max 12 words"}
 
 Routes:
 - "brief": a new design (a part OR a whole product) that does not yet say enough to start. Judge this BEFORE the design
@@ -63,18 +143,25 @@ Routes:
   enclosure, impeller, ...), in any language, when the sentence already says what it is for and its key size.
 - "other": a question, a greeting, or a change to the design that is already open ("make it lighter").
 
-"concepts" (free_design only): @N_CONCEPTS@ design concepts that an experienced engineer would compare for this
-part, clearly different in SHAPE or construction, not only in size (e.g. for a bracket: "L-bracket with a gusset",
-"U-channel", "lightened plate with ribs"). Each: {"name": "max 4 words", "idea": "one short sentence, no
-numbers"}. The concepts must be distinct from each other: no two may differ only by a size. Every concept must meet
-the request; never change what the engineer fixed (sizes, material, process, hole pattern).
-
 "query" (library only): keys from that part's inputs. Copy values exactly as the sentence states them; convert cm, m
 and inch to mm. NEVER add a value the sentence does not give: missing inputs are asked from the engineer later.
 
 IDRIS library:
 """ + _library_lines())
-    return text.replace("@N_CONCEPTS@", f"{n_concepts} design concepts")
+    return text
+
+
+def _concepts_system(count: int) -> str:
+    """The concept reader's own prompt: `count` shapes, one JSON object. No route, no library, no numbers."""
+    return (f"""You are IDRIS's concept designer. Read ONE engineering sentence (with the design basis when it is given)
+and name {count} design concepts an experienced engineer would compare for this part. Output ONE JSON object only,
+no prose:
+{{"concepts": [{{"name": "max 4 words", "idea": "one short sentence, no numbers"}}]}}
+
+The concepts must be clearly different in SHAPE or construction, not only in size (e.g. for a bracket:
+"L-bracket with a gusset", "U-channel", "lightened plate with ribs"). No two may differ only by a size. Every
+concept must meet the request and keep every number, material and process the basis fixes; a concept is a shape,
+so it never states a dimension of its own.""")
 
 
 def _clean_concepts(raw, limit: int = 3) -> list:
@@ -277,31 +364,24 @@ def topic_reset(message: str, ctx) -> dict | None:
 
 def route(message: str, has_gearbox: bool = False, provider=None, concepts_wanted: int | None = None,
           basis_text: str | None = None):
-    """-> {"route", "library_id", "query", "reason", "read_by"} or None (AI off, unreachable or unusable answer).
+    """-> {"route", "library_id", "query", "reason", "read_by", "concepts": []} or None.
 
-    `concepts_wanted` (UI v66 B): how many concepts the engineer asked to compare (1-10). The same reader proposes
-    them, so asking for seven is one question and seven genuinely different shapes, not three repeated.
-    `basis_text` (review of #53-#59): the design basis stage 1-4 established, so a concept is proposed from the
-    numbers, the references and the process limits instead of from the raw sentence alone.
+    None means the AI is off, unreachable or gave no usable route: the keyword rules then decide, as before. The
+    reason is never lost - `last_error()` carries it for the feed, the trace and /health. `concepts_wanted` and
+    `basis_text` are still accepted from older callers and are ignored here: the concepts are their own call
+    (`concepts_for`), with their own token budget and no total time limit.
     """
     if not enabled() or not (message or "").strip():
         return None
-    order = [provider] if provider and provider != "auto" else llm.provider_order()
-    order = [p for p in order if p in llm.KEY_ENV and os.environ.get(llm.KEY_ENV[p])]
+    order = providers_for(provider)
     if not order:
         return None
-    user = (f"Sentence: {message.strip()[:800]}\nA gearbox design is open in the workspace: {'yes' if has_gearbox else 'no'}"
-            + (f"\nConcepts wanted: {max(1, min(10, int(concepts_wanted)))}" if concepts_wanted else ""))
-    if basis_text:
-        user += ("\n\nPropose the concepts from this design basis: every concept keeps its given numbers, its "
-                 "material, its process and its process limits. Vary the shape, not the sizes.\n"
-                 + str(basis_text)[:4000])
+    user = (f"Sentence: {message.strip()[:800]}\nA gearbox design is open in the workspace: {'yes' if has_gearbox else 'no'}")
     try:
-        text, used = llm.call_provider(order[0], _system(concepts_wanted), user, 450,
-                                       timeout=float(os.environ.get("IDRIS_ROUTER_TIMEOUT_S", "12")))
-        raw = llm.extract_json(text)
-    except Exception:
-        return None
+        raw, used = _json_call("route", order[0], _system(), user, ROUTER_MIN_TOKENS,
+                               float(os.environ.get("IDRIS_ROUTER_TIMEOUT_S", "12")))
+    except llm.LLMError:
+        return None                     # the rules answer; last_error() says why the reader did not
     if not isinstance(raw, dict) or raw.get("route") not in ROUTES:
         return None
     out = {"route": raw["route"], "library_id": None, "query": {}, "reason": str(raw.get("reason") or "")[:120],
@@ -315,8 +395,6 @@ def route(message: str, has_gearbox: bool = False, provider=None, concepts_wante
         out["kind"] = "assembly" if raw.get("kind") == "assembly" else "part"
         out["brief"] = raw.get("brief") if isinstance(raw.get("brief"), dict) else {}
         return out
-    if out["route"] == "free_design":
-        out["concepts"] = _clean_concepts(raw.get("concepts"), concepts_wanted or 3)
     if out["route"] == "library":
         tid = raw.get("library_id")
         if tid not in plib.TEMPLATES:
@@ -330,16 +408,34 @@ def route(message: str, has_gearbox: bool = False, provider=None, concepts_wante
     return out
 
 
-def concepts_for(message: str, count: int = 3, provider=None, basis_text: str | None = None) -> list:
-    """n concept names for one sentence, from the same reader that routes it (UI v66 B).
+def concepts_for(message: str, count: int = 3, provider=None, basis_text: str | None = None,
+                 min_tokens: int | None = None) -> list:
+    """n concept names for one sentence, from their OWN call (Bagian 0, 4 Dec 2026).
 
-    -> [{name, idea}] with at most `count` entries; [] when the reader cannot be reached, so the caller says
-    "no concept could be proposed" instead of designing n copies of one shape. Nothing is padded: a request for
-    seven that the reader answers with three gives three, and the reply reports the number that was really made.
+    -> [{name, idea, read_by}] with at most `count` entries. Raises ConceptError - never [] - when the reader is
+    not configured, cannot be reached or answers nothing usable, so the caller writes the reason in the feed and
+    falls back on the shape templates (Bagian 4) instead of finishing with 0 previews and no explanation.
+
+    `min_tokens` lets a caller retry a cut-off answer with more room (16000 is the floor, never a lower number).
+    The call is a design call: effort high, streaming, no total time limit (rule 8), only the stall watchdog.
     """
     n = max(1, min(10, int(count or 3)))
-    out = route(message, False, provider, concepts_wanted=n, basis_text=basis_text) or {}
-    concepts = [c for c in (out.get("concepts") or []) if isinstance(c, dict) and c.get("name")][:n]
+    order = providers_for(provider)
+    if not order:
+        raise ConceptError("concepts: no AI provider is configured on the server, so no concept was proposed", 503)
+    user = f"Sentence: {message.strip()[:800]}\n\nPropose exactly {n} concepts for this part."
+    if basis_text:
+        user += ("\n\nPropose the concepts from this design basis: every concept keeps its given numbers, its "
+                 "material, its process and its process limits. Vary the shape, not the sizes.\n"
+                 + str(basis_text)[:4000])
+    ask = max(CONCEPTS_MIN_TOKENS, int(min_tokens or 0))
+    try:
+        raw, used = _json_call("concepts", order[0], _concepts_system(n), user, ask, 0, CONCEPTS_EFFORT)
+    except llm.LLMError as e:
+        raise ConceptError(str(e), getattr(e, "http", None))
+    concepts = _clean_concepts(raw.get("concepts"), n)
+    if not concepts:
+        raise ConceptError(f"concepts: {order[0]} ({used}) named no usable concept in its answer", 502)
     for c in concepts:
-        c.setdefault("read_by", out.get("read_by"))
+        c.setdefault("read_by", f"{order[0]} ({used})")
     return concepts
