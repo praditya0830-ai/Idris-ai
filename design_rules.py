@@ -10,6 +10,8 @@ to answer for: where it came from.
 """
 from __future__ import annotations
 
+import re
+
 # ------------------------------------------------------------------ the three rules
 RULE_PART = "part"
 RULE_MINI = "mini_assembly"
@@ -153,10 +155,27 @@ def label_for(source: str | None, value=None, unit: str | None = None) -> dict:
     raise UnlabelledNumber(f"{text!r} does not say where the number came from")
 
 
+# A reader may hold a number under a name it could not fill in (`size_3`, `brief_number_2`). Such a name says
+# nothing about which side of the part the number is, so a formula may not rest on it: rule 3's promise is that a
+# computed number can be checked, and "V = size_1 * size_2 * size_3" cannot. The 4 Dec 2026 nozzle showed exactly
+# that - three unnamed numbers (throat, exit, inlet) became an "envelope" volume.
+UNNAMED_INPUT = re.compile(r"^(?:size|brief_number)_\d+$")
+
+
 def check_number(item: dict) -> dict:
-    """The same promise, checked on a number that was built somewhere else."""
+    """The same promise, checked on a number that was built somewhere else.
+
+    A computed number also has to name the inputs it used, and every input has to be a named parameter: a computed
+    number whose inputs are `size_n` is refused, because nobody can say what it computed.
+    """
     if not isinstance(item, dict):
         raise UnlabelledNumber("a number is a dict with value, label and its source")
+    if item.get("label") == COMPUTED:
+        inputs = item.get("from") or item.get("inputs") or item.get("from_") or []
+        unnamed = [str(x) for x in inputs if UNNAMED_INPUT.match(str(x))]
+        if unnamed:
+            raise UnlabelledNumber("a computed number must rest on named parameters, and "
+                                   + ", ".join(unnamed[:3]) + " name no side of the part")
     return label_number(item.get("value"), item.get("label"), item.get("source"),
                         item.get("unit"), item.get("standard"))
 

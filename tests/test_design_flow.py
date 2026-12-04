@@ -82,7 +82,11 @@ def test_every_number_the_variants_use_is_labelled():
     assert R.unlabelled(numbers) == []
     labels = {n["label"] for n in numbers}
     assert R.GIVEN in labels, "the sizes the sentence states are given"
-    assert any(n.get("k") == "envelope_volume" and n["label"] == R.COMPUTED for n in numbers)
+    # Bagian 2 (4 Dec 2026): three sizes are not an envelope. The brief names no envelope, so no envelope volume
+    # may be computed from its first three numbers (rule 3: a number must be true). This assertion used to require
+    # exactly that false number.
+    assert not any(n.get("k") == "envelope_volume" for n in numbers)
+    assert "envelope" not in read_out["request"].lower()
     wall = [n for n in numbers if n.get("k") == "wall_t"]
     assert wall and wall[0]["label"] == R.ASSUMED
     assert "dfm_rules" in wall[0]["source"], "an assumed value names the table it came from"
