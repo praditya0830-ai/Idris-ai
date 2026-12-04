@@ -31,6 +31,17 @@ POST_ROUTES = ("/design/work-loop",)
 MAX_STEPS = 400
 
 
+def handle_get(path: str):
+    """GET /design/proven: the library of designs that passed every given number."""
+    if path.split("?")[0].rstrip("/") != "/design/proven":
+        return None
+    try:
+        import proven_designs
+        return 200, {"success": True, "designs": proven_designs.list_proven()}
+    except Exception as e:
+        return 200, {"success": True, "designs": [], "reason": f"the library could not be read ({type(e).__name__})"}
+
+
 def _worker():
     """The solver's CAD worker client, or None when this build does not have it (it arrives with its own PR)."""
     try:
@@ -140,4 +151,16 @@ def handle_post(base: str, params: dict):
     report = work_loop.run(brief, _build_with_worker(steps, checks, density), checks=checks,
                            max_rounds=max_rounds, continue_url="/design/work-loop?brief=" + str(len(brief)),
                            re_recipe=_ai(provider), vision=_vision(provider, brief))
-    return 200, {"success": True, **report, "worker": worker.status()}
+    # Bagian 3, PR 4: a design that passed every given number is kept as an example for its family; a design that
+    # did not pass is not kept at all (proven_designs.store refuses it, and says why).
+    kept = {"stored": False, "reason": "not run: the loop did not finish green", "key": None}
+    try:
+        import proven_designs
+        import os
+        used_steps = report.get("steps") or steps
+        kept = proven_designs.store(brief, report, used_steps,
+                                    params=params.get("params") if isinstance(params.get("params"), dict) else None,
+                                    commit=os.environ.get("IDRIS_COMMIT") or None)
+    except Exception as e:
+        kept = {"stored": False, "reason": f"the library could not be written ({type(e).__name__})", "key": None}
+    return 200, {"success": True, **report, "worker": worker.status(), "proven": kept}

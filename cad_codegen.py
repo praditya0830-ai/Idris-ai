@@ -615,6 +615,16 @@ def _user_block(message: str, context: dict | None) -> str:
     sf = ctx.get("shape_family") if isinstance(ctx.get("shape_family"), dict) else None
     if sf:
         parts.append(shape_family.prompt_block(sf))
+    # Bagian 3, PR 4: a design of this family that passed every given number is offered as an EXAMPLE in the prompt.
+    # It is never the reply: the writer still writes this part's own recipe (rule 5), and the example's sizes are
+    # not copied. A missing library, or a brief with no proven design, simply adds nothing.
+    proven = ctx.get("proven_design") if isinstance(ctx.get("proven_design"), dict) else None
+    if proven:
+        try:
+            import proven_designs
+            parts.append(proven_designs.prompt_block(proven))
+        except Exception:
+            pass
     err = ctx.get("cad_error") if isinstance(ctx.get("cad_error"), dict) else None
     if err:
         parts.append("Your previous code FAILED in the CAD kernel. Fix it and answer with the full JSON again "
