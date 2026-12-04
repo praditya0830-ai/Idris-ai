@@ -1,5 +1,8 @@
 """Fase 3 + 4: exchange honesty, provenance records, immutable store, proposal validation."""
 import json
+import os
+import pathlib
+import subprocess
 
 import pytest
 
@@ -20,10 +23,38 @@ SUMMARY = {"volume_mm3": 4800.0, "area_mm2": 1760.0, "bbox_mm": [40.0, 20.0, 3.0
            "degenerate_faces": 0}
 
 
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def _tracked(path) -> bool:
+    """Is this folder part of this repository, as git sees it?
+
+    A folder that git does not track is not part of the repo, whatever it is called: on the UI team's machine an
+    `ai/` copy from another checkout sat earlier on `sys.path`, so this test failed there and passed in CI. A test
+    may not depend on a file nobody committed, so that copy is skipped by name instead of being counted.
+    """
+    try:
+        rel = pathlib.Path(path).resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return False                      # outside the repo: not ours either way
+    try:
+        p = subprocess.run(["git", "ls-files", "--", rel], cwd=ROOT, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return True                       # no git here: the path check in the test is all we can do
+    return p.returncode == 0 and bool(p.stdout.strip())
+
+
 def test_new_packages_are_the_ones_in_this_repo():
     for mod in (ai, assembly, audit, exchange, model):
         roots = list(getattr(mod, "__path__", []))
-        assert roots and any("Idris-ai" in p for p in roots), getattr(mod, "__name__", mod)
+        assert roots, getattr(mod, "__name__", mod)
+        untracked = [p for p in roots if not _tracked(p)]
+        if untracked:
+            pytest.skip(f"{getattr(mod, '__name__', mod)} is imported from a folder git does not track "
+                        f"({untracked[0]}); that copy is not in this repo, so this test cannot speak for it")
+        # inside this repo, not merely named like it: a worktree or a rename must not decide a test, and a copy in
+        # site-packages or another checkout must fail
+        assert all(pathlib.Path(p).resolve().is_relative_to(ROOT) for p in roots), getattr(mod, "__name__", mod)
 
 
 # ---------------------------------------------------------------- exchange

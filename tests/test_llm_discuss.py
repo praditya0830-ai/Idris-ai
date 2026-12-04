@@ -1,9 +1,33 @@
 """/chat discussion mode (UI v19 `context`): actions are validated, invented numbers are flagged."""
 import json
 import os
+
+import pytest
+
 import llm
 
 ORIG_CALL_PROVIDER = llm.call_provider      # captured before the tests below swap in fakes
+ORIG_CALL_ONE = getattr(llm, "_call_one", None)
+
+# The fakes below write straight into os.environ and into llm.call_provider. Both are process-wide, so a test that
+# ran earlier left `GEMINI_API_KEY` and `IDRIS_LLM_ORDER=gemini` behind and every later test saw a configured AI:
+# test_work_loop_route's green build then tried a real vision call and was never "done" (full suite, 3 Dec 2026).
+# Each test now starts from the environment the process had, and leaves it that way.
+_ENV = ("GEMINI_API_KEY", "IDRIS_LLM_ORDER")
+_ORIG_ENV = {k: os.environ.get(k) for k in _ENV}
+
+
+@pytest.fixture(autouse=True)
+def _no_leaked_fake():
+    yield
+    for k, v in _ORIG_ENV.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    llm.call_provider = ORIG_CALL_PROVIDER
+    if ORIG_CALL_ONE is not None:
+        llm._call_one = ORIG_CALL_ONE
 
 CTX = {"advice": {"topic": "thermal", "status": "FAIL", "oil_temp_c": 237.8, "limit_c": 90,
                   "options": [{"label": "Oil cooler 400 W", "change": {"oil_cooler_w": 400}, "oil_temp_c": 60.3}]},

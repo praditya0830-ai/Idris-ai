@@ -187,13 +187,22 @@ def housing_steps(n: dict, holes: list, fillet=None) -> list:
 
 
 def pocket_steps(n: dict, holes: list, fillet=None) -> list:
-    """A plate with a pocket: the second sketch sits on the top face and cuts down by the depth the engineer gave."""
+    """A plate with a pocket: the second sketch sits on the top face and cuts down by the depth the engineer gave.
+
+    The pocket's plan size is not computed here any more. It is a `computed` number in the part spec
+    (`pocket_w_mm` / `pocket_h_mm`: the plate inset by one wall on each side), so rule 3 applies to it like every
+    other size: it carries a method and its inputs, the engineer can change it, and the unsourced-number guard can
+    check it. When the spec has no such size the template refuses, and the ladder moves to the next rung.
+    """
     L, W, T, PD = n.get("length_mm"), n.get("width_mm"), n.get("thickness_mm"), n.get("pocket_depth_mm")
+    PW, PH = n.get("pocket_w_mm"), n.get("pocket_h_mm")
     if not (L and W and T and PD and PD < T and 2 * T < min(L, W)):
+        return []
+    if not (PW and PH and 0 < PW <= L and 0 < PH <= W):
         return []
     steps = [_step("base", "sketch", prof="rect", W=L, Hh=W, plane="XY", at="value", off=0, u=0, v=0),
              _step("body", "push", sketch="base", dist=T, op="add"),
-             _step("pocket", "sketch", prof="rect", W=L - 2 * T, Hh=W - 2 * T, plane="XY", at="top", off=0, u=0, v=0),
+             _step("pocket", "sketch", prof="rect", W=PW, Hh=PH, plane="XY", at="top", off=0, u=0, v=0),
              _step("pocket_b", "push", sketch="pocket", dist=-PD, op="cut")]
     for i, h in enumerate(holes or [], 1):
         d, x, y = _num(_first(h, "d_mm", "D")), _num(_first(h, "x_mm", "x")), _num(_first(h, "y_mm", "y"))
@@ -597,7 +606,9 @@ def unsourced_numbers(recipe: dict | None, numbers: dict | None = None) -> list:
         for k, v in (s.get("p") or {}).items():
             if not isinstance(v, (int, float)) or isinstance(v, bool):
                 continue
-            if any(abs(float(v) - f) <= 1e-9 for f in flat) or float(v) in STRUCTURAL:
+            # a cut runs the other way: -5 is the depth the engineer gave as 5, so the magnitude is what is checked
+            # (on both sides: a hole at y = -18 is the y = -18 the spec carries, and 5 is the -5 of a cut)
+            if any(abs(abs(float(v)) - abs(f)) <= 1e-9 for f in flat) or float(v) in STRUCTURAL:
                 continue
             bad.append(f"step '{s.get('id')}': {k} = {v:g} is not a size the engineer gave")
     return bad
