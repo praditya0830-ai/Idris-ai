@@ -1,9 +1,14 @@
 """AI-first routing (v0.34). The AI is faked: these tests pin what IDRIS does with its answer, and that keyword
 rules still decide when the AI is away."""
+import io
 import json
 
 import cad_router as rt
+import chat_trace
+import design_job
 import llm
+import main
+from physics import parts_library as plib
 
 TABLE = ("Design a welded steel table frame 1200 × 600 mm, height 750 mm, from 40 × 40 × 2 mm square tube, with a lower "
          "shelf frame 150 mm above the floor and levelling feet M10")
@@ -69,17 +74,78 @@ def test_ai_away_or_confused_means_the_rules_decide(monkeypatch):
     assert rt.route(TABLE) is None                                            # no key configured
 
 
-def test_main_uses_the_router_before_the_keyword_rules():
-    import os
-    src = open(os.path.join(os.path.dirname(__file__), "..", "main.py"), encoding="utf-8").read()
-    chat = src[src.index('if base == "/chat":'):]
-    # the AI router is asked first; the keyword rules only answer once it has nothing usable to say
-    assert chat.index("cad_router.route(") < chat.index("plib.match_sentence(msg)") < chat.index("self._chat_cad(msg, ctx")
-    # a follow-up or a repair (pending_cad, cad_error, current_cad) never goes through the router, and neither
-    # does a message the bench already computed: the guard sits between `routed = None` and the router call
-    guard = chat[chat.index("routed = None"):chat.index("cad_router.route(")]
-    assert "if not (gear_ctx or cad_ctx or eng_ctx):" in guard
-    assert "gear_ctx" in guard and "cad_ctx" in guard and "eng_ctx" in guard
+class _Fake(main.Handler):
+    """One POST /chat on a handler, without a socket: `sent` holds exactly what the browser would have received."""
+
+    def __init__(self, body):
+        raw = json.dumps(body).encode("utf-8")
+        self.path = "/chat"
+        self.client_address = ("127.0.0.1", 50000)
+        self.headers = {"Content-Length": str(len(raw)), "X-Forwarded-For": "127.0.0.1"}
+        self.rfile = io.BytesIO(raw)
+        self.sent = []
+
+    def _send_json(self, status, payload):
+        self.sent.append((status, payload))
+
+
+def _one_turn(monkeypatch, message, router_answer):
+    """One /chat turn with every door faked, and the order the reader and the keyword rules were asked in.
+
+    No provider, no kernel and no job runs: `rt.route` and `plib.match_sentence` only record their turn.
+    """
+    order = []
+
+    def route(*a, **k):
+        order.append("router")
+        return router_answer
+
+    def rules(msg):
+        order.append("rules")
+        return None
+
+    monkeypatch.setattr(rt, "route", route)
+    monkeypatch.setattr(plib, "match_sentence", rules)
+    monkeypatch.setattr(llm, "check_rate", lambda *a, **k: None)
+    monkeypatch.setattr(llm, "discuss", lambda *a, **k: {"success": True, "answer": "ok"})
+    monkeypatch.setattr(llm, "interpret", lambda *a, **k: {"success": True, "answer": "ok"})
+    monkeypatch.setattr(design_job, "submit", lambda *a, **k: "job-1")
+    monkeypatch.setattr(main.Handler, "_chat_cad", lambda self, *a, **k: {"success": True, "answer": "designed"})
+    from research import reference_flow
+    monkeypatch.setattr(reference_flow, "for_chat", lambda *a, **k: None)
+    h = _Fake({"message": message, "concept_count": 1})
+    main.Handler.do_POST(h)
+    assert h.sent, "the handler sent no answer"
+    return order, h.sent[-1][1]
+
+
+def test_the_reader_is_asked_before_the_keyword_rules(monkeypatch):
+    """Rule 2 (Arya, 29 Nov 2026): Claude reads the sentence; the keyword rules only answer when it gave nothing.
+
+    This is a behaviour test, as the 3 Dec instruction asks: the old one searched main.py for the text
+    `cad_router.route(` in front of `plib.match_sentence(msg)`, so it broke every time that guard was legitimately
+    reworded (PR #74 turned the `if` into an `elif` with a repair check) and it could pass for reasons that had
+    nothing to do with what /chat does. Here the two doors are faked and the order they were asked in is asserted.
+    """
+    order, out = _one_turn(monkeypatch, "spur gear module 2, 32 teeth, face width 15 mm",
+                           {"route": "free_design", "kind": "part", "library_id": None, "query": {},
+                            "concepts": [], "reason": "a part brief", "read_by": "fake router"})
+    assert order == ["router"], "the keyword rules must not be asked when the reader answered"
+    assert out.get("route") == "design_job", out.get("answer")
+    row = next(r for r in out["trace"] if r["step"] == chat_trace.STEP_ROUTE)
+    assert 'route "free_design"' in row["detail"] and row["source"] == "fake router"
+
+
+def test_when_the_reader_is_away_the_keyword_rules_answer_after_it(monkeypatch):
+    """No reader, and the rules are consulted -- after it, and only because it gave nothing usable."""
+    order, out = _one_turn(monkeypatch, "design a bottle opener", None)
+    assert order == ["router", "rules"]
+    row = next(r for r in out["trace"] if r["step"] == chat_trace.STEP_ROUTE)
+    # the row is the fallback's, not the reader's: a reader that answered would be labelled with its own read_by
+    # ("fake router" below), and this one gave nothing, so the row can only come from the rules or the product route
+    assert row["source"] != "fake router", row["source"]
+    # with no reading the turn is either a conversation or the fallback's own route -- never the reader's
+    assert "no design route" in row["detail"] or "fallback" in row["detail"], row["detail"]
 
 
 def test_free_design_brings_three_concepts_without_numbers(monkeypatch):

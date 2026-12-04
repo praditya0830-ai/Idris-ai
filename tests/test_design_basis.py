@@ -125,24 +125,37 @@ def test_a_recipe_that_uses_a_number_outside_the_basis_is_refused():
     assert any("outside the design basis" in e and "7.5" in e for e in errs), errs
 
 
+# ------------------------------------------------------------------ the contract since rule A (PR #72)
+# These tests were written when `flow.variants()` built every variant itself. Since rule A, `variants()` draws
+# previews and nothing else ("nothing is built until you pick one"), and `POST /design/job/<id>/build` builds the
+# picked variant through `flow.build_variant`, which runs the same ladder. The claims are unchanged - a refused
+# recipe never reports the feature rung, a concept's shape gets its template when the sizes fit, a named internal
+# channel is hybrid with exactly one code step - only the call moved to the builder, where a variant is made now.
+
+
+def _build(row, basis, read_out, request=UJI02, **kw):
+    """Build one preview into a variant, the way the job does when the engineer picks it (rule 10)."""
+    return flow.build_variant(row, basis, read_out, request, **kw)
+
+
 def test_a_variant_whose_recipe_is_refused_never_reports_the_feature_rung():
     basis, read_out = _basis()
-    out = flow.variants(UJI02, read_out, 1, lister=_lister(("Plate",)), basis=basis,
-                        recipe_fn=_recipe_with_an_unlabelled_number, code_fn=_code)
-    assert out["variants"][0]["rung"] == "code", out["variants"][0]["rung"]
+    rows = flow.variants(UJI02, read_out, 1, lister=_lister(("Plate",)), basis=basis)["variants"]
+    built = _build(rows[0], basis, read_out, recipe_fn=_recipe_with_an_unlabelled_number, code_fn=_code)
+    assert built["rung"] == "code", built["rung"]
 
 
 # ------------------------------------------------------------------ hole 2: the ladder, not whole-part code
 def test_five_variants_are_built_by_the_feature_rung_with_an_editable_tree():
     basis, read_out = _basis()
-    out = flow.variants(UJI02, read_out, 5, lister=_lister(), basis=basis, recipe_fn=_plate)
-    assert out["built"] == 5, [v["error"] for v in out["variants"]]
-    assert [v["rung"] for v in out["variants"]] == ["features"] * 5
-    for v in out["variants"]:
-        tree = (v["cad"] or {}).get("feature_tree") or []
+    rows = flow.variants(UJI02, read_out, 5, lister=_lister(), basis=basis)["variants"]
+    built = [_build(r, basis, read_out, recipe_fn=_plate) for r in rows]
+    assert all(b["ok"] for b in built), [b["error"] for b in built]
+    assert [b["rung"] for b in built] == ["features"] * 5
+    for b in built:
+        tree = (b["cad"] or {}).get("feature_tree") or []
         assert tree and all(s.get("type") for s in tree), "every variant has an editable feature tree"
-        assert not (v["cad"] or {}).get("code"), "no variant is a whole part written as AI code"
-    assert out["rungs"] == {"features": 5, "hybrid": 0, "code": 0, "failed": 0}
+        assert not (b["cad"] or {}).get("code"), "no variant is a whole part written as AI code"
 
 
 def test_a_concept_that_names_a_shape_gets_that_feature_template_when_its_sizes_are_there():
@@ -155,50 +168,50 @@ def test_a_concept_that_names_a_shape_gets_that_feature_template_when_its_sizes_
     basis = flow.design_basis(read_out, research_out, flow.calculate(read_out, research_out),
                               flow.concept(read_out))
     one = lambda m, c, p=None, basis_text=None: [{"name": "U-channel", "idea": "two legs and a base"}]  # noqa: E731
-    out = flow.variants(request, read_out, 1, basis=basis, lister=one)
-    cad = out["variants"][0]["cad"] or {}
-    assert out["variants"][0]["rung"] == "features", out["variants"][0]["error"]
+    rows = flow.variants(request, read_out, 1, basis=basis, lister=one)["variants"]
+    built = _build(rows[0], basis, read_out, request=request)
+    cad = built["cad"] or {}
+    assert built["rung"] == "features", built["error"]
     assert cad.get("feature_template") == "channel", cad.get("feature_template")
     # the review's Uji 02 sizes do NOT make a channel (30 mm thick in a 50 mm width): the safe base is used
     basis02, read02 = _basis()
-    out02 = flow.variants(UJI02, read02, 1, basis=basis02, lister=one)
-    assert (out02["variants"][0]["cad"] or {}).get("feature_template") == "plate"
+    rows02 = flow.variants(UJI02, read02, 1, basis=basis02, lister=one)["variants"]
+    built02 = _build(rows02[0], basis02, read02)
+    assert (built02["cad"] or {}).get("feature_template") == "plate"
 
 
 def test_a_variant_that_names_an_internal_channel_is_hybrid_with_exactly_one_code_step():
     # the second concept's idea carries the shape no feature makes; the fixture recipe still builds the rest
     basis, read_out = _basis()
     out = flow.variants(UJI02, read_out, 2, basis=basis,
-                         lister=lambda m, c, p=None, basis_text=None: [
-                             {"name": "Plate", "idea": "a flat plate with four holes"},
-                             {"name": "Channelled", "idea": "an internal teardrop cooling channel"}][:c],
-                         recipe_fn=_plate,
-                         step_writer=lambda shape, message, spec: "body = body.cut(c);\nreturn { body };")
-    rows = out["variants"]
+                        lister=lambda m, c, p=None, basis_text=None: [
+                            {"name": "Plate", "idea": "a flat plate with four holes"},
+                            {"name": "Channelled", "idea": "an internal teardrop cooling channel"}][:c])
+    rows = [_build(r, basis, read_out, recipe_fn=_plate,
+                   step_writer=lambda shape, message, spec: "body = body.cut(c);\nreturn { body };")
+            for r in out["variants"]]
     assert [r["rung"] for r in rows] == ["features", "hybrid"], [r["rung"] for r in rows]
     step = rows[1]["ai_code_step"]
     assert step and step.get("shape") == "internal teardrop channel" and step.get("state") == "running"
     ops = [s.get("op") or s.get("type") for s in rows[1]["cad"]["feature_tree"]]
     assert ops.count("ai_code_step") == 1 and ops[-1] == "ai_code_step"
-    assert out["rungs"] == {"features": 1, "hybrid": 1, "code": 0, "failed": 0}
 
 
 def test_the_code_rung_is_used_only_when_the_feature_recipe_fails():
     basis, read_out = _basis()
-    out = flow.variants(UJI02, read_out, 2, basis=basis, lister=_lister(("Plate", "Other")),
-                        recipe_fn=lambda spec, numbers, cls, concept:
-                        None if concept["name"] == "Other" else _plate(spec, numbers, cls, concept),
-                        code_fn=_code)
-    assert [r["rung"] for r in out["variants"]] == ["features", "code"]
-    assert out["rungs"] == {"features": 1, "hybrid": 0, "code": 1, "failed": 0}
+    out = flow.variants(UJI02, read_out, 2, basis=basis, lister=_lister(("Plate", "Other")))
+    built = [_build(r, basis, read_out,
+                    recipe_fn=lambda spec, numbers, cls, concept:
+                    None if concept["name"] == "Other" else _plate(spec, numbers, cls, concept),
+                    code_fn=_code) for r in out["variants"]]
+    assert [r["rung"] for r in built] == ["features", "code"]
 
 
 def test_a_variant_with_no_route_left_stays_with_its_reason():
     basis, read_out = _basis()
-    out = flow.variants(UJI02, read_out, 1, basis=basis, lister=_lister(("Plate",)),
-                        recipe_fn=lambda *a: None)
-    row = out["variants"][0]
-    assert row["ok"] is False and row["rung"] == "failed" and row["error"]
+    rows = flow.variants(UJI02, read_out, 1, basis=basis, lister=_lister(("Plate",)))["variants"]
+    built = _build(rows[0], basis, read_out, recipe_fn=lambda *a: None)
+    assert built["ok"] is False and built["rung"] == "failed" and built["error"]
 
 
 def test_a_variant_of_a_sentence_with_no_material_is_not_given_steel():
@@ -207,14 +220,14 @@ def test_a_variant_of_a_sentence_with_no_material_is_not_given_steel():
     research_out = flow.research(request, read_out, searcher=_search)
     calc = flow.calculate(read_out, research_out)
     basis = flow.design_basis(read_out, research_out, calc, flow.concept(read_out))
-    out = flow.variants(request, read_out, 1, lister=_lister(("Plate",)), basis=basis, recipe_fn=_plate)
-    cad = out["variants"][0]["cad"] or {}
+    rows = flow.variants(request, read_out, 1, lister=_lister(("Plate",)), basis=basis)["variants"]
+    built = _build(rows[0], basis, read_out, request=request, recipe_fn=_plate)
+    cad = built["cad"] or {}
     assert cad.get("material") == "" and cad.get("material_unknown") is True
     assert "steel" not in str(cad.get("material") or "").lower()
 
-
 # ------------------------------------------------------------------ end to end
-def test_run_sends_the_basis_and_reports_each_variants_rung(monkeypatch):
+def test_run_draws_previews_from_the_basis_and_builds_nothing(monkeypatch):
     import cad_router
 
     monkeypatch.setattr(cad_router, "concepts_for",
@@ -222,6 +235,11 @@ def test_run_sends_the_basis_and_reports_each_variants_rung(monkeypatch):
     res = flow.run(UJI02, searcher=_search, recipe_fn=_plate)
     assert res["basis"]["numbers"] and res["basis"]["prompt"]
     assert res["stages"][-1]["state"] == "waiting"
-    assert res["rungs"]["features"] == 5
-    assert all(c["rung"] == "features" for c in res["concepts"])
-    assert "Design basis:" in res["answer"] and "(features)" in res["answer"]
+    assert res["built"] == 0                                 # rule 10: a preview is not a built variant
+    assert len(res["concepts"]) == 5 and all(c.get("preview") is not None for c in res["concepts"])
+    assert (res.get("rungs") or {}) == {}                    # no rung is claimed before a variant is built
+    assert res["previews"] >= 1
+    assert "nothing is built until you pick one" in str(res.get("variants_answer")).lower()
+    built = [flow.build_variant(c, res["basis"], res["read"], UJI02, recipe_fn=_plate)
+             for c in res["concepts"]]
+    assert all(b["rung"] == "features" for b in built)       # picking one builds the whole tree

@@ -24,6 +24,9 @@ jobs:
         run: |
           pytest -q \
             tests/test_iso6336.py \
+            tests/test_cad_router.py \
+            tests/test_design_basis.py \
+            tests/test_cad_codegen.py \
             tests/test_routes.py \
             tests/test_references.py \
             tests/test_reference_additions.py \
