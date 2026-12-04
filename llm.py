@@ -645,7 +645,13 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
     """images = [{"mime": "image/png", "data": base64}] -> (text, model). Same retry/fallback as call_provider.
 
     `thinking` (Bagian 4 uses `medium`) puts adaptive thinking and `output_config.effort` on the Claude body.
+
+    `timeout=0` is a DESIGN call (rule 8 of `specs/aturan-desain-idris.md`): no total limit, only the 5-minute
+    stall watchdog, exactly like `call_provider(timeout=0)`. The design's visual check and the CAD review used to
+    pass 90 s, which is the per-call limit the rules delete for design work.
     """
+    design = timeout == 0
+    t = stall_s() if design else (timeout or 90.0)
     if provider not in VISION_PROVIDERS:
         raise LLMError(f"{provider} has no image input in IDRIS", 400)
     key = os.environ.get(KEY_ENV[provider])
@@ -668,7 +674,7 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
                 if oc:
                     body["output_config"] = oc
                 d = _post_t(base + "/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                          body, timeout=timeout)
+                          body, timeout=t)
                 blocks = d.get("content") or []
                 text_out = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
                 if not text_out.strip():
@@ -683,7 +689,7 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
                                  {"systemInstruction": {"parts": [{"text": system}]},
                                   "contents": [{"role": "user", "parts": parts}],
                                   "generationConfig": {"temperature": 0, "maxOutputTokens": max_tokens,
-                                                       "responseMimeType": "application/json"}}, timeout)
+                                                       "responseMimeType": "application/json"}}, t)
                 return _gemini_text(d), model
             base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com")
             content = [{"type": "image_url", "image_url": {"url": f"data:{im['mime']};base64,{im['data']}"}}
@@ -691,7 +697,7 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
             d = _post_t(base + "/v1/chat/completions", {"Authorization": "Bearer " + key},
                       {"model": model, "temperature": 0, "max_tokens": max_tokens, "response_format": {"type": "json_object"},
                        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]},
-                      timeout=timeout)
+                      timeout=t)
             try:
                 return d["choices"][0]["message"]["content"] or "", model
             except (KeyError, IndexError):

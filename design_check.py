@@ -76,13 +76,15 @@ def review(cad: dict, brief: str, concept: dict, renders, provider=None) -> dict
               "The three images are the iso, top and side views, in that order.")
     try:
         try:
+            # rule 8 (2 Dec 2026): a design call has no total limit, only the stall watchdog. The 90 s this used
+            # to take was the per-call design limit the rules delete, and a slow vision model was cut off by it.
             text, model = llm.call_vision(provider or (llm.provider_order() or [None])[0], SYSTEM, prompt,
-                                          imgs, 800, thinking="medium")
+                                          imgs, 800, 0, thinking="medium")
         except TypeError as e:              # a build older than the effort parameter: the call still runs
             if "thinking" not in str(e):
                 raise
             text, model = llm.call_vision(provider or (llm.provider_order() or [None])[0], SYSTEM, prompt,
-                                          imgs, 800)
+                                          imgs, 800, 0)
     except Exception as e:
         return {"state": "unavailable", "ok": None, "defects": [],
                 "reason": f"the visual check could not run ({type(e).__name__}: {str(e)[:180]})",
