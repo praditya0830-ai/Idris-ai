@@ -1,0 +1,182 @@
+"""One recipe, two kernels: the Studio's feature steps in the CAD worker's vocabulary.
+
+The Studio's feature tree (`feature_recipe.py`, `index.html` FEAT) and the server's kernel
+(`cad_worker/builder.mjs`) describe the same features with different words:
+
+    Studio                                worker
+    sketch {prof: rect, W, Hh, u, v}      sketch {shape: "rect", w, h, at: [u, v]}
+    sketch {prof: circle, D}              sketch {shape: "circle", d}
+    sketch {prof: ents, ents: [...]}      sketch {points: [[u, v], ...]}
+    push {dist, op: add}                  extrude {depth: dist}
+    revolve {axis}                        revolve {axis}
+    hole {D, x, y, depthMode: thru}       hole {d, at: [x, y], thru: true}
+    edge {mode: fillet, r}                fillet {r}
+    edge {mode: chamfer, r}               chamfer {d: r}
+
+This module translates one to the other so the work loop (rule 11) can measure a recipe the Studio built, and
+measure the recipe Claude rewrote, on the server kernel. It never guesses: a feature the worker cannot build is
+refused with its name and the reason (`Unbuildable`), because a partly built part that looks finished is the one
+failure the loop must not have. The analysis steps of `feature_recipe` (`motion`, `sizes`, `curv`) change no
+geometry; they are reported as `dropped`, not built.
+"""
+from __future__ import annotations
+
+# features the worker really builds (cad_worker/builder.mjs STEP_TYPES)
+WORKER_TYPES = ("sketch", "push", "extrude", "revolve", "hole", "fillet", "chamfer", "translate")
+
+# feature_recipe's analysis steps: they read the part, they do not change it
+ANALYSIS_TYPES = ("motion", "sizes", "curv")
+
+ADDITIVE_OPS = ("none", "", "add", "new", "join", "fuse", "union")   # no op named means additive
+
+
+class Unbuildable(Exception):
+    """A recipe step the server kernel cannot build, named so the engineer can change that step."""
+
+
+def _num(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f
+
+
+def _p(step: dict) -> dict:
+    p = step.get("p")
+    if not isinstance(p, dict):
+        p = step.get("params") if isinstance(step.get("params"), dict) else {}
+    return p
+
+
+def _points(p: dict) -> list:
+    """The profile's corner points, from `points` or from the Studio's line list (`ents`)."""
+    pts = p.get("points") or p.get("pts")
+    if isinstance(pts, list) and pts:
+        return [[_num(q[0]), _num(q[1])] for q in pts if isinstance(q, (list, tuple)) and len(q) >= 2]
+    ents = p.get("ents")
+    out = []
+    for e in ents if isinstance(ents, list) else []:
+        a = (e or {}).get("a") if isinstance(e, dict) else None
+        if isinstance(a, (list, tuple)) and len(a) >= 2:
+            out.append([_num(a[0]), _num(a[1])])
+    return out
+
+
+def _at(p: dict) -> list:
+    at = p.get("at")
+    if isinstance(at, (list, tuple)) and len(at) >= 2 and _num(at[0]) is not None and _num(at[1]) is not None:
+        return [_num(at[0]), _num(at[1])]
+    return [_num(p.get("u")) or 0.0, _num(p.get("v")) or 0.0]
+
+
+def sketch(p: dict) -> list:
+    prof = str(p.get("prof") or p.get("shape") or "").lower()
+    plane = str(p.get("plane") or "XY").upper()
+    if prof in ("rect", "rectangle", "box") or (p.get("w") is not None and p.get("prof") is None):
+        w, h = _num(p.get("w") if p.get("w") is not None else p.get("W")), _num(p.get("h") if p.get("h") is not None else p.get("Hh"))
+        if not w or not h:
+            raise Unbuildable("a rectangle sketch needs its width and height")
+        return [{"type": "sketch", "p": {"shape": "rect", "w": w, "h": h, "plane": plane, "at": _at(p)}}]
+    if prof in ("circle", "disc"):
+        d = _num(p.get("d") if p.get("d") is not None else p.get("D"))
+        if not d:
+            raise Unbuildable("a circle sketch needs its diameter")
+        return [{"type": "sketch", "p": {"shape": "circle", "d": d, "plane": plane, "at": _at(p)}}]
+    if prof in ("ents", "poly", "polygon", "line", ""):
+        pts = _points(p)
+        if len(pts) < 3:
+            raise Unbuildable("a profile sketch needs at least three corner points")
+        return [{"type": "sketch", "p": {"points": pts, "plane": plane}}]
+    raise Unbuildable(f"the server kernel has no '{prof}' sketch (it draws rect, circle and corner-point profiles)")
+
+
+def one(step: dict) -> list:
+    """One Studio feature step -> the worker steps that build it (a sketch stays pending for its push/revolve)."""
+    kind = str(step.get("type") or step.get("name") or "").lower()
+    p = _p(step)
+    if kind == "sketch":
+        return sketch(p)
+    if kind in ("push", "extrude"):
+        op = p.get("op")
+        if str(op).lower() not in ADDITIVE_OPS:
+            raise Unbuildable(f"the server kernel cannot extrude with op '{op}' "
+                              "(it builds additive extrusions; a cut extrude has no worker feature yet)")
+        depth = _num(p.get("depth") if p.get("depth") is not None else (p.get("d") if p.get("d") is not None else p.get("dist")))
+        if depth is None:
+            raise Unbuildable("an extrude needs its depth")
+        return [{"type": "extrude", "p": {"depth": depth}}]
+    if kind == "revolve":
+        axis = p.get("axis") if isinstance(p.get("axis"), list) else [0, 0, 1]
+        axis = [(_num(axis[i]) if i < len(axis) and _num(axis[i]) is not None else 0.0) for i in range(3)]
+        return [{"type": "revolve", "p": {"axis": axis}}]
+    if kind == "hole":
+        d = _num(p.get("d") if p.get("d") is not None else p.get("D"))
+        x, y = _num(p.get("x")) or 0.0, _num(p.get("y")) or 0.0
+        if not d:
+            raise Unbuildable("a hole needs its diameter")
+        mode = str(p.get("depthMode") or "thru").lower()
+        thru = mode in ("thru", "through", "thruall", "all")
+        out = {"type": "hole", "p": {"d": d, "at": [x, y], "thru": thru}}
+        if not thru:
+            depth = _num(p.get("depth"))
+            if depth is None:
+                raise Unbuildable("a blind hole needs its depth")
+            out["p"]["depth"] = depth
+        return [out]
+    if kind == "edge":
+        mode = str(p.get("mode") or "fillet").lower()
+        r = _num(p.get("r") if p.get("r") is not None else p.get("d"))
+        if not r:
+            raise Unbuildable(f"an edge {mode} needs its size")
+        return [{"type": "fillet", "p": {"r": r}}] if mode == "fillet" else [{"type": "chamfer", "p": {"d": r}}]
+    if kind == "fillet":
+        r = _num(p.get("r") if p.get("r") is not None else p.get("radius"))
+        if not r:
+            raise Unbuildable("a fillet needs its radius")
+        return [{"type": "fillet", "p": {"r": r}}]
+    if kind == "chamfer":
+        d = _num(p.get("d") if p.get("d") is not None else p.get("size"))
+        if not d:
+            raise Unbuildable("a chamfer needs its size")
+        return [{"type": "chamfer", "p": {"d": d}}]
+    if kind == "translate":
+        by = p.get("by") if isinstance(p.get("by"), list) else [0, 0, 0]
+        return [{"type": "translate", "p": {"by": [(_num(by[i]) or 0.0) if i < len(by) else 0.0 for i in range(3)]}}]
+    if kind in ("wall", "smbase", "smedge", "smmiter", "hem", "jog", "form", "weldtrim", "surfbound", "repeat"):
+        raise Unbuildable(f"the server kernel has no '{kind}' feature yet "
+                          f"(the Studio builds it; the worker report says so instead of skipping it)")
+    raise Unbuildable(f"'{kind}' is not a feature this build knows")
+
+
+def to_worker(steps) -> dict:
+    """A whole recipe -> {steps: worker steps, dropped: analysis steps, error: None}.
+
+    Raises `Unbuildable` (with the step's id and type) as soon as one step cannot be built, so nothing is measured
+    for a recipe that would only be partly built.
+    """
+    out, dropped = [], []
+    for i, step in enumerate(steps if isinstance(steps, list) else []):
+        if not isinstance(step, dict):
+            raise Unbuildable(f"step {i + 1} is not a feature step")
+        kind = str(step.get("type") or step.get("name") or "").lower()
+        sid = str(step.get("id") if step.get("id") is not None else i + 1)
+        if kind in ANALYSIS_TYPES:
+            dropped.append({"id": sid, "type": kind})
+            continue
+        try:
+            out.extend(one(step))
+        except Unbuildable as e:
+            raise Unbuildable(f"step {sid} ({kind}): {e}") from e
+    if not out:
+        raise Unbuildable("the recipe has no step the server kernel can build")
+    return {"steps": out, "dropped": dropped, "error": None}
+
+
+def rebuildable(steps) -> tuple:
+    """-> (True, None) when the worker can build this recipe, (False, reason) when it cannot. Never raises."""
+    try:
+        to_worker(steps)
+        return True, None
+    except Unbuildable as e:
+        return False, str(e)

@@ -51,6 +51,13 @@ jobs:
             tests/test_design_ladder.py \
             tests/test_feature_recipe.py \
             tests/test_nozzle_template.py \
+            tests/test_design_job.py \
+            tests/test_given_checks.py \
+            tests/test_cad_steps.py \
+            tests/test_work_loop.py \
+            tests/test_work_loop_ai.py \
+            tests/test_work_loop_route.py \
+            tests/test_design_loop.py \
             tests/test_fea_worker.py \
             tests/test_fea_static.py \
             tests/test_fea3d_client.py

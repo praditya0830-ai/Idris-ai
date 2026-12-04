@@ -55,9 +55,10 @@ def test_the_visual_check_after_a_build_asks_for_no_limit(monkeypatch):
         return '{"ok": true, "defects": []}', "fake-model"
 
     monkeypatch.setattr(llm, "call_vision", fake_vision)
+    # iso/top/front: the three views the worker renders (rule 11; `side` is not one of them)
     out = design_check.review({"title": "part", "feature_tree": []}, "a bracket", {"name": "Plate"},
                               [{"view": "iso", "data": "aGk="}, {"view": "top", "data": "aGk="},
-                               {"view": "side", "data": "aGk="}])
+                               {"view": "front", "data": "aGk="}])
     assert seen["timeout"] == 0
     assert out["state"] == "running"
 
