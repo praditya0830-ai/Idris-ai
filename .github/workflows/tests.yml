@@ -35,6 +35,7 @@ jobs:
             tests/test_catalog.py \
             tests/test_power_loss.py \
             tests/test_llm_nvidia.py \
+            tests/test_thinking_token_room.py \
             tests/test_llm_salvage.py \
             tests/test_report.py \
             tests/test_engineer.py \
