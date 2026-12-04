@@ -1,0 +1,39 @@
+name: nightly-scoreboard
+
+# One table every night: does `main` still run its own fast suite, and does the deployed solver still answer a real
+# Uji A brief with a feature tree and labelled numbers? The gates are in qa/scoreboard.py; a gate that could not run
+# (no solver URL, no secret) is a skip, never a pass. The run fails only when a gate really failed.
+on:
+  schedule:
+    - cron: "0 18 * * *"        # 01:00 WIB
+  workflow_dispatch:
+
+jobs:
+  scoreboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      IDRIS_SOLVER_URL: ${{ secrets.IDRIS_SOLVER_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: dependencies the solver imports
+        run: python -m pip install --quiet pytest numpy scipy
+      - name: scoreboard
+        id: board
+        run: python -m qa.scoreboard
+      - name: job summary
+        if: always()
+        run: cat qa/SCOREBOARD.md >> "$GITHUB_STEP_SUMMARY"
+      - name: keep the numbers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoreboard-${{ github.run_id }}
+          path: |
+            qa/scoreboard.json
+            qa/SCOREBOARD.md
+          retention-days: 30
