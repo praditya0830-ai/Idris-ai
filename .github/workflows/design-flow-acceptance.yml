@@ -22,6 +22,7 @@ on:
       - tools/run_live.py
       - tests/test_design_flow_acceptance.py
       - tests/test_fresh_brief_always_a_job.py
+      - tests/test_nozzle_template.py
       - tests/test_design_keywords.py
       - tests/test_design_flow.py
       - .github/workflows/design-flow-acceptance.yml
@@ -65,6 +66,7 @@ jobs:
           pytest -q \
             tests/test_design_flow_acceptance.py \
             tests/test_fresh_brief_always_a_job.py \
+            tests/test_nozzle_template.py \
             tests/test_design_keywords.py \
             tests/test_design_flow.py \
             tests/test_design_stage_plan.py

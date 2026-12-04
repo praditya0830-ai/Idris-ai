@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 import re
 
+import nozzle
 import sheet_features
 from physics import catalog
 
@@ -92,9 +93,14 @@ def template_ready(tpl: str, dims: dict) -> bool:
 
 
 def _shape_class(tpl: str, text: str) -> str:
-    if tpl in ("shaft_step", "tube"):
+    """The class the build reads: revolve, sheet or prismatic (Bagian 3, 2 Dec 2026).
+
+    A body of revolution is never read as sheet metal or as a flange, whatever else the sentence says. Sheet sizes
+    (bend radius, k-factor) only exist when the process really is sheet metal, which is the word test below.
+    """
+    if tpl in ("shaft_step", "tube", "nozzle") or nozzle.names_revolved(text):
         return "revolve"
-    if any(w in " " + text + " " for w in ("sheet metal", "bent plate", "press brake", "plate metal")):
+    if nozzle.names_sheet_metal(text):
         return "sheet"
     return "prismatic"
 
@@ -149,8 +155,14 @@ def from_message(message: str, context: dict | None = None) -> dict:
 
     A size that is not in the sentence is left out on purpose: the ladder then has no template to fill and replies
     with the question, instead of drawing a part from a number nobody gave.
+
+    A nozzle is read by its own names first (Bagian 3, 2 Dec 2026): the generic reader would take `Ø70` as "the
+    diameter" and `110 x 8` as "length x width", which is how a nozzle became a flange with sheet-metal sizes.
     """
     raw = str(message or "")[:2000]
+    nz = nozzle.parse(raw)
+    if nz:
+        return nozzle.part_spec(nz, raw)
     text = raw.lower().replace("\u00d7", "x").replace("\u2013", "-")
     # lowercasing turns Ø into ø; the patterns read the capital symbol, so put it back
     text = text.replace("\u00f8", "\u00d8").replace("\u2300", "\u00d8")
@@ -250,7 +262,7 @@ def from_message(message: str, context: dict | None = None) -> dict:
     if count and msize:
         d, src = _hole_d(msize)
         if d:
-            on_circle = "pcd_mm" in dims and hint in ("flange", "tube", "shaft_step")
+            on_circle = "pcd_mm" in dims and hint in ("flange", "tube", "shaft_step", "nozzle")
             rows = (_pcd_holes(count, dims["pcd_mm"]) if on_circle
                     else _corner_holes(count, d, dims.get("length_mm") or d * 6, dims.get("width_mm") or d * 6))
             method = ("evenly spaced on the bolt circle (PCD given by the engineer)" if on_circle
