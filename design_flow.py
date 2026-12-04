@@ -64,9 +64,173 @@ def _num(tok: str) -> float:
     return float(str(tok).replace(",", "."))
 
 
-def read(request: str, context: dict | None = None) -> dict:
-    """Stage 1: what the sentence itself states. No number, material or process is added here."""
-    text = str(request or "")
+# --------------------------------------------------------------------------- stage 1: Claude reads the brief
+# Rule 2 of `specs/aturan-desain-idris.md`: Claude reads the brief; the keyword rules are only the fallback. Stage 1
+# used to be local regexes only (`_SIZE`/`_CHAIN`): numbers were taken without a name, capped at 12, and dropped when
+# a value repeated, so the 4 Dec 2026 nozzle brief came back as size_1..size_6 and `wall_t` was asked although the
+# brief says "wall 1.5 mm". The reading is one call with room for the whole JSON (>= 16000 tokens), effort medium,
+# and no total time limit (rule 8; only the 5-minute stall watchdog).
+READ_MIN_TOKENS = 16000
+READ_EFFORT = "medium"
+READ_ENV = "IDRIS_READ_AI"
+READ_SYSTEM = (
+    "You are IDRIS's reader. Read ONE engineering brief and say what it states. Output ONE JSON object only, "
+    "no prose:\n"
+    '{"object": "short name", "process": "cnc|sheet|weld|fdm|sls|lpbf|cast|null", "material": "as written",\n'
+    ' "shape_class": "prismatic|revolve|sheet|frame|freeform", "shape_reason": "max 12 words",\n'
+    ' "parameters": [{"k": "throat_d", "value": 30, "unit": "mm", "quote": "throat diameter 30 mm"}],\n'
+    ' "requested_analyses": ["dfm"]}\n'
+    "\n"
+    "parameter names (use these when the brief means them): object, inlet_d, exit_d, throat_d, throat_area,\n"
+    "convergent_half_angle, divergent_half_angle, bell_fraction, area_ratio, wall_t, channel_w, channel_h,\n"
+    "channel_turns, flange_d, flange_t, bolt_count, bolt_size, bolt_pcd, bolt_hole_d, length_mm, width_mm,\n"
+    "height_mm, thickness_mm, diameter_mm, depth_mm, fillet_mm, radius_mm.\n"
+    "\n"
+    "Rules, and they are checked afterwards:\n"
+    "- every number in the brief must appear as its own named parameter: a length, an angle in degrees, a count\n"
+    "  (\"8 x M6\" is bolt_count 8 and bolt_size \"M6\"), a thread size, a dimension chain (each number its own).\n"
+    "- two numbers that happen to be equal stay two parameters (\"flange 110 mm x 8 mm ... 8 x M6 holes\" is\n"
+    "  flange_t 8 and bolt_count 8, never one number used twice).\n"
+    "- quote is the exact words of the brief that carry the number, copied, so IDRIS can check it. Never paraphrase\n"
+    "  the number into the quote.\n"
+    "- NEVER add a number, a size or a value the brief does not state. A missing size stays missing; IDRIS asks\n"
+    "  for it or takes it from a named table in a later stage, never from you.\n"
+    "- a material or a process you do not recognise is returned as the brief writes it, never replaced by a \n"
+    "  default.\
+"
+    "- requested_analyses: only the checks the brief asks for (dfm, fea, thermal, modal). An empty list is fine."
+)
+_NUM_RE = re.compile(r"\d+(?:[.,]\d+)?")
+# The numbers of a brief that carry a size, an angle, a count or a thread: "70 mm", "30 degrees", "8 x M6",
+# "2 x 2 mm", "M6". A number inside a name is not a measurement: "LEAP 71 style" and "Inconel 718" are names, and
+# a design must not grow a parameter called 718. `_uncovered` uses this, so nothing that IS a size is lost.
+_NUMBER_IN_USE = re.compile(
+    r"(?<![A-Za-z0-9.])(\d+(?:[.,]\d+)?)\s*(mm|cm|inch(?:es)?|in|\"|deg|degrees?|°|x|×|holes?|lubang|off|pcs|"
+    r"turns?|passes?|slots?|teeth)\b"
+    r"|(?<![A-Za-z])M(\d+(?:[.,]\d+)?)\b", re.I)
+
+
+def _flat(text: str) -> str:
+    """The brief with one space everywhere, so a quote copied across a line break still matches."""
+    return re.sub(r"\s+", " ", str(text or "")).strip()
+
+
+def _value_of(raw) -> float | None:
+    """A number written as 1.5, \"1,5\" or \"1.5 mm\"; None when it is not a number."""
+    if isinstance(raw, bool) or raw is None:
+        return None
+    if isinstance(raw, (int, float)):
+        return float(raw)
+    m = re.fullmatch(r"\s*(-?\d+(?:[.,]\d+)?)\s*(?:mm|cm|m|deg|°)?\s*", str(raw), re.I)
+    return _num(m.group(1)) if m else None
+
+
+def _quote_holds(quote: str, value, brief: str) -> str | None:
+    """Why a parameter's own quote does not carry its number (None when it does). Never a guess."""
+    q = _flat(quote).lower()
+    if not q:
+        return "no quote: a number is kept only with the words the brief writes it in"
+    if q not in _flat(brief).lower():
+        return "the quote is not in the brief"
+    num = _value_of(value)
+    if num is None:
+        return (None if str(value).lower() in q else "the quote does not contain this text")
+    got = [_num(m) for m in _NUM_RE.findall(q)]
+    return None if any(abs(g - num) < 1e-9 for g in got) else "the quote does not contain this number"
+
+
+def _read_parameters(raw, brief: str) -> tuple:
+    """-> (parameters, dropped, uncovered). Every parameter is checked against the brief, never trusted.
+
+    A parameter is kept only when its quote really appears in the brief and holds its number. Two numbers of the
+    same value stay two parameters because each is checked on its own quote. A number of the brief that no
+    parameter names is listed in `uncovered` and kept as `brief_number_n`, so no number is silently lost.
+    """
+    params, dropped, seen = [], [], set()
+    for p in (raw if isinstance(raw, list) else [])[:80]:
+        if not isinstance(p, dict):
+            dropped.append({"raw": str(p)[:80], "why": "not a parameter object"})
+            continue
+        k = re.sub(r"[^a-z0-9_]+", "_", str(p.get("k") or p.get("name") or "").strip().lower()).strip("_")
+        k = k[:40]
+        value = p.get("value", p.get("v"))
+        quote = _flat(p.get("quote") or p.get("text") or "")
+        if not k or value in (None, ""):
+            dropped.append({"raw": f"{k or '?'} = {value!r}", "why": "no name or no value"})
+            continue
+        if k in seen:
+            dropped.append({"raw": f"{k} = {value!r}", "why": "the same parameter name was read twice"})
+            continue
+        num = _value_of(value)
+        why = _quote_holds(quote, num if num is not None else str(value), brief)
+        if why:
+            dropped.append({"raw": f"{k} = {value!r}", "why": why + (f" (quote: {quote[:80]})" if quote else "")})
+            continue
+        seen.add(k)
+        unit = str(p.get("unit") or ("mm" if num is not None else ""))[:10]
+        if num is not None and "" == str(p.get("unit") or ""):
+            low = quote.lower()
+            unit = ("deg" if re.search(r"deg|°", low) else "mm")
+        params.append({"k": k, "value": num if num is not None else str(value)[:20],
+                       "unit": unit, "quote": quote[:200], "label": rules.GIVEN, "source": "the brief"})
+    uncovered = _uncovered(brief, params)
+    params.extend(uncovered)
+    return params, dropped, uncovered
+
+
+def _uncovered(brief: str, params: list) -> list:
+    """The numbers in the brief that no parameter names, each kept as its own `brief_number_n`.
+
+    Rule 2: every number of the brief appears as a named parameter. A reading that missed one is corrected here,
+    openly (the name says no role was read), instead of the number disappearing from the design.
+    """
+    left: dict = {}
+    for p in params:
+        for m in _NUM_RE.findall(str(p.get("value"))):
+            left[round(_num(m), 6)] = left.get(round(_num(m), 6), 0) + 1
+    text = _flat(brief)
+    out = []
+    for m in _NUMBER_IN_USE.finditer(text):
+        token = m.group(1) or m.group(3)
+        if not token:
+            continue
+        v = round(_num(token), 6)
+        if left.get(v):
+            left[v] -= 1
+            continue
+        window = text[max(0, m.start() - 45):m.end() + 45]
+        out.append({"k": f"brief_number_{len(out) + 1}", "value": v, "unit": "mm", "quote": window,
+                    "label": rules.GIVEN, "source": "the brief (no role was read for this number)"})
+    return out
+
+
+def _read_by_claude(text: str, provider=None, reader=None) -> tuple:
+    """One Claude call that reads the brief -> (raw JSON, read_by). Raises LLMError with the reason."""
+    if reader is not None:
+        return reader(text), "claude (fixture)"
+    order = [provider] if provider and provider != "auto" else llm.provider_order()
+    order = [p for p in order if p in llm.KEY_ENV and os.environ.get(llm.KEY_ENV[p])]
+    if not order:
+        raise llm.LLMError("read: no AI provider is configured on the server", 503)
+    try:
+        answer, used = llm.call_provider(order[0], READ_SYSTEM, f"Brief:\n{text}", READ_MIN_TOKENS,
+                                         timeout=0, thinking=READ_EFFORT)
+    except llm.LLMError as e:
+        raise llm.LLMError(f"read: {e}"[:400], getattr(e, "http", None))
+    except Exception as e:
+        raise llm.LLMError(f"read: {type(e).__name__}: {e}"[:400], 502)
+    try:
+        raw = llm.extract_json(answer)
+    except llm.LLMError as e:
+        meta = llm.last_meta()
+        cut = str(meta.get("stop_reason") or "") == "max_tokens"
+        raise llm.LLMError((f"read: the answer was cut off at {READ_MIN_TOKENS} tokens (stop_reason=max_tokens)"
+                            if cut else f"read: the answer from {order[0]} could not be read as JSON ({e})")[:400], 502)
+    return raw, f"{order[0]} ({used})"
+
+
+def _read_by_rules(text: str, context: dict | None = None, why: str | None = None) -> dict:
+    """The local fallback (rule 2): regex sizes without a role, labelled as the fallback and with its reason."""
     low = text.lower()
     sizes, seen = [], set()
     stated = []
@@ -91,10 +255,77 @@ def read(request: str, context: dict | None = None) -> dict:
     process = next((canon for word, canon in _PROCESSES if word in low), None)
     ctx = context if isinstance(context, dict) else {}
     cls = shape_class_of(ctx.get("part_spec") if isinstance(ctx.get("part_spec"), dict) else {}, text)
-    return {"intent": "design", "request": text[:600], "sizes": sizes, "material": material,
-            "material_text": material_text, "process": process, "shape_class": cls,
-            "read_by": "the engine's local reader (sizes, material, process, shape class)",
+    return {"intent": "design", "request": text[:600], "sizes": sizes, "parameters": [
+                {"k": s["k"], "value": s["value"], "unit": s["unit"], "quote": s["text"],
+                 "label": rules.GIVEN, "source": "the request"} for s in sizes],
+            "material": material, "material_text": material_text, "process": process, "shape_class": cls,
+            "read_by": ("read by fallback rules (AI unavailable" + (f": {why}" if why else "") + ")"),
+            "read_error": why, "dropped": [], "uncovered": [],
             "note": ("an unknown material stays unnamed instead of being replaced by a default (rule 3)")}
+
+
+def _process_of(words: str) -> str | None:
+    """The engine's process word for a process Claude or the brief named, or None."""
+    low = str(words or "").lower()
+    return next((canon for word, canon in _PROCESSES if word in low), None)
+
+
+def _material_of(words: str) -> str | None:
+    low = str(words or "").lower()
+    return next((canon for word, canon in _MATERIALS if word in low), None)
+
+
+def read(request: str, context: dict | None = None, provider=None, reader=None) -> dict:
+    """Stage 1: Claude reads the brief; the keyword rules only when it cannot (rule 2).
+
+    -> {sizes, parameters, material, material_text, process, shape_class, read_by, dropped, uncovered}.
+    `parameters` are named ({k, value, unit, quote}) and every one is checked against the brief: a quote that is
+    not in the brief, or that does not hold its number, is dropped and recorded - a number the brief never states
+    can never enter the design (rule 3). When no provider is configured, or Claude cannot be read, the local
+    regexes answer and `read_by` says `read by fallback rules (AI unavailable: <reason>)`; that label is never
+    left off, so a fallback reading is never mistaken for the AI's.
+    """
+    text = str(request or "")
+    ctx = context if isinstance(context, dict) else {}
+    raw, dropped, uncovered, read_by, why = None, [], [], None, None
+    if os.environ.get(READ_ENV, "1").strip().lower() not in ("0", "false", "off", "no"):
+        try:
+            raw, read_by = _read_by_claude(text, provider, reader)
+        except llm.LLMError as e:
+            why = str(e)[:200]
+    if raw is None:
+        return _read_by_rules(text, ctx, why)
+    params, dropped, uncovered = _read_parameters(raw.get("parameters"), text)
+    sizes = []
+    for p in params:
+        if not isinstance(p.get("value"), (int, float)):
+            continue
+        token = next((m.group(0) for m in _NUM_RE.finditer(p["quote"])
+                      if abs(_num(m.group()) - p["value"]) < 1e-9), None) or f"{p['value']:g}"
+        unit = p.get("unit") or "mm"
+        sizes.append({"k": p["k"], "value": float(p["value"]), "unit": unit, "text": f"{token} {unit}",
+                      "label": rules.GIVEN, "source": "the brief", "quote": p["quote"]})
+    # the shape class: Claude's reading wins when it names one of the engine's classes, else the words decide
+    shape_raw = raw.get("shape_class")
+    shape_name = (shape_raw.get("shape_class") or shape_raw.get("class")) if isinstance(shape_raw, dict) else shape_raw
+    reason = shape_raw.get("reason") if isinstance(shape_raw, dict) else raw.get("shape_reason")
+    spec = ctx.get("part_spec") if isinstance(ctx.get("part_spec"), dict) else {}
+    if str(shape_name or "").strip().lower() in ("prismatic", "revolve", "sheet", "frame", "freeform"):
+        cls = {"shape_class": str(shape_name).strip().lower(), "source": "read",
+               "reason": str(reason or "the reader named this shape")[:200]}
+    else:
+        cls = shape_class_of({**spec, "shape_class": ""}, text)
+    material_words = str(raw.get("material") or "").strip()
+    material = _material_of(material_words) or (_material_of(text) if material_words else None)
+    material_text = (material_words[:30] or None) if material is None else None
+    process = _process_of(str(raw.get("process") or "")) or _process_of(text)
+    return {"intent": "design", "request": text[:600], "sizes": sizes, "parameters": params,
+            "material": material, "material_text": material_text, "process": process,
+            "shape_class": cls, "shape_object": str(raw.get("object") or "")[:80] or None,
+            "requested_analyses": [str(a)[:20] for a in (raw.get("requested_analyses") or [])][:6],
+            "read_by": read_by, "dropped": dropped, "uncovered": uncovered,
+            "note": ("every parameter was checked against the brief: its quote is in the brief and holds its "
+                     "number; a number the brief never states is dropped, never added")}
 
 
 def _limits_for(process: str | None) -> list:
@@ -952,7 +1183,7 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
     llm.set_thinking_sink(_thinking_row(feed))
     try:
         _say(feed, "read", "note", "Reading brief…", str(request or "")[:400])
-        read_out = stage("read", "plan", lambda: read(request, context))
+        read_out = stage("read", "plan", lambda: read(request, context, provider))
         out["read"] = read_out
         _say(feed, "read", "note",
              f"Read: {len(read_out.get('sizes') or [])} size(s)"
