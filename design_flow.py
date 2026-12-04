@@ -593,9 +593,15 @@ def _template_svg(basis: dict, spec: dict, template: dict) -> str:
     W = flat.get("width_mm") or flat.get("diameter_mm") or (vals[1] if len(vals) > 1 else L)
     T = flat.get("thickness_mm") or (vals[2] if len(vals) > 2 else max(1.0, L / 20))
     name = str(template.get("title") or spec.get("name") or "part")[:40]
+    # A generic outline (Bagian 4's last resort when no feature template and no sketch exists) knows no roles: it
+    # may not call the second number a thickness or the first one a length. It says which basis numbers it drew.
+    generic = bool(template.get("generic"))
     sw = max(L, W)
     sc = 200.0 / sw if sw else 1.0
     l, w, t = L * sc, W * sc, max(4.0, T * sc)
+    head = (("outline of the basis numbers: " + ", ".join(f"{v:g}" for v in vals[:4]) + " mm")
+            if generic else f"front {L:g} × {W:g} mm")
+    side = ("second view, schematic" if generic else f"side, {T:g} mm thick")
 
     def esc(s):
         return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -603,8 +609,8 @@ def _template_svg(basis: dict, spec: dict, template: dict) -> str:
             f'role="img" aria-label="{esc(name)} - preview">'
             f'<rect x="24" y="24" width="{l:.1f}" height="{w:.1f}" fill="#e8eef8" stroke="#44536b" stroke-width="1.5"/>'
             f'<rect x="24" y="148" width="{l:.1f}" height="{t:.1f}" fill="#e8eef8" stroke="#44536b" stroke-width="1.5"/>'
-            f'<text x="24" y="16" font-family="system-ui" font-size="11" fill="#44536b">front {L:g} × {W:g} mm</text>'
-            f'<text x="24" y="140" font-family="system-ui" font-size="11" fill="#44536b">side, {T:g} mm thick</text>'
+            f'<text x="24" y="16" font-family="system-ui" font-size="11" fill="#44536b">{esc(head)}</text>'
+            f'<text x="24" y="140" font-family="system-ui" font-size="11" fill="#44536b">{esc(side)}</text>'
             f'<text x="24" y="186" font-family="system-ui" font-size="10" fill="#7a8698">template outline, not built</text>'
             f'</svg>')
 
@@ -686,14 +692,120 @@ def preview_for(basis: dict, read_out: dict, concept: dict, index: int, provider
                           "source": f"feature template '{template.get('template') or 'shape class'}', "
                                     f"drawn as an outline (not built)"}
         return row
-    got = (svg_fn(concept, basis) if svg_fn else sketch_svg(concept, basis, provider)) or {}
+    if svg_fn is not None:
+        got = svg_fn(concept, basis) or {}
+    elif provider or llm.provider_order():
+        got = sketch_svg(concept, basis, provider) or {}
+    else:
+        got = {"error": "no preview: no AI provider is configured, so no sketch was drawn"}
     if got.get("svg"):
         row["preview"] = {"state": "ok", "kind": "sketch", "label": PREVIEW_LABEL, "svg": got["svg"],
                           "source": "a 2D sketch from the concept (not built)"}
     else:
-        row["preview"] = {"state": "unavailable", "kind": "none", "label": PREVIEW_LABEL,
-                          "reason": str(got.get("error") or "no preview could be drawn")[:300]}
+        reason = str(got.get("error") or "no preview could be drawn")[:300]
+        numbers = [n for n in spec.get("numbers") or [] if isinstance(n.get("value"), (int, float))]
+        if len(numbers) >= 2:
+            # Bagian 4: no feature template and no sketch, but the basis has numbers - draw the labelled outline
+            # at exactly those numbers, so a job still has a preview to look at. It is never called a design.
+            row["preview"] = {
+                "state": "ok", "kind": "outline", "label": PREVIEW_LABEL, "sketch_error": reason,
+                "svg": _template_svg(basis, spec, {"title": row["name"], "generic": True}),
+                "source": f"an outline at the basis numbers (not built); no sketch: {reason}"}
+        else:
+            row["preview"] = {"state": "unavailable", "kind": "none", "label": PREVIEW_LABEL,
+                              "reason": reason}
     return row
+
+
+# ------------------------------------------------------------------ the concepts, and why there are none
+# Bagian 4 (4 Dec 2026): the nozzle job closed in 10 s with 0 previews and not one line saying why. A job may still
+# fail - a provider that is down cannot be willed back - but it may never fail silently. The reader is asked once,
+# once more with more room when the first answer could not be read, and then the shape class's own templates keep
+# the design moving, labelled with the reason the AI could not help. `job_state` at the end of `run` decides whether
+# such a job is `done`, `needs_input` or `failed`; it is never `done` without at least one preview.
+CONCEPTS_RETRY_TOKENS = 32000
+TEMPLATE_CONCEPTS = {
+    "revolve": (("Bell profile", "a smooth bell around a throat"),
+                ("Conical profile", "straight cone sections meeting at the throat"),
+                ("Stepped shell", "cylindrical steps instead of a curve")),
+    "prismatic": (("Flat plate", "a plate with the given outline"),
+                  ("L-bracket", "two legs at a right angle with a gusset"),
+                  ("U-channel", "a channel section with the same wall")),
+    "sheet": (("Bent sheet bracket", "one thickness bent on a press brake"),
+              ("Folded channel", "a folded channel with the same flat pattern"),
+              ("Gusseted plate", "a flat plate with a welded or folded gusset")),
+    "frame": (("Rectangular frame", "four members in one plane"),
+              ("Truss frame", "diagonal members between the same rails"),
+              ("Space frame", "two planes tied with diagonals")),
+    "freeform": (("Sculpted shell", "a curved skin over the same envelope"),
+                 ("Ruled surface", "straight rulings between the same edges"),
+                 ("Thickened curve", "a curved wall with the given thickness")),
+}
+
+
+def template_concepts(shape_class: str | None, count: int) -> list:
+    """The shape class's own constructions, at least three, so a design still has something to compare.
+
+    They are named by their shape, never by a size, and the caller labels them "concepts from templates (AI
+    unavailable: ...)": a template concept is a fallback an engineer can see through, not an AI answer.
+    """
+    rows = TEMPLATE_CONCEPTS.get(str(shape_class or "prismatic"), TEMPLATE_CONCEPTS["prismatic"])
+    n = max(3, min(int(count or 3), 10))
+    out = []
+    for i in range(n):
+        name, idea = rows[i % len(rows)]
+        if i >= len(rows):
+            name = f"{name} variant {i // len(rows) + 1}"
+        out.append({"name": name, "idea": idea, "template": True})
+    return out
+
+
+def _lister_kwargs(lister, prompt: str, min_tokens: int | None) -> dict:
+    """The keywords a concept reader accepts: the basis and the token floor only where its signature has them.
+
+    A reader written before the basis existed (a test's two-argument lambda, an older caller) still works, and a
+    TypeError from inside the reader is not hidden by a retry that pretends it was a signature problem.
+    """
+    import inspect
+    try:
+        params = inspect.signature(lister).parameters
+    except (TypeError, ValueError):
+        return {}
+    wide = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+    kw = {}
+    if wide or "basis_text" in params:
+        kw["basis_text"] = prompt
+    if min_tokens is not None and (wide or "min_tokens" in params):
+        kw["min_tokens"] = min_tokens
+    return kw
+
+
+def _error_row(err) -> dict:
+    """What the feed may say about a failed reader: provider, HTTP status, a short message, why AI is blocked.
+
+    No key, no prompt and none of the engineer's words: `ai_budget` says when the daily/monthly guard stopped the
+    call, and the provider's own status code says the rest.
+    """
+    import ai_budget
+    row = {"provider": getattr(err, "provider", None) or "(none)", "status": getattr(err, "http", None),
+           "message": str(err)[:300]}
+    try:
+        blocked = ai_budget.gate() or (ai_budget.usage() or {}).get("blocked_reason")
+    except Exception:
+        blocked = None
+    if blocked:
+        row["ai_budget"] = str(blocked)[:200]
+    return row
+
+
+def _describe_error(row: dict) -> str:
+    bits = [f"provider {row.get('provider')}"]
+    if row.get("status"):
+        bits.append(f"HTTP {row['status']}")
+    bits.append(str(row.get("message") or "no answer"))
+    if row.get("ai_budget"):
+        bits.append(f"AI budget: {row['ai_budget']}")
+    return " · ".join(bits)[:500]
 
 
 def previews(request: str, read_out: dict, count: int, provider=None, lister=None, basis=None,
@@ -702,16 +814,46 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
 
     `concepts_for` runs once (never once per variant), the previews are drawn by several threads, and each one
     is written to the feed as it finishes while `variants` keeps the variant order.
+
+    When the reader fails or names nothing, the feed says why (provider, HTTP status, message, AI budget), the call
+    is retried once with more room, and the shape class's templates answer with at least three concepts labelled
+    `concepts from templates (AI unavailable: <reason>)`. A stage that ends with no preview at all carries that
+    reason in `concept_error`, so `run` can never close a job silently.
     """
+    import ai_status
     import cad_router
     count = int(count or rules.variants_for(rules.RULE_PART))
     basis = basis or design_basis(read_out, {}, {}, {})
     lister = lister or cad_router.concepts_for
-    try:
-        proposed = lister(request, count, provider, basis_text=basis.get("prompt"))
-    except TypeError:                    # a reader written before the basis existed still works
-        proposed = lister(request, count, provider)
-    concepts = [c for c in (proposed or []) if isinstance(c, dict) and c.get("name")]
+    concepts, concept_error, concept_source = [], None, None
+    if feed is not None:
+        feed.stage = "variants"
+        feed.step(f"asking for {count} concept(s)")
+    for attempt, tokens in ((1, None), (2, CONCEPTS_RETRY_TOKENS)):
+        try:
+            proposed = lister(request, count, provider, **_lister_kwargs(lister, basis.get("prompt"), tokens))
+            got = [c for c in (proposed or []) if isinstance(c, dict) and c.get("name")]
+            if got:
+                concepts, concept_source = got, "the concept reader"
+                break
+            err = None
+            concept_error = f"the concept reader returned no concept (asked for {count})"
+            row = {"provider": "(reader)", "status": None, "message": concept_error}
+        except Exception as e:                       # a reader fault is a reason, not a crash
+            err = e
+            row = _error_row(e)
+            concept_error = _describe_error(row)
+        _say(feed, "variants", "error",
+             ("No concept from the reader" if attempt == 1 else "No concept from the reader, after a retry"),
+             _describe_error(row) + (" · retrying with more room" if attempt == 1 else ""))
+        ai_status.note(row.get("provider"), row.get("status"), _describe_error(row))
+        if feed is not None:
+            feed.step("retrying the concept reader" if attempt == 1 else "falling back to the shape template")
+    if not concepts:
+        concepts = template_concepts((basis or {}).get("shape_class"), count)
+        concept_source = f"concepts from templates (AI unavailable: {concept_error or 'no reason was given'})"
+        _say(feed, "variants", "note", "Concepts from the shape class, because the reader could not answer",
+             concept_source[:500])
     rows: list = [None] * len(concepts)
     made, failed = 0, 0
     if feed is not None:
@@ -762,6 +904,8 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
     return {"variants": rows, "built": 0, "previews": made, "no_preview": failed,
             "stopped": bool(feed is not None and feed.stopped),
             "asked": count, "written": len(rows), "tried": {"asked": count, "proposed": len(concepts)},
+            "concept_source": concept_source, "concept_error": concept_error,
+            "concept_templates": bool(concepts and all(c.get("template") for c in concepts)),
             "basis": basis, "label": PREVIEW_LABEL, "score_label": ESTIMATE_LABEL,
             "answer": (f"{len(rows)} concept(s), {made} with a preview and {failed} without; "
                        f"nothing is built until you pick one, all from the same design basis: "
@@ -1018,6 +1162,8 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         out["previews"] = int(vout.get("previews") or 0)
         out["rungs"] = dict(vout.get("rungs") or {})
         out["variants_answer"] = vout["answer"]
+        out["concepts_source"] = vout.get("concept_source")     # Bagian 4: "the concept reader" or the templates
+        out["concept_error"] = vout.get("concept_error")        # the reason when the reader could not answer
         out["concepts"] = [{"name": v["name"], "idea": v["idea"], "ok": bool(v.get("built")),
                             "built": bool(v.get("built")), "checks": v.get("checks"),
                             "cad": v.get("cad"), "rung": v.get("rung"), "features": v.get("features") or [],
@@ -1064,6 +1210,7 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
     out["elapsed_s"] = round(time.time() - start, 1)
     out["built"] = len([v for v in out.get("variants") or [] if v.get("built")])
     out["ok"] = bool(out.get("variants"))
+    out["job_status"], out["job_reason"] = job_state(out)
     # The engineer reads one answer that carries the reading, the basis, the research and every variant's rung;
     # the variants stage's own one-line summary stays in `variants_answer`.
     out["answer"] = answer_text(out)
@@ -1071,6 +1218,30 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
 
 
 _TERMINAL = ("pass", "fail", "warn", "not_checked")
+
+
+def job_state(result: dict) -> tuple:
+    """-> (status, reason): `done` only with at least one preview, `needs_input` at an open question, else `failed`.
+
+    The 4 Dec nozzle job ended `done` in 10 s with 0 previews and an empty viewport; the Studio drew a green tick
+    over nothing. A job that produced no preview did not finish, and a job waiting for a size is not finished
+    either. Every branch that is not `done` carries the reason (or the question) in the same row, so the Studio can
+    show it in yellow or red instead of a tick.
+    """
+    rows = result.get("variants") or []
+    previews = len([v for v in rows if (v.get("preview") or {}).get("state") == "ok"])
+    questions = result.get("questions") or []
+    if result.get("stopped"):
+        return "failed", str(result.get("stop_reason") or "stopped by the engineer")[:300]
+    if previews >= 1:
+        return "done", None
+    if questions or result.get("calc_state") == rules.NEEDS_INPUT:
+        ask = "; ".join(str(q.get("question") or q.get("k")) for q in questions[:3]) or "the brief needs a number"
+        return "needs_input", ask[:300]
+    if result.get("errors"):
+        return "failed", str(result["errors"][-1])[:300]
+    why = str(result.get("concept_error") or result.get("variants_answer") or "").strip()
+    return "failed", (why or "the job ended with 0 preview(s) and gave no reason")[:300]
 
 
 def _stage_rows(events: list) -> list:

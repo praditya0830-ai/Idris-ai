@@ -1118,7 +1118,10 @@ def status(job_id: str) -> dict | None:
         box = dict(_STORE.get(job_id) or {})
     if job is None and not box:
         return None
-    status_ = (job or {}).get("status") or ("done" if box.get("result") else "queued")
+    stored = box.get("result") if isinstance(box.get("result"), dict) else None
+    status_ = ((job or {}).get("status")
+               or (stored or {}).get("job_status")
+               or ("done" if box.get("result") else "queued"))
     events = box.get("events") or []
     body = {"job_id": job_id, "status": status_, "stage": (job or {}).get("stage"),
             "progress": (job or {}).get("progress"), "events": events,
@@ -1132,11 +1135,18 @@ def status(job_id: str) -> dict | None:
     body["variants_per_part"] = rules.variants_for(rules.RULE_PART)
     if box.get("chosen"):
         body["chosen"] = box["chosen"]
-    if status_ == "done":
+    if status_ in ("done", "needs_input"):
         # the box wins: a variant built after the job finished lives here, not in the queue's snapshot
         body["result"] = box.get("result") or (job or {}).get("result")
-    if status_ == "failed":
-        body["error"] = (job or {}).get("error")
+    if status_ in ("failed", "needs_input"):
+        # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red
+        body["error"] = (job or {}).get("error") or (stored or {}).get("job_reason")
+        body["job_reason"] = (stored or {}).get("job_reason") or (job or {}).get("error")
+        body["finished"] = False
+    if status_ == "needs_input":
+        body["needs_input"] = True
+        body["questions"] = [{"k": q.get("k"), "question": q.get("question")}
+                             for q in ((stored or {}).get("questions") or []) if isinstance(q, dict)][:3]
     if box.get("request"):
         body["request"] = box["request"]
     rounds_data = box.get("rounds_data")

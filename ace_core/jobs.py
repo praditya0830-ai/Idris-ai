@@ -35,8 +35,19 @@ def _loop():
             if error:
                 _set(job_id, status="failed", error=error, elapsed_s=round(time.time() - t0, 2))
             else:
-                _set(job_id, status="done", stage="Post-processing", progress=1.0, result=result,
+                # Bagian 4 (4 Dec 2026): a job says how it really ended. A design job that produced no preview, or
+                # that stopped at a question, must not be shown as finished; it carries `job_status` and, when it
+                # did not finish, the reason. Every other job keeps the old `done`.
+                state = str((result or {}).get("job_status") or "done") if isinstance(result, dict) else "done"
+                if state not in ("done", "needs_input", "failed"):
+                    state = "done"
+                _set(job_id, status=state, stage=("Needs input" if state == "needs_input" else "Post-processing"),
+                     progress=(1.0 if state == "done" else None), result=result,
                      elapsed_s=round(time.time() - t0, 2))
+                if state != "done":
+                    why = str((result or {}).get("job_reason") or result.get("concept_error") or "").strip() \
+                        if isinstance(result, dict) else ""
+                    _set(job_id, error=why[:400] or f"the job ended as {state}")
         except Exception as ex:
             traceback.print_exc()
             _set(job_id, status="failed", error=f"Solver crashed: {type(ex).__name__}: {ex}")
@@ -48,7 +59,7 @@ def _cleanup():
     now = time.time()
     with _lock:
         for k in [k for k, j in _jobs.items()
-                  if j["status"] in ("done", "failed") and now - j["updated"] > JOB_TTL_S]:
+                  if j["status"] in ("done", "failed", "needs_input") and now - j["updated"] > JOB_TTL_S]:
             del _jobs[k]
 
 
