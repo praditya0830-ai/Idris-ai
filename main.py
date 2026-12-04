@@ -59,6 +59,20 @@ try:
 except Exception:  # pragma: no cover
     SOLVER_VERSION = "unknown"
 
+
+def running_commit() -> str | None:
+    """The commit this process was deployed from, or None.
+
+    Bagian 2's deploy check: Render puts the commit it checked out in RENDER_GIT_COMMIT. Reporting it on /health lets
+    a failed test be told apart from a deploy that never picked the fix up (the nozzle test's third possible cause).
+    Never a made-up value: no variable, no commit.
+    """
+    for name in ("RENDER_GIT_COMMIT", "IDRIS_GIT_COMMIT", "GIT_COMMIT"):
+        raw = str(os.environ.get(name) or "").strip()
+        if raw:
+            return raw[:40]
+    return None
+
 # Calculation references (references/<slug>.json on the reference-db branch): read once at start,
 # refreshed at most every 10 minutes. Without a token, or with GitHub unreachable, the chat answers
 # without the database and says the reference could not be stored.
@@ -229,26 +243,126 @@ def _design_door_wins(cad_ctx, gear_ctx, is_prim, is_obj) -> bool:
     return bool(cad_ctx or (not gear_ctx and not is_prim and is_obj))
 
 
-def _concept_decision(routed, ctx, concept_count) -> str:
-    """What a message that would write CAD code must do (rule A, Arya's design-flow task of 30 Nov 2026).
+OPEN_DESIGN_KEYS = ("cad_error", "pending_cad", "current_cad")
+
+
+def _open_design(ctx) -> dict:
+    """The part the context says is open (a repair, a pending answer, or the design itself), or {}."""
+    ctx = ctx if isinstance(ctx, dict) else {}
+    for key in OPEN_DESIGN_KEYS:
+        blk = ctx.get(key)
+        if isinstance(blk, dict) and blk:
+            return blk
+    return {}
+
+
+def _open_text(ctx) -> str:
+    """The words that name the open part, from whatever the Studio sent about it."""
+    blk = _open_design(ctx)
+    # stripped: joining three empty fields gives "  ", which is truthy, and that whitespace made every context look
+    # like an open design (a sentence naming any object then counted as a new brief and started a job).
+    return " ".join(str(blk.get(k) or "") for k in ("request", "title", "object", "name")).strip()
+
+
+def _objects_named(text: str) -> set:
+    """Every object word in a sentence, by `cad_codegen.OBJECT_WORDS` (the list the design door already uses).
+
+    Long words may sit inside compounds (German "Handyhalter"); short ones must be whole words ("pot" != "potong").
+    """
+    import re
+
+    import cad_codegen
+    m = " " + str(text or "").lower() + " "
+    return {w for w in cad_codegen.OBJECT_WORDS
+            if (re.escape(w) in m if len(w) >= 6 else re.search(rf"(?<!\w){re.escape(w)}(?!\w)", m))}
+
+
+def _repair_turn(ctx) -> bool:
+    """Is this message an answer to the open part (a repair, or the missing size), not a new brief?
+
+    Those turns keep their track: the router is not asked to re-read "80 mm" as a design, because it is not one.
+    """
+    ctx = ctx if isinstance(ctx, dict) else {}
+    pend = ctx.get("pending_cad") if isinstance(ctx.get("pending_cad"), dict) else None
+    return bool(isinstance(ctx.get("cad_error"), dict) or (pend and pend.get("missing")))
+
+
+def _new_design_message(message: str, ctx) -> bool:
+    """Does this sentence ask for a NEW part, even though a design is open?
+
+    Fallback only: the router (Claude) decides "change the open part" vs "a new design" whenever it answers at all.
+    When it does not, this leans to a new design when the sentence names an object that is not the open one, or
+    when it is a full brief (a design verb and a stated size) instead of a change to the open shape.
+    """
+    import re
+
+    import cad_codegen
+    from physics.simple_part import looks_like_part_request
+    msg = str(message or "").strip()
+    if not msg:
+        return False
+    open_text = _open_text(ctx)
+    if not open_text:
+        return False                              # nothing open: the caller is already on the job door
+    named = _objects_named(msg)
+    open_named = _objects_named(open_text)
+    looks = cad_codegen.looks_like_object_request(msg) or looks_like_part_request(msg)
+    verb = any(re.search(rf"(?<!\w){re.escape(v)}(?!\w)", msg.lower()) for v in
+               ("design", "desain", "rancang", "rancangkan", "buatkan", "bikin", "create"))
+    # A design verb is required. "make the holes M10" is a change to the open part: it names a feature of that part
+    # (a hole), not a new one, and treating it as a brief started a second job for every edit (chat_trace caught it).
+    if not (verb and looks):
+        return False
+    if re.search(r"\d+(?:[.,]\d+)?\s*(?:mm|cm|m\b|inch)", msg.lower()):
+        return True                                   # a design verb and a size: a brief, not a change
+    return bool(named and not (named & open_named))    # no size: only a part the open one does not name
+
+
+def _concept_decision(routed, ctx, concept_count, message: str = "") -> str:
+    """What a message that would write CAD code must do (rule A; Bagian 2 of 2 Dec 2026).
 
     -> "job" (rule A runs in the background: read -> research -> calculate -> concept -> variants -> show_and_choose)
     or "cad" (the one-design/feature path).
 
-    A FRESH part design is a job, always: the engineer's brief must not be answered with a concept question and must
-    not be written as one design inside the ~85 s chat request, which is what the old chat doors did. The concept count no longer decides the door: rule A's default is five, and an
-    explicit `concept_count` (3/5/7/10) only changes how many variants the job writes.
+    A FRESH part design is a job, always. `main` now reads the router for every fresh sentence, even when the Studio
+    sent `current_cad` / `pending_cad` / `cad_error`: the 2 Dec nozzle test sent its brief with a context from an
+    earlier session, the router was never asked (`if not (gear_ctx or cad_ctx)`), so a 10-step flange recipe was
+    written by `_chat_cad` and no job, no stage bar and no variants were ever produced. The open design is no longer
+    a reason to skip the reading.
 
-    "cad" stays for the work that is about the design already open - a follow-up (`pending_cad`), a repair
-    (`cad_error`) and a small change to the open part (`current_cad`, "make the holes M10") - and for every route
-    that is not a fresh free design. `IDRIS_CONCEPTS=0` keeps the one-design path for an operator who wants it.
+    "cad" stays for the work that is about the design already open - an edit ("make the holes M10"), a repair
+    (`cad_error`) and an answer to a missing size (`pending_cad`) - and for the routes with their own door
+    (gearbox, assembly, a library part that fits). `IDRIS_CONCEPTS=0` keeps the one-design path for an operator.
     """
-    free = bool(routed and routed.get("route") == "free_design")
-    ctx = ctx if isinstance(ctx, dict) else {}
-    design_open = any(isinstance(ctx.get(k), dict) for k in ("cad_error", "pending_cad", "current_cad"))
-    if not (free and not design_open and _concepts_on()):
+    if not _concepts_on():
         return "cad"
-    return "job"
+    routed = routed if isinstance(routed, dict) else {}
+    route = str(routed.get("route") or "")
+    if route in ("gearbox", "assembly"):
+        return "cad"                                # their own doors read these, never rule A
+    if route == "library" and routed.get("library_id"):
+        return "cad"                                # a standard part that fits is answered from its table
+    if route in ("free_design", "brief", "primitive"):
+        # without a sentence there is nothing to tell a new brief from a change; the open part keeps its door
+        if not str(message or "").strip() and _open_design(ctx):
+            return "cad"
+        # beside an open design, a sentence that is not a new brief is a change to that part: the edit door, exactly
+        # as before #74. The router reads every fresh sentence (that is this PR's point) but its route cannot tell an
+        # edit from a brief, so the fallback decides and only a real brief starts rule A's job.
+        if _open_design(ctx) and not _new_design_message(message, ctx):
+            return "cad"
+        return "job"
+    # The reader gave nothing usable (None = off, unreachable or an unreadable answer) or read "other". With no
+    # sentence to read, the old contract stands (an open design is an edit). With a sentence, the fallback decides.
+    if not str(message or "").strip():
+        return "cad"
+    # nothing is open: the sentence the door already read as a design is rule A's brief, whatever the fallback rules
+    # say (the nozzle test's own path). Beside an open design only a real new brief is a job, as above.
+    if not _open_design(ctx):
+        return "job"
+    if _new_design_message(message, ctx):
+        return "job"
+    return "cad"
 
 
 def _design_job_reply(msg: str, ctx, provider=None, concept_count=None) -> dict | None:
@@ -422,6 +536,7 @@ class Handler(BaseHTTPRequestHandler):
                     "GET /verify": "solver benchmarks vs published reference values (runs in background, cached; ?refresh=1)",
                 },
                 "solver_version": SOLVER_VERSION,
+                "commit": running_commit(),      # the deploy check: which commit is really running
                 "ace_solvers": "ok" if not ACE_IMPORT_ERROR else f"failed to load: {ACE_IMPORT_ERROR}",
                 "occt": _occt_status(),
             })
@@ -961,6 +1076,16 @@ class Handler(BaseHTTPRequestHandler):
         import design_ladder
         import part_spec
         ctx, _sf = _clean_shape_family(ctx)
+        # Bagian 2 (2 Dec 2026): this door no longer answers a fresh part brief. A sentence that asks for a new
+        # part, beside a design that is open, starts rule A's job instead; the edit and repair turns stay here.
+        if _concepts_on() and _new_design_message(msg, ctx):
+            job = _design_job_reply(msg, ctx, provider)
+            if job is not None:
+                job["route"] = "design_job"
+                job["routed"] = {"route": "free_design", "kind": "part", "library_id": None, "query": {},
+                                 "concepts": [], "reason": "a new brief beside an open design",
+                                 "read_by": "fallback rules"}
+                return job
         # A1: the sizes in the engineer's own sentence become the spec the ladder builds from. Without this the
         # feature rung only ever saw an empty part_spec, so a plate with four holes fell to AI code every time.
         ctx = dict(ctx or {})
@@ -1302,6 +1427,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Rule 1 (Arya, 1 Dec 2026): the bench finding a number in the sentence ("3 kN", "AGMA 2001") is not
                 # a reason to skip the reader. The router reads every fresh sentence; the bench's own numbers still
                 # travel beside the answer. Only an open gearbox/repair keeps its track without a new reading.
+                _repair = _repair_turn(ctx)
                 if not (gear_ctx or cad_ctx):
                     try:
                         resumed = _BRIEF.resume(ctx, msg, concept_count)
@@ -1323,7 +1449,11 @@ class Handler(BaseHTTPRequestHandler):
                     routed = {"route": "brief", "kind": (open_brief or {}).get("kind") or "part", "brief": {},
                               "library_id": None, "query": {}, "concepts": [],
                               "reason": "an open brief: this message answers it", "read_by": "design brief (open)"}
-                elif not (gear_ctx or cad_ctx):
+                elif not gear_ctx and not _repair:
+                    # Bagian 2 (2 Dec 2026): an open design no longer skips the reading. The nozzle test sent its
+                    # brief beside a `current_cad` from an earlier session, so this condition was false, no route
+                    # was read, and `_chat_cad` wrote a flange recipe inside the chat request. A repair or an
+                    # answer to a missing size is still not re-read (it is not a design sentence).
                     try:
                         import cad_router
                         routed = cad_router.route(msg, has_gearbox, params.get("provider"))
@@ -1458,8 +1588,15 @@ class Handler(BaseHTTPRequestHandler):
                 # sentence with a load or a stress word, all of it builds when the router read it as a design;
                 # only a message with nothing to build stays with the bench.
                 if _design_door_wins(cad_ctx, gear_ctx, is_prim, is_obj):
-                    decision = _concept_decision(routed, ctx, concept_count)
+                    decision = _concept_decision(routed, ctx, concept_count, msg)
                     if decision == "job":
+                        if not routed:
+                            # no router reading: the fallback rules named a design, and the answer says so
+                            routed = {"route": "free_design", "kind": "part", "library_id": None, "query": {},
+                                      "concepts": [], "reason": "intent from fallback rules",
+                                      "read_by": "intent from fallback rules"}
+                            trace.update(_CT.STEP_ROUTE, 'route "free_design" · intent from fallback rules',
+                                         source="fallback rules")
                         # Rule A is the design door now: the brief starts a job (read -> research -> calculate ->
                         # concept -> five variants -> choose), so the answer carries the estimate, the six stages
                         # and the poll route. The concept question that used to stand here is gone: a job with

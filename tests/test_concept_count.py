@@ -53,9 +53,11 @@ def test_a_follow_up_a_repair_and_an_open_part_are_never_asked():
 
 
 def test_other_routes_are_never_asked():
-    for route in ("library", "primitive", "gearbox", "assembly", "other", None):
+    """Their own door answers these; a primitive is a part, so it is rule A's job (Bagian 2, 2 Dec 2026)."""
+    for route in ("library", "gearbox", "assembly", "other", None):
         routed = None if route is None else {**FREE, "route": route}
         assert main._concept_decision(routed, None, None) == "cad", route
+    assert main._concept_decision({**FREE, "route": "primitive"}, None, None) == "job"
 
 
 def test_concepts_can_be_switched_off_for_everyone(monkeypatch):

@@ -45,6 +45,7 @@ jobs:
             tests/test_chat_engineering_route.py \
             tests/test_chat.py \
             tests/test_chat_starts_rule_a.py \
+            tests/test_fresh_brief_always_a_job.py \
             tests/test_concept_count.py \
             tests/test_assembly_parts_rule_a.py \
             tests/test_design_ladder.py \
