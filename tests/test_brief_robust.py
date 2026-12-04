@@ -1,13 +1,17 @@
-"""v0.40.1: the brief and the assembly plan survive a real AI failure.
+"""The brief and the assembly plan survive a real AI failure, under rule 4 of `specs/aturan-desain-idris.md`.
 
 Arya, 21 Nov: "buatkan saya design konsep sepeda" answered with
 "the AI did not return structured data". The cause was the brief writer quietly returning None (a 800-token
-answer cut off, prose, a fence) and the caller sliding back into the planner. These tests pin the new contract:
+answer cut off, prose, a fence) and the caller sliding back into the planner. These tests pin what IDRIS does now:
 
   * a cut-off object or a ```json fence is read (llm._close_json / salvage_json), so its questions survive;
   * prose, an empty answer, a timeout or a `{"questions": []}` answer produce the same fixed questions locally,
     marked `source: "fallback questions (AI unavailable)"`, with `brief_error` saying what happened;
-  * in every one of those cases the engineer is asked something and no planner or codegen call is made;
+  * a brief whose product cannot be read asks and starts no design -- rule 4: "IDRIS bertanya duluan hanya kalau
+    produknya sendiri tidak jelas" -- and no planner or codegen call is made;
+  * a brief that IS read goes into the design, with the reader's own questions beside the result instead of in
+    front of it (rule 4, "bangun dulu, tanya menyusul"; the 21 Nov ask-first flow is on that document's "Yang
+    DIHAPUS" list). These three assertions used to demand continue=False and were the old contract, not a bug;
   * the plan writer has room (4000 tokens), the same repair and one stricter retry.
 """
 import json
@@ -87,10 +91,9 @@ BIKE_ANSWER = {
     "suggestions": [{"id": "s1", "text": "Rack mounts", "why": "carries shopping or panniers"}],
 }
 
-# The answers that produced the live error, plus the ones that must never be read as a finished brief.
+# The answers that say nothing IDRIS can read: the product itself is unknown, so rule 4 asks and designs nothing.
+# A cut-off object is NOT one of them: llm._close_json repairs it, so it is read (test below), not asked back.
 FAILURES = [
-    pytest.param('{"understanding":"A bicycle concept.","brief":{"object":"bicycle"},"questions":[{"id":"q1",'
-                 '"text":"What kind of riding?","options":[{"label":"city","note":"upright', id="truncated-json"),
     pytest.param("I would build a bicycle with a steel frame and 700c wheels.", id="prose"),
     pytest.param("", id="empty-answer"),
     pytest.param(TimeoutError("timed out after 30 s"), id="timeout"),
@@ -122,26 +125,28 @@ def test_a_failed_brief_always_asks_and_never_starts_a_design(monkeypatch, reply
     assert isinstance(err["chars"], int) and len(err["head"]) <= 300
 
 
-def test_the_cut_off_object_keeps_its_own_questions(monkeypatch):
-    """A truncated answer is repaired, so the reader's question is asked instead of being thrown away."""
+def test_the_cut_off_object_is_repaired_and_its_own_questions_ride_beside_the_design(monkeypatch):
+    """A truncated answer is repaired, so the reader's question is kept instead of being thrown away."""
     _no_design(monkeypatch)
     _ai(monkeypatch, '{"understanding":"A bicycle concept.","brief":{"object":"bicycle"},"questions":[{"id":"q1",'
                      '"text":"What kind of riding?","options":[{"label":"city","note":"upright browsing"},'
                      '{"label":"touring","note":"long days with loads"}],"allow_free_text":true}]}')
     out = main.Handler._chat_brief(None, BIKE, None, _routed(), None, None)
-    assert out["continue"] is False
-    r = out["out"]
-    assert "brief_error" not in r
-    assert [q["text"] for q in r["questions"]] == ["What kind of riding?"]
-    assert len(r["questions"][0]["options"]) == 2
-    assert r["brief"]["object"] == "bicycle"
+    assert out["continue"] is True, "a repaired answer is a read brief, so rule 4 starts the design"
+    assert "brief_error" not in out
+    asked = next(q for q in out["questions"] if q["text"] == "What kind of riding?")
+    assert len(asked["options"]) == 2, "the reader's own options survived the repair, not a fixed list"
+    assert out["brief"]["object"] == "bicycle"
 
 
 def test_a_json_fence_is_read_too(monkeypatch):
     _no_design(monkeypatch)
     _ai(monkeypatch, "```json\n" + json.dumps(DRONE_ANSWER) + "\n```")
-    r = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)["out"]
-    assert len(r["questions"]) == 2 and r["suggestions"][0]["text"] == "Folding landing gear"
+    out = main.Handler._chat_brief(None, DRONE, None, _routed(), None, None)
+    assert out["continue"] is True and out["brief"]["object"] == "drone"
+    texts = [q["text"] for q in out["questions"]]
+    assert "What size class should it be?" in texts and "What must it carry?" in texts
+    assert out["brief"]["suggested"][0]["text"] == "Folding landing gear"
 
 
 def test_a_fallback_question_is_written_in_the_engineers_language(monkeypatch):
@@ -158,11 +163,10 @@ def test_a_successful_reader_answers_sepeda_and_drone(monkeypatch):
         _no_design(monkeypatch)
         _ai(monkeypatch, answer)
         out = main.Handler._chat_brief(None, message, None, _routed(), None, None)
-        assert out["continue"] is False
-        r = out["out"]
-        assert len(r["questions"]) >= 1 and len(r["suggestions"]) >= 1
-        assert any(word in q["text"].lower() for q in r["questions"])
-        assert r["route"]["route"] == "brief"
+        assert out["continue"] is True, "a brief that was read goes into the design (rule 4)"
+        assert out["brief"]["ready"] is True and out["brief"]["object"]
+        assert len(out["questions"]) >= 1 and len(out["brief"].get("suggested") or []) >= 1
+        assert any(word in q["text"].lower() for q in out["questions"])
 
 
 def test_the_brief_call_has_room_and_a_timeout_that_fits_it(monkeypatch):
