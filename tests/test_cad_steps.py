@@ -30,7 +30,8 @@ def test_a_through_hole_and_a_fillet_carry_their_numbers():
                                {"id": 3, "type": "hole", "p": {"D": 6, "x": 20, "y": 0, "depthMode": "thru"}},
                                {"id": 4, "type": "edge", "p": {"mode": "fillet", "r": 2}}])
     assert got["steps"][2] == {"type": "hole", "p": {"d": 6.0, "at": [20.0, 0.0], "thru": True}}
-    assert got["steps"][3] == {"type": "fillet", "p": {"r": 2.0}}
+    # An edge fillet says which edges it dresses: a prism's vertical ones are the R5 outer corners.
+    assert got["steps"][3] == {"type": "fillet", "p": {"r": 2.0, "which": "vertical"}}
 
 
 def test_a_feature_the_worker_cannot_build_is_refused_by_name_never_skipped():
