@@ -284,7 +284,12 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
     # visual check's findings ("a fillet is missing"). Those are instructions to the writer, not features of the
     # brief, and reading them as features would make a correct recipe look like a mismatch.
     brief_text = str(message or "").split("\n\n")[0] or str(message or "")
-    contract = brief_contract.from_brief(brief_text, {"parameters": numbers["numbers"]})
+    # Part 2 of 5 Dec 2026: the contract comes from the reader's own features, checked against the brief; the regex
+    # reading of the first paragraph is the fallback when no reading travelled here, and its cross-check either way.
+    read_out = ctx.get("read") if isinstance(ctx.get("read"), dict) else None
+    contract = (brief_contract.from_read({**read_out, "brief": brief_text})
+                if read_out and read_out.get("features") else
+                brief_contract.from_brief(brief_text, {"parameters": numbers["numbers"]}))
     material_family = None
     try:
         import materials

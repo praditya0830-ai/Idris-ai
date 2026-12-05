@@ -110,7 +110,16 @@ READ_SYSTEM = (
     '{"object": "short name", "process": "cnc|sheet|weld|fdm|sls|lpbf|cast|null", "material": "as written",\n'
     ' "shape_class": "prismatic|revolve|sheet|frame|freeform", "shape_reason": "max 12 words",\n'
     ' "parameters": [{"k": "throat_d", "value": 30, "unit": "mm", "quote": "throat diameter 30 mm"}],\n'
+    ' "features": [{"type": "hole", "count": 1, "d": 15, "at": [20, 25], "quote": "one Ø15 hole at (20, 25)"}],\n'
     ' "requested_analyses": ["dfm"]}\n'
+    "\n"
+    "features: the part's OWN features, each with the exact words of the brief in quote (Part 2 of 5 Dec 2026).\n"
+    "type is one of: hole (count, d, at [x, y]), pattern (a group of holes: count, pattern corner|row|circle,\n"
+    "d), pocket (count), fillet (r), bolt_pattern (holes on a bolt circle: count, d, pcd), flange (d, t).\n"
+    "- Never write a feature the brief does not state, and never write one without the words that state it.\n"
+    "- \"8 x M6 bolt holes on a Ø95 mm circle\" is bolt_pattern count 8, d 6, pcd 95 - not eight separate holes.\n"
+    "- A brief in any language is read the same way: \"empat lubang M8 di sudut\" is pattern count 4, d 8,\n"
+    "  pattern corner.\n"
     "\n"
     "parameter names (use these when the brief means them): object, inlet_d, exit_d, throat_d, throat_area,\n"
     "convergent_half_angle, divergent_half_angle, bell_fraction, area_ratio, wall_t, channel_w, channel_h,\n"
@@ -168,6 +177,79 @@ def _quote_holds(quote: str, value, brief: str) -> str | None:
         return (None if str(value).lower() in q else "the quote does not contain this text")
     got = [_num(m) for m in _NUM_RE.findall(q)]
     return None if any(abs(g - num) < 1e-9 for g in got) else "the quote does not contain this number"
+
+
+def _feature_value(raw) -> float | None:
+    """A feature number written as 6, \"6 mm\", \"M6\" or 1.5."""
+    if isinstance(raw, str) and re.fullmatch(r"\s*M\s*\d+(?:[.,]\d+)?\s*", raw, re.I):
+        return _num(re.sub(r"[^\d.,]", "", raw))
+    return _value_of(raw)
+
+
+# A count written as a word ("empat lubang") is still the brief's own number; "satu" is the default count.
+_COUNT_WORDS = {"satu": 1, "one": 1, "dua": 2, "two": 2, "tiga": 3, "three": 3, "empat": 4, "four": 4,
+                "lima": 5, "five": 5, "enam": 6, "six": 6, "tujuh": 7, "seven": 7, "delapan": 8, "eight": 8}
+
+
+def _feature_numbers(f: dict) -> list:
+    """Every number a feature states, so its quote can be asked to hold all of them (never a guessed feature)."""
+    out = []
+    for key in ("d", "d_mm", "diameter", "pcd", "pcd_mm", "t", "t_mm", "r", "r_mm"):
+        v = _feature_value(f.get(key))
+        if v is not None:
+            out.append(abs(v))
+    at = f.get("at", f.get("position"))
+    if isinstance(at, (list, tuple)):
+        for x in at[:2]:
+            v = _feature_value(x)
+            if v is not None:
+                out.append(abs(v))
+    elif isinstance(at, dict):
+        for key in ("x", "y"):
+            v = _feature_value(at.get(key))
+            if v is not None:
+                out.append(abs(v))
+    return out
+
+
+def _features_of(raw, brief: str) -> tuple:
+    """-> (features, dropped). A feature is kept only with a quote that is in the brief and holds its numbers.
+
+    This is the second half of rule 3's promise for features: a hole the brief never states cannot enter the
+    contract, and a model that invents one (or writes a feature with no quote) has that row dropped, with the
+    reason kept so the engineer can see it was refused rather than silently believed.
+    """
+    feats, dropped = [], []
+    for f in (raw if isinstance(raw, list) else [])[:40]:
+        if not isinstance(f, dict):
+            dropped.append({"raw": str(f)[:80], "why": "not a feature object"})
+            continue
+        kind = re.sub(r"[^a-z0-9_]+", "_", str(f.get("type") or f.get("kind") or "").strip().lower()).strip("_")
+        if not kind:
+            dropped.append({"raw": "?", "why": "no feature type"})
+            continue
+        quote = _flat(f.get("quote") or f.get("text") or "")
+        if not quote:
+            dropped.append({"raw": kind, "why": "no quote: a feature is kept only with the brief's own words"})
+            continue
+        if quote.lower() not in _flat(brief).lower():
+            dropped.append({"raw": kind, "why": f"the quote is not in the brief (quote: {quote[:80]})"})
+            continue
+        have = [_num(t) for t in _NUM_RE.findall(quote)]
+        bad = next((v for v in _feature_numbers(f) if not any(abs(g - v) < 1e-9 for g in have)), None)
+        if bad is not None:
+            dropped.append({"raw": kind, "why": f"the quote does not contain {bad:g} (quote: {quote[:80]})"})
+            continue
+        count = _feature_value(f.get("count"))
+        if count is not None and int(count) != 1:
+            # The same count is written "four" or "empat"; both are the brief's own word, so either satisfies it.
+            words = [w for w, n in _COUNT_WORDS.items() if n == int(count)]
+            if not any(abs(g - count) < 1e-9 for g in have) and not any(w in quote.lower() for w in words):
+                dropped.append({"raw": kind, "why": f"the quote does not contain {count:g} "
+                                                     f"(quote: {quote[:80]})"})
+                continue
+        feats.append({**f, "type": kind, "quote": quote[:200]})
+    return feats, dropped
 
 
 def _read_parameters(raw, brief: str) -> tuple:
@@ -280,7 +362,8 @@ def _read_by_rules(text: str, context: dict | None = None, why: str | None = Non
     process = next((canon for word, canon in _PROCESSES if word in low), None)
     ctx = context if isinstance(context, dict) else {}
     cls = shape_class_of(ctx.get("part_spec") if isinstance(ctx.get("part_spec"), dict) else {}, text)
-    return {"intent": "design", "request": text[:600], "sizes": sizes, "parameters": [
+    return {"intent": "design", "request": text[:600], "brief": text[:4000], "sizes": sizes,
+            "features": [], "dropped_features": [], "parameters": [
                 {"k": s["k"], "value": s["value"], "unit": s["unit"], "quote": s["text"],
                  "label": rules.GIVEN, "source": "the request"} for s in sizes],
             "material": mat["material"], "material_text": mat["material_text"], "process": process,
@@ -394,7 +477,12 @@ def read(request: str, context: dict | None = None, provider=None, reader=None) 
     material_words = str(raw.get("material") or "").strip()
     mat = _material_row(material_words, text)
     process = _process_of(str(raw.get("process") or "")) or _process_of(text)
-    return {"intent": "design", "request": text[:600], "sizes": sizes, "parameters": params,
+    # Part 2 of 5 Dec 2026: the reader's own features, each checked against the brief before it reaches the
+    # contract. The rules still read the same brief as a fallback and a cross-check (`brief_contract.from_read`).
+    features, dropped_features = _features_of(raw.get("features"), text)
+    return {"intent": "design", "request": text[:600], "brief": text[:4000],
+            "sizes": sizes, "parameters": params, "features": features,
+            "dropped_features": dropped_features,
             "material": mat["material"], "material_text": mat["material_text"],
             "material_known": mat["material_known"], "material_grade": mat["material_grade"],
             "material_standard": mat["material_standard"], "material_source": mat["material_source"],
@@ -402,8 +490,8 @@ def read(request: str, context: dict | None = None, provider=None, reader=None) 
             "shape_class": cls, "shape_object": str(raw.get("object") or "")[:80] or None,
             "requested_analyses": [str(a)[:20] for a in (raw.get("requested_analyses") or [])][:6],
             "read_by": read_by, "dropped": dropped, "uncovered": uncovered,
-            "note": ("every parameter was checked against the brief: its quote is in the brief and holds its "
-                     "number; a number the brief never states is dropped, never added")}
+            "note": ("every parameter and every feature was checked against the brief: its quote is in the brief "
+                     "and holds its numbers; a number or a feature the brief never states is dropped, never added")}
 
 
 def _limits_for(process: str | None) -> list:
@@ -1364,9 +1452,9 @@ def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider
          variant=index + 1)
     started = time.time()
     try:
-        res = design_ladder.design(message, {"part_spec": spec, "design_basis": basis, "concept": concept},
-                                   provider, deadline=deadline, recipe_fn=fn, code_fn=code_fn,
-                                   step_writer=step_writer)
+        res = design_ladder.design(message, {"part_spec": spec, "design_basis": basis, "concept": concept,
+                                             "read": read_out}, provider, deadline=deadline, recipe_fn=fn,
+                                   code_fn=code_fn, step_writer=step_writer)
     except Exception as e:
         res = {"ok": False, "rung": "failed", "cad": None, "answer": f"{type(e).__name__}: {e}"[:300]}
     built = _variant_row(res, concept, index)
@@ -1414,7 +1502,7 @@ def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider
                    else _basis_recipe(provider, basis, c2, deadline))
             res2 = design_ladder.design(
                 msg2, {"part_spec": variant_spec(basis, read_out, c2, index), "design_basis": basis,
-                       "concept": c2}, provider, deadline=deadline, code_fn=code_fn,
+                       "concept": c2, "read": read_out}, provider, deadline=deadline, code_fn=code_fn,
                 recipe_fn=fn2, step_writer=step_writer)
             return _variant_row(res2, c2, index)
 

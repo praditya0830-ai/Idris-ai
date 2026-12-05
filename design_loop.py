@@ -129,8 +129,12 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
     import brief_contract
     worker = worker or _worker()
     steps = [s for s in (steps if isinstance(steps, list) else []) if isinstance(s, dict)]
-    contract = contract if isinstance(contract, dict) and contract else brief_contract.from_brief(
-        brief, read_out if isinstance(read_out, dict) else {})
+    read_out = read_out if isinstance(read_out, dict) else {}
+    # Part 2 (5 Dec 2026): the reading's own features are the contract; the regexes stay the fallback and the
+    # cross-check inside `from_read`.
+    contract = contract if isinstance(contract, dict) and contract else (
+        brief_contract.from_read({**read_out, "brief": brief}) if read_out.get("features")
+        else brief_contract.from_brief(brief, read_out))
     if material is None:
         # The contract checks the grade the brief names against the one the recipe was written in; when no caller
         # passes it, the brief itself is read through the same material table (never a default).

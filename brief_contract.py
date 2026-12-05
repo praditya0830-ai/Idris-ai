@@ -50,7 +50,9 @@ _POCKET = re.compile(r"\b(?:pockets?|saku)\b", re.I)
 _FILLET = re.compile(r"\b(?:fillet|filet)\b", re.I)
 _FILLET_R = re.compile(r"(?:\br\s*=?\s*|radius\s+|fillet\s+|filet\s+)(\d+(?:[.,]\d+)?)\s*(?:mm)?", re.I)
 # "four mounting holes" / "empat lubang pengikat": the count is separated from the noun by up to three words.
-_COUNT_NEAR = re.compile(r"(?:(?<![\w.])(\d+|" + "|".join(_COUNTS) + r")\s+(?:[A-Za-z]+\s+){0,3})?"
+# The words between the count and its noun may carry a size ("four M6 mounting holes"): M6 is alphanumeric, so a
+# letters-only gap missed the count and the brief's four corner holes came back with no number at all.
+_COUNT_NEAR = re.compile(r"(?:(?<![\w.])(\d+|" + "|".join(_COUNTS) + r")\s+(?:[A-Za-z0-9.\-/]+\s+){0,3})?"
                          r"(?:lubang|holes?|pockets?|saku)\b", re.I)
 _MATERIAL_WORDS = re.compile(r"\b(?:material|bahan|dari|from|in|of|made of|terbuat dari)\s+"
                              r"([A-Za-z0-9][A-Za-z0-9 .\-/]{1,40})", re.I)
@@ -169,14 +171,17 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
             quote = re.split(r"\b(?:and|dan|serta)\b", quote, flags=re.I)[-1].strip(" ,;")
             patterns.append({"kind": "corner", "count": n, "d_mm": None, "quote": quote[:160]})
     pockets = 0
+    # The count belongs to the pocket's own words: "empat lubang M8 ... satu pocket" is one pocket, not four. The
+    # loose count before any noun in the sentence read the four holes as four pockets.
+    near_pocket = re.compile(r"(?:(?<![\w.])(\d+|" + "|".join(_COUNTS) + r")\s+(?:[A-Za-z]+\s+){0,1})?"
+                             r"(?:pockets?|saku)\b", re.I)
     for seg in _SENTENCE.split(text):
         if _POCKET.search(seg):
             n = 1
-            for m in _COUNT_NEAR.finditer(seg):
+            for m in near_pocket.finditer(seg):
                 got = _count(m.group(1))
                 if got:
                     n = got
-                    break
             pockets += n
     fillets = []
     for seg in _SENTENCE.split(text):
@@ -187,10 +192,142 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
     mat = material_of(text)
     stated = bool(mat or dims or holes or patterns or pockets or fillets)
     return {"text": text[:2000], "material": mat, "dimensions": dims, "holes": holes,
-            "patterns": patterns, "pockets": pockets, "fillets": fillets,
+            "patterns": patterns, "bolt_patterns": [], "flanges": [], "pockets": pockets, "fillets": fillets,
             "stated": stated,
             "note": ("only what the brief states; a feature nobody named is absent, so it is never added to "
                      "the part by the contract itself")}
+
+
+# ------------------------------------------------------------------ the contract from the reader's own features
+# Part 2 of 5 Dec 2026: the regexes below read the first paragraph and miss sentences they were not written for
+# ("8 x M6 bolt holes on a Ø95 mm circle", a brief in Indonesian). Stage 1 already has Claude reading the brief
+# (`design_flow.read`), so it now names the part's features too, each with the words it copied from the brief. The
+# regexes stay: as the fallback when the reader is down, and as a cross-check of what the reader found.
+_FALLBACK_LABEL = "found by fallback rules"
+_FEATURE_TYPES = ("hole", "pattern", "hole_pattern", "pocket", "fillet", "filet", "bolt_pattern",
+                  "flange", "flange_disc", "slot")
+
+
+def _hole_d_of(f: dict) -> float | None:
+    """The diameter a feature states, written as 6, \"6 mm\" or \"M6\"."""
+    for key in ("d", "d_mm", "diameter", "dia"):
+        v = f.get(key)
+        if isinstance(v, str) and re.fullmatch(r"\s*M\s*\d+(?:[.,]\d+)?\s*", v, re.I):
+            return _num(re.sub(r"[^\d.,]", "", v))
+        got = _num(v) if not isinstance(v, bool) else None
+        if got is not None:
+            return got
+    return None
+
+
+def _xy_of(f: dict) -> tuple:
+    """A feature's position: [x, y], {x, y}, \"(20, 25)\" or \"at 20, 25 mm\"."""
+    at = f.get("at", f.get("position"))
+    if isinstance(at, dict):
+        return _num(at.get("x")), _num(at.get("y"))
+    if isinstance(at, (list, tuple)) and len(at) >= 2:
+        return _num(at[0]), _num(at[1])
+    if isinstance(at, str):
+        m = re.search(r"(-?\d+(?:[.,]\d+)?)\s*(?:mm)?\s*[,;/]\s*(-?\d+(?:[.,]\d+)?)", at)
+        if m:
+            return _num(m.group(1)), _num(m.group(2))
+    return None, None
+
+
+def _feature_rows(feats: list, text: str) -> dict:
+    """The reader's features -> the contract's own rows. A feature without a quote in the brief is dropped."""
+    flat = re.sub(r"\s+", " ", str(text or "")).strip().lower()
+    rows = {"holes": [], "patterns": [], "bolt_patterns": [], "pockets": 0, "fillets": [], "flanges": [],
+            "dropped": []}
+    for f in feats if isinstance(feats, list) else []:
+        if not isinstance(f, dict):
+            rows["dropped"].append({"raw": str(f)[:80], "why": "not a feature object"})
+            continue
+        kind = re.sub(r"[^a-z0-9_]+", "_", str(f.get("type") or f.get("kind") or "").strip().lower()).strip("_")
+        quote = re.sub(r"\s+", " ", str(f.get("quote") or f.get("text") or "")).strip()
+        if kind not in _FEATURE_TYPES:
+            rows["dropped"].append({"raw": kind or "?", "why": "not a feature type the contract compares"})
+            continue
+        if not quote:
+            rows["dropped"].append({"raw": kind, "why": "no quote: a feature is kept only with the brief's own words"})
+            continue
+        if flat and quote.lower() not in flat:
+            rows["dropped"].append({"raw": kind, "why": f"the quote is not in the brief (quote: {quote[:80]})"})
+            continue
+        row = {"quote": quote[:200], "source": "read by claude", "label": "given"}
+        count = _count(f.get("count")) or 1
+        d = _hole_d_of(f)
+        pattern = str(f.get("pattern") or "").strip().lower()
+        pcd = _num(f.get("pcd", f.get("pcd_mm")))
+        if kind == "hole" and pattern in ("corner", "corners", "sudut"):
+            rows["patterns"].append({"kind": "corner", "count": count, "d_mm": d, **row})
+        elif kind == "hole":
+            x, y = _xy_of(f)
+            rows["holes"].append({"kind": "hole", "count": count, "d_mm": d, "x_mm": x, "y_mm": y, **row})
+        elif kind in ("pattern", "hole_pattern", "bolt_pattern"):
+            if pcd or pattern in ("circle", "pcd", "bolt_circle", "lingkaran"):
+                rows["bolt_patterns"].append({"kind": "bolt", "count": count, "d_mm": d, "pcd_mm": pcd, **row})
+            else:
+                x, y = _xy_of(f)
+                rows["patterns"].append({"kind": pattern or "corner", "count": count, "d_mm": d,
+                                         "x_mm": x, "y_mm": y, **row})
+        elif kind == "pocket":
+            rows["pockets"] += count
+        elif kind in ("fillet", "filet"):
+            rows["fillets"].append({"r_mm": _num(f.get("r", f.get("r_mm"))), **row})
+        elif kind in ("flange", "flange_disc"):
+            rows["flanges"].append({"d_mm": d or _num(f.get("od")), "t_mm": _num(f.get("t", f.get("t_mm"))), **row})
+        elif kind == "slot":
+            # A slot is cut like a pocket from the reader's point of view; the contract only needs to know a cut
+            # was stated, and the recipe has a pocket/cut step for it.
+            rows["pockets"] += count
+    return rows
+
+
+def from_read(read_out: dict | None) -> dict:
+    """The contract from the reader's own features, with the regexes as fallback and cross-check (Part 2).
+
+    Every reader feature is kept only with a quote that really appears in the brief; one without it is dropped, and
+    the dropped row says why. The regex pass still runs: a feature it finds and the reader missed is added, labelled
+    `found by fallback rules`, so a reading that forgot a hole cannot quietly shrink the part. The comparison with a
+    recipe (`compare`) stays deterministic: no AI decides whether the recipe matches.
+    """
+    ro = read_out if isinstance(read_out, dict) else {}
+    text = str(ro.get("brief") or ro.get("request") or "")
+    base = from_brief(text, {**ro, "features": []})
+    feats = ro.get("features") if isinstance(ro.get("features"), list) else []
+    rows = _feature_rows(feats, text)
+    if not feats:
+        return {**base, "dropped_features": rows["dropped"], "feature_source": "fallback rules"}
+
+    def _sig_hole(h):
+        return (h.get("d_mm"), h.get("x_mm"), h.get("y_mm"), int(h.get("count") or 1))
+
+    def _sig_pat(p):
+        # The same group of holes stated twice is one pattern; the reader's diameter is the more precise row.
+        return (str(p.get("kind") or "corner"), p.get("count"))
+
+    holes = list(rows["holes"])
+    for h in base.get("holes") or []:
+        if _sig_hole(h) not in {_sig_hole(x) for x in holes}:
+            holes.append({**h, "source": _FALLBACK_LABEL, "label": h.get("label") or "given"})
+    patterns = list(rows["patterns"])
+    for p in base.get("patterns") or []:
+        if _sig_pat(p) not in {_sig_pat(x) for x in patterns}:
+            patterns.append({**p, "source": _FALLBACK_LABEL, "d_mm": p.get("d_mm")})
+    fillets = list(rows["fillets"])
+    for f in base.get("fillets") or []:
+        if not _num(f.get("r_mm")) or not any(_num(x.get("r_mm")) == _num(f.get("r_mm")) for x in fillets):
+            fillets.append({**f, "source": _FALLBACK_LABEL})
+    contract = {**base, "holes": holes, "patterns": patterns,
+                "bolt_patterns": rows["bolt_patterns"], "flanges": rows["flanges"],
+                "pockets": max(int(base.get("pockets") or 0), int(rows["pockets"] or 0)),
+                "fillets": fillets, "dropped_features": rows["dropped"],
+                "feature_source": "the reader's features, checked against the brief and cross-checked by the rules"}
+    contract["stated"] = bool(contract.get("material") or contract.get("dimensions") or holes or patterns
+                              or contract["bolt_patterns"] or contract["flanges"] or contract["pockets"]
+                              or fillets)
+    return contract
 
 
 def check_rows(verdict: dict) -> list:
@@ -250,6 +387,26 @@ def _outline(steps: list) -> tuple:
     return None
 
 
+def _all_numbers(steps: list) -> list:
+    """Every number a recipe's steps carry, whatever key they use: a flange's D and its 8 mm are both here."""
+    out = []
+
+    def walk(node, depth=0):
+        if depth > 4:
+            return
+        if isinstance(node, dict):
+            for v in node.values():
+                walk(v, depth + 1)
+        elif isinstance(node, (list, tuple)):
+            for v in node:
+                walk(v, depth + 1)
+        elif isinstance(node, (int, float)) and not isinstance(node, bool):
+            out.append(float(node))
+
+    walk(steps or [])
+    return out
+
+
 def _at_corner(hole: dict, width: float, height: float) -> bool:
     """A hole is a corner hole when it sits at a corner of the outline (within a quarter of each half-extent)."""
     if not (width and height) or hole.get("x") is None or hole.get("y") is None:
@@ -304,6 +461,8 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
             checked["material"] = "ok"
 
     expected = 0
+    for bp in contract.get("bolt_patterns") or []:
+        expected += int(bp.get("count") or 0)
     unstated = False
     for h in contract.get("holes") or []:
         expected += int(h.get("count") or 1)
@@ -352,8 +511,49 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
         else:
             checked["pattern"] = "ok"
 
+    # A bolt circle ("8 x M6 holes on a Ø95 mm circle"): the count, the hole size, and the circle they sit on.
+    for bp in contract.get("bolt_patterns") or []:
+        want = int(bp.get("count") or 0)
+        d, pcd = _num(bp.get("d_mm")), _num(bp.get("pcd_mm"))
+        same = [h for h in holes if d is None or abs(h["D"] - d) <= 0.05]
+        if want and len(same) < want:
+            bad.append({"what": "bolt pattern", "brief": bp.get("quote"),
+                        "recipe": f"{len(same)} hole(s)" + (f" of Ø{d:g}" if d else ""),
+                        "why": (f"the brief states {want} hole(s)" + (f" of Ø{d:g}" if d else "")
+                                + f" on a Ø{pcd:g} mm circle; the recipe has {len(same)}")})
+            checked["bolt_pattern"] = "mismatch"
+            continue
+        if pcd and same:
+            radii = [abs(complex(h["x"], h["y"])) for h in same if h.get("x") is not None
+                     and h.get("y") is not None]
+            on = [r for r in radii if abs(r - pcd / 2.0) <= 1.0]
+            if len(on) < want:
+                bad.append({"what": "bolt pattern", "brief": bp.get("quote"),
+                            "recipe": f"{len(on)} hole(s) on Ø{pcd:g} mm",
+                            "why": (f"the brief puts {want} hole(s) on a Ø{pcd:g} mm circle; {len(on)} of the "
+                                    f"recipe's holes sit on it")})
+                checked["bolt_pattern"] = "mismatch"
+                continue
+        checked["bolt_pattern"] = "ok"
+
+    # A flange the brief sizes ("flange Ø110 x 8 mm"): both numbers have to be somewhere in the recipe.
+    for fl in contract.get("flanges") or []:
+        sizes = _all_numbers(steps)
+        missing = [v for v in (_num(fl.get("d_mm")), _num(fl.get("t_mm")))
+                   if v is not None and not any(abs(s - v) <= 0.01 for s in sizes)]
+        if missing:
+            bad.append({"what": "flange", "brief": fl.get("quote"),
+                        "recipe": ", ".join(f"{v:g}" for v in sorted(set(sizes))[:10]) or "no size",
+                        "why": ("the brief sizes this flange; the recipe does not carry "
+                                + ", ".join(f"{v:g} mm" for v in missing))})
+            checked["flange"] = "mismatch"
+        else:
+            checked["flange"] = "ok"
+
     total = len(holes)
-    if (contract.get("holes") or contract.get("patterns")) and not unstated and expected != total:
+    # The bolt circle is counted by its own check above; adding it here as well would count those holes twice.
+    if (contract.get("holes") or contract.get("patterns")) and not contract.get("bolt_patterns") \
+            and not unstated and expected != total:
         bad.append({"what": "hole count", "brief": f"{expected} hole(s) stated",
                     "recipe": f"{total} hole(s)",
                     "why": f"the brief states {expected} hole(s) in all; the recipe has {total}"})
@@ -393,7 +593,7 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
             checked["fillet"] = "ok"
 
     if not (contract.get("holes") or contract.get("patterns") or contract.get("pockets")
-            or contract.get("fillets") or mat):
+            or contract.get("fillets") or contract.get("bolt_patterns") or contract.get("flanges") or mat):
         return {"status": "not_stated", "mismatches": [], "checked": checked,
                 "counts": {"expected": expected, "found": total},
                 "note": "the brief names dimensions only; there is no feature to compare"}
