@@ -223,7 +223,8 @@ def job_statuses(rows: list, questions=None, stopped: bool = False) -> dict:
         why["geometry_built"] = "no variant was built by the CAD kernel"
     if stopped:
         why["stopped"] = "stopped by the engineer"
-    questions = [q for q in (questions or []) if isinstance(q, dict)]
+    # Rule 4: an assumed value (an advisory question with `blocking: False`) is not a reason the job stopped.
+    questions = [q for q in (questions or []) if isinstance(q, dict) and q.get("blocking") is not False]
     if questions:
         why["needs_input"] = "; ".join(str(q.get("question") or q.get("k")) for q in questions[:3])[:400]
     for s, r in zip(each, rows):
