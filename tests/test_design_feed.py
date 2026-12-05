@@ -57,6 +57,9 @@ def test_the_feed_has_one_row_per_step_of_all_six_stages_in_order(monkeypatch):
 
 def test_a_streamed_thinking_block_becomes_one_thinking_row(monkeypatch):
     monkeypatch.setenv(llm.KEY_ENV["claude"], "test-key")
+    # Stage 1 also reads with Claude when a key is present (Bagian 1): this fixture pins the thinking row of the
+    # preview call, so the reading stays on the rules here. Nothing about what the test checks is relaxed.
+    monkeypatch.setenv("IDRIS_READ_AI", "0")
     monkeypatch.delenv("IDRIS_RECIPE_AI", raising=False)
     seen = {"calls": 0}
     lines = [{"type": "content_block_start", "content_block": {"type": "thinking"}},
