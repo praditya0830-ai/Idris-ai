@@ -29,6 +29,7 @@ reason, not as a pass.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 import time
@@ -433,16 +434,106 @@ def _research_size(research_out: dict | None) -> dict | None:
     return None
 
 
+# A name the reader made up to hold a number it could not name (`size_3`, `brief_number_2`) is not a parameter:
+# it says nothing about which side of the part it is, so no formula may rest on it (rule 3).
+UNNAMED = re.compile(r"^(?:size|brief_number)_\d+$")
+# The brief must SAY envelope: a chain of three numbers on its own is a size list, not a box. On 4 Dec 2026 the
+# nozzle's throat x exit x inlet became "envelope_volume = 189 cm3 ... V = x*y*z from the given envelope sizes",
+# three numbers that are not an envelope at all, shown as a computed value. That is the number the priority one
+# (a number must be true) forbids.
+_ENVELOPE_WORD = re.compile(r"\b(?:envelope|enclosing box|bounding box|selubung|kotak pembungkus)\b", re.I)
+_CHAIN3 = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)"
+                     r"(?:\s*(?:mm|cm|m))?", re.I)
+_RAO_NOTE = "Rao (1958): 80% bell length L = 0.8 * (R_exit - R_throat) / tan(15 deg)"
+
+
+def named_numbers(read_out: dict) -> dict:
+    """The read numbers that carry a role name -> {k: value}. `size_n` and `brief_number_n` are left out."""
+    out = {}
+    for p in read_out.get("parameters") or []:
+        k, v = str(p.get("k") or ""), p.get("value")
+        if k and not UNNAMED.match(k) and isinstance(v, (int, float)) and not isinstance(v, bool):
+            out[k] = float(v)
+    if not out:                                  # a read written before `parameters` existed
+        for s in read_out.get("sizes") or []:
+            k, v = str(s.get("k") or ""), s.get("value")
+            if k and not UNNAMED.match(k) and isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[k] = float(v)
+    return out
+
+
+def envelope_of(read_out: dict) -> dict | None:
+    """The envelope the brief states, or None. Three numbers are a box only when the brief says so, and each one
+    has to be a named parameter: a chain of `size_1 x size_2 x size_3` is never an envelope."""
+    text = str(read_out.get("request") or "")
+    if not _ENVELOPE_WORD.search(text):
+        return None
+    m = _CHAIN3.search(text)
+    if not m:
+        return None
+    vals = [round(_num(tok), 6) for tok in m.groups()]
+    named = named_numbers(read_out)
+    keys, used = [], set()
+    for v in vals:
+        k = next((k for k, x in named.items() if abs(x - v) < 1e-9 and k not in used), None)
+        if not k:
+            return None                          # an envelope size nobody named: nothing is computed from it
+        keys.append(k)
+        used.add(k)
+    return {"values": vals, "keys": keys, "quote": m.group(0)}
+
+
+def nozzle_numbers(named: dict) -> list:
+    """The numbers a nozzle's own givens really produce, each with its formula and its named inputs.
+
+    area ratio      A_e/A_t = (exit_d / throat_d)^2, compared with the brief's own "area ratio" when it states one
+    bell length     Rao (1958), 80% bell: 0.8 * (R_exit - R_throat) / tan(15 deg)
+    convergent      (R_inlet - R_throat) / tan(half angle), the angle the brief states (30 deg when it names none)
+    """
+    if not all(k in named for k in ("exit_d", "throat_d")) or not named["throat_d"]:
+        return []
+    out = []
+    r_t, r_e = named["throat_d"] / 2.0, named["exit_d"] / 2.0
+    ratio = (named["exit_d"] / named["throat_d"]) ** 2
+    row = {**rules.label_number(round(ratio, 3), rules.COMPUTED, unit="ratio",
+                                standard="A_e/A_t = (exit_d / throat_d)^2"),
+           "k": "area_ratio_computed", "from": ["exit_d", "throat_d"]}
+    if "area_ratio" in named:
+        row["given"] = named["area_ratio"]
+        row["difference"] = round(ratio - named["area_ratio"], 3)
+        row["agrees"] = abs(row["difference"]) <= 0.05
+    out.append(row)
+    bell = 0.8 * (r_e - r_t) / math.tan(math.radians(15.0))
+    out.append({**rules.label_number(round(abs(bell), 2), rules.COMPUTED, unit="mm", standard=_RAO_NOTE),
+                "k": "bell_length", "from": ["exit_d", "throat_d"]})
+    half = named.get("convergent_half_angle")
+    if "inlet_d" in named and (half is None or half > 0):
+        angle = math.radians(float(half) if half is not None else 30.0)
+        length = (named["inlet_d"] / 2.0 - r_t) / math.tan(angle)
+        if length > 0:
+            out.append({**rules.label_number(
+                round(length, 2), rules.COMPUTED, unit="mm",
+                standard=(f"L = (R_inlet - R_throat) / tan({float(half) if half is not None else 30.0:g} deg)"
+                          + ("" if half is not None else " (the brief names no angle, so the usual 30 deg is used)"))),
+                "k": "convergent_length", "from": ["inlet_d", "throat_d"]
+                + (["convergent_half_angle"] if half is not None else [])})
+    return out
+
+
 def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t",)) -> dict:
     """Stage 3: the numbers the variants use, every one labelled by rule 3.
 
     given     the sizes the sentence states;
-    computed  a value produced here from given numbers, with the formula it rests on;
+    computed  a value produced here from named given numbers, with the formula it rests on and the inputs it used;
     assumed   nothing given and nothing computable, so the value comes from a named table (or is asked for).
 
     Arya's rule 4 (1 Dec 2026): a brief with no size is not held back in the chat. This stage fills the size from
     the three tiers in order - this design's research, an IDRIS table, a named handbook - and only when all three
     are empty does it stop with `state: "needs_input"`, one question and a suggested default.
+
+    A computed number is never made from "the first three numbers": the 4 Dec 2026 nozzle brief produced
+    `envelope_volume = 189 cm3` out of throat x exit x inlet, which is not an envelope. `envelope_of` refuses that,
+    and `nozzle_numbers` computes only what the givens really support, each with its formula and its named inputs.
     """
     numbers = []
     for s in read_out.get("sizes") or []:
@@ -454,11 +545,14 @@ def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t"
             numbers.append({**rules.label_for(got["source"], got["value"], got["unit"]), "k": got["k"],
                             "tier": got["tier"]})
             sizes = [got["value"]]
-    if len(sizes) >= 3:
-        box = sizes[0] * sizes[1] * sizes[2]
-        numbers.append({**rules.label_number(round(box / 1000.0, 2), rules.COMPUTED, unit="cm3",
-                                             standard="V = x*y*z from the given envelope sizes"),
-                        "k": "envelope_volume"})
+    env = envelope_of(read_out)
+    if env:
+        x, y, z = env["values"]
+        numbers.append({**rules.label_number(round(x * y * z / 1000.0, 2), rules.COMPUTED, unit="cm3",
+                                             standard="V = x*y*z from the envelope the brief states"),
+                        "k": "envelope_volume", "from": env["keys"], "quote": env["quote"]})
+    named = named_numbers(read_out)
+    numbers.extend(nozzle_numbers(named))
     asked = []
     if "wall_t" in tuple(wanted) and not any(s.get("k") == "wall_t" for s in read_out.get("sizes") or []):
         got = _wall_assumption(read_out)
