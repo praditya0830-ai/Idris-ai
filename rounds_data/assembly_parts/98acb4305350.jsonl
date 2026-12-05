@@ -1,0 +1,2 @@
+{"saved_at": "2026-12-05T21:03:13Z", "job_id": "98acb4305350", "part_id": "a", "name": "A", "status": "done", "fidelity": "full", "cad": {"title": "part", "code": "return { body };", "params": []}, "error": null}
+{"saved_at": "2026-12-05T21:03:13Z", "job_id": "98acb4305350", "part_id": "b", "name": "B", "status": "done", "fidelity": "full", "cad": {"title": "part", "code": "return { body };", "params": []}, "error": null}

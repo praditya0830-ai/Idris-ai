@@ -119,10 +119,12 @@ def test_the_visual_check_runs_every_round_and_a_defect_has_claude_rewrite_the_r
 
 def test_a_recipe_the_worker_cannot_build_is_a_failed_round_with_its_reason():
     worker = FakeWorker([measured()])
-    got = design_loop.run_variant(brief=BRIEF, steps=[{"id": "s", "type": "wall", "p": {"t": 3}}],
+    # `wall` used to be the example: since Part 2b the kernel shells, so the recipe names a Studio sheet-metal
+    # feature that is still outside the worker's list.
+    got = design_loop.run_variant(brief=BRIEF, steps=[{"id": "s", "type": "smbase", "p": {"t": 3}}],
                                   worker=worker, max_rounds=1)
     assert got["status"] == "not_finished"
-    assert "wall" in str(got["history"][0]["built"].get("error"))
+    assert "smbase" in str(got["history"][0]["built"].get("error"))
     assert worker.calls == []                       # nothing was built from a recipe the kernel cannot build
 
 
