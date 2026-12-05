@@ -188,7 +188,7 @@ def test_the_router_knows_the_assembly_route(monkeypatch):
     monkeypatch.delenv("IDRIS_AI_ROUTER", raising=False)
     seen = {}
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, thinking=None):
         seen["system"] = system
         return json.dumps({"route": "assembly", "reason": "whole product"}), "fake-model"
 

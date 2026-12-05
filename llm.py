@@ -528,7 +528,8 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
             raise _thinking_used_it_all(provider, model, stop_reason, saw_thinking)
         raise LLMError(f"empty answer from {provider} ({model}, streaming)")
     ai_budget.record(url, body, {"content": [{"type": "text", "text": text}]})
-    _note(provider, model, "stream")
+    # the stop reason travels back too: `max_tokens` is how a caller learns its JSON was cut off (Bagian 0)
+    _note(provider, model, stop_reason or "stream")
     return text
 
 

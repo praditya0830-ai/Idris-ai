@@ -94,7 +94,9 @@ def _ask(shape: str, message: str, spec: dict, provider=None) -> tuple:
                   "with the new shape added or cut. Use only replicad calls, no imports, no eval, no DOM.")
         user = (f"Shape needed: {shape}.\nRequest: {str(message)[:500]}\nGiven sizes: "
                 f"{', '.join(f'{k}={v}' for k, v in list((spec or {}).items())[:8])}")
-        text, _used = llm.call_provider(order[0], system, user, 900, thinking="high")
+        # 900 was lifted to the thinking floor (16000) inside the provider call anyway, so the request says what it
+        # really asks for; a cut-off answer is reported, never returned as a short snippet (Bagian 0).
+        text, _used = llm.call_provider(order[0], system, user, 16000, timeout=0, thinking="high")
         code = str(text or "").strip()
         if code.startswith("```"):
             code = code.split("```")[1]

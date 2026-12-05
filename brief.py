@@ -509,17 +509,21 @@ def write_detail(message: str, b: dict, miss: list, provider=None, lang: str = "
             qs = _clean_questions(raw.get("questions"), lang)
             # an answer with no usable question while the brief is open is a failure too: say why the questions
             # were dropped (usually one option, or a cut-off list), instead of showing an empty turn
+            cut = " the answer was cut off at %d tokens (stop_reason=max_tokens)." % max_tokens() \
+                if stop == "max_tokens" else ""
             err = None if qs else {"provider": prov, "model": _meta().get("model") or used, "stop_reason": stop,
                                    "chars": len(text or ""), "head": (text or "")[:300],
-                                   "error": "the AI answer carried no usable question (each needs a text and "
-                                            "2-4 options)"}
+                                   "error": ("the AI answer carried no usable question (each needs a text and "
+                                             "2-4 options)" + cut)}
             return {"understanding": _clean_text(raw.get("understanding"), 400),
                     "brief": raw.get("brief") if isinstance(raw.get("brief"), dict) else {},
                     "questions": qs, "suggestions": _clean_suggestions(raw.get("suggestions")),
                     "read_by": f"{prov} ({used})"}, err
+        cut = (" the answer was cut off at %d tokens (stop_reason=max_tokens)." % max_tokens()
+               if stop == "max_tokens" else "")
         attempts.append({"provider": prov, "model": _meta().get("model") or used, "stop_reason": stop,
                          "chars": len(text or ""), "head": (text or "")[:300],
-                         "error": "the answer was not a JSON object with a brief, questions or suggestions"})
+                         "error": "the answer was not a JSON object with a brief, questions or suggestions" + cut})
     last = attempts[-1] if attempts else {}
     return None, {**last, "attempts": attempts}
 

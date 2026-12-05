@@ -24,8 +24,9 @@ def _ai(monkeypatch, answer):
     monkeypatch.setenv("IDRIS_LLM_ORDER", "claude")
     monkeypatch.delenv("IDRIS_AI_ROUTER", raising=False)
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
-        seen.update(prov=prov, system=system, user=user, max_tokens=max_tokens, timeout=timeout)
+    def fake(prov, system, user, max_tokens=500, timeout=None, thinking=None):
+        seen.update(prov=prov, system=system, user=user, max_tokens=max_tokens, timeout=timeout,
+                    thinking=thinking)
         if isinstance(answer, Exception):
             raise answer
         return (answer if isinstance(answer, str) else json.dumps(answer)), "claude-haiku-5-5"
@@ -38,7 +39,10 @@ def test_the_three_sentences_that_failed_on_14_nov_go_to_the_designer(monkeypatc
         seen = _ai(monkeypatch, {"route": "free_design", "library_id": None, "query": {}, "reason": "custom part"})
         r = rt.route(s)
         assert r["route"] == "free_design" and r["read_by"] == "claude (claude-haiku-5-5)"
-        assert s[:40] in seen["user"] and seen["max_tokens"] <= 500 and seen["timeout"] <= 15      # a short, cheap call
+        # 450 tokens cut the routing answer off on 4 Dec 2026, and the reader answered None without a word. The
+        # route now has room for its whole JSON (>= 2000), and its own timeout may stay because a chat sentence
+        # must not wait forever. Reason: rule 2 (the AI reads) and the 4 Dec test; the old 450 pinned the bug.
+        assert s[:40] in seen["user"] and seen["max_tokens"] >= rt.ROUTER_MIN_TOKENS and seen["timeout"] <= 15
         assert "spur_gear" in seen["system"] and "W = Working width" in seen["system"]
 
 
@@ -148,11 +152,21 @@ def test_when_the_reader_is_away_the_keyword_rules_answer_after_it(monkeypatch):
     assert "no design route" in row["detail"] or "fallback" in row["detail"], row["detail"]
 
 
-def test_free_design_brings_three_concepts_without_numbers(monkeypatch):
-    _ai(monkeypatch, {"route": "free_design", "concepts": [
+def test_concepts_come_from_their_own_call_without_numbers(monkeypatch):
+    """The concepts are a separate call now (Bagian 0, 4 Dec 2026): the routing answer no longer carries them.
+
+    Reason: the shared 450-token answer was cut off before the concepts existed. Sharing one prompt is what broke
+    it, so this test pins the split rather than the old answer.
+    """
+    seen = _ai(monkeypatch, {"concepts": [
         {"name": "L-bracket with gusset", "idea": "bent plate with a 45 deg gusset"},
         {"name": "U-channel", "idea": "channel section, 3 mm walls"},
         {"name": "Ribbed plate 2", "idea": "flat plate with ribs"}, {"name": "u-channel", "idea": "dup"}, "junk"]})
-    r = rt.route("Design a shelf bracket 150 x 100 mm, 3 mm steel, two M6 holes")
-    assert [c["name"] for c in r["concepts"]] == ["L-bracket with gusset", "U-channel", "Ribbed plate"]
-    assert not any(ch.isdigit() for c in r["concepts"] for ch in c["idea"])    # no size can travel from the AI's idea
+    got = rt.concepts_for("Design a shelf bracket 150 x 100 mm, 3 mm steel, two M6 holes", 3)
+    assert [c["name"] for c in got] == ["L-bracket with gusset", "U-channel", "Ribbed plate"]
+    assert not any(ch.isdigit() for c in got for ch in c["idea"])      # no size travels from the AI's idea
+    assert seen["max_tokens"] >= rt.CONCEPTS_MIN_TOKENS and seen["thinking"] == "high"
+    assert seen["timeout"] == 0, "a concept call has no total time limit (rule 8)"
+    routing = _ai(monkeypatch, {"route": "free_design"})
+    assert rt.route("Design a shelf bracket 150 x 100 mm")["concepts"] == []
+    assert "design concepts" not in routing["system"], "the routing prompt asks the route only"

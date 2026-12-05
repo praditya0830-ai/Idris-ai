@@ -641,9 +641,12 @@ def ai_recipe(message: str, numbers: dict | None = None, spec: dict | None = Non
             return {"steps": [], "error": "no AI provider is configured, so no recipe was written", "attempts": 0}
 
         def call(p):
-            text, _model = llm.call_provider(provider, RECIPE_SYSTEM, p, 1400,
+            # A recipe is a design answer (rule 8): 6000 tokens of room instead of 1400, and no total time limit
+            # unless the caller set a deadline. 1400 cut off a ten-step recipe at the JSON, which was then read as
+            # "the answer was not a JSON object" - the same mistake the concept call made (Bagian 0, 4 Dec 2026).
+            text, _model = llm.call_provider(provider, RECIPE_SYSTEM, p, 6000,
                                              timeout=max(5.0, (deadline - __import__("time").time()))
-                                             if deadline else None)
+                                             if deadline else 0)
             return text
     errors, attempts = [], 0
     for _ in range(max(1, repairs + 1)):
@@ -660,7 +663,11 @@ def ai_recipe(message: str, numbers: dict | None = None, spec: dict | None = Non
         except Exception:
             raw = llm.salvage_json(text) if hasattr(llm, "salvage_json") else None
         if not isinstance(raw, dict) or not isinstance(raw.get("steps"), list):
-            errors = ["the answer was not a JSON object with a steps list"]
+            meta = llm.last_meta()
+            why = ("the answer was cut off at the token limit (stop_reason=max_tokens), so its JSON never closed"
+                   if str(meta.get("stop_reason") or "") == "max_tokens" else
+                   "the answer was not a JSON object with a steps list")
+            errors = [f"{why}" + (f" [{meta.get('provider')} {meta.get('model')}]" if meta else "")]
             continue
         rec = {"title": str(raw.get("title") or name)[:80], "shape_class": shape_class,
                "steps": raw["steps"], "origin": "ai", "attempts": attempts}

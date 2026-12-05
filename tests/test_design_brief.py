@@ -24,7 +24,7 @@ def _ai(monkeypatch, answer):
     monkeypatch.setenv("IDRIS_LLM_ORDER", "claude")
     monkeypatch.delenv("IDRIS_AI_ROUTER", raising=False)
 
-    def fake(prov, system, user, max_tokens=500, timeout=None):
+    def fake(prov, system, user, max_tokens=500, timeout=None, thinking=None):
         seen.update(prov=prov, system=system, user=user, max_tokens=max_tokens, timeout=timeout)
         if isinstance(answer, Exception):
             raise answer
