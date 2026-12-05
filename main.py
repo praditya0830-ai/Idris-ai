@@ -39,6 +39,7 @@ from physics.variants import generate_variants
 from assembly3d import build_assembly
 
 import numpy as np
+import ai_status
 import llm
 from part_view import PART_VIEW_HTML
 
@@ -549,6 +550,10 @@ class Handler(BaseHTTPRequestHandler):
                 "ace_solvers": "ok" if not ACE_IMPORT_ERROR else f"failed to load: {ACE_IMPORT_ERROR}",
                 "occt": _occt_status(),
                 "cad_worker": _cad_worker_status(),
+                # Bagian 4 (4 Dec 2026): which AI would answer, whether a key is present, and the last error - so a
+                # job that stopped without previews can be told apart from a missing key without reading the logs.
+                # A boolean and a status code only: /health never carries a key, a prompt or a user.
+                "ai": ai_status.health(),
             })
             return
         if self.path.split("?")[0].rstrip("/") == "/ai/usage":
@@ -1467,8 +1472,14 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         import cad_router
                         routed = cad_router.route(msg, has_gearbox, params.get("provider"))
-                    except Exception:
+                        # a reader that could not answer is remembered for /health (Bagian 4), never only logged
+                        last = getattr(cad_router, "last_error", None)
+                        if routed is None and callable(last) and last():
+                            row = last()
+                            ai_status.note(row.get("provider"), row.get("status"), row.get("error") or "")
+                    except Exception as e:
                         traceback.print_exc()
+                        ai_status.note(params.get("provider"), None, f"{type(e).__name__}: {e}")
                         routed = None
                 # the reader is off or gave nothing usable: a whole product still never becomes one solid
                 if not routed and not (gear_ctx or cad_ctx or eng_ctx):
