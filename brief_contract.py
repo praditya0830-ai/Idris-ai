@@ -506,14 +506,21 @@ def _holes_of(steps: list) -> list:
 
 
 def _outline(steps: list) -> tuple:
-    """The base outline's width and height, from a rectangular sketch or from a profile's bounding box."""
+    """The base outline: width, height, and where its lower-left corner sits.
+
+    The corner of the outline matters: `feature_recipe` draws its sketches from the origin (`u=0, v=0`), while a
+    profile in the middle of the part is centred (`u=-W/2`). Reading only the size made every recipe whose plate
+    starts at (0, 0) look as if it had no corner holes at all, because the test assumed the plate was centred.
+    """
     for s in steps or []:
         if not isinstance(s, dict) or str(s.get("type") or s.get("op") or "") != "sketch":
             continue
         p = s.get("p") if isinstance(s.get("p"), dict) else s
         w, h = _num(p.get("W")), _num(p.get("Hh") or p.get("H"))
         if w and h:
-            return w, h
+            # A sketch that states where it starts says so (`u`, `v`); one that does not is drawn about the origin,
+            # which is how the older recipes were written, so its corners are at +-W/2 and +-H/2.
+            return w, h, _num(p.get("u")), _num(p.get("v"))
         pts = []
         for e in p.get("ents") or []:
             if isinstance(e, dict):
@@ -523,7 +530,8 @@ def _outline(steps: list) -> tuple:
         pts = [(x, y) for x, y in pts if x is not None and y is not None]
         if pts:
             xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-            return round(max(xs) - min(xs), 6), round(max(ys) - min(ys), 6)
+            return (round(max(xs) - min(xs), 6), round(max(ys) - min(ys), 6),
+                    round(min(xs), 6), round(min(ys), 6))
     return None
 
 
@@ -547,12 +555,19 @@ def _all_numbers(steps: list) -> list:
     return out
 
 
-def _at_corner(hole: dict, width: float, height: float) -> bool:
+def _at_corner(hole: dict, width: float, height: float, u: float = 0.0, v: float = 0.0) -> bool:
     """A hole is a corner hole when it sits at a corner of the outline (within a quarter of each half-extent)."""
     if not (width and height) or hole.get("x") is None or hole.get("y") is None:
         return False
     hx, hy = width / 2.0, height / 2.0
-    return abs(abs(hole["x"]) - hx) <= 0.25 * hx and abs(abs(hole["y"]) - hy) <= 0.25 * hy
+    centred = abs(abs(hole["x"]) - hx) <= 0.25 * hx and abs(abs(hole["y"]) - hy) <= 0.25 * hy
+    if u is None or v is None:
+        return centred
+    # A plate drawn from (u, v) has its corners there; a recipe whose sketch states an origin but whose holes are
+    # written about the middle of the part is still a plate with corner holes, and both readings are accepted.
+    offset = (min(abs(hole["x"] - u), abs(hole["x"] - (u + width))) <= 0.25 * hx
+              and min(abs(hole["y"] - v), abs(hole["y"] - (v + height))) <= 0.25 * hy)
+    return centred or offset
 
 
 def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
@@ -622,7 +637,7 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
                                     "the recipe has no hole there")})
             else:
                 used.add(match)
-    width, height = _outline(steps) or (None, None)
+    width, height, ou, ov = _outline(steps) or (None, None, None, None)
     for pat in contract.get("patterns") or []:
         want = pat.get("count")
         if want:
@@ -637,7 +652,7 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
                                 "rectangle, so the pattern cannot be shown to be there")})
             checked["pattern"] = "unverified"
             continue
-        at_corner = [h for h in holes if h.get("x") is not None and _at_corner(h, width, height)]
+        at_corner = [h for h in holes if h.get("x") is not None and _at_corner(h, width, height, ou, ov)]
         if want and len(at_corner) < int(want):
             bad.append({"what": "hole pattern", "brief": pat.get("quote"),
                         "recipe": f"{len(at_corner)} corner hole(s)",

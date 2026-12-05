@@ -50,8 +50,36 @@ def test_the_analysis_steps_change_no_geometry_so_they_are_dropped_not_built():
     assert [d["type"] for d in got["dropped"]] == ["motion", "sizes"]
 
 
-def test_a_cut_extrude_says_so_instead_of_building_an_additive_one():
+def test_a_pocket_is_sent_as_a_cut_from_the_top_face_not_an_additive_push():
+    """A Studio pocket is its sketch on the top plane pushed in by -depth; the worker cuts from the top face."""
+    got = cad_steps.to_worker([{"id": "base", "type": "sketch", "p": {"prof": "rect", "W": 80, "Hh": 50}},
+                              {"id": "body", "type": "push", "p": {"dist": 30}},
+                              {"id": "pocket", "type": "sketch", "p": {"prof": "rect", "W": 74, "Hh": 44}},
+                              {"id": "cut", "type": "push", "p": {"dist": -24, "op": "cut"}}])
+    assert got["steps"][-1] == {"type": "push", "p": {"depth": 24.0, "op": "cut", "z": "top"}}
+
+
+def test_a_bolt_circle_is_sent_as_the_workers_own_pattern_with_its_pcd():
+    got = cad_steps.to_worker([{"id": "p", "type": "pattern",
+                               "p": {"kind": "circle", "count": 8, "D": 6, "pcd": 95, "x": 0, "y": 0}}])
+    assert got["steps"] == [{"type": "pattern", "p": {"kind": "circle", "d": 6.0, "count": 8, "pcd": 95.0,
+                                                      "at": [0.0, 0.0], "thru": True}}]
+
+
+def test_a_corner_group_of_four_holes_is_a_corner_pattern():
+    got = cad_steps.to_worker([{"id": "p", "type": "pattern",
+                               "p": {"kind": "corner", "D": 6, "inset": 4}}])
+    assert got["steps"][0]["p"]["kind"] == "corner"
+    assert got["steps"][0]["p"]["count"] == 4 and got["steps"][0]["p"]["inset"] == 4.0
+
+
+def test_a_circular_pattern_without_a_pcd_is_refused_rather_than_placed_at_the_origin():
     with pytest.raises(cad_steps.Unbuildable) as e:
-        cad_steps.to_worker([{"id": "base", "type": "sketch", "p": {"prof": "rect", "W": 10, "Hh": 10}},
-                             {"id": "cut", "type": "push", "p": {"dist": 3, "op": "cut"}}])
-    assert "cut" in str(e.value)
+        cad_steps.to_worker([{"id": "p", "type": "pattern", "p": {"kind": "circle", "D": 6, "count": 8}}])
+    assert "PCD" in str(e.value)
+
+
+def test_an_operation_outside_the_workers_list_is_named_the_way_the_worker_names_it():
+    with pytest.raises(cad_steps.Unbuildable) as e:
+        cad_steps.to_worker([{"id": "s", "type": "sweep", "p": {}}])
+    assert "operation 'sweep' not supported by the server kernel" in str(e.value)

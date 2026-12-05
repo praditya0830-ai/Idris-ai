@@ -100,7 +100,22 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "GET" && url.pathname === "/capabilities") {
       return json(res, 200, {
         ok: true,
-        build: { steps: STEP_TYPES },
+        build: {
+          steps: STEP_TYPES,
+          // Part 2a (5 Dec 2026): what the kernel can cut, at which numbers, and what a recipe says to ask for it.
+          operations: {
+            cut: "push/extrude with op 'cut' removes material; a 'cut' step takes the sketch before it",
+            hole: "hole d, at [x, y], thru true (through) or depth mm (blind, from the top unless z is given)",
+            pattern: {
+              kinds: ["circle", "linear", "corner"],
+              circle: "count, d, pcd, at/center [x, y], start_deg",
+              linear: "count, d, at [x, y], dx, dy",
+              corner: "count 4, d, inset (from the built body's bounding box)",
+            },
+            fillet: "fillet r on the body's straight edges",
+            unsupported: "an operation outside `steps` answers \"operation X not supported by the server kernel\"",
+          },
+        },
         measure: {
           sections: ["diameter", "outer_diameter", "inner_diameter", "wall", "at_center"],
           probes: true, volume: true, area: true, bounds: true, mass: "volume x density (g/cm^3)",

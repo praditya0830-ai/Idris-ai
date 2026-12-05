@@ -182,6 +182,8 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
         got = worker.build(wk["steps"], sections=sections, density=density)
         got = got if isinstance(got, dict) else {"state": "failed", "error": "the worker answered with no report"}
         if (got.get("state") or "failed") == "ok":
+            got = _section_at_mid_height(worker, wk["steps"], got, checks, density)
+        if (got.get("state") or "failed") == "ok":
             current["steps"] = this_round            # the next round builds on what the kernel actually built
         return {"state": got.get("state") or "failed", "error": got.get("error") or got.get("reason"),
                 "measured": got, "steps": this_round, "round": round_no}
@@ -221,6 +223,43 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
     elif isinstance(last_visual, dict):
         out["visual_check"] = last_visual
     return out
+
+
+def _section_at_mid_height(worker, steps, got: dict, checks, density=None) -> dict:
+    """A check that asked for a height the part does not have is measured again where the feature really is.
+
+    The rule's default height for a hole is z=0, and z=0 is the bottom face of a plate: the kernel answers "nothing at
+    that height", correctly. So the section is asked for once more at the middle of the part the kernel just built,
+    and the answer is kept with both heights in it (`asked_at`, and the height it was measured at), so nothing claims
+    a measurement at a height that was never measured.
+    """
+    secs = got.get("sections") if isinstance(got.get("sections"), dict) else {}
+    empty = [name for name, sec in secs.items() if not isinstance(sec, dict) or sec.get("state") != "measured"]
+    bounds = got.get("bounds")
+    if not empty or not isinstance(bounds, list) or len(bounds) != 2:
+        return got
+    try:
+        z0, z1 = float(bounds[0][2]), float(bounds[1][2])
+    except (TypeError, ValueError, IndexError):
+        return got
+    if z1 <= z0:
+        return got
+    mid = round((z0 + z1) / 2.0, 3)
+    asked = {}
+    for name, sec in secs.items():
+        axis = (sec or {}).get("axis") or "z"
+        asked[name] = {"z" if axis == "z" else axis: mid, "axis": axis}
+    try:
+        again = worker.build(steps, sections=asked, density=density)
+    except Exception:
+        return got
+    again_secs = again.get("sections") if isinstance(again.get("sections"), dict) else {}
+    fixed = dict(secs)
+    for name in empty:
+        sec = again_secs.get(name)
+        if isinstance(sec, dict) and sec.get("state") == "measured":
+            fixed[name] = {**sec, "asked_at": (secs.get(name) or {}).get("at"), "measured_at_mid_height": True}
+    return {**got, "sections": fixed}
 
 
 def apply(report: dict) -> dict:

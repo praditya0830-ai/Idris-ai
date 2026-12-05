@@ -75,9 +75,9 @@ tetap disebut di sini supaya bedanya tidak hilang.
 
 ## Yang belum selesai / batas
 
-- **Kernel server belum bisa cut-extrude**, jadi pocket internal tidak bisa dibangun di jalur server; jalur
-  Studio (kernel browser) yang bisa. Job dengan pocket akan berhenti `not_finished` dengan alasan itu sampai
-  fitur kernel ditambahkan.
+- ~~**Kernel server belum bisa cut-extrude**~~ — **ditutup Bagian 2a (5 Des 2026)**: `push`/`extrude` dengan
+  `op: "cut"`, langkah `cut` sendiri, `hole` buta, dan `pattern` (circle/linear/corner) sekarang ada di
+  `cad_worker/builder.mjs`; lihat bagian 2a di bawah. Shell (`wall`) masih ditolak dengan namanya.
 - **Tidak ada kunci provider AI di host ini**, jadi seluruh pembacaan memakai fixture Claude; panggilan model
   sungguhan tidak dijalankan di sini.
 - **Tidak ada Chromium lokal**, jadi spec Playwright Studio Bagian 5 ditulis dan dicek sintaksnya
@@ -87,3 +87,64 @@ tetap disebut di sini supaya bedanya tidak hilang.
   `physics/dfm_rules.py`; setiap baris `wall_t` assumed sekarang membawa `idris_table` dengan id yang juga muncul di
   `source`, dan tes `tests/test_wall_source.py` menolak rujukan handbook tanpa halaman di jalur ini.
 - **Spec acuan tidak ditemukan** seperti disebut di atas.
+
+## Bagian 2a — kernel cut dan lubang (5 Des 2026)
+
+**Yang ditambahkan ke kernel server** (`cad_worker/builder.mjs`, `server.mjs`, `cad_steps.py`):
+
+- `push`/`extrude` dengan `op: "cut"` memotong, bukan menambah. `z: "top"` memulai potongan dari muka atas, jadi
+  pocket masuk dari atas seperti pocket Studio (`dist: -PD, op: "cut"` di `feature_recipe.pocket_steps`).
+- `cut` sebagai langkah sendiri memakai sketsa sebelumnya; `hole` bisa tembus atau buta (`thru: false` + `depth`).
+- `pattern` mengulang lubang: `circle` (`count`, `d`, `pcd`, `center`/`at`, `start_deg`), `linear` (`count`, `d`,
+  `at`, `dx`, `dy`), `corner` (`count`, `d`, `inset` dari bounding box benda).
+- `/capabilities` mendaftar `cut`, `hole`, `pattern` beserta bentuk polanya.
+- Operasi di luar daftar dijawab dengan namanya: `operation 'X' not supported by the server kernel`. Tidak ada
+  langkah yang dilewati diam-diam, jadi resep yang tidak bisa dibangun tidak pernah datang setengah jadi.
+- `fillet`/`chamfer` sekarang memilih tepi lewat `which: "vertical"` (empat tepi tegak prisma — R5 sudut luar)
+  atau `"all"`. (`replicad`'s `parallelTo` menyaring menurut *bidang*, bukan arah; meminta "Z" diam-diam
+  mengembalikan dua belas tepi dan ikut membulatkan muka atas/bawah — 116733,77 mm³, bukan 119356,19.)
+
+**Angka kernel vs analitik** (resep yang sama dibangun di `cad_worker`, diukur dari mesh, bukan dari resep):
+
+| Benda | Analitik (mm³) | Kernel (mm³) | Selisih |
+| --- | --- | --- | --- |
+| pelat 80 × 50 × 30 dengan pocket tertutup 74 × 44 × 24 | 41 856,00 | 41 856,00 | 0,000 % |
+| pelat yang sama dengan lubang Ø15 tembus | 114 698,56 | 114 698,56 | 0,000 % |
+| empat lubang M6 di sudut (inset 4) | 116 607,08 | 116 607,08 | 0,000 % |
+| flensa Ø110 × 8, 8 × M6 pada PCD 95 | 74 216,98 | 74 216,98 | 0,000 % |
+| pelat 80 × 50 × 30, R5 sudut luar (empat tepi tegak) | 119 356,19 | 119 356,19 | 0,000 % |
+
+**Brief enclosure persis, dijalankan lewat worker sungguhan** (`tools/run_brief_enclosure.py`, worker lokal
+`http://127.0.0.1:8080`, 5 Des 2026):
+
+```
+brief: Design a 80 x 50 x 30 mm aluminium enclosure with R5 outer corners, a Ø15 mm through hole centered 20 mm
+from the short edge and 25 mm from the other datum, an internal pocket, and four corner fastener holes.
+Use AlMgSi 1 F31.
+analytic: plate 119356.19 mm3, pocket 12000.00, datum 5301.44, corners 3392.92 -> 98661.84 mm3
+status: done | rounds: 1
+check diameter:a@0: pass, observed 14.986 mm (inner loop at [20.007, 25.000])
+kernel: state ok, volume 98661.84 mm3, bounds [0, 0, 0]..[80, 50, 30], 5 hole(s), 82 ms
+kernel vs analytic: 98661.84 vs 98661.84 mm3 (0.000 % off)
+```
+
+Bacaan fixture (bukan model) dipakai supaya yang diuji kernel, kontrak, dan loop — bukan provider. Asumsi yang
+tidak disebut brief ditulis terbuka di skrip: pocket adalah rongga tertutup 30 × 20 mm sedalam 20 mm yang tidak
+menabrak lubang datum dan fastener; "corner fastener hole" tanpa ukuran = M6, 6 mm dari tiap sudut supaya R5 tidak
+memotong lubangnya.
+
+**Yang ditemukan dan diperbaiki di jalur pengukuran** (supaya angka di atas jujur):
+
+- `given_checks` membaca "Ø15 mm through hole" sebagai diameter **luar** part; sekarang Ø yang diikuti kata
+  hole/through/lubang diukur sebagai `inner_diameter`.
+- Section kernel hanya melaporkan satu `inner_diameter` (loop pertama). Sekarang setiap loop dalam dilaporkan
+  (`holes: [{d, at}]`), dan pemeriksaan Ø lubang memilih loop yang cocok, bukan yang pertama — dulu 15 dibandingkan
+  dengan 6 (lubang M6).
+- Pemeriksaan default untuk lubang meminta section di z = 0, yaitu muka bawah; kernel menjawab "kosong" dengan
+  benar. `design_loop._section_at_mid_height` mengukur ulang di tengah tinggi part dan menyimpan `asked_at` serta
+  `measured_at_mid_height`, jadi tidak ada angka yang diklaim diukur di ketinggian yang tidak diukur.
+- `brief_contract._outline` sekarang juga membawa titik asal sketsa; lubang sudut dikenali baik untuk pelat yang
+  digambar dari (0, 0) maupun yang digambar terpusat (dulu pelat dari origin selalu dianggap "0 corner hole").
+
+**Batas bagian ini:** shell/`wall` masih belum ada (langkah `wall` ditolak dengan namanya, tidak dilewati), dan
+nosel revolve belum diuji di bagian ini — keduanya di Bagian 2b.

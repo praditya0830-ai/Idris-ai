@@ -68,6 +68,8 @@ function signedArea(loop) {
   return a / 2;
 }
 
+const round6 = (v) => Math.round(v * 1e6) / 1e6;
+
 function circleOf(loop) {
   const xs = loop.map((p) => p[0]), ys = loop.map((p) => p[1]);
   const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
@@ -102,6 +104,9 @@ export function measurePart(shape, record, opts = {}) {
       diameter: { value: 2 * outer.r_mean, method: "mean radius of the outermost loop of the kernel's section" },
       outer_diameter: { value: 2 * outer.r_max, method: "max radius of the outermost loop" },
       inner_diameter: holes.length ? { value: 2 * holes[0].r_mean, method: "mean radius of the inner loop" } : null,
+      // Every inner loop, with its own size and place: a part with a Ø15 hole and four M6 holes has five, and a
+      // single "inner_diameter" silently reads only the first one.
+      holes: holes.map((l) => ({ d: 2 * l.r_mean, d_max: 2 * l.r_max, at: [round6(l.cx), round6(l.cy)] })),
       wall: wall == null ? null : { value: wall, method: "outer mean radius minus the nearest inner loop's" },
       at_center: { x: outer.cx, y: outer.cy },
     };
