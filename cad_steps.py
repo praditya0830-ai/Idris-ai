@@ -162,7 +162,12 @@ def one(step: dict) -> list:
     if kind == "translate":
         by = p.get("by") if isinstance(p.get("by"), list) else [0, 0, 0]
         return [{"type": "translate", "p": {"by": [(_num(by[i]) or 0.0) if i < len(by) else 0.0 for i in range(3)]}}]
-    if kind in ("wall", "smbase", "smedge", "smmiter", "hem", "jog", "form", "weldtrim", "surfbound", "repeat"):
+    if kind == "wall":
+        t = _num(p.get("t") if p.get("t") is not None else (p.get("thickness") or p.get("wall_t")))
+        if not t:
+            raise Unbuildable("a wall needs its thickness")
+        return [{"type": "wall", "p": {"t": t, "open": str(p.get("open") or "top").lower()}}]
+    if kind in ("smbase", "smedge", "smmiter", "hem", "jog", "form", "weldtrim", "surfbound", "repeat"):
         raise Unbuildable(f"operation '{kind}' not supported by the server kernel yet "
                           f"(the Studio builds it; the worker report says so instead of skipping it)")
     raise Unbuildable(f"operation '{kind}' not supported by the server kernel")

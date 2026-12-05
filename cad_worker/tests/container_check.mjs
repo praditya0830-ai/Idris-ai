@@ -29,7 +29,7 @@ else console.log(`health ok: kernel ${h.kernel} · ${h.kernel_name} · commit ${
 const caps = await fetch(base + "/capabilities", { headers }).then((r) => r.json());
 if (!caps.build?.steps?.includes("revolve")) fail(`capabilities: ${JSON.stringify(caps).slice(0, 200)}`);
 // Part 2a: the container must say it cuts, and which patterns it repeats holes with.
-if (!["cut", "hole", "pattern"].every((op) => caps.build?.steps?.includes(op))) fail("capabilities: no cut/hole/pattern");
+if (!["cut", "hole", "pattern", "wall"].every((op) => caps.build?.steps?.includes(op))) fail("capabilities: no cut/hole/pattern/wall");
 if (JSON.stringify(caps.build?.operations?.pattern?.kinds) !== JSON.stringify(["circle", "linear", "corner"])) fail("capabilities: pattern kinds");
 
 for (const r of recipes) {
@@ -47,6 +47,15 @@ for (const r of recipes) {
   if (r.wall != null && (!sec.wall || Math.abs(sec.wall.value - r.wall) > 0.5)) fail(`${r.name}: wall ${JSON.stringify(sec.wall)}, expected ${r.wall}`);
   if (r.inner_diameter != null && Math.abs(sec.inner_diameter.value - r.inner_diameter) > 0.5) fail(`${r.name}: inner ${sec.inner_diameter.value}, expected ${r.inner_diameter}`);
   if (r.holes != null && (body.holes || []).length !== r.holes) fail(`${r.name}: ${(body.holes || []).length} holes, expected ${r.holes}`);
+  // A diameter at a named height: a nozzle's throat and exit, the rounded outline of a filleted plate.
+  for (const c of r.section_checks || []) {
+    const got = (body.sections || {})[c.section];
+    if (!got || got.state !== "measured") { fail(`${r.name}: section ${c.section} is ${got ? got.state : "missing"}`); continue; }
+    const obs = (got[c.field] || {}).value;
+    if (obs == null || Math.abs(obs - c.value) > (c.tol ?? 0.5)) {
+      fail(`${r.name}: ${c.section} ${c.field} ${obs}, expected ${c.value} +- ${c.tol ?? 0.5}`);
+    }
+  }
   if (!body.png || !body.png.iso) fail(`${r.name}: no iso png`);
   else if (Buffer.from(body.png.iso, "base64").subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") fail(`${r.name}: the iso render is not a PNG`);
   console.log(`ok ${r.name}: ${body.volume.toFixed(3)} mm3, section ${sec.outer_diameter.value.toFixed(2)} mm, ${Date.now() - t0} ms`);
