@@ -79,6 +79,7 @@ def test_an_empty_answer_falls_back_to_the_shape_templates_with_a_label_and_a_pr
     # sketch still gets an outline so the engineer sees something, but it is a BROKEN preview - `state: broken`,
     # label `preview rusak` and its reason - and never counts as a normal preview. The old assertion that every
     # variant has `state == "ok"` is what let a sketch_error preview look like a result; it pinned the bug.
+    assert out["previews"] >= 1, "at least one concept is a normal preview, so not every picture is broken"
     assert out["previews"] + out["broken"] >= 3, "every concept gets a picture, only a real one is a preview"
     assert all(v["preview"]["state"] in ("ok", "broken") for v in out["variants"])
     assert out["broken"] >= 1, "a sketch-less concept is labelled `preview rusak`, not shown as a preview"
