@@ -5,8 +5,9 @@ The recipe had two Ø15 holes at (±20, 0) and no corner hole, and was still rep
 nothing compared it with the brief. The material was written "AlMgSi 1 F31" and came back as no material at all.
 
 These tests hold the replacement: `brief_contract` builds the contract from the brief's own words, deterministically,
-`brief_contract.compare` names every feature that does not match, and a mismatch stops the job at `needs_input`
-instead of claiming a design. `materials.py` now knows the AlMgSi designations with the standard that names them
+and `brief_contract.compare` names every feature that does not match. Since Part 1 of 5 Dec 2026 a mismatch is a red
+check in the work loop (rules 4 and 11: IDRIS fixes the part itself, it does not ask), so no path here turns a
+mismatch into `needs_input`; a recipe that still does not match ends `not_finished`/`unverified`. `materials.py` now knows the AlMgSi designations with the standard that names them
 (EN 573-3, EN 515), and a material nobody can name is still kept as written, never replaced by a default.
 
 Rules: 3 (every number labelled), 5 (the part is the features the engineer asked for), 10 (a preview is not a
@@ -51,6 +52,14 @@ def test_the_enclosure_brief_reads_its_material_with_the_given_label():
     assert "6082" in read_out["material_grade"]
     assert read_out["material_standard"] and read_out["material_source"]
     assert read_out["material_text"] is None
+
+
+def test_a_preposition_is_not_read_as_a_material():
+    """"at 96 mm from the inlet" is a position, not a material: reading "the" as an unknown grade made every nozzle
+    recipe a material mismatch, so the work loop could never be green."""
+    text = "nozzle, throat diameter 22 mm at 96 mm from the inlet, wall thickness 3 mm, overall length 180 mm"
+    assert brief_contract.material_of(text) is None
+    assert brief_contract.from_brief(text)["material"] is None
 
 
 def test_a_material_nobody_can_name_stays_unnamed_and_keeps_the_words():
@@ -166,11 +175,15 @@ def test_a_repair_instruction_is_not_read_as_a_feature_of_the_brief():
     assert out["ok"] is True and out["recipe_validated"] is True
 
 
-def test_a_mismatched_recipe_makes_the_job_needs_input_not_done():
+def test_a_mismatched_recipe_is_never_done_and_never_needs_input():
+    """Rules 4 and 11 (Arya, 2 Dec): IDRIS does not ask, it fixes the part itself in the work loop. So a mismatch
+    may leave the job unfinished - never at a question the engineer has to answer."""
     out = design_ladder.design(BRIEF, {"part_spec": _spec()}, recipe_fn=lambda s, n, c: {"title": "Enclosure",
                                                                                         "steps": BAD})
     row = {"variant": 1, "built": False, "ok": False, "recipe_validated": False,
            "contract": out["contract"], "preview": {"state": "ok"}, "cad": None, "error": "mismatch"}
     status, reason = flow.job_state({"variants": [row], "questions": out["questions"]})
-    assert status == "needs_input"
+    assert status != "needs_input", "a mismatch still parks the job at a question"
+    assert status == "failed", status
     assert "does not match the brief" in reason and "corner" in reason
+    assert out["recipe_validated"] is False and out["ok"] is False

@@ -327,7 +327,8 @@ def handle_feedback(base: str, params: dict):
 _BUILDS: dict = {}                       # (job_id, variant) -> "building" | "round n · retrying" | loop status
 
 
-def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=None) -> dict:
+def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=None,
+                   read_out: dict | None = None) -> dict:
     """Rule 11 behind the build: measure and check the variant on the server kernel, and only then call it done.
 
     -> the variant row with `status`, `exportable` and `work_loop`. A variant whose geometry built but whose checks
@@ -362,7 +363,11 @@ def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=Non
         with _LOCK:
             _BUILDS[key] = f"round {entry.get('n')} · retrying"
 
-    report = design_loop.run_variant(brief=brief, steps=steps, feed=feed, variant=index + 1, on_round=each)
+    # Part 1 (5 Dec 2026): the brief's contract is the reading's own features when the reader named them, so the
+    # loop judges the recipe against the part the engineer asked for - and retries it, instead of asking.
+    report = design_loop.run_variant(brief=brief, steps=steps, feed=feed, variant=index + 1, on_round=each,
+                                     read_out=read_out if isinstance(read_out, dict) else None,
+                                     material=str(cad.get("material") or "") or None)
     state = design_loop.apply(report)
     out = {**got, "status": state["status"], "exportable": state["exportable"],
            "work_loop": {**state, "checks": report.get("checks"), "red": report.get("red"),
@@ -465,19 +470,20 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
         # Rule 11 (Bagian 3 of 3 Dec 2026): the build runs the work loop, so a variant is never shown as done
         # before it has been measured and checked. `building` -> `round n · retrying` -> `done` | not_finished |
         # not_checked; every round goes into the activity feed.
-        got = _run_work_loop(job_id, index, got, str((result.get("read") or {}).get("request") or ""), feed, key)
+        got = _run_work_loop(job_id, index, got, str((result.get("read") or {}).get("request") or ""), feed, key,
+                             read_out=result.get("read") or {})
         with _LOCK:
             result["variants"][index - 1] = got
-            # Part 1 (5 Dec 2026): a recipe that does not match the brief is not a finished design. The job waits
-            # for the engineer, and the reason is the one the contract comparison wrote - never "done".
-            if got.get("recipe_validated") is False:
-                why = str((got.get("status_why") or {}).get("recipe_validated")
-                          or got.get("job_reason") or "the recipe does not match the brief")[:400]
-                result["job_status"] = "needs_input"
-                result["job_reason"] = why
-                result["needs_input"] = True
-                result["questions"] = list(result.get("questions") or []) + [
-                    {"k": "recipe_mismatch", "question": "The recipe does not match the brief: " + why}]
+            # Part 1 (5 Dec 2026): a recipe that does not match the brief never parks the job at `needs_input`.
+            # Rules 4 and 11: IDRIS fixes the part itself, and the work loop already retried it with a different
+            # recipe. When it still does not match, the job says `not_finished` (or `unverified`) with the
+            # contract's own list - never `done`, and never a question the engineer has to answer.
+            loop_status = str((got.get("work_loop") or {}).get("status") or "")
+            if loop_status in ("not_finished", "unverified"):
+                result["job_status"] = loop_status
+                result["job_reason"] = str((got.get("work_loop") or {}).get("message")
+                                           or "the brief is not matched yet")[:400]
+                result["needs_input"] = False
             # the Studio reads `concepts`; a build must show up there too, or the card it just built still looks
             # like a preview (problem 2 of the review of 1 Dec 2026)
             concepts = result.get("concepts")
@@ -1161,7 +1167,8 @@ def status(job_id: str) -> dict | None:
                or ("done" if box.get("result") else "queued"))
     # Part 1 of 5 Dec 2026: a build that ended in a brief/recipe mismatch changes what the job is waiting for. The
     # worker thread said `done` before that build, so the stored state wins while it is open.
-    if (stored or {}).get("job_status") in ("needs_input", "failed") and status_ == "done":
+    if (stored or {}).get("job_status") in ("needs_input", "failed", "not_finished", "unverified") \
+            and status_ == "done":
         status_ = stored["job_status"]
     events = box.get("events") or []
     body = {"job_id": job_id, "status": status_, "stage": (job or {}).get("stage"),
