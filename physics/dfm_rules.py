@@ -24,6 +24,10 @@ WALL_MIN_MM = {
     # even though a workshop guideline exists. Both are named as guidelines, never as a standard.
     "sls": {"nylon": 0.8, "pla": 0.8, "abs": 0.8, "aluminium": 0.8, "steel": 0.8, "stainless": 0.8,
             "titanium": 0.8, "brass": 0.8},
+    # Bagian 3 (4 Dec 2026): laser powder bed fusion of metals is its own process, not SLS. A metal lattice part
+    # and a nylon SLS part do not share a wall limit, and a LPBF nozzle used to be read as SLS.
+    "lpbf": {"aluminium": 0.3, "steel": 0.3, "stainless": 0.3, "titanium": 0.3, "brass": 0.3,
+             "inconel": 0.3, "nylon": 0.3, "pla": 0.3, "abs": 0.3},
     "cast": {"cast_iron": 3.0, "aluminium": 2.5, "steel": 4.0, "stainless": 4.0, "brass": 1.5,
              "titanium": 2.5, "pla": 3.0, "abs": 3.0, "nylon": 3.0},
 }
@@ -57,6 +61,16 @@ WALL_SOURCE = {
     "weld": {"text": WELD_SOURCE, "status": VERIFIED},
     "sls": {"text": "SLS powder-bed guideline: 0.8 mm is the thinnest wall that sinters reliably; thicker is "
                       "needed on tall thin features. A machine-shop rule of thumb, not a clause in a standard.",
+            "status": UNVERIFIED},
+    # Bagian 3 (4 Dec 2026). The figures are a machine vendor's own design guide (BOLDseries Design Guide 2021: "
+    # minimum wall 0.3 mm, minimum vertical hole 0.5 mm, minimum horizontal hole 0.8 mm, unsupported overhang above "
+    # 45 deg needs no support), and the standard for the process (ISO/ASTM 52911-1:2019) gives the recommendations "
+    # without printing a wall figure. So this is a guideline, marked as one, never a clause in a standard.
+    "lpbf": {"text": "PBF-LB/M design guidance: unsupported walls 0.3 mm (0.6 mm when tall and unsupported), "
+                      "vertical holes from 0.5 mm, horizontal holes from 0.8 mm; a closed cavity needs powder "
+                      "removal holes and an unsupported overhang below 45 deg needs support. ISO/ASTM 52911-1:2019 "
+                      "gives the design recommendations; the 0.3/0.6 mm figures are a machine vendor's design guide "
+                      "(BOLDseries Design Guide 2021). A guideline, not a clause in a standard.",
             "status": UNVERIFIED},
     "cast": {"text": "Foundry guideline for minimum cast wall, by alloy: about 3 mm for grey cast iron, "
                       "2.5 mm aluminium, 4 mm steel, 1.5 mm brass. A foundry rule of thumb, not a clause in a "
