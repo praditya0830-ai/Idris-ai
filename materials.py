@@ -34,7 +34,12 @@ _ROWS = (
      "family": "steel", "grade": "42CrMo4 (1.7225, AISI 4140)", "properties": None,
      "standard": "EN 10083-3 (steel), EN 10027-2 (number 1.7225)",
      "source": "42CrMo4 is the EN 10027-1 name of 1.7225, the quenched and tempered alloy steel also sold as AISI 4140"},
-    {"names": ("almgsi1 f31", "almgsi1", "en aw-6082 t6", "en aw-6082", "6082 t6", "6082", "aw-6082"),
+    # The 5 Dec 2026 enclosure brief wrote "AlMgSi 1 F31" with a space, which the table did not know: the alloy
+    # was read as no material at all. The aliases below are the same designation as written in EN 573-3 / EN 515
+    # (AlMgSi1 = EN AW-6082, F31 = T6) and its EN 10027-2 number, 3.2315. Nothing here is invented.
+    {"names": ("almgsi1 f31", "almgsi 1 f31", "almgsi1", "almgsi 1", "almgsi-1 f31", "al mgsi 1",
+               "en aw-6082 t6", "en aw-6082", "en aw 6082 t6", "en aw 6082", "6082 t6", "6082", "aw-6082",
+               "3.2315", "en 3.2315"),
      "family": "aluminium", "grade": "AlMgSi1 F31 (EN AW-6082 T6)", "properties": None,
      "standard": "EN 573-3 (composition), EN 515 (temper F31 = T6)",
      "source": "AlMgSi1 is the EN AW-6082 alloy; temper F31 is the EN 515 name of T6"},

@@ -335,11 +335,11 @@ def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=Non
     `not_checked`, with the reason, and the preview and geometry are kept so the engineer can see what happened.
     """
     if not got.get("built"):
-        return got
+        return _with_statuses(got)
     try:
         import design_loop
     except ImportError:                     # an older build without the loop still returns the built variant
-        return got
+        return _with_statuses(got)
     cad = got.get("cad") if isinstance(got.get("cad"), dict) else {}
     steps = [s for s in (cad.get("feature_tree") or []) if isinstance(s, dict)]
     if not steps:
@@ -372,6 +372,30 @@ def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=Non
         feed.add("variants", "pass" if state["status"] == "done" else "check",
                  f"Variant {index + 1}: {state['label']}", str(state.get("message") or "")[:400],
                  variant=index + 1, round=state.get("round"))
+    return _with_statuses(out)
+
+
+STATUS_FIELDS = ("preview_ready", "recipe_validated", "geometry_built", "geometry_measured",
+                 "dfm_status", "fea_status")
+
+
+def _with_statuses(row: dict) -> dict:
+    """Add the six separate statuses to a variant row (Part 3 of 5 Dec 2026).
+
+    One word could not say both `built: true` and `not_checked`. These six say exactly which step produced which
+    fact, and `status_why` carries the reason for every one that is not true, so the Studio can write "belum
+    dicek" with its reason instead of "failed".
+    """
+    try:
+        import variant_status
+    except ImportError:
+        return row
+    out = dict(row or {})
+    st = variant_status.statuses(out)
+    for k in STATUS_FIELDS:
+        out[k] = st[k]
+    out["status_why"] = st["why"]
+    out["status_not_checked"] = st["not_checked"]
     return out
 
 
@@ -444,6 +468,16 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
         got = _run_work_loop(job_id, index, got, str((result.get("read") or {}).get("request") or ""), feed, key)
         with _LOCK:
             result["variants"][index - 1] = got
+            # Part 1 (5 Dec 2026): a recipe that does not match the brief is not a finished design. The job waits
+            # for the engineer, and the reason is the one the contract comparison wrote - never "done".
+            if got.get("recipe_validated") is False:
+                why = str((got.get("status_why") or {}).get("recipe_validated")
+                          or got.get("job_reason") or "the recipe does not match the brief")[:400]
+                result["job_status"] = "needs_input"
+                result["job_reason"] = why
+                result["needs_input"] = True
+                result["questions"] = list(result.get("questions") or []) + [
+                    {"k": "recipe_mismatch", "question": "The recipe does not match the brief: " + why}]
             # the Studio reads `concepts`; a build must show up there too, or the card it just built still looks
             # like a preview (problem 2 of the review of 1 Dec 2026)
             concepts = result.get("concepts")
@@ -452,7 +486,10 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
                 built_row = {k: got.get(k) for k in (
                     "ok", "rung", "cad", "features", "feature_count", "ai_code_step", "error", "read_by",
                     "built", "preview", "dfm", "measure", "strength", "checks", "visual_check",
-                    "visual_note", "build", "spec", "status", "exportable", "work_loop")}
+                    "visual_note", "build", "spec", "status", "exportable", "work_loop",
+                    "recipe_validated", "recipe_status", "contract", "preview_ready",
+                    "geometry_built", "geometry_measured", "dfm_status", "fea_status",
+                    "status_why", "status_not_checked")}
                 concepts[index - 1] = {**concepts[index - 1], **keep, **built_row}
             result["built"] = len([v for v in result["variants"] if v.get("built")])
             box["result"] = result
@@ -1122,6 +1159,10 @@ def status(job_id: str) -> dict | None:
     status_ = ((job or {}).get("status")
                or (stored or {}).get("job_status")
                or ("done" if box.get("result") else "queued"))
+    # Part 1 of 5 Dec 2026: a build that ended in a brief/recipe mismatch changes what the job is waiting for. The
+    # worker thread said `done` before that build, so the stored state wins while it is open.
+    if (stored or {}).get("job_status") in ("needs_input", "failed") and status_ == "done":
+        status_ = stored["job_status"]
     events = box.get("events") or []
     body = {"job_id": job_id, "status": status_, "stage": (job or {}).get("stage"),
             "progress": (job or {}).get("progress"), "events": events,

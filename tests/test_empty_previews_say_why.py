@@ -75,8 +75,17 @@ def test_an_empty_answer_falls_back_to_the_shape_templates_with_a_label_and_a_pr
     assert out["concept_templates"] is True
     assert out["concept_source"].startswith("concepts from templates (AI unavailable: ")
     assert len(out["variants"]) >= 3, "at least three concepts, so there is something to compare"
-    assert out["previews"] >= 3, "and a preview for each, drawn at the basis numbers"
-    assert all(v["preview"]["state"] == "ok" for v in out["variants"])
+    # Part 4 of 5 Dec 2026 (rule 10 of specs/aturan-desain-idris.md): a concept with no feature template and no
+    # sketch still gets an outline so the engineer sees something, but it is a BROKEN preview - `state: broken`,
+    # label `preview rusak` and its reason - and never counts as a normal preview. The old assertion that every
+    # variant has `state == "ok"` is what let a sketch_error preview look like a result; it pinned the bug.
+    assert out["previews"] + out["broken"] >= 3, "every concept gets a picture, only a real one is a preview"
+    assert all(v["preview"]["state"] in ("ok", "broken") for v in out["variants"])
+    assert out["broken"] >= 1, "a sketch-less concept is labelled `preview rusak`, not shown as a preview"
+    for v in out["variants"]:
+        p = v["preview"]
+        if p.get("sketch_error"):
+            assert p["state"] == "broken" and p["label"] == flow.PREVIEW_BROKEN and p["reason"]
     assert any(r["kind"] == "error" for r in feed.after(0)), "the reason is in the feed"
 
 
