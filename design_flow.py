@@ -1079,11 +1079,37 @@ def _numbers_in(text: str) -> set:
     return out
 
 
+# Part 3 of 5 Dec 2026: only a DIMENSION LABEL is a number about the part. The drawing's own numbers - x/y
+# coordinates, viewBox extents, stroke-width, transform scale - are how the picture is drawn, not what it says. The
+# old check compared every number in the SVG with the design basis, so almost every honest preview was refused and
+# labelled "Preview rusak": the checker was wrong, not the picture.
+_SVG_TEXT = re.compile(r"<text\b[^>]*>(.*?)</text>", re.S | re.I)
+_DATA_DIM = re.compile(r"data-dim\s*=\s*([\"'])(.*?)\1", re.S | re.I)
+_TAG = re.compile(r"<[^>]+>")
+# A label may state an angle the drawing needs (a chamfer's 45 deg, a square corner's 90 deg) without a basis size:
+# an angle is not a size of the part.
+_LABEL_BOILER = {0.0, 45.0, 90.0, 180.0, 360.0}
+
+
+def _label_numbers(svg: str) -> set:
+    """The numbers written as dimension labels: in a <text> element, or in a `data-dim` attribute (Part 3)."""
+    out = set()
+    for m in _SVG_TEXT.finditer(str(svg or "")):
+        out |= _numbers_in(_TAG.sub(" ", m.group(1)))
+    for m in _DATA_DIM.finditer(str(svg or "")):
+        out |= _numbers_in(m.group(2))
+    return out
+
+
 def sketch_numbers_ok(svg: str, basis: dict) -> tuple:
-    """-> (ok, the numbers that were not allowed). A sketch may not introduce a size nobody established."""
+    """-> (ok, the label numbers that are not in the design basis).
+
+    Only dimension labels are judged (Part 3 of 5 Dec 2026). A sketch may not label the part with a size nobody
+    established; it may draw itself with any coordinate, viewBox or stroke width it needs.
+    """
     allowed = {abs(float(n["value"])) for n in (basis or {}).get("numbers") or []
                if isinstance(n.get("value"), (int, float))}
-    extra = sorted(_numbers_in(svg) - allowed - _SVG_BOILER)
+    extra = sorted(_label_numbers(svg) - allowed - _LABEL_BOILER)
     return (not extra), extra
 
 
@@ -1120,9 +1146,12 @@ def _template_svg(basis: dict, spec: dict, template: dict) -> str:
 
 SKETCH_SYSTEM = ("You draw a 2D preview sketch of an engineering concept as one SVG. "
                  "Front view on the left, side view on the right, thin dark lines on a light background, no colour "
-                 "gradients. Label each view with its size. Use ONLY the numbers given in the design basis: never "
-                 "invent, round to a new number, or add a size. Answer with the SVG element only, no prose, no "
-                 "markdown fence.")
+                 "gradients. Label each view with its size. Put every dimension label in a <text> element and give "
+                 "that element data-dim=\"<parameter name>\" (for example data-dim=\"length_mm\"), so the label is "
+                 "tied to the design basis. Use ONLY the numbers given in the design basis inside labels: never "
+                 "invent, round to a new number, or add a size. Coordinates, viewBox and stroke widths are free - "
+                 "they draw the picture, they are not sizes of the part. Answer with the SVG element only, no "
+                 "prose, no markdown fence.")
 
 
 def sketch_svg(concept: dict, basis: dict, provider=None) -> dict:
@@ -1144,7 +1173,7 @@ def sketch_svg(concept: dict, basis: dict, provider=None) -> dict:
         return {"error": "no preview: the answer carried no SVG"}
     ok, extra = sketch_numbers_ok(m.group(0), basis)
     if not ok:
-        return {"error": "no preview: the sketch used a number that is not in the design basis ("
+        return {"error": "no preview: a dimension label in the sketch is not in the design basis ("
                          + ", ".join(f"{x:g}" for x in extra[:4]) + ")"}
     return {"svg": m.group(0)}
 
