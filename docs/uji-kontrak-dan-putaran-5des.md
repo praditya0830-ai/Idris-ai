@@ -23,37 +23,46 @@ dan ditumpuk pada bagian sebelumnya, jadi diff-nya menyusut sendiri setelah indu
 
 ## Jalan brief enclosure (fixture Claude)
 
-Brief yang dijalankan: *"Design an aluminium enclosure 100 x 60 x 40 mm in AlMgSi 1 F31, one Ø15 hole at (20, 25),
-four M6 mounting holes at the corners, and an internal pocket 40 x 20 mm."*
+Brief yang dijalankan: *"Design a 80 x 50 x 30 mm aluminium enclosure with R5 outer corners, a Ø15 mm through hole
+centered 20 mm from the short edge and 25 mm from the other datum, an internal pocket, and four corner fastener
+holes. Use AlMgSi 1 F31."* — kata per kata dari brief Manus.
 
-1. **Kontrak dari tahap Read** (fixture, karena tidak ada kunci provider di host ini):
+**Brief disederhanakan.** Versi pertama dokumen ini menjalankan brief lain (100 x 60 x 40 mm, pocket 40 x 20, lubang
+M6 di sudut): teks Manus persis tidak tersedia di host itu, jadi yang dipakai brief yang lebih mudah dibaca mesin —
+dan itu bukan brief yang diuji tim solver. Bagian ini sekarang memakai brief Manus persis; brief yang disederhanakan
+tetap disebut di sini supaya bedanya tidak hilang.
 
-   - `holes`: 1 lubang Ø15 di (20, 25), quote `one Ø15 hole at (20, 25)`, sumber `read by claude`;
-   - `patterns`: 4 lubang sudut Ø6, quote `four M6 mounting holes at the corners`, sumber `read by claude`;
-   - `pockets`: 1; `bolt_patterns`/`flanges` kosong; `dropped_features` kosong;
-   - material: `AlMgSi1 F31`, EN 573-3 (komposisi) + EN 515 (temper F31 = T6).
+1. **Kontrak dari tahap Read** (fixture Claude):
 
-2. **Putaran kerja.** Resep Manus (dua lubang Ø15 di ±20, 0, tanpa lubang sudut, tanpa pocket) → putaran 1
-   `contract=mismatch`. Yang dikirim ke Claude adalah item kontraknya sendiri, misalnya:
-   *"the brief states Ø15 at (20, 25); the recipe has no hole there"* dan *"the brief asks for 4 hole(s) at the
-   corners"*. Putaran 2 dengan resep fixture (1 lubang di (20, 25), 4 lubang Ø6 di sudut, pocket internal 40 × 20)
-   → `contract=ok`, **2 putaran**.
+   - `dimensions`: 80 × 50 × 30 mm, ketiganya `given` dengan satu quote `80 x 50 x 30 mm`;
+   - `holes`: 1 lubang Ø15 di x 20, y 25, label `assumed`: "20 mm dari sisi pendek dan 25 mm dari datum lain" adalah
+     datum yang ditafsirkan kode, dan alasan tafsirnya ikut ditulis di baris itu;
+   - `patterns`: 4 lubang sudut, quote `four corner fastener holes`;
+   - `pockets`: 1; `fillets`: R5, quote `R5 outer corners`;
+   - `material`: AlMgSi1 F31, quote `AlMgSi 1 F31` — verbatim. Versi pertama menulis quote `AlMgSi1 F31`, yang tidak
+     ada di brief.
 
-   Dua jalur dijalankan, dan hasilnya berbeda karena kemampuan kernel, bukan karena kontrak:
+2. **Kontrak dari aturan cadangan** (tanpa AI) memberi baris yang sama dengan quote verbatim. Tes
+   `tests/test_contract_exact_briefs.py` memeriksa kedua jalur untuk keempat brief fixture: enclosure Manus, nosel
+   polos, nosel lengkap, dan satu brief Bahasa Indonesia.
 
-   - **tanpa kernel** (kontrak deterministik): status `not_checked`, 2 putaran, kontrak `ok`, ukuran
-     `unmeasured` — persis aturan pada perintah Bagian 1 ("ukuran geometri berstatus `not_checked`").
-   - **dengan jalur kernel server**: resep yang cocok kontrak **tidak bisa dibangun** server, karena kernel
-     server belum punya cut-extrude: `step pocket_b (push): the server kernel cannot extrude with op 'cut'`. Jadi
-     job berakhir `not_finished` dengan alasan itu, bukan `done`. Ini batas kernel yang jujur dilaporkan, bukan
-     kontrak yang gagal.
+3. **Putaran kerja.** Resep Manus (dua Ø15 di ±20, 0) → putaran 1 `mismatch` dengan lima item: `hole position`
+   ("the brief states Ø15 at (20, 25); the recipe has no hole there"), `hole pattern` (4 sudut, resep 0),
+   `hole count` (5 vs 2), `pocket`, dan `fillet`. Resep yang ditulis ulang (1 lubang di (20, 25), 4 lubang Ø6 di
+   sudut, pocket internal, fillet R5) → `contract=ok` pada putaran 2.
 
-3. **`wall_t`.** Brief tidak menyebut tebal dinding dan tidak menyebut proses → `wall_t = 3 mm`, label `assumed`,
+   - Tanpa kernel: status `not_checked`, 2 putaran, ukuran `unmeasured`.
+   - Dengan jalur kernel server: resep itu belum bisa dibangun (`cut` dan fillet belum ada di kernel), jadi job
+     berhenti `not_finished` **dengan alasan kernel**, bukan karena kontrak. PR `infra/cad-worker-cut-and-hole` dan
+     `infra/cad-worker-fillet-revolve` menutup bagian itu, dan laporan di sana memuat jalannya brief persis sampai
+     `done`.
+
+4. **`wall_t`.** Brief tidak menyebut tebal dinding dan tidak menyebut proses → `wall_t = 3 mm`, label `assumed`,
    sumber `Machinery's Handbook, 31st ed.` (lihat catatan batas di bawah). Pertanyaan tetap ada di
    `questions` dengan `blocking: false`, dan `calculate` berstatus `done`; `job_state` dengan satu pratinjau =
    `done`, bukan `needs_input`.
 
-4. **Pratinjau rusak sebelum/sesudah Bagian 3.** Empat pratinjau bergaya job `bd1492ae37bd` (koordinat 66/92,
+5. **Pratinjau rusak sebelum/sesudah Bagian 3.** Empat pratinjau bergaya job `bd1492ae37bd` (koordinat 66/92,
    viewBox 320×200, stroke 1,5, label di angka basis):
 
    - sebelum (pemeriksa lama, semua angka SVG): **4 dari 4 "rusak"**;

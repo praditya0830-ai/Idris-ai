@@ -1,0 +1,1 @@
+Design a rocket nozzle: inlet diameter 70 mm, convergent angle 30 degrees, throat diameter 30 mm, exit diameter 90 mm, wall 1.5 mm, flange 110 mm x 8 mm with 8 x M6 clearance holes on a 95 mm PCD. Use Inconel 718.

@@ -42,20 +42,45 @@ _SENTENCE = re.compile(r"(?<=[.;!?])\s+|\n+")
 _HOLE_D = re.compile(r"(?:(\d+|" + "|".join(_COUNTS) + r")\s+)?"
                      r"(?:lubang|holes?)\s+(?:ukuran\s+|diameter\s+|dia\.?\s*|d\s*[.:]?\s*|Ø\s*)?"
                      r"(\d+(?:[.,]\d+)?)\s*(?:mm)?", re.I)
-_HOLE_D_BEFORE = re.compile(r"(?:Ø|diameter|dia\.?)\s*(\d+(?:[.,]\d+)?)\s*(?:mm)?\s*(?:lubang|holes?)", re.I)
+_HOLE_D_BEFORE = re.compile(r"(?:Ø|diameter|dia\.?)\s*(\d+(?:[.,]\d+)?)\s*(?:mm)?\s*"
+                            r"(?:[A-Za-z]+\s+){0,2}(?:lubang|holes?)", re.I)
 _COORD = re.compile(r"(?:\bdi\b|\bat\b|\bpada\b)\s*\(?\s*(-?\d+(?:[.,]\d+)?)\s*(?:mm)?\s*[,;/]\s*"
                     r"(-?\d+(?:[.,]\d+)?)\s*(?:mm)?\s*\)?", re.I)
 _CORNER = re.compile(r"\b(?:sudut|corner|pojok)s?\b", re.I)
 _POCKET = re.compile(r"\b(?:pockets?|saku)\b", re.I)
 _FILLET = re.compile(r"\b(?:fillet|filet)\b", re.I)
 _FILLET_R = re.compile(r"(?:\br\s*=?\s*|radius\s+|fillet\s+|filet\s+)(\d+(?:[.,]\d+)?)\s*(?:mm)?", re.I)
+# "a 3 mm fillet" writes the size before the noun, the way the plate brief in the tests does.
+_FILLET_R_BEFORE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:mm\s+)?(?:fillet|filet)\b", re.I)
 # "four mounting holes" / "empat lubang pengikat": the count is separated from the noun by up to three words.
 # The words between the count and its noun may carry a size ("four M6 mounting holes"): M6 is alphanumeric, so a
 # letters-only gap missed the count and the brief's four corner holes came back with no number at all.
 _COUNT_NEAR = re.compile(r"(?:(?<![\w.])(\d+|" + "|".join(_COUNTS) + r")\s+(?:[A-Za-z0-9.\-/]+\s+){0,3})?"
                          r"(?:lubang|holes?|pockets?|saku)\b", re.I)
-_MATERIAL_WORDS = re.compile(r"\b(?:material|bahan|dari|from|in|of|made of|terbuat dari)\s+"
-                             r"([A-Za-z0-9][A-Za-z0-9 .\-/]{1,40})", re.I)
+_MATERIAL_WORDS = re.compile(r"\b(?:material|bahan|dari|from|in|of|made of|terbuat dari|use|using|"
+                             r"menggunakan|pakai|dengan)\s+([A-Za-z0-9][A-Za-z0-9 .\-/]{1,40})", re.I)
+
+# Part 1 of 5 Dec 2026: the patterns engineers actually write, in the briefs the solver tests with. The reader and
+# these rules must find the same features; every row keeps the words it matched, so each quote is a real substring
+# of the brief (rule 3: a feature nobody stated is never invented, and a quote is never rewritten).
+_ENVELOPE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*"
+                       r"(\d+(?:[.,]\d+)?)\s*(mm|cm)?", re.I)
+_SIDE_WORDS = {"short": "short", "long": "long", "left": "left", "right": "right", "top": "top",
+               "bottom": "bottom", "pendek": "short", "panjang": "long", "kiri": "left", "kanan": "right",
+               "atas": "top", "bawah": "bottom"}
+_EDGE_FROM = re.compile(r"(\d+(?:[.,]\d+)?)\s*mm\s+(?:from\s+the|dari\s+sisi)\s+"
+                        r"(short|long|left|right|top|bottom|pendek|panjang|kiri|kanan|atas|bawah)\s*"
+                        r"(?:edge|side|sisi)?", re.I)
+_OTHER_DATUM = re.compile(r"(\d+(?:[.,]\d+)?)\s*mm\s+(?:from\s+the\s+other|dari\s+datum\s+lainnya|"
+                          r"dari\s+sisi\s+lainnya)\s*(?:datum|edge|side|sisi)?", re.I)
+_RADIUS = re.compile(r"(?:\bR\s*(\d+(?:[.,]\d+)?)\b|corner\s+radius\s*(\d+(?:[.,]\d+)?)|"
+                     r"radius\s*(\d+(?:[.,]\d+)?)\s+(?:on|at)\s+the\s+(?:[A-Za-z]+\s+){0,2}edges?)", re.I)
+_BOLT_CIRCLE_EN = re.compile(r"(?:(\d+)\s*[x×]\s*)?(M\s*\d+(?:[.,]\d+)?)(?:\s+[A-Za-z]+){0,3}\s+"
+                             r"(?:holes?|lubang)\s+(?:on|pada)\s+(?:a\s+|an\s+)?(?:Ø\s*)?"
+                             r"(\d+(?:[.,]\d+)?)\s*mm\s*(?:PCD|circle|lingkaran)", re.I)
+_BOLT_CIRCLE_ID = re.compile(r"(?:(\d+)\s+)?(?:lubang|holes?)\s+(M\s*\d+(?:[.,]\d+)?)\s+"
+                             r"(?:pada|di|on)\s+(?:lingkaran|circle)\s*(?:Ø\s*)?(\d+(?:[.,]\d+)?)\s*mm",
+                             re.I)
 
 
 def _num(tok) -> float | None:
@@ -84,6 +109,71 @@ def _looks_like_a_designation(written: str) -> bool:
     return bool(re.search(r"\d", written) or re.search(r"[A-Z]", written))
 
 
+def _material_quote(text: str) -> str | None:
+    """The brief's own spelling of a material, trimmed to the words IDRIS can name.
+
+    "Use AlMgSi 1 F31." is copied as "AlMgSi 1 F31", and "in AlMgSi 1 F31" inside a longer clause as the same
+    words: the quote must be a substring of the brief, and the resolved name ("AlMgSi1 F31") is not one - IDRIS
+    writes the spacing of its table, not of the engineer.
+    """
+    def known(span: str) -> bool:
+        return bool(span) and materials.resolve(span).get("known")
+
+    for m in _MATERIAL_WORDS.finditer(text):
+        words = m.group(1).strip(" .,;:").split()
+        while words:
+            span = " ".join(words)
+            if known(span):
+                return span
+            words.pop()
+    for m in re.finditer(r"[A-Za-z][A-Za-z0-9 .\-/]{2,40}", text):
+        words = m.group(0).strip(" .,;:").split()
+        for n in range(len(words), 0, -1):
+            span = " ".join(words[:n])
+            if known(span):
+                return span
+    return None
+
+
+def _place_from_edges(entry: dict, seg: str, start: int, dims: list) -> None:
+    """A hole the brief places from an edge, not as an (x, y) pair.
+
+    "centered 20 mm from the short edge and 25 mm from the other datum" states a position; which axis runs along
+    which edge is IDRIS's reading of the datum, not the engineer's words, so the hole is labelled `assumed` with
+    that reason and stays in the numbers table (rule 3, rule 4).
+    """
+    left = re.search(r"(\d+(?:[.,]\d+)?)\s*mm\s+(?:from\s+the\s+left|dari\s+sisi\s+kiri)\s*"
+                     r"(?:edge|side|sisi)?", seg[start:], re.I)
+    if left:
+        entry["x_mm"] = _num(left.group(1))
+        entry["label"] = "assumed"
+        entry["assumed_why"] = (f"the brief measures {entry['x_mm']:g} mm from the left edge; x runs from it, "
+                                "and the other datum it names is y")
+        return
+    edge = _EDGE_FROM.search(seg, start)
+    if not edge:
+        return
+    a = _num(edge.group(1))
+    other = _OTHER_DATUM.search(seg, edge.end())
+    b = _num(other.group(1)) if other else None
+    have = {d["k"]: d["value"] for d in dims}
+    length, width = have.get("length_mm"), have.get("width_mm")
+    side = _SIDE_WORDS.get(edge.group(2).lower(), edge.group(2).lower())
+    if side in ("short", "long"):
+        x, y = (a, b) if side == "short" else (b, a)
+    else:
+        x, y = a, b
+    entry["x_mm"], entry["y_mm"] = x, y
+    entry["label"] = "assumed"
+    why_envelope = (f"the envelope is {length:g} x {width:g} mm, so a distance from the {side} edge runs along "
+                    f"its {'long' if side == 'short' else 'short'} side" if length and width else
+                    "the brief states no envelope, so the short edge is taken as the width and the other datum "
+                    "as the length")
+    entry["assumed_why"] = (f"the brief measures {a:g} mm from the {side} edge"
+                            + (f" and {b:g} mm from the other datum" if b is not None else "")
+                            + f"; {why_envelope}")
+
+
 def material_of(text: str) -> dict | None:
     """The material the brief names, resolved through the IDRIS table, or None when it names none.
 
@@ -98,7 +188,7 @@ def material_of(text: str) -> dict | None:
         return {"text": str(got.get("name") or raw)[:60], "known": bool(got.get("known")),
                 "family": got.get("family"), "grade": got.get("grade"),
                 "standard": got.get("standard"), "source": got.get("source"),
-                "label": "given", "quote": str(got.get("name") or raw)[:80]}
+                "label": "given", "quote": (_material_quote(raw) or str(got.get("name") or raw))[:80]}
     m = _MATERIAL_WORDS.search(raw)
     if not m:
         return None
@@ -128,7 +218,16 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
         dims.append({"k": k, "value": float(v), "unit": (p or {}).get("unit") or "mm",
                      "label": (p or {}).get("label") or "given",
                      "quote": str((p or {}).get("quote") or (p or {}).get("text") or "")[:120]})
-    holes, patterns = [], []
+    # The envelope an engineer writes as a chain ("80 x 50 x 30 mm") is three given sizes (Part 1, 5 Dec 2026).
+    have = {d["k"] for d in dims}
+    env = _ENVELOPE.search(text)
+    if env and not {"length_mm", "width_mm", "height_mm"} <= have:
+        unit = (env.group(4) or "mm").lower()
+        for k, i in (("length_mm", 1), ("width_mm", 2), ("height_mm", 3)):
+            v = _num(env.group(i))
+            if k not in have and v is not None:
+                dims.append({"k": k, "value": v, "unit": unit, "label": "given", "quote": env.group(0)[:120]})
+    holes, patterns, bolt_patterns = [], [], []
     for seg in _SENTENCE.split(text):
         if not seg.strip():
             continue
@@ -149,11 +248,16 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
             entry = {"kind": "hole", "count": row["count"], "d_mm": row["d_mm"], "quote": row["quote"]}
             if coord:
                 entry["x_mm"], entry["y_mm"] = _num(coord.group(1)), _num(coord.group(2))
+            else:
+                _place_from_edges(entry, seg, row["start"], dims)
             holes.append(entry)
         # A corner pattern is its own feature: a sentence may state both "one Ø15 hole at (20, 25)" and "four
         # mounting holes at the corners", and both belong in the contract.
-        corner = _CORNER.search(seg)
-        if corner and re.search(r"\b(?:lubang|holes?)\b", seg, re.I):
+        # The last corner in the sentence is the one the holes belong to: an Indonesian brief can name a corner
+        # radius first ("sudut luar R5") and the corner holes later in the same sentence.
+        corners = list(_CORNER.finditer(seg))
+        corner = corners[-1] if corners else None
+        if corner and (re.search(r"\b(?:lubang|holes?)\b", seg, re.I) or re.search(r"\bM\s*\d+", seg)):
             # The count that belongs to the corner clause: the last counted hole phrase before the corner word.
             # "satu lubang Ø10 di (10, 10) dan empat lubang pengikat di sudut" -> 4, not the 1 of the first hole.
             n = None
@@ -162,6 +266,9 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
                 if got and m.end() <= corner.start():
                     n = got
             if n is None:
+                m4 = re.search(r"(\d+)\s*[x×]\s*M\s*\d+", seg[:corner.start()] or seg, re.I)
+                n = _count(m4.group(1)) if m4 else None
+            if n is None:
                 for m in _COUNT_NEAR.finditer(seg):
                     n = _count(m.group(1))
                     if n:
@@ -169,7 +276,9 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
             clause = re.findall(r"[^,;]*(?:sudut|corner|pojok)s?[^,;]*", seg, re.I)
             quote = (clause[-1] if clause else seg).strip()
             quote = re.split(r"\b(?:and|dan|serta)\b", quote, flags=re.I)[-1].strip(" ,;")
-            patterns.append({"kind": "corner", "count": n, "d_mm": None, "quote": quote[:160]})
+            dm = re.search(r"\bM\s*(\d+(?:[.,]\d+)?)", quote, re.I)
+            patterns.append({"kind": "corner", "count": n, "d_mm": _num(dm.group(1)) if dm else None,
+                             "quote": quote[:160]})
     pockets = 0
     # The count belongs to the pocket's own words: "empat lubang M8 ... satu pocket" is one pocket, not four. The
     # loose count before any noun in the sentence read the four holes as four pockets.
@@ -183,16 +292,33 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
                 if got:
                     n = got
             pockets += n
+    # A bolt circle the brief names: "8 x M6 clearance holes on a 95 mm PCD", "8 lubang M6 pada lingkaran Ø95".
+    for seg in _SENTENCE.split(text):
+        m = _BOLT_CIRCLE_EN.search(seg) or _BOLT_CIRCLE_ID.search(seg)
+        if not m:
+            continue
+        bolt_patterns.append({"kind": "circle", "count": _count(m.group(1)) or 1,
+                              "d_mm": _num(re.sub(r"[^\d.,]", "", m.group(2))),
+                              "pcd_mm": _num(m.group(3)), "quote": m.group(0)[:160]})
     fillets = []
     for seg in _SENTENCE.split(text):
-        if not _FILLET.search(seg):
+        if not (_FILLET.search(seg) or _CORNER.search(seg)):
             continue
-        m = _FILLET_R.search(seg)
-        fillets.append({"r_mm": _num(m.group(1)) if m else None, "quote": seg.strip()[:160]})
+        m = _RADIUS.search(seg) or _FILLET_R.search(seg) or _FILLET_R_BEFORE.search(seg)
+        r = next((_num(g) for g in m.groups() if g), None) if m else None
+        if r is None and not _FILLET.search(seg):
+            # "holes at the corners" names a corner, not a radius: only a sentence that writes a fillet radius (or
+            # asks for a fillet with no size) is a fillet row.
+            continue
+        clause = [c for c in re.split(r"[,;]| and | dan | with | dengan ", seg)
+                  if re.search(r"R\s*\d|corner radius|radius\s*\d|fillet", c, re.I)]
+        fillets.append({"r_mm": r, "edges": "vertical" if re.search(r"vertical", seg, re.I) else None,
+                        "quote": (clause[0] if clause else seg).strip()[:160]})
     mat = material_of(text)
-    stated = bool(mat or dims or holes or patterns or pockets or fillets)
+    stated = bool(mat or dims or holes or patterns or pockets or fillets or bolt_patterns)
     return {"text": text[:2000], "material": mat, "dimensions": dims, "holes": holes,
-            "patterns": patterns, "bolt_patterns": [], "flanges": [], "pockets": pockets, "fillets": fillets,
+            "patterns": patterns, "bolt_patterns": bolt_patterns, "flanges": [], "pockets": pockets,
+            "fillets": fillets,
             "stated": stated,
             "note": ("only what the brief states; a feature nobody named is absent, so it is never added to "
                      "the part by the contract itself")}
@@ -298,7 +424,14 @@ def from_read(read_out: dict | None) -> dict:
     feats = ro.get("features") if isinstance(ro.get("features"), list) else []
     rows = _feature_rows(feats, text)
     if not feats:
-        return {**base, "dropped_features": rows["dropped"], "feature_source": "fallback rules"}
+        # No reader feature survived, so the contract is the rules' own: every row says that is where it came from,
+        # the same label a row added to a reader's contract carries.
+        return {**base,
+                "holes": [{**h, "source": _FALLBACK_LABEL} for h in base.get("holes") or []],
+                "patterns": [{**p, "source": _FALLBACK_LABEL} for p in base.get("patterns") or []],
+                "bolt_patterns": [{**b, "source": _FALLBACK_LABEL} for b in base.get("bolt_patterns") or []],
+                "fillets": [{**f, "source": _FALLBACK_LABEL} for f in base.get("fillets") or []],
+                "dropped_features": rows["dropped"], "feature_source": "fallback rules"}
 
     def _sig_hole(h):
         return (h.get("d_mm"), h.get("x_mm"), h.get("y_mm"), int(h.get("count") or 1))
@@ -315,12 +448,19 @@ def from_read(read_out: dict | None) -> dict:
     for p in base.get("patterns") or []:
         if _sig_pat(p) not in {_sig_pat(x) for x in patterns}:
             patterns.append({**p, "source": _FALLBACK_LABEL, "d_mm": p.get("d_mm")})
+    def _sig_bolt(b):
+        return (int(b.get("count") or 0), _num(b.get("d_mm")), _num(b.get("pcd_mm")))
+
+    bolts = list(rows["bolt_patterns"])
+    for b in base.get("bolt_patterns") or []:
+        if _sig_bolt(b) not in {_sig_bolt(x) for x in bolts}:
+            bolts.append({**b, "source": _FALLBACK_LABEL, "label": b.get("label") or "given"})
     fillets = list(rows["fillets"])
     for f in base.get("fillets") or []:
         if not _num(f.get("r_mm")) or not any(_num(x.get("r_mm")) == _num(f.get("r_mm")) for x in fillets):
             fillets.append({**f, "source": _FALLBACK_LABEL})
     contract = {**base, "holes": holes, "patterns": patterns,
-                "bolt_patterns": rows["bolt_patterns"], "flanges": rows["flanges"],
+                "bolt_patterns": bolts, "flanges": rows["flanges"],
                 "pockets": max(int(base.get("pockets") or 0), int(rows["pockets"] or 0)),
                 "fillets": fillets, "dropped_features": rows["dropped"],
                 "feature_source": "the reader's features, checked against the brief and cross-checked by the rules"}
