@@ -276,20 +276,17 @@ def _read_by_rules(text: str, context: dict | None = None, why: str | None = Non
         seen.add(value)
         sizes.append({"k": f"size_{len(sizes) + 1}", "value": value, "unit": "mm",
                       "text": f"{tok} {unit}", "label": rules.GIVEN, "source": "the request"})
-    material = next((canon for word, canon in _MATERIALS if word in low), None)
-    material_text = None
-    if material is None:
-        # a material the engine does not know is kept as the engineer wrote it, never swapped for a default
-        m = re.search(r"\b(?:material|bahan|dari|from|in|of|made of|terbuat dari)\s+"
-                      r"([A-Za-z0-9][A-Za-z0-9 .\-/]{1,30})", text, re.I)
-        material_text = m.group(1).strip(" .,")[:30] if m else None
+    mat = _material_row("", text)
     process = next((canon for word, canon in _PROCESSES if word in low), None)
     ctx = context if isinstance(context, dict) else {}
     cls = shape_class_of(ctx.get("part_spec") if isinstance(ctx.get("part_spec"), dict) else {}, text)
     return {"intent": "design", "request": text[:600], "sizes": sizes, "parameters": [
                 {"k": s["k"], "value": s["value"], "unit": s["unit"], "quote": s["text"],
                  "label": rules.GIVEN, "source": "the request"} for s in sizes],
-            "material": material, "material_text": material_text, "process": process, "shape_class": cls,
+            "material": mat["material"], "material_text": mat["material_text"], "process": process,
+            "material_known": mat["material_known"], "material_grade": mat["material_grade"],
+            "material_standard": mat["material_standard"], "material_source": mat["material_source"],
+            "material_label": mat["material_label"], "shape_class": cls,
             "read_by": ("read by fallback rules (AI unavailable" + (f": {why}" if why else "") + ")"),
             "read_error": why, "dropped": [], "uncovered": [],
             "note": ("an unknown material stays unnamed instead of being replaced by a default (rule 3)")}
@@ -302,8 +299,56 @@ def _process_of(words: str) -> str | None:
 
 
 def _material_of(words: str) -> str | None:
+    """The engine's material family for a name the brief or the reader wrote.
+
+    `materials.py` is the table with the designations and their sources (EN 573-3, EN 515, EN 10025-2); the plain
+    word list below is only the fallback for a name the table does not carry. Part 2 of 5 Dec 2026: "AlMgSi 1
+    F31" used to fall through both because the table knew `almgsi1 f31` and the reader kept the space.
+    """
     low = str(words or "").lower()
+    if not low.strip():
+        return None
+    try:
+        import materials
+        got = materials.from_text(low)
+    except Exception:
+        got = None
+    if got and got.get("known"):
+        return got.get("family") or got.get("name")
     return next((canon for word, canon in _MATERIALS if word in low), None)
+
+
+def _material_row(words: str, text: str = "") -> dict:
+    """The material fields a reading carries: the family, the words, the grade, its source and the label.
+
+    A designation `materials.py` can name comes back known, labelled `given` (it is in the brief), with the
+    standard and the source that name it. A material nobody can name stays `None` with the engineer's words kept:
+    rule 3 forbids replacing it with a default, and no grade or density is invented for it.
+    """
+    import materials
+    for source in (words, text):
+        if not str(source or "").strip():
+            continue
+        try:
+            got = materials.from_text(source)
+        except Exception:
+            got = None
+        if got and got.get("known"):
+            # A designation the table names but has no density class for (Inconel 718) stays unnamed as a family:
+            # the grade is kept in `material_text`, and no family row is borrowed for it (rule 3).
+            fam = got.get("family")
+            return {"material": fam, "material_text": None if fam else str(got.get("name") or source)[:30],
+                    "material_known": True, "material_grade": got.get("grade"),
+                    "material_standard": got.get("standard"), "material_source": got.get("source"),
+                    "material_label": rules.GIVEN}
+    written = str(words or "").strip()[:30]
+    if not written:
+        m = re.search(r"\b(?:material|bahan|dari|from|in|of|made of|terbuat dari)\s+"
+                      r"([A-Za-z0-9][A-Za-z0-9 .\-/]{1,30})", str(text or ""), re.I)
+        written = m.group(1).strip(" .,")[:30] if m else ""
+    return {"material": None, "material_text": written or None, "material_known": False,
+            "material_grade": None, "material_standard": None, "material_source": None,
+            "material_label": None}
 
 
 def read(request: str, context: dict | None = None, provider=None, reader=None) -> dict:
@@ -347,11 +392,13 @@ def read(request: str, context: dict | None = None, provider=None, reader=None) 
     else:
         cls = shape_class_of({**spec, "shape_class": ""}, text)
     material_words = str(raw.get("material") or "").strip()
-    material = _material_of(material_words) or (_material_of(text) if material_words else None)
-    material_text = (material_words[:30] or None) if material is None else None
+    mat = _material_row(material_words, text)
     process = _process_of(str(raw.get("process") or "")) or _process_of(text)
     return {"intent": "design", "request": text[:600], "sizes": sizes, "parameters": params,
-            "material": material, "material_text": material_text, "process": process,
+            "material": mat["material"], "material_text": mat["material_text"],
+            "material_known": mat["material_known"], "material_grade": mat["material_grade"],
+            "material_standard": mat["material_standard"], "material_source": mat["material_source"],
+            "material_label": mat["material_label"], "process": process,
             "shape_class": cls, "shape_object": str(raw.get("object") or "")[:80] or None,
             "requested_analyses": [str(a)[:20] for a in (raw.get("requested_analyses") or [])][:6],
             "read_by": read_by, "dropped": dropped, "uncovered": uncovered,
@@ -909,6 +956,10 @@ def _measure_state(variant: dict, measurements: dict | None = None) -> dict:
 
 
 PREVIEW_LABEL = "Preview — not built"          # rule 10: on every card, until it is built
+# Part 4 (5 Dec 2026): an outline drawn only because the sketch failed is not a preview of this part. Four nozzle
+# previews carried `sketch_error` and looked exactly like a normal preview, so a reader took invented geometry for
+# a result. They are labelled as broken, with the reason, and they never count as `preview_ready`.
+PREVIEW_BROKEN = "Preview rusak — bukan hasil"
 ESTIMATE_LABEL = "estimated from concept"      # the only kind of score a preview may carry
 WORKERS_ENV = "IDRIS_VARIANT_WORKERS"
 
@@ -1069,12 +1120,17 @@ def preview_for(basis: dict, read_out: dict, concept: dict, index: int, provider
         reason = str(got.get("error") or "no preview could be drawn")[:300]
         numbers = [n for n in spec.get("numbers") or [] if isinstance(n.get("value"), (int, float))]
         if len(numbers) >= 2:
-            # Bagian 4: no feature template and no sketch, but the basis has numbers - draw the labelled outline
-            # at exactly those numbers, so a job still has a preview to look at. It is never called a design.
+            # Bagian 4 (4 Dec 2026, kept) : no feature template and no sketch, but the basis has numbers - draw the
+            # labelled outline at exactly those numbers, so the job still has something to show. Bagian 4 of 5 Dec
+            # 2026: it is a BROKEN preview, not a normal one. It keeps its reason, and it never counts as ready.
             row["preview"] = {
-                "state": "ok", "kind": "outline", "label": PREVIEW_LABEL, "sketch_error": reason,
+                "state": "broken", "kind": "outline", "label": PREVIEW_BROKEN, "broken": True,
+                "sketch_error": reason, "reason": f"preview rusak: {reason}",
+                "dimensions": [n.get("value") for n in numbers
+                               if isinstance(n.get("value"), (int, float))],
                 "svg": _template_svg(basis, spec, {"title": row["name"], "generic": True}),
-                "source": f"an outline at the basis numbers (not built); no sketch: {reason}"}
+                "source": (f"preview rusak: an outline at the basis numbers only (not built); "
+                           f"the sketch failed: {reason}")}
         else:
             row["preview"] = {"state": "unavailable", "kind": "none", "label": PREVIEW_LABEL,
                               "reason": reason}
@@ -1219,7 +1275,7 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
         _say(feed, "variants", "note", "Concepts from the shape class, because the reader could not answer",
              concept_source[:500])
     rows: list = [None] * len(concepts)
-    made, failed = 0, 0
+    made, failed, broken = 0, 0, 0
     if feed is not None:
         feed.stage = "variants"
         feed.step(f"drawing {len(concepts)} preview(s)")
@@ -1254,10 +1310,17 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
                     row = preview_for(basis, read_out, c, i, provider=provider,
                                       svg_fn=lambda *_: {"error": f"{type(e).__name__}: {e}"[:200]})
                 rows[i] = row
-                if row.get("preview", {}).get("state") == "ok":
+                state = (row.get("preview") or {}).get("state")
+                if state == "ok":
                     made += 1
                     _say(feed, "variants", "preview", f"Preview {row['variant']}: {row['name']}",
                          str(row["preview"].get("source") or ""), variant=row["variant"])
+                elif state == "broken":
+                    # Part 4: shown, with its reason, but never as a preview of this part.
+                    broken += 1
+                    _say(feed, "variants", "error",
+                         f"Preview rusak for variant {row['variant']}",
+                         str((row.get("preview") or {}).get("reason") or "")[:300], variant=row["variant"])
                 else:
                     failed += 1
                     _say(feed, "variants", "error", f"No preview for variant {row['variant']}",
@@ -1265,13 +1328,13 @@ def previews(request: str, read_out: dict, count: int, provider=None, lister=Non
         finally:
             pool.shutdown(wait=True)
     rows = [r for r in rows if r]
-    return {"variants": rows, "built": 0, "previews": made, "no_preview": failed,
+    return {"variants": rows, "built": 0, "previews": made, "no_preview": failed, "broken": broken,
             "stopped": bool(feed is not None and feed.stopped),
             "asked": count, "written": len(rows), "tried": {"asked": count, "proposed": len(concepts)},
             "concept_source": concept_source, "concept_error": concept_error,
             "concept_templates": bool(concepts and all(c.get("template") for c in concepts)),
             "basis": basis, "label": PREVIEW_LABEL, "score_label": ESTIMATE_LABEL,
-            "answer": (f"{len(rows)} concept(s), {made} with a preview and {failed} without; "
+            "answer": (f"{len(rows)} concept(s), {made} with a preview, {broken} rusak and {failed} without; "
                        f"nothing is built until you pick one, all from the same design basis: "
                        f"{len(basis.get('numbers') or [])} labelled number(s), "
                        f"{len(basis.get('references') or [])} reference(s), "
@@ -1376,6 +1439,21 @@ def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider
                         "dfm": _dfm_state(out)})
             _say(feed, "variants", "check", f"Fixed after visual check: variant {index + 1}",
                  str(checked.get("note") or "")[:300], variant=index + 1)
+    # Part 3 (5 Dec 2026): the six statuses, from evidence. A recipe that builds is not a kernel-built solid, and
+    # a recipe that does not match the brief is never validated or exportable.
+    import variant_status
+    st = variant_status.statuses(out)
+    for k in ("preview_ready", "recipe_validated", "geometry_built", "geometry_measured",
+              "dfm_status", "fea_status"):
+        out[k] = st[k]
+    out["status_why"] = st["why"]
+    out["status_not_checked"] = st["not_checked"]
+    if out.get("recipe_validated") is False:
+        why = st["why"].get("recipe_validated") or "the recipe does not match the brief"
+        out["needs_input"] = True
+        out["job_status"] = "needs_input"
+        out["job_reason"] = why
+        _say(feed, "variants", "error", f"Variant {index + 1}: recipe mismatch", why, variant=index + 1)
     return out
 
 
@@ -1574,6 +1652,24 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
     out["elapsed_s"] = round(time.time() - start, 1)
     out["built"] = len([v for v in out.get("variants") or [] if v.get("built")])
     out["ok"] = bool(out.get("variants"))
+    # Part 3 (5 Dec 2026): the six statuses travel with the job and with every variant, each from its own evidence;
+    # `built: true` from a recipe is never shown as a kernel-built solid.
+    import variant_status
+    for v in out.get("variants") or []:
+        if not isinstance(v, dict):
+            continue
+        st = variant_status.statuses(v)
+        for k in ("preview_ready", "recipe_validated", "geometry_built", "geometry_measured",
+                  "dfm_status", "fea_status"):
+            v[k] = st[k]
+        v["status_why"] = st["why"]
+        v["status_not_checked"] = st["not_checked"]
+    job_st = variant_status.job_statuses(out.get("variants") or [], questions=out.get("questions"))
+    for k in ("preview_ready", "recipe_validated", "geometry_built", "geometry_measured",
+              "dfm_status", "fea_status"):
+        out[k] = job_st[k]
+    out["status_why"] = job_st["why"]
+    out["status_not_checked"] = job_st["not_checked"]
     out["job_status"], out["job_reason"] = job_state(out)
     # The engineer reads one answer that carries the reading, the basis, the research and every variant's rung;
     # the variants stage's own one-line summary stays in `variants_answer`.
@@ -1592,13 +1688,30 @@ def job_state(result: dict) -> tuple:
     either. Every branch that is not `done` carries the reason (or the question) in the same row, so the Studio can
     show it in yellow or red instead of a tick.
     """
-    rows = result.get("variants") or []
+    rows = [v for v in result.get("variants") or [] if isinstance(v, dict)]
     previews = len([v for v in rows if (v.get("preview") or {}).get("state") == "ok"])
+    broken = [v for v in rows if (v.get("preview") or {}).get("state") == "broken"]
     questions = result.get("questions") or []
     if result.get("stopped"):
         return "failed", str(result.get("stop_reason") or "stopped by the engineer")[:300]
+    # Part 1: a recipe that is not the brief's part stops the job at the engineer's decision, even when a preview
+    # exists. A picture is not permission to claim the model is right.
+    mismatch = [v for v in rows if v.get("recipe_validated") is False]
+    if mismatch:
+        why = ""
+        for v in mismatch:
+            contract = v.get("contract") if isinstance(v.get("contract"), dict) else {}
+            bits = [str(m.get("why")) for m in contract.get("mismatches") or [] if isinstance(m, dict)]
+            why = why or "; ".join(bits[:3])
+        reason = str(result.get("job_reason") or why
+                     or "the recipe does not match the features the brief states")[:400]
+        return "needs_input", ("The recipe does not match the brief: " + reason)[:500]
     if previews >= 1:
         return "done", None
+    if broken:
+        reasons = "; ".join(str((v.get("preview") or {}).get("sketch_error")
+                               or (v.get("preview") or {}).get("reason"))[:120] for v in broken[:2])
+        return "failed", (f"{len(broken)} preview rusak (not a result): {reasons}")[:400]
     if questions or result.get("calc_state") == rules.NEEDS_INPUT:
         ask = "; ".join(str(q.get("question") or q.get("k")) for q in questions[:3]) or "the brief needs a number"
         return "needs_input", ask[:300]
@@ -1622,7 +1735,9 @@ def _stage_rows(events: list) -> list:
         elif "waiting" in got:
             state = "waiting"
         elif any(s in _TERMINAL for s in got):
-            state = "done"
+            # Part 3 (5 Dec 2026): a stage that only ever ended `not_checked` is shown as not checked, not as a
+            # finished stage. `done` is for a step that really finished.
+            state = "not_checked" if all(s in ("not_checked", "running", "") for s in got) else "done"
         else:
             state = "running"
         rows.append({"stage": name, "state": state})
@@ -1676,6 +1791,12 @@ def answer_text(result: dict) -> str:
         failed = [v for v in built if not v.get("ok")]
         if failed:
             lines.append("Not built: " + "; ".join(f"{v['name']} - {v['error']}" for v in failed)[:400] + ".")
+        broken = [v for v in variants if (v.get("preview") or {}).get("state") == "broken"]
+        if broken:
+            lines.append(f"Preview rusak ({len(broken)}, not a result): " + "; ".join(
+                f"{v['variant']}. {v['name']} - "
+                f"{(v.get('preview') or {}).get('sketch_error') or 'no reason was given'}"
+                for v in broken)[:400] + ".")
         lines.append(f"Choose one: {(result.get('choice') or {}).get('how_to_continue')}")
     if result.get("not_checked"):
         lines.append("Not checked: " + result["not_checked"][0])
