@@ -58,7 +58,8 @@ tetap disebut di sini supaya bedanya tidak hilang.
      `done`.
 
 4. **`wall_t`.** Brief tidak menyebut tebal dinding dan tidak menyebut proses → `wall_t = 3 mm`, label `assumed`,
-   sumber `Machinery's Handbook, 31st ed.` (lihat catatan batas di bawah). Pertanyaan tetap ada di
+   sumber `idris.enclosure.wall_default` (tabel IDRIS dengan id, basis, dan status guideline; bukan halaman handbook
+   yang tidak pernah diverifikasi). Pertanyaan tetap ada di
    `questions` dengan `blocking: false`, dan `calculate` berstatus `done`; `job_state` dengan satu pratinjau =
    `done`, bukan `needs_input`.
 
@@ -81,7 +82,8 @@ tetap disebut di sini supaya bedanya tidak hilang.
   sungguhan tidak dijalankan di sini.
 - **Tidak ada Chromium lokal**, jadi spec Playwright Studio Bagian 5 ditulis dan dicek sintaksnya
   (`node --check`), tetapi tidak dijalankan di host ini; ia berjalan di CI "Studio browser specs (Playwright)".
-- **Sumber tebal dinding enclosure**: `Machinery's Handbook, 31st ed.` disebut tanpa nomor halaman; IDRIS tidak
-  memverifikasi halaman itu. Tabel `physics/dfm_rules.py` tetap dipakai lebih dulu saat proses dan material
-  disebut.
+- **Sumber tebal dinding enclosure** (dulu): `Machinery's Handbook, 31st ed.` disebut tanpa nomor halaman, jadi
+  angkanya tidak bisa ditelusuri. Bagian 3 (5 Des 2026) menggantinya dengan `idris.enclosure.wall_default` di
+  `physics/dfm_rules.py`; setiap baris `wall_t` assumed sekarang membawa `idris_table` dengan id yang juga muncul di
+  `source`, dan tes `tests/test_wall_source.py` menolak rujukan handbook tanpa halaman di jalur ini.
 - **Spec acuan tidak ditemukan** seperti disebut di atas.

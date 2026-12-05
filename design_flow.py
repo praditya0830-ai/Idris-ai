@@ -597,10 +597,10 @@ def _object_of(read_out: dict) -> str:
 # build first, ask beside the result). An enclosure, housing or box gets a wall from a named source, labelled
 # `assumed`, and the question stays beside the result so the engineer can change it.
 _ENCLOSURE_WORDS = re.compile(r"\b(?:enclosures?|housings?|box|casing|case|rumah|kotak|selubung)\b", re.I)
-_ENCLOSURE_WALL_MM = 3.0
-_ENCLOSURE_WALL_SOURCE = ("assumed: Machinery's Handbook, 31st ed. - a typical machined wall for an enclosure is "
-                          "3 mm; the brief states no wall thickness and names no process, so this handbook default "
-                          "is used and the engineer can change it")
+_ENCLOSURE_WALL_MM = dfm_rules.ENCLOSURE_DEFAULT_WALL["mm"]
+_ENCLOSURE_WALL_ID = dfm_rules.ENCLOSURE_DEFAULT_WALL["id"]
+_ENCLOSURE_WALL_SOURCE = ("assumed: " + _ENCLOSURE_WALL_ID + " - " + dfm_rules.ENCLOSURE_DEFAULT_WALL["basis"]
+                          + " The brief states no wall thickness and names no process.")
 
 
 def _wall_assumption(read_out: dict) -> dict | None:
@@ -618,17 +618,20 @@ def _wall_assumption(read_out: dict) -> dict | None:
         if value is not None:
             src = dfm_rules.WALL_SOURCE.get(process) or {}
             return {"k": "wall_t", "value": float(value), "unit": "mm",
-                    "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[{process}][{material}] - "
+                    "idris_table": f"{dfm_rules.WALL_TABLE_ID}[{process}][{material}]",
+                    "source": (f"assumed: {dfm_rules.WALL_TABLE_ID}[{process}][{material}] - "
                                + str(src.get("text") or "")[:240]),
                     "tier": "IDRIS table (dfm_rules.WALL_MIN_MM)"}
     if not process and _ENCLOSURE_WORDS.search(str(read_out.get("request") or "")):
         return {"k": "wall_t", "value": _ENCLOSURE_WALL_MM, "unit": "mm",
-                "source": _ENCLOSURE_WALL_SOURCE, "tier": "handbook (Machinery's Handbook)"}
+                "idris_table": _ENCLOSURE_WALL_ID,
+                "source": _ENCLOSURE_WALL_SOURCE, "tier": f"IDRIS table ({_ENCLOSURE_WALL_ID})"}
     if not process and material and (dfm_rules.WALL_MIN_MM.get("cnc") or {}).get(material) is not None:
         value = dfm_rules.WALL_MIN_MM["cnc"][material]
         src = dfm_rules.WALL_SOURCE.get("cnc") or {}
         return {"k": "wall_t", "value": float(value), "unit": "mm",
-                "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[cnc][{material}] - "
+                "idris_table": f"{dfm_rules.WALL_TABLE_ID}[cnc][{material}]",
+                "source": (f"assumed: {dfm_rules.WALL_TABLE_ID}[cnc][{material}] - "
                            + str(src.get("text") or "")[:200]
                            + "; the brief names no process, so the machining guideline is used"),
                 "tier": "IDRIS table (dfm_rules.WALL_MIN_MM, machining)"}
@@ -639,7 +642,8 @@ def _wall_assumption(read_out: dict) -> dict | None:
             value = max(row.values())
             src = dfm_rules.WALL_SOURCE.get(process) or {}
             return {"k": "wall_t", "value": float(value), "unit": "mm",
-                    "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[{process}] - the largest minimum in "
+                    "idris_table": f"{dfm_rules.WALL_TABLE_ID}[{process}][*]",
+                    "source": (f"assumed: {dfm_rules.WALL_TABLE_ID}[{process}][*] - the largest minimum in "
                                "that row, because the brief names no material; " + str(src.get("text") or "")[:200]),
                     "tier": "IDRIS table (dfm_rules.WALL_MIN_MM)"}
     return None
@@ -784,8 +788,13 @@ def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t"
     if "wall_t" in tuple(wanted) and not any(s.get("k") == "wall_t" for s in read_out.get("sizes") or []):
         got = _wall_assumption(read_out)
         if got:
-            numbers.append({**rules.label_for(got["source"], got["value"], got["unit"]), "k": got["k"],
-                            "tier": got["tier"]})
+            row = {**rules.label_for(got["source"], got["value"], got["unit"]), "k": got["k"],
+                   "tier": got["tier"]}
+            if got.get("idris_table"):
+                # Part 3 (5 Dec 2026): the number carries its table's id, so a report prints a source a reader
+                # can look up instead of a handbook page nobody verified.
+                row["idris_table"] = got["idris_table"]
+            numbers.append(row)
             # Rule 4: the question is still shown, beside the result - it just does not hold the design back.
             asked.append({"k": "wall_t", "assumed": True, "blocking": False,
                           "value": got["value"], "unit": got["unit"], "source": got["source"],
@@ -794,8 +803,9 @@ def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t"
         else:
             asked.append({"k": "wall_t", "question": "What wall thickness should the part have?",
                           "suggested": {"value": "3 mm", "assumed": True,
-                                        "source": "handbook: Machinery's Handbook - a typical machined wall "
-                                                  "(suggested, not given)"}})
+                                        "source": (f"IDRIS default: 3 mm for a machined wall "
+                                                   f"({dfm_rules.ENCLOSURE_DEFAULT_WALL['id']}); a design default, "
+                                                   "not a clause in a standard")}})
     bad = rules.unlabelled(numbers)
     return {"numbers": numbers, "questions": asked, "unlabelled": bad,
             "state": ("needs_input" if (asked and not numbers) else "done"),
