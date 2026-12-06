@@ -1,30 +1,36 @@
-/* One code part, in its own process, with only the replicad API and the named parameters.
+/* One code part, built in its own process, and nothing else.
  *
- * Part 2b of the 6 Dec 2026 order: when the feature tree has no feature for a shape, Claude writes replicad code
- * for that part. The code is a fallback, not a bypass: this process only builds a shape, and the server measures
- * it, renders it and checks it against the same locked contract as a feature recipe. It never sees a contract, a
- * key or a file.
+ * Part 1 of the 6 Dec 2026 order: `vm` is not a security boundary. The boundary here is the process, started by
+ * `code_sandbox.mjs` with Node's permission model:
  *
- * The sandbox, in the order's terms:
- *   - no network: this process gets an empty environment and `fetch`/`WebSocket` are removed before any code runs;
- *   - no file system, no `require`, no `import`: the code is a plain function body, evaluated in a vm context that
- *     has only `R` (a frozen whitelist of replicad functions) and `params`;
- *   - no `eval`/`new Function`: the context disables string code generation, so the constructor chain cannot make
- *     one either;
- *   - 60 s: the whole body runs under the vm's own timeout;
- *   - memory: the process is started with `--max-old-space-size=512` (see code_sandbox.mjs).
+ *   node --permission --allow-fs-read=<runner file> --allow-fs-read=<replicad> --allow-fs-read=<opencascade>
+ *        --max-old-space-size=512 code_runner.mjs
  *
- * Input (stdin JSON): {code, params, measure: {sections}, density}
- * Output (stdout JSON): {state, volume, area, bounds, measured, mesh, ms, error}
+ * so even code that reaches a Node builtin cannot read a file, start a child process, start a worker or load a
+ * native addon: the kernel refuses at the syscall layer (`ERR_ACCESS_DENIED`), whatever the JavaScript says.
+ *
+ * On top of that, this process removes the usual escape hatches before a part runs:
+ *   - `globalThis.process` is deleted (the module keeps its own reference, so the answer is still written);
+ *   - `fetch`, `WebSocket`, `XMLHttpRequest` and `EventSource` are deleted;
+ *   - the part runs in a vm context whose only globals are a frozen whitelist of replicad functions and `params`,
+ *     with string/WebAssembly code generation off, so `eval` and `new Function` from inside the part throw.
+ *
+ * What this process does NOT do: measure, render, judge or claim anything. It returns the STEP geometry of the
+ * shape the code built; the worker imports that STEP, measures it, renders it and checks the contract. The runner
+ * has no contract, no key and no way to say a part passed.
+ *
+ * Input  (stdin JSON): {code, params, timeout_ms}
+ * Output (stdout, one marked line): @@IDRIS@@{"state":"ok","step_b64":"...","bytes":N,"ms":N}
+ *                                   @@IDRIS@@{"state":"failed","error":"...","ms":N}
  */
 import { createRequire } from "node:module";
 import vm from "node:vm";
 import * as R from "replicad";
 import opencascade from "replicad-opencascadejs";
-import { measurePart } from "./measure.mjs";
 
+const MARK = "@@IDRIS@@";
+const host = process;                       // kept before the sandbox loses its own `process`
 const require = createRequire(import.meta.url);
-const LIMIT_MS = Number(process.env.IDRIS_CODE_LIMIT_MS || 60000);
 
 const ALLOWED = [
   "makeCylinder", "makeBox", "makeSphere", "makeCone", "makeFace", "makePolygon", "makeCompound", "makeBaseBox",
@@ -34,23 +40,26 @@ const ALLOWED = [
 
 const msg = (e) => String((e && e.message) || e).slice(0, 300);
 
-function write(obj) {
-  process.stdout.write(JSON.stringify(obj));
+function answer(obj) {
+  host.stdout.write("\n" + MARK + JSON.stringify(obj) + "\n");
 }
 
 async function main() {
   const chunks = [];
-  for await (const c of process.stdin) chunks.push(c);
+  for await (const c of host.stdin) chunks.push(c);
   let data = {};
   try {
     data = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
   } catch (e) {
-    return write({ state: "failed", error: "the request is not JSON" });
+    return answer({ state: "failed", error: "the request is not JSON" });
   }
   const code = String(data.code || "");
-  if (!code.trim()) return write({ state: "failed", error: "the code is empty" });
+  if (!code.trim()) return answer({ state: "failed", error: "the code is empty" });
   const params = data.params && typeof data.params === "object" ? data.params : {};
+  const limitMs = Math.max(1000, Math.min(60000, Number(data.timeout_ms) || 60000));
 
+  // The kernel has to be up before the sandbox global goes away: opencascade reads its wasm and starts its
+  // runtime here, and every later call works on the runtime that already exists.
   const wasm = require.resolve("replicad-opencascadejs/wasm");
   const OC = await opencascade({ locateFile: () => wasm });
   R.setOC(OC);
@@ -58,45 +67,38 @@ async function main() {
   const api = {};
   for (const name of ALLOWED) if (R[name] !== undefined) api[name] = R[name];
   Object.freeze(api);
-  // Nothing a part needs lives on these; removing them first means a code part cannot reach the network even
-  // before the vm's missing `require` stops it.
+
   for (const name of ["fetch", "WebSocket", "XMLHttpRequest", "EventSource"]) {
     try { delete globalThis[name]; } catch (e) { /* not there */ }
   }
+  // The vm realm's own `Function` only sees the vm's globals; the hole was `R.<fn>.constructor`, which is the
+  // host realm's `Function` and therefore the host's scope. With no `process` on the host global there is nothing
+  // there to reach, and the permission model refuses the Node builtins even if a future hole returns one.
+  try { delete globalThis.process; } catch (e) { /* not configurable */ }
 
-  // `codeGeneration` belongs to the context, not to the script: with strings off, `new Function` and `eval` inside
-  // the part (and the `({}).constructor.constructor` route to them) throw instead of making new code.
   const ctx = vm.createContext({ R: api, params: Object.freeze({ ...params }) },
     { codeGeneration: { strings: false, wasm: false } });
   const source = `(function () {\n"use strict";\n${code}\n})()`;
   const t0 = Date.now();
   let shape;
   try {
-    shape = new vm.Script(source, { filename: "part.js" }).runInContext(ctx, { timeout: LIMIT_MS });
+    shape = new vm.Script(source, { filename: "part.js" }).runInContext(ctx, { timeout: limitMs });
   } catch (e) {
     const text = msg(e);
     const slow = /timed out|Script execution timed out/i.test(text);
-    return write({ state: "failed", ms: Date.now() - t0,
-      error: slow ? `the code ran longer than ${Math.round(LIMIT_MS / 1000)} s and was stopped` : `the code failed: ${text}` });
+    return answer({ state: "failed", ms: Date.now() - t0,
+      error: slow ? `the code ran longer than ${Math.round(limitMs / 1000)} s and was stopped` : `the code failed: ${text}` });
   }
-  if (!shape || typeof shape.mesh !== "function" || typeof shape.boundingBox === "undefined") {
-    return write({ state: "failed", ms: Date.now() - t0,
+  if (!shape || typeof shape.blobSTEP !== "function" || typeof shape.mesh !== "function") {
+    return answer({ state: "failed", ms: Date.now() - t0,
       error: "the code did not return a shape (return one replicad shape at the end)" });
   }
   try {
-    const measured = measurePart(shape, { holes: [] }, {
-      sections: (data.measure || {}).sections || {}, density: (data.measure || {}).density,
-    });
-    const mesh = measured.mesh;
-    return write({
-      state: "ok", ms: Date.now() - t0,
-      volume: measured.volume, area: measured.area, bounds: measured.bounds, mass_g: measured.mass_g,
-      measured: { ...measured, mesh: undefined }, mesh,
-      source: "code part (replicad, sandboxed process)",
-    });
+    const step = Buffer.from(await shape.blobSTEP().arrayBuffer());
+    return answer({ state: "ok", ms: Date.now() - t0, step_b64: step.toString("base64"), bytes: step.length });
   } catch (e) {
-    return write({ state: "failed", ms: Date.now() - t0, error: `the shape could not be measured: ${msg(e)}` });
+    return answer({ state: "failed", ms: Date.now() - t0, error: `the shape could not be written as STEP: ${msg(e)}` });
   }
 }
 
-main().catch((e) => write({ state: "failed", error: `the sandbox failed: ${msg(e)}` }));
+main().catch((e) => answer({ state: "failed", error: `the sandbox failed: ${msg(e)}` }));

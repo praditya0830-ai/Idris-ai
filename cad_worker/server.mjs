@@ -6,19 +6,23 @@
  */
 import http from "node:http";
 import fs from "node:fs";
+import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import * as R from "replicad";
 import opencascade from "replicad-opencascadejs";
 import { build, STEP_TYPES } from "./builder.mjs";
 import { measurePart, clash, measureFaces } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
-import { runCode } from "./code_sandbox.mjs";
+
 import { assemblyCheck, GAP_MIN } from "./assembly.mjs";
 import { dfmChecks, MACHINED_PROCESSES, POWDER_BED_PROCESSES, CAST_PROCESSES, POWDER_ESCAPE_MIN_MM } from "./dfm.mjs";
 
 const require = createRequire(import.meta.url);
 const PORT = Number(process.env.PORT || 8080);
 const TOKEN = process.env.IDRIS_CAD_WORKER_TOKEN || "";
+// Part 1 of 6 Dec 2026: a code part is executed by the separate, isolated `idris-code-runner` service, never in
+// this process. Without that service configured, `POST /code` refuses instead of running code here.
+const codeRunnerUrl = () => String(process.env.IDRIS_CODE_RUNNER_URL || "").replace(/\/+$/, "");
 const MAX_BODY = Number(process.env.IDRIS_CAD_WORKER_MAX_BODY || 8 * 1024 * 1024);
 const MAX_STEPS = Number(process.env.IDRIS_CAD_WORKER_MAX_STEPS || 400);
 const COMMIT = process.env.IDRIS_COMMIT || process.env.GIT_COMMIT || "dev";
@@ -99,6 +103,59 @@ export function runRecipe(data) {
   return { built, mesh, measured: { ...measured, mesh: undefined }, faces, probes, dfm, ms: Date.now() - t0 };
 }
 
+/** Run one code part through the isolated runner, then measure the STEP it returns here. */
+async function codePart(data) {
+  const t0 = Date.now();
+  const section = (data.measure || {}).sections || {};
+  const density = (data.measure || {}).density;
+  const runner = codeRunnerUrl();
+  if (!runner) {
+    return { state: "failed", ms: 0,
+      error: "the isolated code runner is not configured (IDRIS_CODE_RUNNER_URL); a code part is never run on "
+        + "the worker itself" };
+  }
+  const timeoutS = Math.max(1, Math.min(120, Number(data.timeout_s) || 60));
+  let got = {};
+  try {
+    const r = await fetch(runner + "/code", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-idris-ticket": randomBytes(24).toString("base64url") },
+      body: JSON.stringify({ code: data.code, params: data.params, timeout_s: timeoutS }),
+      signal: AbortSignal.timeout((timeoutS + 60) * 1000),
+    });
+    got = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      return { state: "failed", ms: Date.now() - t0,
+        error: `the code runner answered HTTP ${r.status}: ${String(got.error || "").slice(0, 200)}` };
+    }
+  } catch (e) {
+    return { state: "failed", ms: Date.now() - t0, error: `the code runner could not be reached (${e.message})` };
+  }
+  if (!got.step_b64) {
+    return { state: "failed", ms: Date.now() - t0, error: got.error || "the code runner returned no geometry" };
+  }
+  let shape;
+  try {
+    // importSTEP reads a Blob: a Node Buffer has no arrayBuffer(), a Blob does.
+    shape = await R.importSTEP(new Blob([new Uint8Array(Buffer.from(got.step_b64, "base64"))]));
+  } catch (e) {
+    return { state: "failed", ms: Date.now() - t0,
+      error: `the geometry the runner returned could not be read as a STEP solid (${String((e && e.message) || e).slice(0, 200)})` };
+  }
+  try {
+    const measured = measurePart(shape, { holes: [] }, { sections: section, density });
+    return {
+      state: "ok", ms: Date.now() - t0, runner_ms: got.ms || 0,
+      volume: measured.volume, area: measured.area, bounds: measured.bounds, mass_g: measured.mass_g,
+      measured: { ...measured, mesh: undefined }, mesh: measured.mesh,
+      source: "code part (STEP from the isolated runner, measured and rendered by the worker)",
+    };
+  } catch (e) {
+    return { state: "failed", ms: Date.now() - t0,
+      error: `the shape could not be measured: ${String((e && e.message) || e).slice(0, 200)}` };
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://worker");
   try {
@@ -162,6 +219,16 @@ const server = http.createServer(async (req, res) => {
           api: ["makeCylinder", "makeBox", "makeSphere", "makeCone", "makeFace", "makePolygon", "makeCompound",
                 "draw", "drawCircle", "drawRectangle", "drawRoundedRectangle", "drawPolynomialCurve", "Sketcher"],
           limits: { time_s: 60, memory_mb: 512, network: false, filesystem: false, require_or_import: false },
+          // Part 1 of 6 Dec 2026: the process is not this worker. The code runs in the separate isolated runner
+          // (Node permission model, no process, no network, no files, empty environment); this worker measures the
+          // STEP it returns, so the runner can never say a part passed.
+          isolation: {
+            service: "idris-code-runner",
+            configured: Boolean(codeRunnerUrl()),
+            boundary: "separate Cloud Run service: no secret, no role, internal ingress, all egress blocked; the "
+              + "child process runs with --permission and no process global",
+            measured_by: "this worker, from the STEP the runner returns",
+          },
         },
         step: { format: "base64 STEP" }, units: "mm",
       });
@@ -171,13 +238,10 @@ const server = http.createServer(async (req, res) => {
 
     const data = await table(req);
     if (url.pathname === "/code") {
-      // A code part is built in its own process with no network, no fs and no require; it is measured here and
-      // rendered here, so the same judge sees it as any feature recipe.
-      const got = await runCode({
-        code: data.code, params: data.params,
-        sections: (data.measure || {}).sections, density: (data.measure || {}).density,
-        timeoutMs: data.timeout_s ? Number(data.timeout_s) * 1000 : 60000,
-      });
+      // Part 1: the code runs in the isolated runner service; this worker imports the STEP it returns and does the
+      // measuring and the rendering, so the same judge sees a code part as any feature recipe. The runner cannot
+      // measure and cannot say a part passed.
+      const got = await codePart(data);
       const png = {};
       if (got.state === "ok" && got.mesh) {
         for (const v of (data.render || []).slice(0, 4)) {

@@ -1,0 +1,28 @@
+# idris-code-runner — the separate service one code part is executed in (Part 1, 6 Dec 2026).
+#
+# This image is deliberately smaller than the worker's: it runs one code part per process and returns STEP
+# geometry. It does not measure, render or judge, so it does not need the measuring code at all — only the kernel
+# the code builds with, the sandbox wrapper and the HTTP door.
+#
+# Node 24 is used because the permission model (`--permission`, `--allow-fs-read`) is stable there; the worker
+# image stays on Node 22, which is all the worker needs.
+FROM node:24-slim
+
+ENV NODE_ENV=production \
+    PORT=8080
+
+WORKDIR /app
+COPY cad_worker/package.json cad_worker/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+# only what a code part needs: the isolated builder, its spawn wrapper and the runner's HTTP surface
+COPY cad_worker/code_runner.mjs cad_worker/code_sandbox.mjs cad_worker/runner_server.mjs ./
+
+# no shell tools, no test files, no contract, no key: the image holds the kernel and the door
+RUN useradd -m -u 10001 runner && chown -R runner /app
+USER runner
+
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+
+CMD ["node", "runner_server.mjs"]
