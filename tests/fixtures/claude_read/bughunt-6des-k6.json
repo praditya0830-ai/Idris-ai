@@ -1,0 +1,78 @@
+{
+  "brief": "bughunt-6des-k6",
+  "source": "synthetic",
+  "recorded_at": null,
+  "recorded_model": null,
+  "recorded_by": null,
+  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "Flange Ø110 mm",
+        "value": 110,
+        "unit": "mm",
+        "target": "flange outer diameter",
+        "note": ""
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "8 mm thick",
+        "value": 8,
+        "unit": "mm",
+        "target": "flange thickness",
+        "note": ""
+      },
+      {
+        "id": "c1",
+        "kind": "count",
+        "quote": "8 × M6 clearance holes",
+        "value": 8,
+        "unit": null,
+        "target": "flange",
+        "note": "bolt holes"
+      },
+      {
+        "id": "f1",
+        "kind": "feature",
+        "quote": "8 × M6 clearance holes",
+        "value": "M6",
+        "unit": null,
+        "target": "flange",
+        "note": "clearance holes",
+        "count": 8
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "Ø95 mm PCD",
+        "value": 95,
+        "unit": "mm",
+        "target": "bolt circle",
+        "note": ""
+      },
+      {
+        "id": "m1",
+        "kind": "material",
+        "quote": "Stainless steel 316L",
+        "value": "Stainless steel 316L",
+        "unit": null,
+        "target": "flange",
+        "note": ""
+      },
+      {
+        "id": "f2",
+        "kind": "feature",
+        "quote": "Flange Ø110 mm",
+        "value": 110,
+        "unit": "mm",
+        "target": "flange",
+        "note": "circular flange disc"
+      }
+    ],
+    "ignored": []
+  }
+}

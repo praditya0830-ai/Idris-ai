@@ -1,0 +1,87 @@
+{
+  "brief": "bughunt-6des-k1",
+  "source": "synthetic",
+  "recorded_at": null,
+  "recorded_model": null,
+  "recorded_by": null,
+  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "3 mm steel sheet",
+        "value": 3,
+        "unit": "mm",
+        "target": "sheet thickness",
+        "note": ""
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "60 mm high",
+        "value": 60,
+        "unit": "mm",
+        "target": "upright leg height",
+        "note": ""
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "40 mm wide",
+        "value": 40,
+        "unit": "mm",
+        "target": "upright leg width",
+        "note": ""
+      },
+      {
+        "id": "d4",
+        "kind": "dimension",
+        "quote": "40 mm deep",
+        "value": 40,
+        "unit": "mm",
+        "target": "foot depth",
+        "note": ""
+      },
+      {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "L-shaped",
+        "value": "L",
+        "unit": null,
+        "target": "bracket",
+        "note": "L bracket: two legs at 90 degrees"
+      },
+      {
+        "id": "c1",
+        "kind": "count",
+        "quote": "2 × M8 holes",
+        "value": 2,
+        "unit": null,
+        "target": "upright leg",
+        "note": "two holes"
+      },
+      {
+        "id": "f1",
+        "kind": "feature",
+        "quote": "2 × M8 holes",
+        "value": "M8",
+        "unit": null,
+        "target": "upright leg",
+        "note": "through holes",
+        "count": 2
+      },
+      {
+        "id": "p1",
+        "kind": "position",
+        "quote": "20 mm from the top edge",
+        "value": 20,
+        "unit": "mm",
+        "target": "hole position from the top edge",
+        "note": ""
+      }
+    ],
+    "ignored": []
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "brief": "bughunt-6des-k4",
+  "source": "synthetic",
+  "recorded_at": null,
+  "recorded_model": null,
+  "recorded_by": null,
+  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "100 × 60 × 5 mm",
+        "value": 100,
+        "unit": "mm",
+        "target": "plate length",
+        "note": ""
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "100 × 60 × 5 mm",
+        "value": 60,
+        "unit": "mm",
+        "target": "plate width",
+        "note": ""
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "100 × 60 × 5 mm",
+        "value": 5,
+        "unit": "mm",
+        "target": "plate thickness",
+        "note": ""
+      },
+      {
+        "id": "f1",
+        "kind": "feature",
+        "quote": "Ø200 mm hole",
+        "value": 200,
+        "unit": "mm",
+        "target": "central inlet hole",
+        "note": ""
+      }
+    ],
+    "ignored": []
+  }
+}
