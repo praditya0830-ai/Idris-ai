@@ -6,14 +6,33 @@ uses it.
 
 ## 1. Build and push
 
+The previous command here was `gcloud builds submit --tag ... --file cad_worker/Dockerfile .`, which does not exist:
+`--tag` builds only a root `Dockerfile`, and Cloud Build has no `--file`. The repository now carries
+`cad_worker/cloudbuild.yaml`, which names the Dockerfile and the build context explicitly:
+
 ```bash
 # from the repository root
-gcloud builds submit --tag europe-west1-docker.pkg.dev/PROJECT/idris/cad-worker:$(git rev-parse --short HEAD) \
-  --file cad_worker/Dockerfile .
+gcloud builds submit --config cad_worker/cloudbuild.yaml \
+  --substitutions=_IMG=europe-west1-docker.pkg.dev/PROJECT/idris/cad-worker:$(git rev-parse --short HEAD) .
 ```
 
 The Dockerfile copies `cad_worker/package.json` and `cad_worker/package-lock.json` first, so a code change does not
 re-download the 23 MB wasm package.
+
+### One block, from nothing to a running service
+
+```bash
+PROJECT=your-project; REGION=europe-west1
+SHA=$(git rev-parse --short HEAD)
+IMG=$REGION-docker.pkg.dev/$PROJECT/idris/cad-worker:$SHA
+gcloud config set project "$PROJECT"
+gcloud builds submit --config cad_worker/cloudbuild.yaml --substitutions=_IMG="$IMG" .
+gcloud run deploy idris-cad-worker --image "$IMG" --region "$REGION" --port 8080 \
+  --cpu 2 --memory 4Gi --concurrency 2 --min-instances 0 --max-instances 2 --timeout 900 \
+  --set-env-vars IDRIS_COMMIT="$SHA"
+```
+
+Then set the token (step 3) and the solver's `IDRIS_CAD_WORKER_URL` / `IDRIS_CAD_WORKER_TOKEN`.
 
 ## 2. Create the service (scale to zero)
 
@@ -26,9 +45,14 @@ gcloud run deploy idris-cad-worker \
   --concurrency 2 \
   --min-instances 0 --max-instances 2 \
   --timeout 900 \
-  --set-env-vars IDRIS_COMMIT=$(git rev-parse --short HEAD) \
-  --no-allow-unauthenticated
+  --set-env-vars IDRIS_COMMIT=$(git rev-parse --short HEAD)
 ```
+
+**No `--no-allow-unauthenticated` (Part 7, 6 Dec 2026).** The worker is protected by the application token
+`x-idris-token`, which `cad_worker/server.mjs` checks on every route except `/health` when
+`IDRIS_CAD_WORKER_TOKEN` is set, so the service does not also need Cloud Run IAM to reject the request. Leaving IAM
+open is what lets the solver call it with the token alone, and the token is the only thing that decides. A request
+without it gets 401, and the token never appears in the URL or the logs.
 
 - `--min-instances 0`: **the default, because it is the honest one for the budget.** Nothing is billed while no
   design is building. The cost of that choice is a cold start on the first build after the service has been idle
@@ -38,7 +62,7 @@ gcloud run deploy idris-cad-worker \
 - `--concurrency 2`: a build is CPU-bound; more than two requests per instance makes every measurement slower.
 - `--timeout 900`: a big revolve plus its renders can take minutes. This is not a design limit; rule 8's stall
   watchdog is inside the solver.
-- `--no-allow-unauthenticated`: the worker is reachable only with a token.
+- the application token, set in step 3, is what guards the worker; see the note above for why IAM is not used too.
 
 ## 3. Token and URL on the solver
 

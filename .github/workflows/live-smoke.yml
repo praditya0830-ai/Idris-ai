@@ -1,0 +1,46 @@
+# Live smoke (Part 7, 6 Dec 2026): the seven briefs against the live solver with a real Claude, at most two
+# variants each, scored as correct / honest not-finished / **false pass** / error.
+#
+# It spends the account's AI budget, so it is manual and daily, never on a pull request. Without the `IDRIS_URL`
+# secret it skips with a clear message and exits 0: a run that did not happen must not look like a pass.
+name: live-smoke
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * *"          # daily, 04:17 UTC
+
+jobs:
+  scoreboard:
+    name: Seven briefs, live, real Claude
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Does this repository have the live URL?
+        id: have
+        env:
+          IDRIS_URL: ${{ secrets.IDRIS_URL }}
+        run: |
+          if [ -n "$IDRIS_URL" ]; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=no" >> "$GITHUB_OUTPUT"
+            echo "::warning::live smoke skipped: add the IDRIS_URL secret (the solver's base URL) to run it."
+          fi
+      - name: Run the seven briefs
+        if: steps.have.outputs.run == 'yes'
+        env:
+          IDRIS_URL: ${{ secrets.IDRIS_URL }}
+          IDRIS_TOKEN: ${{ secrets.IDRIS_TOKEN }}
+        run: python3 tools/live_smoke.py --out qa/scoreboard-live.md
+      # The scoreboard fails the run itself when a false pass is found; this keeps the file even then.
+      - name: Keep the scoreboard
+        if: always() && steps.have.outputs.run == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-smoke-scoreboard
+          path: qa/scoreboard-live.md

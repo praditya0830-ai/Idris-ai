@@ -103,12 +103,27 @@ def _occt_status():
 
 
 def _cad_worker_status():
-    """Is the kernel on the server reachable (cad_worker/)? 2 s, so a down worker never hangs /health."""
+    """Is the kernel on the server reachable (cad_worker/)?
+
+    The check gets 30 s (Part 7, 6 Dec 2026), because a Cloud Run worker with `--min-instances 0` loads a 23 MB
+    wasm before it answers and the old 2 s turned a cold start into `failed: timeout`. A worker that does not answer
+    in that window is reported as `waking`, with the reason, not as a failed service; the design loop waits for it
+    and says "Starting the CAD kernel…".
+    """
+    import cad_worker_client
     try:
-        import cad_worker_client
-        return cad_worker_client.status(timeout=2.0)
+        got = cad_worker_client.status(timeout=30.0)
     except Exception as e:      # never break /health
-        return {"state": "failed", "reason": f"{type(e).__name__}: {e}"}
+        got = {"state": "failed", "reason": f"{type(e).__name__}: {e}"}
+    if str(got.get("state")) != "ok":
+        reason = str(got.get("reason") or "")
+        waking = any(w in reason.lower() for w in ("timeout", "timed out", "connection", "refused", "reset",
+                                                   "loading", "starting", "unreachable"))
+        return {"state": "waking" if waking else "failed", "kernel": got.get("kernel"),
+                "reason": reason or "the worker did not answer yet", "url": got.get("url"),
+                "note": "the CAD worker may be waking from a cold start; the design loop waits for it"
+                        if waking else None}
+    return got
 
 
 def _requirements_from(params):
