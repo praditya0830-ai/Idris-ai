@@ -232,3 +232,67 @@ def job_statuses(rows: list, questions=None, stopped: bool = False) -> dict:
     out["why"] = {k: v for k, v in why.items() if v}
     out["not_checked"] = not_checked[:12]
     return out
+
+
+# ------------------------------------------------------------------ Part 5 (6 Dec 2026): one status for events, root and UI
+def built(row: dict) -> bool:
+    """`built` is true only when the kernel returned a solid **and** measured something on it (rule 5).
+
+    "built (code), 0 feature steps" is not a build: a variant whose geometry exists but whose given sizes were never
+    measured has nothing anyone can judge, so it stays unbuilt while `geometry_built` still says the solid exists.
+    """
+    return bool(geometry_built(row) and geometry_measured(row))
+
+
+def apply(row: dict) -> dict:                        # noqa: F811 - replaces the 5 Dec version below
+    """Merge the six fields, the reasons and the one `built` into a row; every reader uses this."""
+    out = dict(row or {})
+    out.update(statuses(out))
+    out["kernel_built"] = geometry_built(out)
+    out["built"] = built(out)
+    if out["kernel_built"] and not out["built"]:
+        out.setdefault("why", {})
+        out["why"]["built"] = "the kernel built a solid, but no given size was measured on it"
+    return out
+
+
+def event_fields(row: dict) -> dict:
+    """The status fields an event carries, taken from the same row: an event can never disagree with the root."""
+    st = apply(row)
+    return {"built": st["built"], "geometry_built": st["geometry_built"],
+            "geometry_measured": st["geometry_measured"], "preview_ready": st["preview_ready"],
+            "recipe_validated": st["recipe_validated"], "dfm_status": st["dfm_status"],
+            "fea_status": st["fea_status"], "status_why": st.get("why") or {}}
+
+
+def root(rows: list, questions=None, stopped: bool = False, ai_unavailable: bool = False) -> dict:
+    """The root job's status, from its variants and nothing else.
+
+    `built` is the number of variants whose kernel solid was measured. `state` is `done` only when there is one and
+    every variant is built and measured with no `not_checked` left; `ai_unavailable` and `not_finished` are their own
+    honest states, and a stopped job is `stopped`. No branch here can turn an unmeasured variant into a pass.
+    """
+    rows = [r for r in (rows or []) if isinstance(r, dict)]
+    each = [apply(r) for r in rows]
+    js = job_statuses(rows, questions=questions, stopped=stopped)
+    n_built = sum(1 for r in each if r["built"])
+    open_items = [x for r in each for x in (r.get("status_not_checked") or [])]
+    state = "done"
+    if ai_unavailable:
+        state, reason = "ai_unavailable", "the AI provider is not configured on this server"
+    elif stopped:
+        state, reason = "stopped", "stopped by the engineer"
+    elif not rows:
+        state, reason = "not_finished", "the job has no variants"
+    elif any(r["recipe_validated"] is False for r in each):
+        state, reason = "not_finished", "a recipe does not match the brief"
+    elif n_built < len(each) or any(r.get("work_loop", {}).get("status") == "not_finished" for r in each):
+        state, reason = "not_finished", f"{n_built} of {len(each)} variants were built and measured"
+    elif open_items:
+        state, reason = "not_checked", open_items[0]
+    else:
+        reason = None
+    return {"state": state, "reason": reason, "built": n_built, "variants": len(each),
+            **{k: js[k] for k in ("preview_ready", "recipe_validated", "geometry_built", "geometry_measured",
+                                  "dfm_status", "fea_status")},
+            "why": js["why"], "not_checked": js["not_checked"]}
