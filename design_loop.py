@@ -23,6 +23,7 @@ import design_check
 import given_checks
 import work_loop
 import work_loop_ai
+from physics import dfm_rules
 
 STATUS_BUILDING = "building"
 STATUS_RETRYING = "retrying"
@@ -115,10 +116,29 @@ def ai_for(brief: str, provider=None, ask=None) -> callable:
     return rewrite
 
 
+def _process_of(brief: str, given: str | None = None) -> tuple:
+    """The process the cavity rule judges by, and whether the brief said it. -> (process, "given"|"assumed").
+
+    The words come from `design_flow._process_of`, the same table the DFM report uses, so a brief that says \"3-axis
+    CNC\" or \"LPBF\" is judged by that process and nothing is read twice. A brief that names no process is a machined
+    part by default, and the check says the process was assumed, with the reason (rule 3: a default is labelled).
+    """
+    if given:
+        return str(given), "given"
+    try:
+        import design_flow
+        got = design_flow._process_of(brief)
+    except Exception:
+        got = None
+    if got:
+        return str(got), "given"
+    return "cnc", "assumed"
+
+
 def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | None = None, density=None,
                 max_rounds: int = work_loop.MAX_ROUNDS, worker=None, ai=None, vision=None,
                 review=None, on_round=None, contract: dict | None = None, read_out: dict | None = None,
-                material: str | None = None) -> dict:
+                material: str | None = None, process: str | None = None) -> dict:
     """The automatic loop for one variant. -> {status, rounds, checks, history, message, steps, exportable}.
 
     `worker`, `ai` and `vision` are injectable so a test runs the whole loop with no kernel, provider or network.
@@ -164,6 +184,11 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
                             "shown as done.")}
 
     current = {"steps": list(steps)}                 # the recipe in play: a rule remedy changes the last recipe built
+    # Part 3a (5 Dec 2026): the worker judges the built solid with the DFM rules that need geometry, at the process
+    # this brief names (a machined part when it names none). The rules' numbers are sent from `physics.dfm_rules`,
+    # so the worker and the solver cannot drift apart.
+    proc, proc_label = _process_of(brief, process)
+    dfm_ask = dfm_rules.cavity_request(proc, assumed=(proc_label == "assumed"))
 
     def build(round_no, remedy):
         this_round = work_loop.next_steps(current["steps"], remedy)
@@ -179,10 +204,10 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
             wk = cad_steps.to_worker(this_round)
         except cad_steps.Unbuildable as e:
             return {"state": "failed", "error": str(e), "steps": this_round, "round": round_no}
-        got = worker.build(wk["steps"], sections=sections, density=density)
+        got = worker.build(wk["steps"], sections=sections, density=density, dfm=dfm_ask)
         got = got if isinstance(got, dict) else {"state": "failed", "error": "the worker answered with no report"}
         if (got.get("state") or "failed") == "ok":
-            got = _section_at_mid_height(worker, wk["steps"], got, checks, density)
+            got = _section_at_mid_height(worker, wk["steps"], got, checks, density, dfm=dfm_ask)
         if (got.get("state") or "failed") == "ok":
             current["steps"] = this_round            # the next round builds on what the kernel actually built
         return {"state": got.get("state") or "failed", "error": got.get("error") or got.get("reason"),
@@ -214,7 +239,8 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
     visual_state = (last_visual or {}).get("state") if isinstance(last_visual, dict) else None
     out = {**report, "exportable": report.get("status") == STATUS_DONE,
            "worker": {"state": "unavailable", "reason": NO_KERNEL} if no_kernel else {"state": "ok"},
-           "brief_contract": contract}
+           "brief_contract": contract,
+           "dfm_process": {"process": proc, "label": proc_label, "asked": dfm_ask}}
     if visual_state and visual_state != "running":
         out["visual_check"] = last_visual
         out["message"] = (str(out.get("message") or "").rstrip()
@@ -225,7 +251,7 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
     return out
 
 
-def _section_at_mid_height(worker, steps, got: dict, checks, density=None) -> dict:
+def _section_at_mid_height(worker, steps, got: dict, checks, density=None, dfm=None) -> dict:
     """A check that asked for a height the part does not have is measured again where the feature really is.
 
     The rule's default height for a hole is z=0, and z=0 is the bottom face of a plate: the kernel answers "nothing at
@@ -250,7 +276,7 @@ def _section_at_mid_height(worker, steps, got: dict, checks, density=None) -> di
         axis = (sec or {}).get("axis") or "z"
         asked[name] = {"z" if axis == "z" else axis: mid, "axis": axis}
     try:
-        again = worker.build(steps, sections=asked, density=density)
+        again = worker.build(steps, sections=asked, density=density, dfm=dfm)
     except Exception:
         return got
     again_secs = again.get("sections") if isinstance(again.get("sections"), dict) else {}

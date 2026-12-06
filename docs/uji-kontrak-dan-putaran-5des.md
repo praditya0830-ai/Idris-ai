@@ -194,3 +194,60 @@ putaran 2 dan seterusnya tidak dipakai.
 
 **Batas 2b:** shell hanya untuk muka terbuka top/bottom (bukan sembarang muka), dan nosel diuji sebagai kerucut
 polos — nosel bell dengan profil lengkung belum punya angka pembanding di tes container.
+
+## Bagian 3a — rongga tertutup ditolak oleh kernel (5 Des 2026)
+
+Review tim solver atas #95–#98 menemukan hal yang lebih buruk daripada angka yang salah: **angka yang benar pada
+benda yang tidak bisa dibuat**. Di `tools/run_brief_enclosure.py`, "internal pocket" dibangun sebagai rongga
+tertutup di dalam badan. Untuk proses CNC itu bukan part: pahat tidak punya jalan masuk, dan tidak ada satu pun cek
+yang melihatnya, karena semua cek membaca resep dan ukuran, bukan apakah materialnya bisa dijangkau.
+
+Cek barunya ada di sisi kernel, sesudah build, pada **solid yang benar-benar dibangun**:
+
+- `cad_worker/cavity.mjs` — mesh solid disampel pada grid (ukuran sel dilaporkan di setiap jawaban), sel dianggap
+  material bila sinar +x memotong permukaan ganjil kali, lalu flood fill dari batas grid memisahkan udara luar dari
+  rongga yang terkurung. Sinar yang memotong ganjil pada benda tertutup berarti sinar itu menyerempet facet; baris
+  seperti itu dibaca ulang pada sumbu y, bukan ditebak. Rongga setipis satu sel di permukaan dibuang sebagai artefak
+  mesh (`discarded_skin_slivers`), jadi yang dilaporkan hanya rongga yang benar-benar terkurung.
+- `cad_worker/dfm.mjs` — aturannya per proses. CNC (3-axis, 5-axis, turning), sheet metal, dan casting tanpa core:
+  **merah**, "closed internal cavity cannot be machined: no tool access". LPBF/SLM/DMLS: rongga tertutup boleh,
+  tapi wajib punya lubang evakuasi bubuk — tanpa itu **merah**, "closed cavity without powder escape hole". Proses
+  yang tidak punya aturan (mis. `paper`) dijawab `not_checked`, bukan lulus.
+- Sumber aturannya sama dengan yang sudah ada: baris LPBF di `design_flow.LPBF_LIMITS` ("powder evacuation for a
+  closed cavity", ISO/ASTM 52911-1:2019 + Ceccanti et al. 2021) dan angka 0,5 mm dari `WALL_SOURCE["lpbf"]`.
+  Angkanya dikirim dari `physics/dfm_rules.CAVITY_RULE` lewat `dfm: {process, powder_escape_min_mm}`; tes Python
+  membaca `POWDER_ESCAPE_MIN_MM` di `cad_worker/dfm.mjs` dan memastikan kedua sisi memakai 0,5 mm yang sama.
+- `/build` dan `/measure` sekarang menerima `dfm: {process}` dan mengembalikan `dfm.checks`; build yang tidak meminta
+  DFM tidak menjalankan aturan apa pun (`dfm: null`), dan `/capabilities` mendaftar aturan, proses, dan batasnya.
+
+Ceknya masuk putaran kerja seperti cek lain (`given_checks._dfm_rows`): verdict `fail` menjadi cek merah putaran itu,
+`all_green` jadi salah, dan `work_loop` memilih remedy `open_the_cavity` — "cara berbeda", bukan angka baru — yang
+memanggil penulisan ulang resep. Verdict `not_checked` dicatat sebagai catatan, tidak pernah sebagai lulus.
+
+Prompt resep (`work_loop_ai.SYSTEM`) menyebut tafsiran default untuk enclosure CNC: "internal pocket = cavity open
+from one face (shell or top pocket)", supaya penulisan ulang mengarah ke sana.
+
+**Jalan brief enclosure persis** (`IDRIS_CAD_WORKER_URL=http://127.0.0.1:8082 python3 tools/run_brief_enclosure.py`):
+
+```
+dfm process: {"process": "cnc", "label": "assumed", "asked": {"process": "cnc", "assumed": true, "powder_escape_min_mm": 0.5}}
+analytic: plate 119356.19 mm3, pocket 11200.00, datum 5301.44, corners 3392.92 -> 99461.84 mm3
+status: done | rounds: 2
+  round 1 | remedy: first build | contract: ok | red: [closed internal cavity ... 28 x 20 x 20 mm cavity of about 11200 mm3 at (44.6, 13.6, 15.6)]
+  round 2 | remedy: re_recipe | contract: ok | red: []
+kernel vs analytic: 99461.84 vs 99461.84 mm3 (0.000 % off)
+dfm on the final recipe: closed internal cavity → pass ("every void is open to the outside at 1 mm cells")
+```
+
+Putaran 1 = rongga tertutup (lantai 6 mm, tutup 4 mm): ukuran dan kontrak hijau, **cek rongga merah**. Putaran 2 =
+pocket yang sama dipotong dari muka atas: hijau, `done`. Volume kedua resep sama (99 461,84 mm³) — yang berubah
+hanya apakah benda itu bisa dibuat, dan itulah yang sekarang dijaga cek.
+
+Asumsi yang tetap ditulis terbuka: proses tidak disebut brief, jadi dipakai **cnc** dan dilabeli `assumed` dengan
+alasannya; pocket 28 × 20 × 20 mm dengan sudut kiri-bawah di (31, 4) (brief tidak menyebut ukuran/posisi); lubang
+pengikat M6 6 mm dari tiap sudut (di dalam R5, dan masih di dalam batas "sudut" kontrak).
+
+**Angka & batas 3a:** deteksi memakai grid 1 mm (0,4 mm untuk pemeriksaan LPBF, supaya lubang 1 mm terlihat dan
+lubang 0,3 mm di bawah batas 0,5 mm tetap merah); rongga yang lebih kecil dari satu sel bisa terlewat, dan itu
+sebabnya `resolution_mm` ikut dilaporkan di setiap verdict. Aturan ini tidak menghitung sudut ondercut, akses pahat
+per arah, atau jalur bubuk yang berliku — hanya keterhubungan rongga ke luar.

@@ -32,7 +32,7 @@ class FakeWorker:
     def configured(self):
         return self._configured
 
-    def build(self, steps, sections=None, density=None):
+    def build(self, steps, sections=None, density=None, dfm=None):
         self.builds.append(steps)
         return {"state": "ok", "bounds": [[0, 0, 0], [60, 40, 20]],
                 "sections": {"z=0": {"at": 0, "state": "measured", "loops": 5,

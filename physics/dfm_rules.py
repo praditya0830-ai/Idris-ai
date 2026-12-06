@@ -252,6 +252,47 @@ def check(cad: dict) -> dict:
             "not_checked": [c for c in checks if c["status"] == "not_checked"]}
 
 
+# ------------------------------------------------------------------ a closed internal cavity (Part 3a, 5 Dec 2026)
+# The review of #95-#98 found the enclosure brief run to `done` with an "internal pocket" built as a void shut inside
+# the body. For a machined part that is not a part: no cutter reaches it. The rule is not in the parameter table
+# above because it needs the solid - `cad_worker/dfm.mjs` reads the built mesh - but its numbers and its words live
+# here, so the solver has one place to quote and the worker is sent the same ones (`cavity_request`).
+CAVITY_RULE = {
+    "id": "idris.dfm.closed_cavity",
+    "check": "closed internal cavity",
+    "no_tool_access": {
+        "message": "closed internal cavity cannot be machined: no tool access",
+        "processes": ("cnc", "cnc-3-axis", "3-axis", "cnc-5-axis", "5-axis", "turning", "milling", "drilling",
+                      "sheet", "sheet-metal", "laser-cut", "waterjet", "cast", "casting"),
+        "source": ("Machining, sheet-metal and core-less casting guidelines: a pocket is made from an open face. A "
+                   "closed internal cavity has no tool access, so it cannot be machined (turning, 3-axis or 5-axis "
+                   "milling), formed from sheet, or cast without a core. A workshop rule, not a clause in a standard."),
+        "fit": "open the cavity from one face: a shell, or a pocket cut in from the top",
+    },
+    "powder_bed": {
+        "message": "closed cavity without powder escape hole",
+        "processes": ("lpbf", "slm", "dmls", "pbf-lb", "metal-am"),
+        # The same LPBF row `design_flow.LPBF_LIMITS` already carries, and the 0.5 mm figure from WALL_SOURCE["lpbf"].
+        "powder_escape_min_mm": 0.5,
+        "source": ("ISO/ASTM 52911-1:2019 (design recommendations, powder removal) and Ceccanti et al., IOP Conf. "
+                   "Ser. Mater. Sci. Eng. 1038 (2021) 012065: every closed cavity in a PBF-LB/M part needs powder "
+                   "exit holes. The smallest hole PBF-LB/M prints reliably is 0.5 mm (WALL_SOURCE[\"lpbf\"])."),
+        "fit": "add a powder escape hole of at least 0.5 mm from the cavity to the outside",
+    },
+    "status": UNVERIFIED,
+}
+
+
+def cavity_request(process: str | None, assumed: bool = False) -> dict:
+    """What the CAD worker is asked for, so both sides judge with the same numbers (Part 3a).
+
+    `assumed` is True when the brief named no process and the default (a machined part) is what applies; the worker
+    says so in the check's message instead of presenting a default as the engineer's word.
+    """
+    return {"process": str(process or "cnc"), "assumed": bool(assumed),
+            "powder_escape_min_mm": CAVITY_RULE["powder_bed"]["powder_escape_min_mm"]}
+
+
 def summary(dfm: dict) -> str:
     """One line for the answer and the report: what the table decided, with the rule that decided it."""
     if not isinstance(dfm, dict):

@@ -253,7 +253,84 @@ test("health and capabilities describe the same kernel the build uses", async ()
   // Part 2b: shelling and a revolved profile are part of what the kernel says it builds.
   assert.ok(c.build.steps.includes("wall") && c.build.steps.includes("revolve"));
   assert.ok(c.build.operations.wall && c.build.operations.revolve);
+  // Part 3a: the cavity rule and the process it applies to are part of what the kernel says it does.
+  assert.ok(c.build.dfm.checks.closed_internal_cavity);
+  assert.equal(c.build.dfm.checks.closed_internal_cavity.powder_escape_min_mm, 0.5);
+  assert.ok(c.build.dfm.checks.closed_internal_cavity.no_tool_access.includes("cnc"));
+  assert.ok(c.build.dfm.checks.closed_internal_cavity.powder_bed.includes("lpbf"));
   assert.equal(c.units, "mm");
+});
+
+/* Part 3a of 5 Dec 2026: a closed internal cavity. The pocket below is shut inside the plate - 6 mm of floor under
+ * it and a 4 mm lid over it - which is a valid solid and a part no cutter can make. Its open twin cuts the same
+ * 65120 mm3 of air in from the top face, and is buildable. Both are the same volume on purpose: the difference is
+ * manufacturability, not a number. */
+const POCKET_SHUT = [
+  ...PLATE,
+  { id: 3, type: "sketch", p: { shape: "rect", w: 74, h: 44, at: [3, 3] } },
+  { id: 4, type: "push", p: { dist: 20, op: "cut", z: 6 } },
+];
+const POCKET_FROM_THE_TOP = [
+  ...PLATE,
+  { id: 3, type: "sketch", p: { shape: "rect", w: 74, h: 44, at: [3, 3] } },
+  { id: 4, type: "push", p: { dist: 20, op: "cut", z: "top" } },
+];
+
+const cavityOf = async (steps, dfm) => {
+  const got = await post("/build", { steps, dfm });
+  assert.equal(got.status, 200, JSON.stringify(got.body).slice(0, 200));
+  return (((got.body.dfm || {}).checks) || [])[0] || null;
+};
+
+test("a pocket with a lid over it is a closed cavity, red for machining", async () => {
+  const c = await cavityOf(POCKET_SHUT, { process: "cnc" });
+  assert.ok(c, "no dfm verdict came back");
+  assert.equal(c.status, "fail");
+  assert.match(c.message, /closed internal cavity cannot be machined: no tool access/);
+  assert.equal(c.value, 1);
+  assert.ok(Math.abs(c.cavities[0].volume_mm3 - 74 * 44 * 20) / (74 * 44 * 20) < 0.06, c.cavities[0].volume_mm3);
+});
+
+test("the same pocket cut in from the top is green for machining", async () => {
+  const c = await cavityOf(POCKET_FROM_THE_TOP, { process: "cnc" });
+  assert.ok(c);
+  assert.equal(c.status, "pass", c.message);
+  assert.match(c.message, /no closed cavity/);
+});
+
+test("a shell with the top open is not a cavity: the void meets the air at the open face", async () => {
+  const c = await cavityOf([...PLATE, { id: 3, type: "wall", p: { t: 3, open: "top" } }], { process: "cnc" });
+  assert.ok(c);
+  assert.equal(c.status, "pass", c.message);
+});
+
+test("powder bed needs a way out: a closed cavity is red, a 1 mm escape hole makes it green", async () => {
+  const sh = await cavityOf(POCKET_SHUT, { process: "lpbf" });
+  assert.ok(sh);
+  assert.equal(sh.status, "fail");
+  assert.match(sh.message, /closed cavity without powder escape hole/);
+  const with_hole = await cavityOf([...POCKET_SHUT, { id: 5, type: "hole", p: { d: 1, at: [40, 25], thru: true } }],
+    { process: "lpbf" });
+  assert.ok(with_hole);
+  assert.equal(with_hole.status, "pass", with_hole.message);
+  // a 0.3 mm hole is under the 0.5 mm the process prints reliably, and the answer says why
+  const too_small = await cavityOf([...POCKET_SHUT, { id: 5, type: "hole", p: { d: 0.3, at: [40, 25], thru: true } }],
+    { process: "lpbf" });
+  assert.ok(too_small);
+  assert.equal(too_small.status, "fail", too_small.message);
+});
+
+test("a process with no cavity rule is not judged, and never a pass", async () => {
+  const c = await cavityOf(POCKET_SHUT, { process: "paper" });
+  assert.ok(c);
+  assert.equal(c.status, "not_checked");
+  assert.match(c.message, /no closed-cavity rule for process 'paper'/);
+});
+
+test("a build that does not ask for DFM runs no rule", async () => {
+  const got = await post("/build", { steps: POCKET_FROM_THE_TOP });
+  assert.equal(got.status, 200);
+  assert.equal(got.body.dfm, null);
 });
 
 test("a section through nothing is empty, not a zero", () => {

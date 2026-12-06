@@ -216,6 +216,9 @@ def run(checks, measured: dict | None, unavailable: str | None = None) -> dict:
     worker_state = measured.get("state") or ("ok" if measured.get("sections") else "unavailable")
     reason = unavailable or measured.get("reason") or measured.get("error")
     results = []
+    # Part 3a (5 Dec 2026): the rules that judged the built solid (a closed internal cavity) are checks of this
+    # round, beside the given numbers, so a part nobody can make is never `done` just because its sizes held.
+    dfm_rows, dfm_notes = _dfm_rows(measured)
     for c in checks or []:
         got = dict(c)
         if c.get("at") is None and c.get("kind") in ("diameter", "holes", "wall"):
@@ -291,6 +294,7 @@ def run(checks, measured: dict | None, unavailable: str | None = None) -> dict:
         except (TypeError, ValueError) as e:
             got.update(_verdict(None, f"the measurement could not be compared ({type(e).__name__}: {e})"))
         results.append(got)
+    results.extend(dfm_rows)
     passed = sum(1 for r in results if r["state"] == "pass")
     failed = sum(1 for r in results if r["state"] == "fail")
     unmeasured = sum(1 for r in results if r["state"] == "unmeasured")
@@ -299,7 +303,37 @@ def run(checks, measured: dict | None, unavailable: str | None = None) -> dict:
         "all_green": bool(results) and failed == 0 and unmeasured == 0,
         "state": "checked" if results and unmeasured == 0 else ("unmeasured" if results else "no checks"),
         "source": measured.get("source") or ("the CAD worker's kernel" if measured.get("sections") else None),
+        "dfm_not_checked": dfm_notes,
     }
+
+
+def _dfm_rows(measured: dict) -> tuple:
+    """The worker's DFM verdicts -> (rows for this round, notes for the ones it did not judge).
+
+    A check the worker refused to judge (no rule for that process) is a note, never a green row: it is not counted
+    as a pass, and it is not turned into a red check either, because no rule said the part is wrong.
+    """
+    dfm = measured.get("dfm") if isinstance(measured, dict) else None
+    if not isinstance(dfm, dict):
+        return [], []
+    rows, notes = [], []
+    for c in dfm.get("checks") or []:
+        if not isinstance(c, dict):
+            continue
+        status = str(c.get("status") or "")
+        if status not in ("pass", "fail"):
+            notes.append({"id": c.get("id"), "check": c.get("check"), "status": status or "unknown",
+                          "reason": c.get("message")})
+            continue
+        rows.append({
+            "id": f"dfm:{c.get('id') or 'rule'}", "kind": "dfm", "name": c.get("check") or "manufacturability",
+            "state": status, "ok": status == "pass", "label": "rule",
+            "given": "a part the process can make", "observed": c.get("message"),
+            "reason": c.get("message") if status == "fail" else None,
+            "rule": c.get("source"), "source_status": c.get("source_status"), "fit": c.get("fit"),
+            "resolution_mm": c.get("resolution_mm"), "cavities": c.get("cavities"),
+        })
+    return rows, notes
 
 
 def _without_height(c: dict, measured: dict, worker_state: str, reason: str | None) -> dict:
@@ -369,6 +403,14 @@ def to_sections(checks) -> dict:
     return sections_for(checks)
 
 
+def _num_or_text(v) -> str:
+    """A check's `given` as text: a size is printed as a number, a DFM rule's answer is its own words."""
+    try:
+        return f"{float(v):g}"
+    except (TypeError, ValueError):
+        return str(v)
+
+
 def summary(result: dict) -> str:
     """One line for the engineer: how many held, and which did not."""
     r = result or {}
@@ -376,11 +418,11 @@ def summary(result: dict) -> str:
         return "No given number to check, so nothing is claimed about the sizes."
     red = [c for c in r.get("checks") or [] if c.get("state") == "fail"]
     unknown = [c for c in r.get("checks") or [] if c.get("state") == "unmeasured"]
-    head = f"{r.get('passed', 0)} of {len(r.get('checks') or [])} given numbers held"
+    head = f"{r.get('passed', 0)} of {len(r.get('checks') or [])} checks held"
     if red:
         head += "; not matched: " + ", ".join(
-            f"{c['name']} (given {c['given']:g}, measured {c.get('observed')})" if c.get("observed") is not None
-            else f"{c['name']} (given {c['given']:g})" for c in red)
+            f"{c['name']} (given {_num_or_text(c['given'])}, measured {c.get('observed')})"
+            if c.get("observed") is not None else f"{c['name']} (given {_num_or_text(c['given'])})" for c in red)
     if unknown:
         head += "; not checked: " + ", ".join(f"{c['name']} ({c.get('reason')})" for c in unknown)
     return head + "."

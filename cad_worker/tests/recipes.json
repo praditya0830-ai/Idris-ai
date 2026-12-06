@@ -457,5 +457,117 @@
         "tol": 0.5
       }
     ]
+  },
+  {
+    "name": "80 x 50 x 30 with a closed 74 x 44 x 20 pocket (a lid over it)",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 80,
+          "h": 50
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "dist": 30
+        }
+      },
+      {
+        "id": 3,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 74,
+          "h": 44,
+          "at": [
+            3,
+            3
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "type": "push",
+        "p": {
+          "dist": 20,
+          "op": "cut",
+          "z": 6
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 3
+      }
+    },
+    "volume": 54880,
+    "tolerance": 60,
+    "dfm": {
+      "ask": {
+        "process": "cnc"
+      },
+      "expect": "fail"
+    }
+  },
+  {
+    "name": "80 x 50 x 30 with the same pocket cut in from the top (open)",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 80,
+          "h": 50
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "dist": 30
+        }
+      },
+      {
+        "id": 3,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 74,
+          "h": 44,
+          "at": [
+            3,
+            3
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "type": "push",
+        "p": {
+          "dist": 20,
+          "op": "cut",
+          "z": "top"
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 3
+      }
+    },
+    "volume": 54880,
+    "tolerance": 60,
+    "dfm": {
+      "ask": {
+        "process": "cnc"
+      },
+      "expect": "pass"
+    }
   }
 ]

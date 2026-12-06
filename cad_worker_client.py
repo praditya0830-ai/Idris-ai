@@ -71,8 +71,13 @@ def capabilities() -> dict:
     return _call("/capabilities")
 
 
-def build(steps, sections=None, probes=None, density=None, render=None) -> dict:
-    """Build a recipe and measure it. -> {state, volume, sections, holes, probes, png?}"""
+def build(steps, sections=None, probes=None, density=None, render=None, dfm=None) -> dict:
+    """Build a recipe and measure it. -> {state, volume, sections, holes, probes, dfm?, png?}
+
+    `dfm` (Part 3a of 5 Dec 2026) is `{"process": ..., "powder_escape_min_mm": ...}` from `physics.dfm_rules`:
+    the worker then judges the built solid with the rules that need geometry (a closed internal cavity), and its
+    `dfm.checks` come back beside the measurements. Without it no DFM rule runs and nothing is claimed.
+    """
     if not isinstance(steps, list) or not steps:
         return {"state": "failed", "error": "the recipe has no steps"}
     measure = {}
@@ -85,10 +90,12 @@ def build(steps, sections=None, probes=None, density=None, render=None) -> dict:
     body = {"steps": steps, "measure": measure}
     if render:
         body["render"] = list(render)
+    if dfm:
+        body["dfm"] = dict(dfm)
     return _call("/build", body)
 
 
-def measure(steps, sections=None, probes=None, density=None) -> dict:
+def measure(steps, sections=None, probes=None, density=None, dfm=None) -> dict:
     body = {"steps": steps, "measure": {}}
     if sections:
         body["measure"]["sections"] = sections
@@ -96,6 +103,8 @@ def measure(steps, sections=None, probes=None, density=None) -> dict:
         body["measure"]["probes"] = probes
     if density:
         body["measure"]["density"] = density
+    if dfm:
+        body["dfm"] = dict(dfm)
     return _call("/measure", body)
 
 

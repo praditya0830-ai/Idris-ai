@@ -45,7 +45,7 @@ class FakeWorker:
     def status(self, timeout=2.0):
         return {"state": "ok" if self._configured else "unavailable", "url": "https://cad.test"}
 
-    def build(self, steps, sections=None, probes=None, density=None, render=None):
+    def build(self, steps, sections=None, probes=None, density=None, render=None, dfm=None):
         self.calls.append(steps)
         return self.answers[min(len(self.calls) - 1, len(self.answers) - 1)]
 

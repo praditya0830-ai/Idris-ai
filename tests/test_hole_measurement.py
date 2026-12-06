@@ -46,7 +46,7 @@ def test_a_section_asked_for_a_height_the_part_does_not_have_is_asked_again_at_t
     calls = []
 
     class Worker:
-        def build(self, steps, sections=None, density=None):
+        def build(self, steps, sections=None, density=None, dfm=None):
             calls.append(dict(sections or {}))
             asked = (sections or {}).get("z=0") or {}
             return {"state": "ok", "bounds": [[0, 0, 0], [80, 50, 30]],
