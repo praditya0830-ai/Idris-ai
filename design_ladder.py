@@ -132,9 +132,19 @@ def _hybrid_step(spec: dict, cls: dict, message: str, provider, step_writer=None
 
 
 def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message: str,
-                     hybrid: dict | None = None) -> dict:
+                     hybrid: dict | None = None, contract: dict | None = None,
+                     verdict: dict | None = None) -> dict:
+    """The features rung, with the brief's contract beside the recipe it was compared with.
+
+    Part 1 of 5 Dec 2026: a recipe that builds is not yet the part the engineer asked for. `verdict` comes from
+    `brief_contract.compare`, which is deterministic; a `mismatch` (or an unverifiable corner pattern) means the
+    recipe is NOT validated, the model is NOT exportable, and the job waits for the engineer with the reason.
+    """
     import materials
     title = str(spec.get("name") or recipe.get("title") or "Part")[:80]
+    verdict = verdict if isinstance(verdict, dict) else {"status": "not_stated", "mismatches": [], "checked": {}}
+    contract_ok = verdict.get("status") in ("ok", "not_stated")
+    mismatches = [m for m in verdict.get("mismatches") or [] if isinstance(m, dict)]
     origin = str(recipe.get("origin") or "template")
     tpl = recipe.get("template")
     how = ("the known-good template" if origin == "template" else "an AI-written recipe")
@@ -154,7 +164,11 @@ def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message
            "shape_class": cls["shape_class"], "feature_template": tpl, "feature_origin": origin,
            "feature_title": str(recipe.get("title") or title)[:80],
            "recipe": {"title": str(recipe.get("title") or title)[:80], "origin": origin, "template": tpl,
-                      "steps": len(recipe["steps"]), "attempts": recipe.get("attempts")}}
+                      "steps": len(recipe["steps"]), "attempts": recipe.get("attempts")},
+           "recipe_status": ("validated" if contract_ok else str(verdict.get("status") or "mismatch")),
+           "brief_contract": {"status": verdict.get("status"), "mismatches": mismatches,
+                              "checked": verdict.get("checked") or {},
+                              "counts": verdict.get("counts") or {}}}
     if hybrid:
         # Rule 5: the features keep the part, and the one shape without a feature is a named step in the same tree.
         step = {"op": "ai_code_step", "type": "ai_code_step", "shape": hybrid.get("shape"),
@@ -164,12 +178,26 @@ def _features_result(spec: dict, cls: dict, recipe: dict, numbers: dict, message
         cad["feature_tree"] = list(recipe["steps"]) + [step]
         cad["feature_count"] = len(recipe["steps"])
         cad["ai_code_step"] = step
-    out = {"ok": True, "rung": "features", "fidelity": "features", "cad": cad, "read_by": cad["read_by"],
-           "numbers": numbers["numbers"], "questions": numbers["questions"], "report": None,
+    out = {"ok": bool(contract_ok), "rung": "features", "fidelity": "features", "cad": cad,
+           "read_by": cad["read_by"],
+           "numbers": numbers["numbers"], "questions": list(numbers["questions"]), "report": None,
            "validated": False, "not_checked": list(_NOT_CHECKED),
            "shape_class": cls, "recipe": cad["recipe"],
+           "recipe_validated": bool(contract_ok), "recipe_status": cad["recipe_status"],
+           # the contract the brief itself produced, and the comparison with the recipe: both travel to the API so
+           # the Studio can show the sentence behind a mismatch instead of a bare word
+           "brief_contract": contract or {}, "contract": verdict,
+           "needs_input": mismatches if not contract_ok else [],
            "answer": (f"{len(recipe['steps'])} feature steps for {title}, from the sizes you gave ({how}). Every "
                       f"step is editable; the feature tree shows where each number came from.")}
+    if not contract_ok:
+        why = "; ".join(str(m.get("why")) for m in mismatches)[:500] or "the recipe does not match the brief"
+        # The recipe is kept so the engineer can see what was drawn, but it is never called valid or exportable.
+        out["answer"] = (f"The recipe for {title} does not match the brief, so it is not validated and the model "
+                         f"is not exportable: {why}")
+        out["questions"].append({"k": "recipe_mismatch",
+                                 "question": ("The recipe does not match the brief: " + why
+                                              + " Which should I change - the brief or the recipe?")})
     if hybrid:
         out["hybrid"] = hybrid
         out["ai_code_step"] = hybrid
@@ -249,6 +277,23 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
     spec = ctx.get("part_spec") if isinstance(ctx.get("part_spec"), dict) else {}
     cls = shape_class_of(spec, message)
     numbers = normalise_numbers(spec)
+    # Part 1 (5 Dec 2026): the brief's own features, compared with every recipe before it is called valid. This is
+    # deterministic - no AI decides whether the holes, the pocket or the fillet the brief names are really there.
+    import brief_contract
+    # Only the engineer's own brief: a variant message carries the concept's name, and the repair round carries the
+    # visual check's findings ("a fillet is missing"). Those are instructions to the writer, not features of the
+    # brief, and reading them as features would make a correct recipe look like a mismatch.
+    brief_text = str(message or "").split("\n\n")[0] or str(message or "")
+    contract = brief_contract.from_brief(brief_text, {"parameters": numbers["numbers"]})
+    material_family = None
+    try:
+        import materials
+        got_mat = materials.from_text(brief_text)
+        if not (got_mat or {}).get("family") and spec.get("material"):
+            got_mat = materials.from_text(str(spec.get("material")))
+        material_family = (got_mat or {}).get("family")
+    except Exception:
+        material_family = None
     tried = []
 
     # 1b: freeform starts at rung 2 on purpose; forcing a sketch-extrude on a double curve only fails later and worse.
@@ -264,7 +309,10 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
             ok, errs = _recipe_ok(rec, numbers["flat"], spec)
             if ok:
                 return _features_result(spec, cls, rec, numbers, message,
-                                        _hybrid_step(spec, cls, message, provider, step_writer))
+                                        _hybrid_step(spec, cls, message, provider, step_writer),
+                                        contract=contract,
+                                        verdict=brief_contract.compare(contract, rec.get("steps"),
+                                                                       material=material_family))
             tried.append({"rung": "features", "error": "; ".join(errs)[:500]})
         else:
             tried.append({"rung": "features", "error": "no known-good template fits this shape"})
@@ -277,7 +325,10 @@ def design(message: str, context: dict | None = None, provider=None, reply_langu
                 ok, errs = _recipe_ok(got, numbers["flat"], spec)
                 if ok:
                     return _features_result(spec, cls, got, numbers, message,
-                                            _hybrid_step(spec, cls, message, provider, step_writer))
+                                            _hybrid_step(spec, cls, message, provider, step_writer),
+                                            contract=contract,
+                                            verdict=brief_contract.compare(contract, got.get("steps"),
+                                                                           material=material_family))
                 tried.append({"rung": "features", "error": ("the AI recipe was refused: "
                                                              + "; ".join(errs))[:500]})
             else:
