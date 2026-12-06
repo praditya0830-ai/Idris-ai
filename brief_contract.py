@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import re
 
+import hole_sizes
 import materials
 
 _COUNTS = {"satu": 1, "dua": 2, "tiga": 3, "empat": 4, "lima": 5, "enam": 6, "tujuh": 7, "delapan": 8,
@@ -44,6 +45,10 @@ _HOLE_D = re.compile(r"(?:(\d+|" + "|".join(_COUNTS) + r")\s+)?"
                      r"(\d+(?:[.,]\d+)?)\s*(?:mm)?", re.I)
 _HOLE_D_BEFORE = re.compile(r"(?:Ø|diameter|dia\.?)\s*(\d+(?:[.,]\d+)?)\s*(?:mm)?\s*"
                             r"(?:[A-Za-z]+\s+){0,2}(?:lubang|holes?)", re.I)
+# "4 x M6 tapped holes", "8 x M6 clearance holes": the brief names the BOLT, and the hole the bolt needs is read
+# from `physics/catalog.py` (Part 3c of 5 Dec 2026). A numeric "Ø6.6" stays a stated diameter.
+_HOLE_M = re.compile(r"(?:(\d+|" + "|".join(_COUNTS) + r")\s*[x×]\s*)?(M\s*\d+(?:[.,]\d+)?)"
+                     r"(?:\s+[A-Za-z]+){0,3}\s+(?:lubang|holes?)\b", re.I)
 _COORD = re.compile(r"(?:\bdi\b|\bat\b|\bpada\b)\s*\(?\s*(-?\d+(?:[.,]\d+)?)\s*(?:mm)?\s*[,;/]\s*"
                     r"(-?\d+(?:[.,]\d+)?)\s*(?:mm)?\s*\)?", re.I)
 _CORNER = re.compile(r"\b(?:sudut|corner|pojok)s?\b", re.I)
@@ -277,6 +282,9 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
     for seg in _SENTENCE.split(text):
         if not seg.strip():
             continue
+        # A bolt circle is read by its own pass below (count, bolt size and PCD together); its "M6" holes are not
+        # also added here as loose holes.
+        is_bolt_circle = bool(_BOLT_CIRCLE_EN.search(seg) or _BOLT_CIRCLE_ID.search(seg))
         found, spans = [], []
         for m in _HOLE_D.finditer(seg):
             if not _num(m.group(2)):
@@ -289,9 +297,23 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
                 continue
             found.append({"count": 1, "d_mm": _num(m.group(1)), "quote": m.group(0)[:120],
                           "start": m.start()})
+        if not is_bolt_circle:
+            for m in _HOLE_M.finditer(seg):
+                if any(a <= m.start() < b for a, b in spans):
+                    continue
+                size = hole_sizes.resolve(m.group(2), seg)
+                if not size:
+                    continue
+                found.append({"count": _count(m.group(1)) or 1, "d_mm": size["d_mm"], "quote": m.group(0)[:120],
+                              "start": m.start(), "size": size})
+                spans.append(m.span())
         for row in found:
             coord = _COORD.search(seg, row["start"])
             entry = {"kind": "hole", "count": row["count"], "d_mm": row["d_mm"], "quote": row["quote"]}
+            if row.get("size"):
+                entry.update({"label": "assumed", "assumed_why": row["size"]["assumed_why"],
+                              "d_source": row["size"]["source"], "bolt": row["size"]["size"],
+                              "hole_kind": row["size"]["kind"], "thread": bool(row["size"]["thread"])})
             if coord:
                 entry["x_mm"], entry["y_mm"] = _num(coord.group(1)), _num(coord.group(2))
             else:
@@ -323,8 +345,15 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
             quote = (clause[-1] if clause else seg).strip()
             quote = re.split(r"\b(?:and|dan|serta)\b", quote, flags=re.I)[-1].strip(" ,;")
             dm = re.search(r"\bM\s*(\d+(?:[.,]\d+)?)", quote, re.I)
-            patterns.append({"kind": "corner", "count": n, "d_mm": _num(dm.group(1)) if dm else None,
-                             "quote": quote[:160]})
+            entry = {"kind": "corner", "count": n, "d_mm": _num(dm.group(1)) if dm else None,
+                     "quote": quote[:160]}
+            if dm:
+                size = hole_sizes.resolve("M" + dm.group(1), quote)
+                if size:
+                    entry.update({"d_mm": size["d_mm"], "label": "assumed", "assumed_why": size["assumed_why"],
+                                  "d_source": size["source"], "bolt": size["size"], "hole_kind": size["kind"],
+                                  "thread": bool(size["thread"])})
+            patterns.append(entry)
     pockets = 0
     # The count belongs to the pocket's own words: "empat lubang M8 ... satu pocket" is one pocket, not four. The
     # loose count before any noun in the sentence read the four holes as four pockets.
@@ -343,9 +372,15 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
         m = _BOLT_CIRCLE_EN.search(seg) or _BOLT_CIRCLE_ID.search(seg)
         if not m:
             continue
-        bolt_patterns.append({"kind": "circle", "count": _count(m.group(1)) or 1,
-                              "d_mm": _num(re.sub(r"[^\d.,]", "", m.group(2))),
-                              "pcd_mm": _num(m.group(3)), "quote": m.group(0)[:160]})
+        bolt = "M" + re.sub(r"[^\d.,]", "", m.group(2))
+        size = hole_sizes.resolve(bolt, seg)
+        entry = {"kind": "circle", "count": _count(m.group(1)) or 1,
+                 "d_mm": size["d_mm"] if size else _num(re.sub(r"[^\d.,]", "", m.group(2))),
+                 "pcd_mm": _num(m.group(3)), "quote": m.group(0)[:160]}
+        if size:
+            entry.update({"label": "assumed", "assumed_why": size["assumed_why"], "d_source": size["source"],
+                          "bolt": size["size"], "hole_kind": size["kind"], "thread": bool(size["thread"])})
+        bolt_patterns.append(entry)
     fillets = []
     for seg in _SENTENCE.split(text):
         if not (_FILLET.search(seg) or _CORNER.search(seg)):
@@ -381,16 +416,29 @@ _FEATURE_TYPES = ("hole", "pattern", "hole_pattern", "pocket", "fillet", "filet"
                   "flange", "flange_disc", "slot")
 
 
-def _hole_d_of(f: dict) -> float | None:
-    """The diameter a feature states, written as 6, \"6 mm\" or \"M6\"."""
+def _hole_size_of(f: dict, text: str | None = None) -> dict | None:
+    """The hole a feature states -> {d_mm, ...}, resolving a bolt size to the hole it needs (Part 3c of 5 Dec 2026).
+
+    \"6\" or \"6 mm\" is a stated diameter and is used as written. \"M6\" is a bolt, not a hole: it becomes the ISO 273
+    medium clearance Ø6.6 (or the Ø5.0 tap drill when the words say tapped), labelled `assumed` with the reason, so a
+    recipe is never built at the bolt's own Ø6 again.
+    """
+    words = " ".join(str(x) for x in (f.get("kind"), f.get("role"), f.get("note"), text or f.get("quote") or "") if x)
     for key in ("d", "d_mm", "diameter", "dia"):
         v = f.get(key)
-        if isinstance(v, str) and re.fullmatch(r"\s*M\s*\d+(?:[.,]\d+)?\s*", v, re.I):
-            return _num(re.sub(r"[^\d.,]", "", v))
+        if hole_sizes.is_designation(v):
+            got = hole_sizes.resolve(v, words)
+            return {**got, "hole_kind": got["kind"]} if got else None
         got = _num(v) if not isinstance(v, bool) else None
         if got is not None:
-            return got
+            return {"d_mm": got, "label": "given", "hole_kind": "stated"}
     return None
+
+
+def _hole_d_of(f: dict, text: str | None = None) -> float | None:
+    """The diameter a feature states, written as 6, \"6 mm\" or \"M6\" (the last resolved by `hole_sizes`)."""
+    got = _hole_size_of(f, text)
+    return got["d_mm"] if got else None
 
 
 def _xy_of(f: dict) -> tuple:
@@ -429,7 +477,13 @@ def _feature_rows(feats: list, text: str) -> dict:
             continue
         row = {"quote": quote[:200], "source": "read by claude", "label": "given"}
         count = _count(f.get("count")) or 1
-        d = _hole_d_of(f)
+        size = _hole_size_of({**f, "quote": quote}, quote)
+        d = size["d_mm"] if size else None
+        if size and size.get("hole_kind") == "clearance" or size and size.get("hole_kind") == "tapped":
+            # The brief named the bolt, IDRIS read the hole: keep both numbers and the reason on the row.
+            row.update({"label": "assumed", "assumed_why": size.get("assumed_why"),
+                        "d_source": size.get("source"), "bolt": size.get("size"),
+                        "hole_kind": size.get("hole_kind"), "thread": bool(size.get("thread"))})
         pattern = str(f.get("pattern") or "").strip().lower()
         pcd = _num(f.get("pcd", f.get("pcd_mm")))
         if kind == "hole" and pattern in ("corner", "corners", "sudut"):

@@ -238,7 +238,7 @@
     "inner_diameter": 15
   },
   {
-    "name": "80 x 50 x 30 with four corner M6 holes",
+    "name": "80 x 50 x 30 with four corner M6 bolt holes (\u00d86.6 clearance)",
     "steps": [
       {
         "id": 1,
@@ -262,7 +262,7 @@
         "p": {
           "kind": "corner",
           "count": 4,
-          "d": 6,
+          "d": 6.6,
           "inset": 4,
           "thru": true
         }
@@ -273,12 +273,12 @@
         "z": 15
       }
     },
-    "volume": 116607.08,
+    "volume": 115894.567,
     "tolerance": 100,
     "holes": 4
   },
   {
-    "name": "110 mm flange with 8 x M6 on a PCD 95",
+    "name": "110 mm flange with 8 x M6 bolt holes on a PCD 95 (\u00d86.6 clearance)",
     "steps": [
       {
         "id": 1,
@@ -301,7 +301,7 @@
         "p": {
           "kind": "circle",
           "count": 8,
-          "d": 6,
+          "d": 6.6,
           "pcd": 95,
           "at": [
             0,
@@ -315,7 +315,7 @@
         "z": 4
       }
     },
-    "volume": 74216.98,
+    "volume": 73836.978,
     "tolerance": 100,
     "holes": 8
   },

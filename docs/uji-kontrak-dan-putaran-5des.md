@@ -231,16 +231,16 @@ from one face (shell or top pocket)", supaya penulisan ulang mengarah ke sana.
 
 ```
 dfm process: {"process": "cnc", "label": "assumed", "asked": {"process": "cnc", "assumed": true, "powder_escape_min_mm": 0.5}}
-analytic: plate 119356.19 mm3, pocket 11200.00, datum 5301.44, corners 3392.92 -> 99461.84 mm3
+analytic: plate 119356.19 mm3, pocket 11200.00, datum 5301.44, corners 4105.43 -> 98749.32 mm3
 status: done | rounds: 2
   round 1 | remedy: first build | contract: ok | red: [closed internal cavity ... 28 x 20 x 20 mm cavity of about 11200 mm3 at (44.6, 13.6, 15.6)]
   round 2 | remedy: re_recipe | contract: ok | red: []
-kernel vs analytic: 99461.84 vs 99461.84 mm3 (0.000 % off)
+kernel vs analytic: 98749.32 vs 98749.32 mm3 (0.000 % off)
 dfm on the final recipe: closed internal cavity → pass ("every void is open to the outside at 1 mm cells")
 ```
 
 Putaran 1 = rongga tertutup (lantai 6 mm, tutup 4 mm): ukuran dan kontrak hijau, **cek rongga merah**. Putaran 2 =
-pocket yang sama dipotong dari muka atas: hijau, `done`. Volume kedua resep sama (99 461,84 mm³) — yang berubah
+pocket yang sama dipotong dari muka atas: hijau, `done`. Volume kedua resep sama (98 749,32 mm³) — yang berubah
 hanya apakah benda itu bisa dibuat, dan itulah yang sekarang dijaga cek.
 
 Asumsi yang tetap ditulis terbuka: proses tidak disebut brief, jadi dipakai **cnc** dan dilabeli `assumed` dengan
@@ -298,3 +298,45 @@ thick, and no section was measured at its height to show one".
 **Batas 3b:** yang diperiksa adalah diameter flange di tengah tebalnya dan bahwa resep membuat disc setebal itu.
 Posisi flange di sepanjang sumbu nosel tidak diperiksa (brief tidak menyebutnya), dan flange non-lingkaran (kotak)
 belum punya pembacaan sendiri — kontrak hanya mengenal flange bulat.
+
+## Bagian 3c — lubang baut = clearance, lubang ulir = tap drill (5 Des 2026)
+
+Temuan ketiga review: tes kernel membangun "M6" sebagai **Ø6**. Itu hanya benar kalau lubangnya sendiri yang diulir,
+dan itupun salah angka (tap drill M6 = Ø5,0, bukan Ø6). Lubang tembus untuk baut adalah lubang clearance ISO 273:
+M6 → **Ø6,6** (seri medium). Selisihnya 0,6 mm material, dan pada bolt circle itulah yang menentukan baut masuk
+atau tidak.
+
+Angkanya tidak diketik baru: `physics/catalog.METRIC` sudah memuat (pitch, tap drill, fine, medium, coarse) beserta
+sumbernya (ISO 273:1979, dicek silang IS 1821:1987; ISO 261 + ISO 2306 untuk tap drill). Yang ditambahkan adalah
+pembacaan maksud lubangnya (`hole_sizes.py`):
+
+| Brief menulis | Dibaca sebagai | Label |
+| --- | --- | --- |
+| `8 x M6 bolt holes on a Ø95 mm circle` | 8 × **Ø6,6** di PCD 95 | `assumed` — "ISO 273 medium clearance" |
+| `4 x M6 mounting holes at the corners` | 4 × Ø6,6 di sudut | `assumed` |
+| `4 x M6 tapped holes` | 4 × **Ø5,0** + catatan ulir | `assumed` — "tap drill" |
+| `a Ø6,6 mm hole` | Ø6,6 apa adanya | `given` — tidak dibaca ulang |
+
+Kolom barunya ada di kontrak (`label`, `assumed_why`, `d_source`, `bolt`, `hole_kind`, `thread`) dan di
+`cad_steps` (resep yang menulis `d: "M6"` diterjemahkan ke Ø6,6, atau Ø5,0 kalau langkahnya `kind: "tapped"`).
+Ukuran yang tidak dikenal katalog (mis. `M99`) ditolak, tidak ditebak.
+
+**Tes kernel dan angka analitik yang berubah** (dihitung ulang dengan diameter baru; `node --test` 25/25,
+`node tests/container_check.mjs` 12 resep lulus di kontainer lokal):
+
+| Tes | Rumus | Lama (Ø6) | Baru (Ø6,6) | Kernel |
+| --- | --- | --- | --- | --- |
+| 4 × M6 sudut, 80 × 50 × 30 | 80·50·30 − 4·π·3,3²·30 | 116 607,08 | **115 894,57** | 115 894,567 |
+| Flensa Ø110 × 8, 8 × M6 PCD 95 | π·55²·8 − 8·π·3,3²·8 | 74 216,98 | **73 836,98** | 73 836,978 |
+
+Tes lama yang memakai "M6" sebagai Ø6 sudah diganti (bukan dilonggarkan), dan alasannya tertulis di tesnya:
+`a bolt hole is the ISO 273 medium clearance Ø6.6, not the bolt's own Ø6`.
+
+**Brief enclosure persis setelah 3c** (`IDRIS_CAD_WORKER_URL=http://127.0.0.1:8083
+python3 tools/run_brief_enclosure.py`): lubang pengikat sekarang Ø6,6, jadi volume akhirnya berubah dari 99 461,84
+menjadi **98 749,32 mm³** (analitik 98 749,32; 0,000 %), tetap `done | rounds: 2` dengan putaran 1 merah karena
+rongga tertutup dan putaran 2 hijau.
+
+**Batas 3c:** seri clearance yang dipakai adalah **medium**; brief yang menyebut "close fit"/"loose fit" belum
+membedakan seri fine/coarse (kolomnya ada di katalog, pembacaannya belum). Ulir halus (M6×0,75) belum dibedakan dari
+ulir kasar saat memilih tap drill.
