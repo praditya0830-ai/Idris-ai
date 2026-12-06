@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import * as R from "replicad";
 import opencascade from "replicad-opencascadejs";
 import { build, STEP_TYPES } from "./builder.mjs";
-import { measurePart, clash } from "./measure.mjs";
+import { measurePart, clash, measureFaces } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
 import { runCode } from "./code_sandbox.mjs";
 import { dfmChecks, MACHINED_PROCESSES, POWDER_BED_PROCESSES, CAST_PROCESSES, POWDER_ESCAPE_MIN_MM } from "./dfm.mjs";
@@ -94,7 +94,8 @@ export function runRecipe(data) {
       powder_escape_min_mm: data.dfm.powder_escape_min_mm,
     }), asked: true }
     : null;
-  return { built, mesh, measured: { ...measured, mesh: undefined }, probes, dfm, ms: Date.now() - t0 };
+  const faces = measureFaces(built.body, mesh, { removed: opts.removed || {} });
+  return { built, mesh, measured: { ...measured, mesh: undefined }, faces, probes, dfm, ms: Date.now() - t0 };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -146,6 +147,11 @@ const server = http.createServer(async (req, res) => {
           sections: ["diameter", "outer_diameter", "inner_diameter", "wall", "at_center"],
           probes: true, volume: true, area: true, bounds: true, mass: "volume x density (g/cm^3)",
           method: "kernel mesh section at the height asked for; a single-wall section reads directly",
+          // Part 3 (6 Dec 2026): the faces the contract check reads. A hole is an axis probe with no material, never
+          // a face orientation; a bolt circle is the holes' own centre, radii and angles.
+          faces: ["cylinders (diameter, axis, centre, hole|convex)", "planes (normal, area, angle between faces)",
+                  "hole counts per diameter", "bolt circles (pcd, spacing_deg)",
+                  "removed material (bbox, volume, enclosed)"],
         },
         render: { views: VIEWS, size: [SIZE.width, SIZE.height], format: "image/png", camera: "orthographic, fixed angle per view" },
         // Part 2b: the code fallback. The list is what a code part may call; anything else is not there.
@@ -192,7 +198,7 @@ const server = http.createServer(async (req, res) => {
         ok: true, commit: COMMIT,
         volume: out.measured.volume, area: out.measured.area, bounds: out.measured.bounds,
         mass_g: out.measured.mass_g, sections: out.measured.sections, holes: out.measured.holes,
-        probes: out.probes, dfm: out.dfm, source: out.measured.source, png, ms: out.ms,
+        faces: out.faces, probes: out.probes, dfm: out.dfm, source: out.measured.source, png, ms: out.ms,
       });
     }
     if (url.pathname === "/render") {
