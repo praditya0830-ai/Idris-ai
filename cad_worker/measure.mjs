@@ -144,3 +144,260 @@ function pointInLoop(p, loop) {
 }
 
 export const _internal = { signedArea, TAU, pointInLoop };
+
+/* ---------------------------------------------------------------- faces, holes and the material a cut removed
+ *
+ * Part 3 of the 6 Dec 2026 order. The section measure above reads the wall and the diameter at one height; that is
+ * not enough to check "an L bracket", "a keyway" or "8 holes on a Ø95 PCD". These functions read the built faces:
+ *
+ *   faces     every cylindrical face: diameter, axis, centre, and whether it is a hole or a boss. The kind is
+ *             decided by probing the point on the face's own axis (material there = a boss). Face orientation is
+ *             not used: in the 5 Dec test it was wrong for an extruded sketch.
+ *   planes    every flat face: centre, normal, area, and the angle between each pair (a bend is two planes at an
+ *             angle; an L bracket is two large planes at 90 degrees).
+ *   holes     hole counts per diameter, and for a ring of equal holes the bolt circle and its angular spacing.
+ *   removed   the material a cut took away, as boxes: the complement of the solid inside its own bounding box,
+ *             scanned in 1 mm columns along z. A pocket that does not reach the outside is `enclosed`; a keyway or
+ *             a slot that opens to the outside is not, and its box is narrower than the part in two directions.
+ */
+
+function hasMaterial(shape, p, s = 0.2) {
+  try {
+    const box = R.makeBaseBox(s, s, s).translate([p[0] - s / 2, p[1] - s / 2, p[2] - s / 2]);
+    return R.measureVolume(shape.intersect(box)) > 1e-9;
+  } catch (e) {
+    return false;
+  }
+}
+
+const round = (v, n = 4) => Math.round(v * 10 ** n) / 10 ** n;
+
+const pt = (p) => (Array.isArray(p) ? p : [p.x ?? 0, p.y ?? 0, p.z ?? 0]);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** The radius of a circular edge, from three points on it: the circle through them is the edge itself. */
+function circleRadius(edge) {
+  try {
+    const a = pt(edge.pointAt(0)), b = pt(edge.pointAt(0.3)), c = pt(edge.pointAt(0.7));
+    const ab = dist(a, b), bc = dist(b, c), ca = dist(c, a);
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    const twiceArea = Math.hypot(cx, cy, cz);
+    if (twiceArea < 1e-9) return null;
+    const r = (ab * bc * ca) / (2 * twiceArea);
+    return Number.isFinite(r) && r > 1e-6 ? r : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** Every cylindrical face of the built shape, with the axis probe that says hole or boss. */
+export function cylinderFaces(shape) {
+  const out = [];
+  for (const f of shape.faces || []) {
+    if (String(f.geomType) !== "CYLINDRE") continue;
+    const b = f.boundingBox.bounds;
+    const ext = [b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]];
+    const axisIdx = ext.indexOf(Math.max(...ext));
+    const perp = [0, 1, 2].filter((i) => i !== axisIdx).map((i) => ext[i]);
+    const d_bbox = Math.max(...perp);
+    let area = null;
+    try { area = R.measureArea(f); } catch (e) { area = null; }
+    const h = ext[axisIdx];
+    const d_area = area && h > 1e-9 ? area / (Math.PI * h) : null;        // area of a full cylinder = pi d h
+    // A quarter-round corner's bbox is r x r, so its longest side is r, not 2r. The circular edges of the face
+    // carry the radius itself, so they are read first; the bbox and the area are only fallbacks.
+    const radii = (f.edges || []).filter((e) => String(e.geomType) === "CIRCLE")
+      .map(circleRadius).filter((r) => r != null).sort((x, y) => x - y);
+    const r_edge = radii.length ? radii[Math.floor(radii.length / 2)] : null;
+    const mid = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2, (b[0][2] + b[1][2]) / 2];
+    const boss = hasMaterial(shape, mid);
+    out.push({
+      axis: ["x", "y", "z"][axisIdx],
+      center: [round(mid[0]), round(mid[1]), round(mid[2])],
+      diameter: round(r_edge != null ? 2 * r_edge : d_bbox, 3),
+      radius: r_edge == null ? null : round(r_edge, 4),
+      radius_method: r_edge != null ? "circle through three points on the face's circular edge" : "face bounding box across the axis",
+      diameter_from_bbox: round(d_bbox, 3),
+      diameter_from_area: d_area == null ? null : round(d_area, 3),
+      length: round(h, 3),
+      kind: boss ? "convex" : "hole",
+      method: "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      area: area == null ? null : round(area, 3),
+    });
+  }
+  return out;
+}
+
+/** Every flat face, with its normal; and every pair of large faces with the angle between them. */
+export function planeFaces(shape, minArea = 0) {
+  const rows = [];
+  for (const f of shape.faces || []) {
+    if (String(f.geomType) !== "PLANE") continue;
+    let area = 0, n = null, c = null;
+    try {
+      area = R.measureArea(f);
+      c = f.center;
+      n = f.normalAt(Array.isArray(c) ? c : [c.x, c.y, c.z]);
+    } catch (e) { continue; }
+    const nn = Array.isArray(n) ? n : [n.x, n.y, n.z];
+    const len = Math.hypot(nn[0], nn[1], nn[2]) || 1;
+    rows.push({
+      center: [round(c.x ?? c[0], 3), round(c.y ?? c[1], 3), round(c.z ?? c[2], 3)],
+      normal: [round(nn[0] / len, 4), round(nn[1] / len, 4), round(nn[2] / len, 4)],
+      area: round(area, 3),
+    });
+  }
+  const angles = [];
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = i + 1; j < rows.length; j++) {
+      if (rows[i].area < minArea || rows[j].area < minArea) continue;
+      let dot = 0;
+      for (let k = 0; k < 3; k++) dot += rows[i].normal[k] * rows[j].normal[k];
+      const deg = (Math.acos(Math.max(-1, Math.min(1, dot))) * 180) / Math.PI;
+      angles.push({ a: i, b: j, angle_deg: round(deg, 2), area_a: rows[i].area, area_b: rows[j].area });
+    }
+  }
+  return { planes: rows, angles };
+}
+
+/** Hole counts per diameter, and the bolt circle when equal holes sit on one circle. */
+export function holePatterns(cylinders, tol = 0.2) {
+  const holes = (cylinders || []).filter((c) => c.kind === "hole");
+  const byD = [];
+  for (const h of holes) {
+    const row = byD.find((r) => Math.abs(r.diameter - h.diameter) <= tol);
+    if (row) row.count += 1;
+    else byD.push({ diameter: h.diameter, count: 1 });
+  }
+  const circles = [];
+  for (const row of byD) {
+    const same = holes.filter((h) => Math.abs(h.diameter - row.diameter) <= tol);
+    if (same.length < 3) continue;
+    const cx = same.reduce((a, h) => a + h.center[0], 0) / same.length;
+    const cy = same.reduce((a, h) => a + h.center[1], 0) / same.length;
+    const radii = same.map((h) => Math.hypot(h.center[0] - cx, h.center[1] - cy));
+    const mean = radii.reduce((a, b) => a + b, 0) / radii.length;
+    if (mean < 1e-6 || radii.some((r) => Math.abs(r - mean) > 0.02 * mean + 0.05)) continue;
+    const angles = same.map((h) => (Math.atan2(h.center[1] - cy, h.center[0] - cx) * 180) / Math.PI)
+      .map((a) => (a + 360) % 360).sort((a, b) => a - b);
+    const gaps = angles.map((a, i) => round(((angles[(i + 1) % angles.length] - a + 360) % 360) || 360, 2));
+    const even = gaps.every((g) => Math.abs(g - 360 / same.length) <= Math.max(1.5, 0.02 * (360 / same.length)));
+    circles.push({ count: same.length, diameter: row.diameter, pcd: round(2 * mean, 3), center: [round(cx, 3), round(cy, 3)],
+                   spacing_deg: round(360 / same.length, 3), even, gaps, method: "centroid of the equal holes, then their radii and angles" });
+  }
+  byD.sort((a, b) => b.count - a.count || a.diameter - b.diameter);
+  return { holes, counts: byD, circles };
+}
+
+/* Ray/triangle (Möller–Trumbore) along +z: the intervals of material in one column. */
+function columnIntervals(mesh, ox, oy, z0) {
+  const v = mesh.vertices, t = mesh.triangles, hits = [];
+  for (let k = 0; k < t.length; k += 3) {
+    const a = 3 * t[k], b = 3 * t[k + 1], c = 3 * t[k + 2];
+    const ax = v[a], ay = v[a + 1], az = v[a + 2];
+    const e1x = v[b] - ax, e1y = v[b + 1] - ay, e1z = v[b + 2] - az;
+    const e2x = v[c] - ax, e2y = v[c + 1] - ay, e2z = v[c + 2] - az;
+    // direction (0, 0, 1): p = d x e2 = (-e2y, e2x, 0)
+    const det = -e1x * e2y + e1y * e2x;
+    if (Math.abs(det) < 1e-12) continue;
+    const inv = 1 / det;
+    const tx = ox - ax, ty = oy - ay, tz = z0 - az;
+    const u = (-tx * e2y + ty * e2x) * inv;
+    if (u < 0 || u > 1) continue;
+    const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+    const vv = qz * inv;
+    if (vv < 0 || u + vv > 1) continue;
+    const tt = (qx * e2x + qy * e2y + qz * e2z) * inv;
+    hits.push(z0 + tt);
+  }
+  hits.sort((p, q) => p - q);
+  const spans = [];
+  for (let i = 0; i + 1 < hits.length; i += 2) if (hits[i + 1] - hits[i] > 1e-6) spans.push([hits[i], hits[i + 1]]);
+  return spans;
+}
+
+/** The material a cut removed, inside the part's own bounding box, as connected boxes. */
+export function removedBlocks(mesh, bounds, opts = {}) {
+  if (!mesh || !mesh.triangles || !mesh.triangles.length) return [];
+  const [lo, hi] = bounds;
+  const sx = hi[0] - lo[0], sy = hi[1] - lo[1], sz = hi[2] - lo[2];
+  if (!(sx > 0 && sy > 0 && sz > 0)) return [];
+  // The column grid is capped so a big flange does not become a million rays; the step is reported with the boxes.
+  const budget = Number(opts.columns || 6000);
+  const step = Math.max(Number(opts.step || 1), Math.sqrt((sx * sy) / budget));
+  const nx = Math.max(1, Math.ceil(sx / step)), ny = Math.max(1, Math.ceil(sy / step));
+  const nz = Math.max(1, Math.ceil(sz / step));
+  const key = (i, j, k) => `${i},${j},${k}`;
+  const cells = new Set();
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const x = lo[0] + (i + 0.5) * step, y = lo[1] + (j + 0.5) * step;
+      const spans = columnIntervals(mesh, x, y, lo[2] - 1).map(([a, b]) => [Math.max(a, lo[2]), Math.min(b, hi[2])]);
+      const solid = new Uint8Array(nz);
+      for (const [a, b] of spans) {
+        for (let k = 0; k < nz; k++) {
+          const z = lo[2] + (k + 0.5) * step;
+          if (z >= a && z <= b) solid[k] = 1;
+        }
+      }
+      for (let k = 0; k < nz; k++) if (!solid[k]) cells.add(key(i, j, k));
+    }
+  }
+  const seen = new Set(), out = [];
+  const neigh = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+  for (const start of cells) {
+    if (seen.has(start)) continue;
+    const queue = [start];
+    seen.add(start);
+    const members = [];
+    while (queue.length) {
+      const cur = queue.pop();
+      members.push(cur);
+      const [i, j, k] = cur.split(",").map(Number);
+      for (const [di, dj, dk] of neigh) {
+        const nk = key(i + di, j + dj, k + dk);
+        if (cells.has(nk) && !seen.has(nk)) { seen.add(nk); queue.push(nk); }
+      }
+    }
+    let i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity, k0 = Infinity, k1 = -Infinity, open = false;
+    for (const m of members) {
+      const [i, j, k] = m.split(",").map(Number);
+      i0 = Math.min(i0, i); i1 = Math.max(i1, i);
+      j0 = Math.min(j0, j); j1 = Math.max(j1, j);
+      k0 = Math.min(k0, k); k1 = Math.max(k1, k);
+      if (i === 0 || j === 0 || k === 0 || i === nx - 1 || j === ny - 1 || k === nz - 1) open = true;
+    }
+    const size = [round((i1 - i0 + 1) * step, 3), round((j1 - j0 + 1) * step, 3), round((k1 - k0 + 1) * step, 3)];
+    if (members.length < 2) continue;                       // a single cell of mesh noise is not a cut
+    out.push({
+      bbox: [[round(lo[0] + i0 * step, 3), round(lo[1] + j0 * step, 3), round(lo[2] + k0 * step, 3)],
+             [round(lo[0] + (i1 + 1) * step, 3), round(lo[1] + (j1 + 1) * step, 3), round(lo[2] + (k1 + 1) * step, 3)]],
+      size,
+      volume: round(members.length * step ** 3, 3),
+      open,
+      enclosed: !open,
+      step: round(step, 3),
+      method: "complement of the solid inside its bounding box, scanned in columns along z",
+    });
+  }
+  out.sort((a, b) => b.volume - a.volume);
+  return out.slice(0, 30);
+}
+
+/** The whole face read, in one call: what the contract check and the render use. */
+export function measureFaces(shape, mesh, opts = {}) {
+  const cylinders = cylinderFaces(shape);
+  const planes = planeFaces(shape, Number(opts.plane_min_area || 0));
+  const patterns = holePatterns(cylinders);
+  return {
+    cylinders,
+    planes: planes.planes,
+    angles: planes.angles,
+    hole_counts: patterns.counts,
+    bolt_circles: patterns.circles,
+    removed: removedBlocks(mesh, shape.boundingBox.bounds, opts.removed || {}),
+    source: "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker",
+  };
+}

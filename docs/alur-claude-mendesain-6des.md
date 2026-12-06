@@ -81,3 +81,34 @@ recipe rounds failed on a feature limitation (not on a misread brief). The code 
 
 Every code answer names the missing feature; `feature_gaps.py` counts it in
 `docs/fitur-studio-yang-kurang.md`, so the next Studio feature comes from real need.
+
+## Part 3 — `cad_worker/measure.mjs` + `contract_check.py` + `design_pipeline.py`, the judge
+
+The worker now reads the built faces, not only a section at one height (`measureFaces()`):
+
+| read | how |
+|---|---|
+| cylindrical faces | diameter from the circle through three points on the face's circular edge (a quarter-round's bbox is r, not 2r); axis and centre from its box; **kind from a point probe on the axis** (material there = boss, none = hole), never from face orientation |
+| flat faces | centre, normal, area, and the angle between every pair of large faces |
+| holes | count per diameter; for a ring of equal holes, the bolt circle's PCD, centre and angular spacing |
+| removed material | the complement of the solid inside its own bounding box, scanned in z columns; each block has a bbox, a volume, and `enclosed` (a pocket) or open (a keyway/slot) |
+| views | the four renders (`iso`, `top`, `front`, `right`) the server already produced with its depth buffer |
+
+`cad_worker/tests/faces.test.mjs` checks the instrument against known shapes to ±0.1%: a box minus a Ø15
+cylinder, a boss, R5 corners from `drawRoundedRectangle`, 8 holes on a Ø95 PCD at 45°, an L profile, a pocket and
+a keyway.
+
+`contract_check.check()` maps each contract item to one measured check (dimension → a box side, a diameter, a
+section or the gap between parallel faces; count → holes of that diameter; position → a hole's centre against the
+datum; shape L → two large faces at 90°; keyway → an open block narrow in two directions; pocket → an enclosed
+block; fillet → a cylindrical face of that radius). An item nobody can measure is `not_checked` with its reason.
+**`done` is true only when every row is `pass`** — one `not_checked`, `fail`, `missing` or `conflict` and the job
+is not done. K4 is `conflict`, and no build can make it done.
+
+`design_pipeline.run()` is the loop: read → recipe → build → measure → render → check, and on a red item Claude
+writes a *different* recipe with the failed items, the measured numbers and the four pictures (vision, effort
+high, no design timeout). At most 12 rounds, then `not_finished` with the remaining ids. A recipe that repeats an
+earlier one is rejected. An item no check can measure stops the loop at once instead of burning rounds.
+
+`scripts`/tests: `tests/test_contract_check.py` (the judge) and `tests/test_design_pipeline.py` (flat plate first
+is red, the L is then done; 12 red rounds end `not_finished`; K4 never builds; the code path is still judged).
