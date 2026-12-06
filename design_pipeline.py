@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+import assembly_contract
 import contract_check
 import recipe_from_claude as rfc
 import read_contract
@@ -105,12 +106,15 @@ def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
 
 def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_code=None,
         build=None, capabilities=None, process=None, material=None, rounds: int = MAX_ROUNDS,
-        feed: list | None = None) -> dict:
+        feed: list | None = None, assembly_check=None) -> dict:
     """One part, from the brief to a judged result. -> {state, contract, rounds, result, measured, views, ...}.
 
     `state` is `done` only when every contract item passed. It is `not_finished` with the remaining items after
     `rounds`, `ai_unavailable` when Claude is not there, `read_failed` when the read produced no valid contract,
     or `conflict` when the brief itself states numbers that cannot both hold. It is never `done` by accident.
+
+    A brief that names two parts or more is an assembly (Bagian 2a, 6 Dec 2026): the same judge runs on each part,
+    the sizes the parts share are interfaces, and the worker's `POST /assembly` says whether the parts interfere.
     """
     build = build or default_build
     caps = list(capabilities or default_capabilities())
@@ -131,7 +135,20 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
         return {"state": "conflict", "contract": contract, "rounds": 0, "feed": feed, "result": None,
                 "measured": None, "views": None, "conflicts": contract["conflicts"],
                 "error": "the brief states two numbers that cannot both hold; no build can make them both true"}
+    parts, _loose = assembly_contract.parts_of(contract)
+    if len(parts) >= 2:
+        return run_assembly(contract, parts=parts, assembly_check=assembly_check, provider=provider,
+                            ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
+                            process=process, material=material, rounds=rounds, feed=feed)
+    return _run_part(contract, ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
+                     process=process, material=material, rounds=rounds, feed=feed)
 
+
+def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, capabilities=None,
+              process=None, material=None, rounds: int = MAX_ROUNDS, feed: list | None = None) -> dict:
+    """One locked contract: recipe (or code) -> the worker -> the judge, for at most `rounds` rounds."""
+    caps = list(capabilities or default_capabilities())
+    feed = feed if isinstance(feed, list) else []
     tried, used_code, code_reason = set(), False, None
     last = None
     measured = None
@@ -219,3 +236,75 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
             if 'recipe' in locals() else None, "code_path": used_code, "code_reason": code_reason,
             "error": f"{rounds} rounds done and these items are still red: {', '.join(map(str, remaining))}",
             "remaining": remaining}
+
+
+def default_assembly_check(parts: list[dict]) -> dict:
+    """The worker's `POST /assembly`: the volume of two parts' intersection, the gaps, the interface axes.
+
+    A worker that is not configured, or cannot be reached, is not a pass: the check comes back `ok: false` with
+    the reason, so an assembly is never called done without having been checked.
+    """
+    try:
+        import cad_worker_client
+        return cad_worker_client.assembly(parts)
+    except Exception as e:
+        return {"ok": False, "clashes": [], "gaps": [], "axes": [], "checked": False,
+                "reason": f"the assembly check could not run ({str(e)[:200]})"}
+
+
+def is_assembly(contract: dict) -> bool:
+    """True when the locked contract names two parts or more, which is what makes the brief an assembly."""
+    parts, _loose = assembly_contract.parts_of(contract or {})
+    return len(parts) >= 2
+
+
+def part_contract(contract: dict, part: dict) -> dict:
+    """The contract's items that belong to one part, with everything else about the contract kept."""
+    ids = {str(i) for i in part.get("items") or []}
+    out = {k: v for k, v in (contract or {}).items() if k not in ("items", "conflicts")}
+    out["items"] = [i for i in (contract or {}).get("items") or [] if str(i.get("id")) in ids]
+    out["conflicts"] = [c for c in (contract or {}).get("conflicts") or []
+                        if ids & {str(x) for x in c.get("items") or []}]
+    return out
+
+
+def run_assembly(contract: dict, *, parts: list[dict], assembly_check=None, provider=None, ask_recipe=None,
+                 ask_code=None, build=None, capabilities=None, process=None, material=None,
+                 rounds: int = MAX_ROUNDS, feed: list | None = None) -> dict:
+    """An assembly, through the same judge: each part is designed and judged, then the parts are checked together.
+
+    `assembly_contract.run` owns what is an assembly's own work: the interfaces (a size two parts must share), and
+    the rule that only the part that is wrong is designed again. This function supplies the part runner - the
+    pipeline above, on that part's own items - and the worker's assembly check.
+    """
+    feed = feed if isinstance(feed, list) else []
+    build = build or default_build
+    caps = list(capabilities or default_capabilities())
+    per_part: dict = {}
+
+    def run_part(part: dict, feedback=None, attempt: int = 1) -> dict:
+        sub = part_contract(contract, part)
+        _say(feed, stage="part", part=part.get("name"), attempt=attempt, items=len(sub.get("items") or []),
+             why=feedback)
+        out = _run_part(sub, ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
+                        process=process, material=material, rounds=rounds, feed=feed)
+        per_part[part.get("name")] = out
+        return {"state": out.get("state"), "measured": out.get("measured"),
+                "steps": (out.get("recipe") or {}).get("steps") or [],
+                "error": out.get("error"), "result": out.get("result"), "recipe": out.get("recipe"),
+                "views": out.get("views"), "rounds": out.get("rounds")}
+
+    check = assembly_check if assembly_check is not None else default_assembly_check
+    got = assembly_contract.run(contract, run_part=run_part, assembly_check=check, feed=feed)
+    state = got["state"] if got.get("state") in ("done", "not_finished") else "not_finished"
+    rounds_used = max([(per_part.get(name) or {}).get("rounds") or 0 for name in per_part] or [0])
+    unfinished = [p["name"] for p in got.get("part_list") or []
+                  if ((got.get("parts") or {}).get(p["name"]) or {}).get("state") != "done"]
+    _say(feed, stage="assembly", state=state, parts=len(got.get("part_list") or []),
+         interfaces=len(got.get("interfaces") or []), repeated=got.get("repeated"),
+         assembly=(got.get("assembly") or {}).get("reason"))
+    return {"state": state, "assembly": True, "contract": contract, "parts": got.get("parts") or {},
+            "part_list": got.get("part_list") or [], "interfaces": got.get("interfaces") or [],
+            "checks_assembly": got.get("assembly"), "repeated": got.get("repeated") or [],
+            "rounds": rounds_used, "feed": feed, "result": None, "measured": None, "views": None,
+            "recipe": None, "code_path": False, "error": got.get("reason"), "remaining": unfinished}

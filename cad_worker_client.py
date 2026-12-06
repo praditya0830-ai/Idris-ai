@@ -128,3 +128,15 @@ def status(timeout: float = 2.0) -> dict:
         return {"state": got.get("state"), "reason": got.get("reason") or got.get("error") or "", "url": url() or None}
     return {"state": "ok", "kernel": got.get("kernel"), "commit": got.get("commit"), "url": url(),
             "uptime_s": got.get("uptime_s")}
+
+
+def assembly(parts, gap_min=None) -> dict:
+    """`POST /assembly`: do the parts interfere, how far apart are they, are the interface holes on one axis?
+
+    Each part is `{"name": ..., "steps": [...]}`. The volume of two parts' intersection must be 0; the worker
+    measures that on the built solids, so an assembly is checked where the parts are built.
+    """
+    body = {"parts": [{"name": str(p.get("name")), "steps": p.get("steps") or []} for p in (parts or [])]}
+    if gap_min is not None:
+        body["gap_min"] = gap_min
+    return _call("/assembly", body)
