@@ -12,6 +12,7 @@ import opencascade from "replicad-opencascadejs";
 import { build, STEP_TYPES } from "./builder.mjs";
 import { measurePart, clash } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
+import { runCode } from "./code_sandbox.mjs";
 import { dfmChecks, MACHINED_PROCESSES, POWDER_BED_PROCESSES, CAST_PROCESSES, POWDER_ESCAPE_MIN_MM } from "./dfm.mjs";
 
 const require = createRequire(import.meta.url);
@@ -147,6 +148,14 @@ const server = http.createServer(async (req, res) => {
           method: "kernel mesh section at the height asked for; a single-wall section reads directly",
         },
         render: { views: VIEWS, size: [SIZE.width, SIZE.height], format: "image/png", camera: "orthographic, fixed angle per view" },
+        // Part 2b: the code fallback. The list is what a code part may call; anything else is not there.
+        code: {
+          endpoint: "POST /code",
+          returns: "one replicad shape: the body of (R, params) => shape",
+          api: ["makeCylinder", "makeBox", "makeSphere", "makeCone", "makeFace", "makePolygon", "makeCompound",
+                "draw", "drawCircle", "drawRectangle", "drawRoundedRectangle", "drawPolynomialCurve", "Sketcher"],
+          limits: { time_s: 60, memory_mb: 512, network: false, filesystem: false, require_or_import: false },
+        },
         step: { format: "base64 STEP" }, units: "mm",
       });
     }
@@ -154,6 +163,23 @@ const server = http.createServer(async (req, res) => {
     if (kernel.state !== "ready") return json(res, 503, { ok: false, error: "the kernel is not ready", kernel_error: kernel.error });
 
     const data = await table(req);
+    if (url.pathname === "/code") {
+      // A code part is built in its own process with no network, no fs and no require; it is measured here and
+      // rendered here, so the same judge sees it as any feature recipe.
+      const got = await runCode({
+        code: data.code, params: data.params,
+        sections: (data.measure || {}).sections, density: (data.measure || {}).density,
+        timeoutMs: data.timeout_s ? Number(data.timeout_s) * 1000 : 60000,
+      });
+      const png = {};
+      if (got.state === "ok" && got.mesh) {
+        for (const v of (data.render || []).slice(0, 4)) {
+          if (VIEWS.includes(String(v))) png[v] = renderPNG(got.mesh, String(v)).toString("base64");
+        }
+      }
+      const { mesh, ...rest } = got;
+      return json(res, 200, { ...rest, png, commit: COMMIT });
+    }
     if (url.pathname === "/build" || url.pathname === "/measure") {
       const out = runRecipe(data);
       const png = {};

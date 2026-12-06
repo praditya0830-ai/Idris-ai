@@ -51,3 +51,33 @@ reason otherwise. No green test claims a live read happened.
   judges a build is the locked one plus `contract_check.py`.
 - The template / "known-good template" gate: templates and proven designs are examples in the prompt only, never
   a gate. No code path in `design_pipeline.py` consults them to decide whether a part may be built.
+
+## Part 2 — `recipe_from_claude.py`, a recipe judged before a build
+
+Claude writes a recipe in the Studio's feature vocabulary (the list comes from `GET /capabilities`). Every step
+names the contract items it satisfies, and `validate()` refuses the recipe before a build is spent:
+
+| rule | result |
+|---|---|
+| a step type the worker does not have | `unsupported`, "operation sweep not supported by the server kernel" |
+| a geometric contract item no step satisfies | `rejected`, with the item ids |
+| an `assumed` value with no reason or source | `rejected` |
+| a design value equal to a process minimum (`wall_min`, ...) | `rejected`: a bound is checked, never designed to |
+| a `satisfies` id that is not in the contract | `rejected` |
+
+`make_recipe()` asks at most twice, re-asking with every rejection; an unsupported feature is not asked again,
+because a retry cannot add a feature the worker does not have.
+
+### 2b — `cad_worker/code_runner.mjs`, the code fallback, in a sandbox
+
+`should_use_code()` allows the code path only when a needed feature is missing from the worker, or when three
+recipe rounds failed on a feature limitation (not on a misread brief). The code runs in its own process:
+
+- empty environment, `fetch`/`WebSocket` removed, no `require`, no `import` (the vm context has only `R` and
+  `params`), string code generation off so `new Function`/`eval` and the `constructor.constructor` route throw;
+- 60 s on the code (`vm` timeout) and a hard kill on the whole process, `--max-old-space-size=512`;
+- the result is measured and rendered by the server (`POST /code`) and checked by the same contract as a feature
+  recipe: the fallback lowers "cannot be built", it never bypasses the judge.
+
+Every code answer names the missing feature; `feature_gaps.py` counts it in
+`docs/fitur-studio-yang-kurang.md`, so the next Studio feature comes from real need.
