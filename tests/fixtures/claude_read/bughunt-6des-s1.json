@@ -1,0 +1,77 @@
+{
+  "brief": "bughunt-6des-s1",
+  "source": "synthetic",
+  "recorded_at": null,
+  "recorded_model": null,
+  "recorded_by": null,
+  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "module 2",
+        "value": 2,
+        "unit": "mm",
+        "target": "gear module",
+        "note": ""
+      },
+      {
+        "id": "c1",
+        "kind": "count",
+        "quote": "20 teeth",
+        "value": 20,
+        "unit": null,
+        "target": "gear",
+        "note": "teeth"
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "20 mm face width",
+        "value": 20,
+        "unit": "mm",
+        "target": "gear face width",
+        "note": ""
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "120 × 80 × 60 mm",
+        "value": 120,
+        "unit": "mm",
+        "target": "housing length",
+        "note": ""
+      },
+      {
+        "id": "d4",
+        "kind": "dimension",
+        "quote": "120 × 80 × 60 mm",
+        "value": 80,
+        "unit": "mm",
+        "target": "housing width",
+        "note": ""
+      },
+      {
+        "id": "d5",
+        "kind": "dimension",
+        "quote": "120 × 80 × 60 mm",
+        "value": 60,
+        "unit": "mm",
+        "target": "housing height",
+        "note": ""
+      },
+      {
+        "id": "d6",
+        "kind": "dimension",
+        "quote": "Ø25 mm shaft",
+        "value": 25,
+        "unit": "mm",
+        "target": "shaft and bore",
+        "note": ""
+      }
+    ],
+    "ignored": []
+  }
+}

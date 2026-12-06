@@ -1,0 +1,3 @@
+Enclosure for a field sensor node.
+
+Outer size 80 × 50 × 30 mm, walls 3 mm. R5 outer corners. A Ø15 mm cable hole at 20 mm from the left edge and 25 mm from the other datum. A pocket 40 × 25 × 10 mm inside for the board. 4 × M4 mounting holes at the corners. Material EN AW-6082 T6, CNC machined.
