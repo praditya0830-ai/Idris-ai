@@ -87,7 +87,10 @@ def test_the_pipeline_ends_at_show_and_choose(monkeypatch):
 
     # stage 5 is previews now, so the choice builds the picked variant first: the build is injected here
     def build_it(row, basis, read, request, index):
+        # Part 5: a build is only built when the kernel returned a solid and measured it, as the browser does
         return {**row, "built": True, "ok": True, "rung": "features",
+                "kernel": {"state": "ok", "volume_mm3": 1000.0},
+                "measure": {"measured": {"bbox": [40, 40, 3]}},
                 "cad": {"title": row["name"], "fidelity": "features", "numbers": [],
                         "feature_tree": [{"id": "f1", "type": "sketch", "name": "Sketch on XY"}]}}
 
@@ -121,7 +124,10 @@ def test_the_choice_route_is_registered_and_dispatches(monkeypatch):
     import design_flow
 
     def build_variant(row, basis, read_out, request, provider=None, **kw):
+        # Part 5: a build is only built when the kernel returned a solid and measured it, as the browser does
         return {**row, "built": True, "ok": True, "rung": "features",
+                "kernel": {"state": "ok", "volume_mm3": 1000.0},
+                "measure": {"measured": {"bbox": [40, 40, 3]}},
                 "cad": {"title": row["name"], "fidelity": "features", "numbers": [],
                         "feature_tree": [{"id": "f1", "type": "sketch", "name": "Sketch on XY"}]}}
 
