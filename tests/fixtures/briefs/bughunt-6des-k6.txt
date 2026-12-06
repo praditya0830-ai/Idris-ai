@@ -1,3 +1,1 @@
-Nozzle flange for a powder line.
-
-Flange Ø110 mm, 8 mm thick, with 8 × M6 clearance holes on a Ø95 mm PCD. Stainless steel 316L, CNC machined.
+Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless steel, CNC

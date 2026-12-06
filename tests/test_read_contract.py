@@ -55,7 +55,7 @@ def test_every_brief_locks(name):
 def test_k1_l_bracket_is_a_shape_and_its_bolts_are_clearance_holes():
     c = contract("k1")
     shape = [i for i in items(c) if i["kind"] == "shape"]
-    assert shape and "L-shaped" in shape[0]["quote"]
+    assert shape and "braket L" in shape[0]["quote"]
     assert {3.0, 60.0, 40.0} <= set(values(c))
     bolt = next(i for i in items(c, "feature") if i.get("value") == "M8")
     assert bolt["value_mm"] == pytest.approx(9.0)          # ISO 273 medium clearance for M8, not 8
@@ -76,7 +76,8 @@ def test_k4_keeps_both_numbers_and_records_the_conflict():
     c = contract("k4")
     assert {100.0, 60.0, 5.0, 200.0} <= set(values(c))
     assert c["conflicts"], "a Ø200 hole in a 100 x 60 plate is a conflict, not a hidden edit"
-    assert "Ø200" in c["conflicts"][0]["why"] and "100 x 60" in c["conflicts"][0]["why"]
+    # the conflict quotes the brief's own span, not a rewritten one
+    assert "Ø200" in c["conflicts"][0]["why"] and "100x60x5" in c["conflicts"][0]["why"]
     assert c["conflicts"][0]["changed"] is False
 
 
@@ -98,6 +99,9 @@ def test_s1_names_two_parts_and_keeps_the_housing_given():
     assert any("housing" in str(t) for t in targets)
     housing = [i for i in c["items"] if "housing" in str(i.get("target")) and i.get("value_mm")]
     assert {120.0, 80.0, 60.0} <= {round(float(i["value_mm"]), 3) for i in housing}
+    # The exact brief states no gear size and no shared bore; the contract may not invent one (the old rewritten
+    # fixture carried a module-2 gear and a Ø25 shaft, which the brief never says).
+    assert set(values(c)) == {120.0, 80.0, 60.0}, values(c)
 
 
 def test_s2_answers_in_indonesian_and_invents_no_size():
@@ -108,15 +112,18 @@ def test_s2_answers_in_indonesian_and_invents_no_size():
 
 def test_enclosure_contract_has_every_stated_feature():
     c = contract("enclosure")
-    assert {80.0, 50.0, 30.0, 3.0, 5.0, 15.0, 20.0, 25.0} <= set(values(c))
+    # The exact brief states no wall thickness, no pocket size and no fastener size: those are assumptions for the
+    # recipe, so the contract holds only the numbers the brief really writes.
+    assert {80.0, 50.0, 30.0, 5.0, 15.0, 20.0, 25.0} <= set(values(c))
     shapes = [i for i in items(c, "shape") if "R5" in i["quote"]]
     assert shapes and shapes[0]["value_mm"] == pytest.approx(5.0)
-    pocket = next(i for i in items(c, "feature") if "pocket" in i["quote"].lower())
-    assert pocket["value_mm"] == pytest.approx(40.0)
-    corners = next(i for i in items(c, "feature") if i.get("bolt") == "M4")
-    assert corners["count"] == 4
+    pocket = next(i for i in items(c, "shape") if "pocket" in i["quote"].lower())
+    assert pocket["value_mm"] is None, "the brief names a pocket but states no pocket size"
+    corners = next(i for i in items(c, "count") if "fastener" in i["quote"].lower())
+    assert corners["value"] == 4 and not corners.get("bolt")
     mat = next(i for i in c["items"] if i["kind"] == "material")
-    assert mat["resolved"]["known"] and "6082" in (mat["resolved"].get("grade") or "")
+    assert mat["resolved"]["known"]
+    assert "almgsi" in str(mat["resolved"].get("name") or mat["resolved"].get("grade") or "").lower()
 
 
 # ------------------------------------------------------------------ the rules the code enforces

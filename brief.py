@@ -50,8 +50,9 @@ _DIM_TOKEN = re.compile(r"(?<![\w.])([a-z][a-z ]{0,18}?)\s*[:=]?\s*(\d+(?:[.,]\d
 _DIM_STOP = frozenset(("a", "an", "the", "of", "for", "with", "is", "it", "about", "roughly", "sekitar",
                        "yang", "dan", "untuk", "dengan", "buat", "ukuran", "kira", "kurang", "lebih", "sampai",
                        "at", "to", "by", "in", "on", "per", "max", "min", "size", "panjang", "lebar", "tinggi"))
-_ID_WORDS = re.compile(r"\b(buat|buatkan|aku|saya|yang|dan|untuk|dengan|desain|konsep|mau|bisa|tolong|dari|ini|itu"
-                       r"|gimana|kenapa|jadi|pengin|butuh|juga|aja|saja|banget|lebih)\b", re.I)
+_ID_WORDS = re.compile(r"\b(buat|buatkan|bikin|membuat|aku|saya|yang|dan|untuk|dengan|desain|konsep|mau|bisa|"
+                       r"tolong|dari|ini|itu|dudukan|braket|pelat|lubang|pasak|poros|flens|tinggi|lebar|panjang|"
+                       r"tebal|ukuran|gimana|kenapa|jadi|pengin|butuh|juga|aja|saja|banget|lebih)\b", re.I)
 _UNIT = {"cm": 10.0, "m": 1000.0, "inch": 25.4, "inches": 25.4, "in": 25.4, '"': 25.4}
 # a performance number is never IDRIS's to guess: time, distance, speed, energy, sound, share
 _PERF = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:-|–|to )?\s*(?:min|mins|minute|minutes|menit|h|hr|hrs|hour|hours|jam"
@@ -318,7 +319,11 @@ def language(message: str, forced=None) -> str:
         return "id"
     if str(forced or "").lower().startswith("en"):
         return "en"
-    return "id" if len(_ID_WORDS.findall(str(message or ""))) >= 2 else "en"
+    # A terse brief can hold one Indonesian word and no sentence around it ("bikin braket" is the exact S2
+    # brief); two hits are still needed in a longer sentence, where an English word can slip in.
+    hits = len(_ID_WORDS.findall(str(message or "")))
+    words = len(re.findall(r"[A-Za-z]+", str(message or "")))
+    return "id" if hits >= 2 or (hits >= 1 and words <= 4) else "en"
 
 
 _T = {

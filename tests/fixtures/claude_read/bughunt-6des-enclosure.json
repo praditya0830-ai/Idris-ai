@@ -4,14 +4,23 @@
   "recorded_at": null,
   "recorded_model": null,
   "recorded_by": null,
-  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
   "answer": {
     "language": "en",
     "items": [
       {
+        "id": "pr1",
+        "kind": "process",
+        "quote": "3-axis CNC",
+        "value": "cnc",
+        "unit": null,
+        "target": "part",
+        "note": "3-axis CNC machined"
+      },
+      {
         "id": "d1",
         "kind": "dimension",
-        "quote": "80 × 50 × 30 mm",
+        "quote": "80 x 50 x 30 mm",
         "value": 80,
         "unit": "mm",
         "target": "outer length",
@@ -20,7 +29,7 @@
       {
         "id": "d2",
         "kind": "dimension",
-        "quote": "80 × 50 × 30 mm",
+        "quote": "80 x 50 x 30 mm",
         "value": 50,
         "unit": "mm",
         "target": "outer width",
@@ -29,19 +38,10 @@
       {
         "id": "d3",
         "kind": "dimension",
-        "quote": "80 × 50 × 30 mm",
+        "quote": "80 x 50 x 30 mm",
         "value": 30,
         "unit": "mm",
         "target": "outer height",
-        "note": ""
-      },
-      {
-        "id": "d4",
-        "kind": "dimension",
-        "quote": "walls 3 mm",
-        "value": 3,
-        "unit": "mm",
-        "target": "wall thickness",
         "note": ""
       },
       {
@@ -51,24 +51,24 @@
         "value": 5,
         "unit": "mm",
         "target": "outer corners",
-        "note": "fillet radius"
+        "note": "R5 fillet on the vertical corners"
       },
       {
         "id": "f1",
         "kind": "feature",
-        "quote": "Ø15 mm cable hole",
+        "quote": "Ø15 mm through hole",
         "value": 15,
         "unit": "mm",
         "target": "cable hole",
-        "note": ""
+        "note": "a through hole"
       },
       {
         "id": "p1",
         "kind": "position",
-        "quote": "20 mm from the left edge",
+        "quote": "20 mm from the short edge",
         "value": 20,
         "unit": "mm",
-        "target": "cable hole from the left edge",
+        "target": "hole from the short edge",
         "note": ""
       },
       {
@@ -77,44 +77,34 @@
         "quote": "25 mm from the other datum",
         "value": 25,
         "unit": "mm",
-        "target": "cable hole from the other datum",
+        "target": "hole from the other datum",
         "note": ""
       },
       {
-        "id": "f2",
-        "kind": "feature",
-        "quote": "pocket 40 × 25 × 10 mm",
-        "value": 40,
-        "unit": "mm",
-        "target": "inner pocket",
-        "note": ""
+        "id": "s2",
+        "kind": "shape",
+        "quote": "internal pocket",
+        "value": "pocket",
+        "unit": null,
+        "target": "inside",
+        "note": "a pocket for the board"
       },
       {
         "id": "c1",
         "kind": "count",
-        "quote": "4 × M4 mounting holes",
+        "quote": "four corner fastener holes",
         "value": 4,
         "unit": null,
-        "target": "base",
-        "note": "corner holes"
-      },
-      {
-        "id": "f3",
-        "kind": "feature",
-        "quote": "4 × M4 mounting holes",
-        "value": "M4",
-        "unit": null,
-        "target": "base",
-        "note": "corner bolt holes",
-        "count": 4
+        "target": "corners",
+        "note": "four fastener holes"
       },
       {
         "id": "m1",
         "kind": "material",
-        "quote": "EN AW-6082 T6",
-        "value": "EN AW-6082 T6",
+        "quote": "AlMgSi 1 F31",
+        "value": "AlMgSi 1 F31",
         "unit": null,
-        "target": "enclosure",
+        "target": "part",
         "note": ""
       }
     ],

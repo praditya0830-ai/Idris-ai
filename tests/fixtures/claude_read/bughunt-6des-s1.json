@@ -4,71 +4,62 @@
   "recorded_at": null,
   "recorded_model": null,
   "recorded_by": null,
-  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
   "answer": {
     "language": "en",
     "items": [
       {
-        "id": "d1",
-        "kind": "dimension",
-        "quote": "module 2",
-        "value": 2,
-        "unit": "mm",
-        "target": "gear module",
-        "note": ""
-      },
-      {
-        "id": "c1",
-        "kind": "count",
-        "quote": "20 teeth",
-        "value": 20,
+        "id": "sh1",
+        "kind": "shape",
+        "quote": "gear wheel",
+        "value": "gear",
         "unit": null,
         "target": "gear",
-        "note": "teeth"
+        "note": "an involute gear wheel; no size stated"
       },
       {
-        "id": "d2",
-        "kind": "dimension",
-        "quote": "20 mm face width",
-        "value": 20,
-        "unit": "mm",
-        "target": "gear face width",
-        "note": ""
+        "id": "cg1",
+        "kind": "count",
+        "quote": "gear wheel",
+        "value": 1,
+        "unit": null,
+        "target": "gear",
+        "note": "one gear wheel"
       },
       {
-        "id": "d3",
+        "id": "sh2",
+        "kind": "shape",
+        "quote": "housing box",
+        "value": "box",
+        "unit": null,
+        "target": "housing",
+        "note": "a housing box"
+      },
+      {
+        "id": "d1",
         "kind": "dimension",
-        "quote": "120 × 80 × 60 mm",
+        "quote": "120x80x60",
         "value": 120,
         "unit": "mm",
         "target": "housing length",
         "note": ""
       },
       {
-        "id": "d4",
+        "id": "d2",
         "kind": "dimension",
-        "quote": "120 × 80 × 60 mm",
+        "quote": "120x80x60",
         "value": 80,
         "unit": "mm",
         "target": "housing width",
         "note": ""
       },
       {
-        "id": "d5",
+        "id": "d3",
         "kind": "dimension",
-        "quote": "120 × 80 × 60 mm",
+        "quote": "120x80x60",
         "value": 60,
         "unit": "mm",
         "target": "housing height",
-        "note": ""
-      },
-      {
-        "id": "d6",
-        "kind": "dimension",
-        "quote": "Ø25 mm shaft",
-        "value": 25,
-        "unit": "mm",
-        "target": "shaft and bore",
         "note": ""
       }
     ],

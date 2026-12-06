@@ -4,18 +4,18 @@
   "recorded_at": null,
   "recorded_model": null,
   "recorded_by": null,
-  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
   "answer": {
     "language": "id",
     "items": [
       {
         "id": "s1",
         "kind": "shape",
-        "quote": "braket dudukan motor",
+        "quote": "braket",
         "value": "braket",
         "unit": null,
-        "target": "bracket",
-        "note": "assumed: no size given"
+        "target": "part",
+        "note": "a bracket, no size stated"
       }
     ],
     "ignored": []

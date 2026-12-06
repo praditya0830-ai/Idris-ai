@@ -1,3 +1,1 @@
-Drive shaft for a small winch.
-
-The shaft is Ø 2 in and 10 in long, in 4140 steel, with a keyway 6 mm wide and 3 mm deep along the full length. Turned on a lathe.
+Design a shaft 2 inch diameter, 10 inch long, with a keyway

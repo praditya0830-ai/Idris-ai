@@ -4,17 +4,17 @@
   "recorded_at": null,
   "recorded_model": null,
   "recorded_by": null,
-  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
   "answer": {
     "language": "en",
     "items": [
       {
         "id": "d1",
         "kind": "dimension",
-        "quote": "Flange Ø110 mm",
+        "quote": "Ø110 mm",
         "value": 110,
         "unit": "mm",
-        "target": "flange outer diameter",
+        "target": "flange diameter",
         "note": ""
       },
       {
@@ -27,50 +27,51 @@
         "note": ""
       },
       {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "flange",
+        "value": "flange",
+        "unit": null,
+        "target": "part",
+        "note": "a disc"
+      },
+      {
         "id": "c1",
         "kind": "count",
-        "quote": "8 × M6 clearance holes",
+        "quote": "8 x M6 holes",
         "value": 8,
         "unit": null,
-        "target": "flange",
-        "note": "bolt holes"
+        "target": "bolt circle",
+        "note": "eight holes"
       },
       {
         "id": "f1",
         "kind": "feature",
-        "quote": "8 × M6 clearance holes",
+        "quote": "8 x M6 holes",
         "value": "M6",
         "unit": null,
-        "target": "flange",
-        "note": "clearance holes",
+        "target": "bolt circle",
+        "note": "M6 clearance holes",
         "count": 8
       },
       {
-        "id": "d3",
-        "kind": "dimension",
-        "quote": "Ø95 mm PCD",
+        "id": "p1",
+        "kind": "position",
+        "quote": "Ø95 mm circle",
         "value": 95,
         "unit": "mm",
-        "target": "bolt circle",
-        "note": ""
+        "target": "bolt circle PCD",
+        "note": "holes on this circle",
+        "pcd": 95
       },
       {
-        "id": "m1",
-        "kind": "material",
-        "quote": "Stainless steel 316L",
-        "value": "Stainless steel 316L",
+        "id": "pr1",
+        "kind": "process",
+        "quote": "CNC",
+        "value": "cnc",
         "unit": null,
-        "target": "flange",
-        "note": ""
-      },
-      {
-        "id": "f2",
-        "kind": "feature",
-        "quote": "Flange Ø110 mm",
-        "value": 110,
-        "unit": "mm",
-        "target": "flange",
-        "note": "circular flange disc"
+        "target": "part",
+        "note": "CNC machined"
       }
     ],
     "ignored": []

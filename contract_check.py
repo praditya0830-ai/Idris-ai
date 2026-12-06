@@ -202,6 +202,21 @@ def _count(row, item, contract, measured):
     for c in circles:
         if int(c.get("count") or 0) == int(want):
             return _pass(row, {"count": c.get("count"), "pcd": c.get("pcd")}, "count", "bolt circle")
+    # A brief can count holes without stating their size (the exact enclosure brief: "four corner fastener
+    # holes"). The count is then checked on the holes no other item names - the Ø15 cable hole is not one of the
+    # four - and the missing diameter stays an assumption for the recipe, never a number invented here.
+    words = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
+    if any(w in words for w in ("hole", "holes", "fastener", "lubang")):
+        claimed = {round(float(f["value_mm"]), 3) for f in (contract.get("items") or [])
+                   if f.get("kind") == "feature" and f.get("value_mm") is not None}
+        rest = [h for h in holes(measured)
+                if not any(_close(h.get("diameter"), c, 0.3) for c in claimed)]
+        if rest:
+            obs = {"count": len(rest), "diameters": sorted({round(float(h.get("diameter") or 0), 3) for h in rest})}
+            if len(rest) == int(want):
+                return _pass(row, obs, "count", "holes no other contract item names")
+            return _fail(row, obs, "count", "holes no other contract item names",
+                         f"the brief states {int(want)} hole(s) here; the kernel found {len(rest)}")
     return _fail(row, {"holes": len(holes(measured)), "circles": circles}, "count", "hole count",
                  f"the brief states {int(want)}; no measured group has that count")
 

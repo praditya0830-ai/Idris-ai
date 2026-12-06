@@ -1,3 +1,1 @@
-Cover plate for a pump housing.
-
-A 100 × 60 × 5 mm aluminium plate with a single Ø200 mm hole in the centre, for the inlet.
+Design a bracket: plate 100x60x5 mm with a Ø200 mm hole in the middle
