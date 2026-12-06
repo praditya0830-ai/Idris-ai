@@ -20,7 +20,12 @@ Contract fields, each kept only when the brief states it (with the quote):
     fillets     the fillet radius the brief names, when it names one.
 
 `compare()` returns `ok`, `mismatch` or `unverified` (`not_stated` when the brief names no feature at all). A
-`mismatch` or an `unverified` recipe is never validated and never exportable; the job waits for the engineer.
+`mismatch` or an `unverified` recipe is never validated and never exportable.
+
+Part 1 of 5 Dec 2026: a mismatch is not a question for the engineer. Rules 4 and 11 of
+`specs/aturan-desain-idris.md` (Arya's decision of 2 Dec) say IDRIS does not ask, it fixes the part itself in the
+work loop, with a different approach each round. `check_rows()` turns a verdict into red checks for that loop, so
+the contract is one more judge beside the measured numbers; it never parks the job at `needs_input`.
 """
 from __future__ import annotations
 
@@ -67,6 +72,16 @@ def _count(tok) -> int | None:
     return _COUNTS.get(text)
 
 
+def _looks_like_a_designation(written: str) -> bool:
+    """A material nobody can name is still a material when it looks like a grade or a trade name.
+
+    "Unobtainium X9" has a capital and a number; "the inlet" (the words after "from" in "at 96 mm from the
+    inlet") is a preposition and a noun. Without this, the contract read the nozzle brief as asking for a material
+    called "the" - unknown, so a mismatch on every recipe - and the work loop could never be green.
+    """
+    return bool(re.search(r"\d", written) or re.search(r"[A-Z]", written))
+
+
 def material_of(text: str) -> dict | None:
     """The material the brief names, resolved through the IDRIS table, or None when it names none.
 
@@ -87,6 +102,8 @@ def material_of(text: str) -> dict | None:
         return None
     written = m.group(1).strip(" .,")[:40]
     resolved = materials.resolve(written)
+    if not resolved.get("known") and not _looks_like_a_designation(written):
+        return None
     return {"text": written, "known": bool(resolved.get("known")), "family": resolved.get("family"),
             "grade": resolved.get("grade"), "standard": resolved.get("standard"),
             "source": resolved.get("source") or resolved.get("why"), "label": "given",
@@ -174,6 +191,25 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
             "stated": stated,
             "note": ("only what the brief states; a feature nobody named is absent, so it is never added to "
                      "the part by the contract itself")}
+
+
+def check_rows(verdict: dict) -> list:
+    """A verdict as the work loop's own red checks (rule 11), so a mismatch is retried, never asked back.
+
+    -> [{id, kind: "contract", name, state: "fail", given, observed, reason}]. `given` is the brief's words and
+    `observed` what the recipe has, which is exactly what `work_loop_ai`'s prompt prints for a red number.
+    """
+    rows = []
+    for m in (verdict or {}).get("mismatches") or []:
+        if not isinstance(m, dict):
+            continue
+        what = str(m.get("what") or "feature")[:40]
+        rows.append({"id": f"contract:{what}", "kind": "contract", "name": f"contract: {what}",
+                     "state": "fail", "label": "given",
+                     "given": str(m.get("brief") or "")[:160],
+                     "observed": str(m.get("recipe") or "")[:160],
+                     "reason": str(m.get("why") or "")[:300]})
+    return rows
 
 
 def _holes_of(steps: list) -> list:
@@ -293,8 +329,11 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
         if want:
             expected += int(want)
         if not (width and height):
+            # Not a mismatch: the recipe may well be right, but its outline is not a rectangle, so the corner
+            # pattern cannot be shown to be there. It is `unverified` - its own status, with its own reason -
+            # and the item stays in the list so the work loop can ask for a recipe that makes it verifiable.
             bad.append({"what": "hole pattern", "brief": pat.get("quote"),
-                        "recipe": f"{len(holes)} hole(s), outline not readable",
+                        "recipe": f"{len(holes)} hole(s), outline not readable", "unverified": True,
                         "why": ("the brief states a hole pattern at the corners, and the recipe's outline is not a "
                                 "rectangle, so the pattern cannot be shown to be there")})
             checked["pattern"] = "unverified"
@@ -358,8 +397,11 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
         return {"status": "not_stated", "mismatches": [], "checked": checked,
                 "counts": {"expected": expected, "found": total},
                 "note": "the brief names dimensions only; there is no feature to compare"}
-    status = "mismatch" if bad else ("unverified" if "unverified" in checked.values() else "ok")
+    hard = [m for m in bad if not m.get("unverified")]
+    status = ("mismatch" if hard else
+              ("unverified" if "unverified" in checked.values() else "ok"))
     return {"status": status, "mismatches": bad, "checked": checked,
             "counts": {"expected": expected, "found": total},
             "note": ("every feature the brief states is in the recipe, with the same numbers" if status == "ok" else
-                     "the recipe is not the part the brief asked for; it is not validated and not exportable")}
+                     "the recipe cannot be checked against every feature the brief states" if status == "unverified"
+                     else "the recipe is not the part the brief asked for; it is not validated and not exportable")}

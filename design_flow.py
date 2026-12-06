@@ -1449,11 +1449,13 @@ def build_variant(row: dict, basis: dict, read_out: dict, request: str, provider
     out["status_why"] = st["why"]
     out["status_not_checked"] = st["not_checked"]
     if out.get("recipe_validated") is False:
+        # Part 1 (5 Dec 2026): a mismatch is not a question for the engineer (rules 4 and 11). The work loop that
+        # runs after this build retries the recipe with the contract's own list; the row keeps the honest status
+        # (`recipe_validated: false`) and is never called done, but nothing here waits for the engineer.
         why = st["why"].get("recipe_validated") or "the recipe does not match the brief"
-        out["needs_input"] = True
-        out["job_status"] = "needs_input"
-        out["job_reason"] = why
-        _say(feed, "variants", "error", f"Variant {index + 1}: recipe mismatch", why, variant=index + 1)
+        out["recipe_mismatch"] = why
+        _say(feed, "variants", "check", f"Variant {index + 1}: recipe does not match the brief yet",
+             str(why)[:300] + " - the work loop retries it with a different recipe", variant=index + 1)
     return out
 
 
@@ -1694,8 +1696,9 @@ def job_state(result: dict) -> tuple:
     questions = result.get("questions") or []
     if result.get("stopped"):
         return "failed", str(result.get("stop_reason") or "stopped by the engineer")[:300]
-    # Part 1: a recipe that is not the brief's part stops the job at the engineer's decision, even when a preview
-    # exists. A picture is not permission to claim the model is right.
+    # Part 1 of 5 Dec 2026: a recipe that is not the brief's part is never `done` - a picture is not permission to
+    # claim the model is right - but it is not `needs_input` either. Rules 4 and 11: IDRIS does not ask, it fixes
+    # the part itself in the work loop, and a recipe that still does not match ends `not_finished`/`unverified`.
     mismatch = [v for v in rows if v.get("recipe_validated") is False]
     if mismatch:
         why = ""
@@ -1705,7 +1708,8 @@ def job_state(result: dict) -> tuple:
             why = why or "; ".join(bits[:3])
         reason = str(result.get("job_reason") or why
                      or "the recipe does not match the features the brief states")[:400]
-        return "needs_input", ("The recipe does not match the brief: " + reason)[:500]
+        return "failed", ("Not finished: the recipe does not match the brief, and the work loop has not matched it "
+                          "yet: " + reason)[:500]
     if previews >= 1:
         return "done", None
     if broken:

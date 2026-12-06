@@ -29,6 +29,7 @@ STATUS_RETRYING = "retrying"
 STATUS_DONE = "done"
 STATUS_NOT_FINISHED = "not_finished"
 STATUS_NOT_CHECKED = "not_checked"
+STATUS_UNVERIFIED = "unverified"        # the brief's features cannot be checked against this recipe, with the reason
 
 NO_KERNEL = "server kernel unavailable"
 
@@ -116,31 +117,60 @@ def ai_for(brief: str, provider=None, ask=None) -> callable:
 
 def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | None = None, density=None,
                 max_rounds: int = work_loop.MAX_ROUNDS, worker=None, ai=None, vision=None,
-                review=None, on_round=None) -> dict:
+                review=None, on_round=None, contract: dict | None = None, read_out: dict | None = None,
+                material: str | None = None) -> dict:
     """The automatic loop for one variant. -> {status, rounds, checks, history, message, steps, exportable}.
 
     `worker`, `ai` and `vision` are injectable so a test runs the whole loop with no kernel, provider or network.
+    `contract` is the brief's own feature contract (built from the reading when a caller does not pass one): it is
+    judged every round beside the measured numbers, and a mismatch is retried with a different recipe, never turned
+    into a question (Part 1 of 5 Dec 2026, rules 4 and 11).
     """
+    import brief_contract
     worker = worker or _worker()
     steps = [s for s in (steps if isinstance(steps, list) else []) if isinstance(s, dict)]
-    if worker is None or not worker.configured():
-        return {"status": STATUS_NOT_CHECKED, "rounds": 0, "max_rounds": max_rounds, "checks": None, "history": [],
-                "red": [], "changed_from_given": [], "steps": steps, "exportable": False,
-                "worker": {"state": "unavailable", "reason": NO_KERNEL},
-                "message": (f"Not checked: {NO_KERNEL}. Nothing on the server measured this variant, so it is not "
-                            "shown as done.")}
+    contract = contract if isinstance(contract, dict) and contract else brief_contract.from_brief(
+        brief, read_out if isinstance(read_out, dict) else {})
+    if material is None:
+        # The contract checks the grade the brief names against the one the recipe was written in; when no caller
+        # passes it, the brief itself is read through the same material table (never a default).
+        try:
+            import materials
+            material = (materials.from_text(brief) or {}).get("family")
+        except Exception:
+            material = None
+
+    def contract_check(round_steps) -> dict:
+        return brief_contract.compare(contract, round_steps, material=material)
+
     checks = given_checks.checks_from_brief(brief)
-    if not checks:
+    if not checks and not contract.get("stated"):
         return {"status": STATUS_NOT_CHECKED, "rounds": 0, "max_rounds": max_rounds, "checks": None, "history": [],
                 "red": [], "changed_from_given": [], "steps": steps, "exportable": False,
                 "message": ("No given number in the brief, so nothing is claimed about the sizes; the variant is "
                             "shown as it is, without a 'done'.")}
     sections = given_checks.sections_for(checks)
+    no_kernel = worker is None or not worker.configured()
+    if no_kernel and not contract.get("stated"):
+        # Nothing can be measured and the brief names no feature to compare: there is no round worth spending.
+        return {"status": STATUS_NOT_CHECKED, "rounds": 0, "max_rounds": max_rounds, "checks": None, "history": [],
+                "red": [], "changed_from_given": [], "steps": steps, "exportable": False,
+                "worker": {"state": "unavailable", "reason": NO_KERNEL},
+                "message": (f"Not checked: {NO_KERNEL}. Nothing on the server measured this variant, so it is not "
+                            "shown as done.")}
 
     current = {"steps": list(steps)}                 # the recipe in play: a rule remedy changes the last recipe built
 
     def build(round_no, remedy):
         this_round = work_loop.next_steps(current["steps"], remedy)
+        # This round's recipe is the one in play, built or not: a build the kernel refuses must not throw away the
+        # new recipe and quietly retry the old one on the next round (the loop would look like it tried, and not).
+        current["steps"] = this_round
+        if no_kernel:
+            # Part 1: no kernel is not the end of the loop. The contract is deterministic, so a mismatched recipe
+            # is rewritten and compared again; only the sizes stay unmeasured, and the report says so.
+            current["steps"] = this_round
+            return {"state": "unavailable", "error": NO_KERNEL, "steps": this_round, "round": round_no}
         try:
             wk = cad_steps.to_worker(this_round)
         except cad_steps.Unbuildable as e:
@@ -172,11 +202,13 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
                 pass
 
     report = work_loop.run(brief, build, checks=checks, vision=look, max_rounds=max_rounds,
-                           continue_url=f"/design/work-loop", on_round=each_round, re_recipe=rewrite)
+                           continue_url=f"/design/work-loop", on_round=each_round, re_recipe=rewrite,
+                           contract=contract_check)
     last_visual = (seen["last"] or {}).get("visual")
     visual_state = (last_visual or {}).get("state") if isinstance(last_visual, dict) else None
     out = {**report, "exportable": report.get("status") == STATUS_DONE,
-           "worker": {"state": "ok"}}
+           "worker": {"state": "unavailable", "reason": NO_KERNEL} if no_kernel else {"state": "ok"},
+           "brief_contract": contract}
     if visual_state and visual_state != "running":
         out["visual_check"] = last_visual
         out["message"] = (str(out.get("message") or "").rstrip()
@@ -196,6 +228,8 @@ def apply(report: dict) -> dict:
         label = "All checks pass"
     elif status == STATUS_NOT_FINISHED:
         label = f"Not finished after {rounds} round(s) - a cek is still red"
+    elif status == STATUS_UNVERIFIED:
+        label = "Unverified: " + str(r.get("message") or "the brief's features could not be checked")[:160]
     elif status == STATUS_NOT_CHECKED:
         label = "Not checked: " + str(r.get("message") or NO_KERNEL)[:160]
     else:
