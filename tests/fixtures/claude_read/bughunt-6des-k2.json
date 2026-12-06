@@ -4,14 +4,14 @@
   "recorded_at": null,
   "recorded_model": null,
   "recorded_by": null,
-  "note": "Synthetic answer: written to exercise the code that validates a read. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it with a real recording when a key is present.",
+  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
   "answer": {
     "language": "en",
     "items": [
       {
         "id": "d1",
         "kind": "dimension",
-        "quote": "Ø 2 in",
+        "quote": "2 inch",
         "value": 2,
         "unit": "in",
         "target": "shaft diameter",
@@ -20,7 +20,7 @@
       {
         "id": "d2",
         "kind": "dimension",
-        "quote": "10 in long",
+        "quote": "10 inch",
         "value": 10,
         "unit": "in",
         "target": "shaft length",
@@ -29,20 +29,11 @@
       {
         "id": "s1",
         "kind": "shape",
-        "quote": "keyway 6 mm wide and 3 mm deep",
-        "value": 6,
-        "unit": "mm",
-        "target": "keyway",
-        "note": "keyway along the full length"
-      },
-      {
-        "id": "m1",
-        "kind": "material",
-        "quote": "4140 steel",
-        "value": "4140 steel",
+        "quote": "keyway",
+        "value": "keyway",
         "unit": null,
         "target": "shaft",
-        "note": "through-hardening steel"
+        "note": "a keyway along the length"
       }
     ],
     "ignored": []

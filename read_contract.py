@@ -254,6 +254,9 @@ def conflicts_of(items: list[dict], brief_text: str) -> list[dict]:
     if not a or not b:
         return out
     small = min(a, b)
+    # The conflict quotes the brief's own span ("100x60x5"), never a rewritten "100 x 60": the reader may not edit
+    # the brief, and the report has to point at what the brief actually says.
+    span = env.group(0)
     for it in items:
         if str(it.get("kind")) not in ("feature", "dimension"):
             continue
@@ -266,7 +269,7 @@ def conflicts_of(items: list[dict], brief_text: str) -> list[dict]:
             out.append({
                 "id": f"conflict:{it.get('id')}",
                 "quote": it.get("quote"),
-                "why": (f"the brief states a Ø{d:g} hole in a {a:g} x {b:g} mm plate: the hole is wider than the "
+                "why": (f"the brief states a Ø{d:g} hole in a {span} plate: the hole is wider than the "
                         f"plate's {small:g} mm side, so both numbers cannot hold at once"),
                 "items": [it.get("id")],
                 "label": "conflict",

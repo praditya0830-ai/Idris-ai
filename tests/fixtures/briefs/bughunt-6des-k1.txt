@@ -1,3 +1,1 @@
-Mounting bracket for a sensor on a conveyor frame.
-
-The bracket is L-shaped, made from 3 mm steel sheet. The upright leg is 60 mm high and 40 mm wide, and the foot is 40 mm deep. 2 × M8 holes go through the upright leg, 20 mm from the top edge. Finish: CNC laser cut and bent.
+bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40

@@ -1,0 +1,5 @@
+Small gear drive for a test rig.
+
+An involute spur gear with module 2, 20 teeth and a 20 mm face width. A housing 120 × 80 × 60 mm in aluminium 6061-T6 holds the gear on a Ø25 mm shaft.
+
+Both parts machined on a CNC mill.

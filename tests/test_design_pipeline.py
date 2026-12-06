@@ -167,13 +167,17 @@ S1_MEASURED = {
 
 
 def test_an_item_no_check_can_measure_stops_the_loop_instead_of_burning_rounds():
-    # S1's tooth count has no kernel measurement; the job says so rather than calling the gear done.
-    s1_brief = (ROOT / "fixtures" / "briefs" / "bughunt-6des-s1.txt").read_text()
-    s1_ans = json.loads((ROOT / "fixtures" / "claude_read" / "bughunt-6des-s1.json").read_text())["answer"]
-    got = design_pipeline.run(s1_brief, ask_read=fake_read(s1_ans),
-                              ask_recipe=lambda p: a_recipe([i["id"] for i in rfc.geometric_items(
-                                      __import__("read_contract").build(s1_brief, s1_ans["items"],
-                                                                        s1_ans["ignored"]))]),
+    # A tooth count has no kernel measurement; the job says so rather than calling the gear done. The exact S1
+    # brief names no tooth count, so the case is written on its own brief.
+    gear_brief = "A gear with 20 teeth and a bore 25 mm"
+    gear_ans = {"items": [
+        {"id": "c1", "kind": "count", "quote": "20 teeth", "value": 20, "unit": None, "target": "gear teeth"},
+        {"id": "f1", "kind": "feature", "quote": "bore 25 mm", "value": 25, "unit": "mm", "target": "bore"},
+    ], "ignored": []}
+    ans = __import__("read_contract").build(gear_brief, gear_ans["items"], gear_ans["ignored"])
+    assert ans["state"] == "locked", ans.get("errors")
+    got = design_pipeline.run(gear_brief, ask_read=fake_read(gear_ans),
+                              ask_recipe=lambda p: a_recipe([i["id"] for i in rfc.geometric_items(ans)]),
                               build=FakeBuild([S1_MEASURED]),
                               material="aluminium", process="cnc")
     assert got["state"] == "not_finished"
