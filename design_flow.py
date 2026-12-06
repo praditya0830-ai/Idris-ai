@@ -1859,6 +1859,11 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
             v[k] = st[k]
         v["status_why"] = st["why"]
         v["status_not_checked"] = st["not_checked"]
+    # Part 5 (6 Dec 2026): the root's own status comes from the same module the events read, so the two can never
+    # disagree about whether anything was built or measured.
+    root_st = variant_status.root(out.get("variants") or [], questions=out.get("questions"))
+    out["one_status"] = root_st
+    out["built"] = root_st["built"]
     job_st = variant_status.job_statuses(out.get("variants") or [], questions=out.get("questions"))
     for k in ("preview_ready", "recipe_validated", "geometry_built", "geometry_measured",
               "dfm_status", "fea_status"):

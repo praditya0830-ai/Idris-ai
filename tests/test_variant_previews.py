@@ -132,7 +132,10 @@ def test_clicking_a_built_variant_never_builds_it_again():
 
     def fn(row, basis, read_out, request, index):
         calls.append(index)
-        return {**row, "built": True, "ok": True, "rung": "features"}
+        return {**row, "built": True, "ok": True, "rung": "features",
+                "kernel": {"state": "ok", "volume_mm3": 1000.0},
+                "measure": {"measured": {"bbox": [120, 80, 6]}},
+                "cad": {"feature_tree": [{"id": "f1", "type": "sketch"}]}}
 
     status, first = dj.build("build-job", {"variant": 3}, build_fn=fn, wait=True)
     assert status == 200 and first["success"] is True and calls == [3]
@@ -156,12 +159,32 @@ def test_a_build_shows_up_in_the_job_concepts_the_studio_reads():
     _job()
     status, _body = dj.build("build-job", {"variant": 1}, wait=True,
                              build_fn=lambda row, *a: {**row, "built": True, "ok": True, "rung": "features",
+                                                       "kernel": {"state": "ok", "volume_mm3": 1000.0},
+                                                       "measure": {"measured": {"bbox": [40, 40, 3]}},
                                                        "cad": {"feature_tree": [{"id": "f1", "type": "sketch"}]}})
     assert status == 200
     result = dj.status("build-job")["result"]
     assert result["concepts"][0]["built"] is True
     assert result["concepts"][0]["cad"]["feature_tree"]
     assert result["concepts"][1]["built"] is False, "the other variants are still previews"
+    dj._STORE.clear()
+
+
+def test_a_build_with_zero_feature_steps_is_not_a_built_part(monkeypatch):
+    """Part 5: "built (code), 0 feature steps" is not built, even when the recipe says `built: true`."""
+    import design_loop
+    monkeypatch.setattr(design_loop, "kernel_status", lambda: {"state": "ok"})
+    _job()
+    status, body = dj.build("build-job", {"variant": 1}, wait=True,
+                            build_fn=lambda row, *a: {**row, "built": True, "ok": True, "rung": "code",
+                                                      "kernel": {"state": "ok", "volume_mm3": 1000.0},
+                                                      "cad": {"feature_tree": []}})
+    assert status == 200
+    stored = dj._STORE["build-job"]["result"]["variants"][0]
+    assert stored["kernel_built"] is True
+    assert stored["built"] is False
+    assert stored["geometry_measured"] is False
+    assert body["status"] == "failed" or body.get("status") in ("not_checked", "not_finished")
     dj._STORE.clear()
 
 

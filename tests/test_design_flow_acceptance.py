@@ -237,7 +237,8 @@ def test_uji_02_runs_the_ladder_the_review_asks_for_a_fixture_recipe(monkeypatch
     job_id = _job_with(five["variants"], basis, read_out)
 
     def build_row(row, b, read, request, index):
-        return flow.build_variant(row, b, read, request, recipe_fn=_plate)
+        # the browser kernel supplies its measurement with the build (Part 5: a solid without one is not built)
+        return flow.build_variant(row, b, read, request, recipe_fn=_plate, measurements={"bbox": [140, 140, 20]})
 
     built = []
     for n in range(1, 6):
@@ -304,7 +305,8 @@ def test_every_variant_is_a_preview_until_it_is_built_and_none_is_a_design_witho
     job_id = _job_with(res["variants"], basis, read_out, "acc-preview-build")
 
     def build_row(row, b, read, request, index):
-        return flow.build_variant(row, b, read, request, recipe_fn=_plate)
+        # the browser kernel supplies its measurement with the build (Part 5: a solid without one is not built)
+        return flow.build_variant(row, b, read, request, recipe_fn=_plate, measurements={"bbox": [140, 140, 20]})
 
     status, first = dj.build(job_id, {"variant": 1}, build_fn=build_row, wait=True)
     assert status == 200 and first["status"] == "built", first

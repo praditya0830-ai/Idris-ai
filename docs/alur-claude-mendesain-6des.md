@@ -132,3 +132,19 @@ The failure reason always names a part and its number (`gear has no measured Ø2
 old "None of this part's variants could be built". Tests: `tests/test_assembly_contract.py` (6) and
 `cad_worker/tests/assembly.test.mjs` (4), including a Ø10 hole through a 10 mm plate, whose axis comes from the
 circle's plane normal rather than a box side that is 10 mm in all three directions.
+
+## Part 5 — `variant_status.py`, one status for the event, the root job and the UI
+
+`variant_status.apply(row)` is now the only thing that decides what a variant is: the six fields, the reasons, and
+one `built`. `built` is true only when the kernel returned a solid **and** measured a number on it; a row that says
+`built: true, 0 feature steps` keeps `kernel_built: true` and gets `built: false` with the reason. `event_fields()`
+takes an event's statuses from that same row, so an event can never contradict the root, and
+`variant_status.root(rows)` gives the job's `state`, its `built` count and its reason from the variants alone:
+`done` only when every variant was built and measured and nothing is left `not_checked`; `ai_unavailable`,
+`not_finished`, `stopped` and `not_checked` are their own honest states.
+
+`design_job._with_statuses` writes `built` and `kernel_built` through `apply`, including the early return for a
+build with no feature steps (that path used to skip the statuses entirely — the exact "built (code), 0 feature
+steps" bug). `design_flow`'s root puts `variant_status.root` in `one_status` and takes its `built` count from it.
+Tests: `tests/test_one_status.py` (6), plus the two updated acceptance tests, which now hand the build its kernel
+measurement the way the browser does.

@@ -344,7 +344,8 @@ def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=Non
     cad = got.get("cad") if isinstance(got.get("cad"), dict) else {}
     steps = [s for s in (cad.get("feature_tree") or []) if isinstance(s, dict)]
     if not steps:
-        return got
+        # Part 5: "built (code), 0 feature steps" still goes through the one status, so it cannot show as built.
+        return _with_statuses(got)
     if key is not None:
         with _LOCK:
             _BUILDS[key] = "building"
@@ -396,9 +397,11 @@ def _with_statuses(row: dict) -> dict:
     except ImportError:
         return row
     out = dict(row or {})
-    st = variant_status.statuses(out)
+    st = variant_status.apply(out)          # Part 5: one `built`, from the kernel solid and its measurements
     for k in STATUS_FIELDS:
         out[k] = st[k]
+    out["kernel_built"] = st["kernel_built"]
+    out["built"] = st["built"]
     out["status_why"] = st["why"]
     out["status_not_checked"] = st["not_checked"]
     return out
