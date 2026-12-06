@@ -107,7 +107,13 @@ def one(step: dict) -> list:
             raise Unbuildable("an extrude needs its depth")
         if op in CUT_OPS:
             # A Studio pocket is the sketch on the top plane pushed in by -depth: the worker cuts from the top face
-            # by `depth`, so the floor is where the recipe says, not where a sign happens to land.
+            # by `depth`, so the floor is where the recipe says, not where a sign happens to land. A recipe that
+            # states where the cut starts keeps that: `z: 6` is a pocket cut from z = 6 upward, which leaves a lid
+            # over it - the closed cavity Part 3a of 5 Dec 2026 is about. Forcing `top` here made every pocket open
+            # and hid that case from the DFM check.
+            z = p.get("z", p.get("at_z"))
+            if isinstance(z, (int, float)) and not isinstance(z, bool):
+                return [{"type": "push", "p": {"depth": abs(depth), "op": "cut", "z": float(z)}}]
             return [{"type": "push", "p": {"depth": abs(depth), "op": "cut", "z": "top"}}]
         if op not in ADDITIVE_OPS:
             raise Unbuildable(f"operation '{op}' not supported by the server kernel (a push adds or cuts)")

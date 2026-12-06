@@ -40,6 +40,7 @@ CHANGE_GIVEN = "change_given"
 FIX_VISUAL = "fix_visual"
 SIMPLIFY = "simplify_shape"
 RE_RECIPE = "re_recipe"          # Claude rewrites the recipe (a different way, not a different number)
+OPEN_UP = "open_the_cavity"      # a DFM verdict that a feature cannot be made at all (Part 3a, 5 Dec 2026)
 AI_TRIES = 2                     # how often a rejected recipe is asked for again before the round falls back
 
 # what each remedy does, in the words the engineer reads
@@ -52,6 +53,7 @@ REMEDY_TEXT = {
     FIX_VISUAL: "fix what the visual check found: {what}",
     SIMPLIFY: "simplify the part around {what}",
     RE_RECIPE: "a different approach: {what}",
+    OPEN_UP: "a different approach to a feature the process cannot make: {what}",
 }
 
 
@@ -106,6 +108,10 @@ def choose_remedy(round_no: int, verdict: dict, visual: dict | None = None, buil
             base = _remedy(GROW, what=first["name"], apply={"hole_d": float(first["given"])})
         elif first.get("kind") == "length":
             base = _remedy(SIMPLIFY, what=first["name"])
+        elif first.get("kind") == "dfm":
+            # No number can fix this one: the cavity is shut inside the part, so the next round has to change the
+            # way it is made (a shell, or a pocket cut in from the top), not a size.
+            base = _remedy(OPEN_UP, what=str(first.get("fit") or first.get("reason") or first.get("name"))[:200])
         else:
             base = _remedy(SIMPLIFY, what=(first or {}).get("name") or "the failing feature")
     base["round"] = round_no
@@ -128,7 +134,7 @@ def _needs_new_approach(fixed: dict, build_error, visual, ai_used: bool) -> bool
         return True
     if (fixed or {}).get("repeat_of"):
         return True
-    return (fixed or {}).get("kind") in (FIX_VISUAL, SIMPLIFY)
+    return (fixed or {}).get("kind") in (FIX_VISUAL, SIMPLIFY, OPEN_UP)
 
 
 def _ask_recipe(re_recipe, brief, verdict, history, measured, build_error, visual, tried, tries) -> tuple:

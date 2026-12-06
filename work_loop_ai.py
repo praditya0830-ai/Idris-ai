@@ -39,6 +39,8 @@ SYSTEM = (
     '  {"id": "dress", "type": "edge", "p": {"mode": "fillet", "r": 2}}\n'
     "Order matters: one or more sketches, then their push/revolve, then the holes, then the dress-up. A hole is cut\n"
     "through the body in the sketch plane; a revolve turns the profile around its axis. Units are millimetres.\n"
+    "For an enclosure made by machining, an internal pocket means a cavity open from one face (a shell, or a pocket\n"
+    "cut in from the top). A pocket closed inside the body has no tool access, so the DFM check refuses it.\n"
     "\n"
     'Answer with ONE JSON object and nothing else: {"approach": "one sentence naming the different way you are '
     'using", "steps": [ ...the complete recipe... ]}. Use a different approach than any listed in "tried": change '

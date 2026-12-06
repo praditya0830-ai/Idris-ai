@@ -12,6 +12,7 @@ import opencascade from "replicad-opencascadejs";
 import { build, STEP_TYPES } from "./builder.mjs";
 import { measurePart, clash } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
+import { dfmChecks, MACHINED_PROCESSES, POWDER_BED_PROCESSES, CAST_PROCESSES, POWDER_ESCAPE_MIN_MM } from "./dfm.mjs";
 
 const require = createRequire(import.meta.url);
 const PORT = Number(process.env.PORT || 8080);
@@ -83,7 +84,16 @@ export function runRecipe(data) {
     }
   }
   const mesh = measured.mesh;
-  return { built, mesh, measured: { ...measured, mesh: undefined }, probes, ms: Date.now() - t0 };
+  // The manufacturability rules that need the solid itself (a closed cavity is the first) run on the shape the
+  // kernel just built, never on the recipe: the recipe looks the same whether a pocket left a lid on it or not.
+  // Asked for with `dfm: {process}`; a build that does not ask pays nothing for it.
+  const dfm = data.dfm && data.dfm !== false
+    ? { ...dfmChecks(built.body, {
+      process: data.dfm.process, cell_mm: data.dfm.cell_mm,
+      powder_escape_min_mm: data.dfm.powder_escape_min_mm,
+    }), asked: true }
+    : null;
+  return { built, mesh, measured: { ...measured, mesh: undefined }, probes, dfm, ms: Date.now() - t0 };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -117,6 +127,19 @@ const server = http.createServer(async (req, res) => {
             revolve: "a closed profile revolved about an axis (a nozzle's own profile)",
             unsupported: "an operation outside `steps` answers \"operation X not supported by the server kernel\"",
           },
+          // Part 3a (5 Dec 2026): the rules that need the built solid, not the recipe.
+          dfm: {
+            ask: "send `dfm: {process}` with /build or /measure to have the built solid judged; without it no DFM "
+              + "rule runs and nothing is claimed",
+            checks: {
+              closed_internal_cavity: {
+                no_tool_access: MACHINED_PROCESSES.concat(CAST_PROCESSES),
+                powder_bed: POWDER_BED_PROCESSES,
+                powder_escape_min_mm: POWDER_ESCAPE_MIN_MM,
+                reads: "the built mesh: an empty region no path from the outside reaches is a closed cavity",
+              },
+            },
+          },
         },
         measure: {
           sections: ["diameter", "outer_diameter", "inner_diameter", "wall", "at_center"],
@@ -143,7 +166,7 @@ const server = http.createServer(async (req, res) => {
         ok: true, commit: COMMIT,
         volume: out.measured.volume, area: out.measured.area, bounds: out.measured.bounds,
         mass_g: out.measured.mass_g, sections: out.measured.sections, holes: out.measured.holes,
-        probes: out.probes, source: out.measured.source, png, ms: out.ms,
+        probes: out.probes, dfm: out.dfm, source: out.measured.source, png, ms: out.ms,
       });
     }
     if (url.pathname === "/render") {

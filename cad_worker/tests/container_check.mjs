@@ -36,7 +36,8 @@ for (const r of recipes) {
   const t0 = Date.now();
   const res = await fetch(base + "/build", {
     method: "POST", headers,
-    body: JSON.stringify({ steps: r.steps, measure: { sections: r.sections }, render: ["iso"] }),
+    body: JSON.stringify({ steps: r.steps, measure: { sections: r.sections }, render: ["iso"],
+      dfm: r.dfm ? r.dfm.ask : undefined }),
   });
   const body = await res.json();
   if (res.status !== 200) { fail(`${r.name}: HTTP ${res.status} ${body.error}`); continue; }
@@ -47,6 +48,13 @@ for (const r of recipes) {
   if (r.wall != null && (!sec.wall || Math.abs(sec.wall.value - r.wall) > 0.5)) fail(`${r.name}: wall ${JSON.stringify(sec.wall)}, expected ${r.wall}`);
   if (r.inner_diameter != null && Math.abs(sec.inner_diameter.value - r.inner_diameter) > 0.5) fail(`${r.name}: inner ${sec.inner_diameter.value}, expected ${r.inner_diameter}`);
   if (r.holes != null && (body.holes || []).length !== r.holes) fail(`${r.name}: ${(body.holes || []).length} holes, expected ${r.holes}`);
+  // Part 3a: the container judges the built solid, not the recipe (a closed cavity is the first rule).
+  if (r.dfm) {
+    const c = ((body.dfm || {}).checks || [])[0];
+    if (!c) fail(`${r.name}: no dfm verdict came back`);
+    else if (c.status !== r.dfm.expect) fail(`${r.name}: dfm ${c.status}, expected ${r.dfm.expect} (${c.message})`);
+    else console.log(`ok ${r.name}: dfm ${c.status} - ${String(c.message).slice(0, 90)}`);
+  }
   // A diameter at a named height: a nozzle's throat and exit, the rounded outline of a filleted plate.
   for (const c of r.section_checks || []) {
     const got = (body.sections || {})[c.section];
