@@ -81,6 +81,14 @@ _BOLT_CIRCLE_EN = re.compile(r"(?:(\d+)\s*[x×]\s*)?(M\s*\d+(?:[.,]\d+)?)(?:\s+[
 _BOLT_CIRCLE_ID = re.compile(r"(?:(\d+)\s+)?(?:lubang|holes?)\s+(M\s*\d+(?:[.,]\d+)?)\s+"
                              r"(?:pada|di|on)\s+(?:lingkaran|circle)\s*(?:Ø\s*)?(\d+(?:[.,]\d+)?)\s*mm",
                              re.I)
+# Part 3b of 5 Dec 2026: the flange. "flange 110 mm x 8 mm", "inlet flange Ø110 mm, 8 mm thick" and
+# "flens Ø110 tebal 8" all state the same two numbers, and before this the contract dropped them: the nozzle
+# contract came back with `flanges: []` while the brief sized one, so nothing compared the flange with the recipe.
+_FLANGE_WORD = re.compile(r"\b(?:flanges?|flens)\b", re.I)
+_FLANGE_D = re.compile(r"(?:Ø|⌀|ø|\bdiameter\s*|\bOD\s*)\s*(\d+(?:[.,]\d+)?)", re.I)
+_FLANGE_X = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:mm)?\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*mm", re.I)
+_FLANGE_THICK = re.compile(r"(\d+(?:[.,]\d+)?)\s*mm\s*(?:thick|tebal)\b|\b(?:thick|tebal)\s*(\d+(?:[.,]\d+)?)\s*mm",
+                           re.I)
 
 
 def _num(tok) -> float | None:
@@ -172,6 +180,44 @@ def _place_from_edges(entry: dict, seg: str, start: int, dims: list) -> None:
     entry["assumed_why"] = (f"the brief measures {a:g} mm from the {side} edge"
                             + (f" and {b:g} mm from the other datum" if b is not None else "")
                             + f"; {why_envelope}")
+
+
+def _flange_rows(text: str) -> list[dict]:
+    """The flanges a brief sizes -> [{d_mm, t_mm, quote}], with the quote copied from the brief.
+
+    Only a flange with **both** numbers becomes a row: a brief that says "a flange" and nothing else states no size,
+    and a size nobody stated is never invented (rule 3). The diameter is written with a Ø/OD in front, or as
+    "flange 110 x 8 mm"; the thickness as "8 mm thick", "tebal 8", or the second number of the pair.
+    """
+    rows = []
+    for seg in _SENTENCE.split(str(text or "")):
+        for m in _FLANGE_WORD.finditer(seg):
+            tail = seg[m.start():]
+            pair = _FLANGE_X.search(tail)
+            thick = _FLANGE_THICK.search(tail)
+            dia = _FLANGE_D.search(tail)
+            if pair:
+                d, t = _num(pair.group(1)), _num(pair.group(2))
+                end = pair.end()
+            else:
+                d = _num(dia.group(1)) if dia else None
+                t = _num((thick.group(1) or thick.group(2))) if thick else None
+                end = max(dia.end() if dia else 0, thick.end() if thick else 0)
+            if not d or not t:
+                continue
+            quote = tail[:end].strip(" .,;")[:160]
+            rows.append({"d_mm": float(d), "t_mm": float(t), "quote": quote, "label": "given"})
+    return rows
+
+
+def flange_sections(contract: dict) -> dict:
+    """The heights the worker has to measure for the flanges: the middle of each flange's own thickness."""
+    out = {}
+    for fl in (contract or {}).get("flanges") or []:
+        t = _num(fl.get("t_mm"))
+        if t:
+            out[f"z={round(t / 2.0, 3):g}"] = {"z": t / 2.0, "axis": "z"}
+    return out
 
 
 def material_of(text: str) -> dict | None:
@@ -315,9 +361,10 @@ def from_brief(text: str, read_out: dict | None = None) -> dict:
         fillets.append({"r_mm": r, "edges": "vertical" if re.search(r"vertical", seg, re.I) else None,
                         "quote": (clause[0] if clause else seg).strip()[:160]})
     mat = material_of(text)
-    stated = bool(mat or dims or holes or patterns or pockets or fillets or bolt_patterns)
+    flanges = _flange_rows(text)
+    stated = bool(mat or dims or holes or patterns or pockets or fillets or bolt_patterns or flanges)
     return {"text": text[:2000], "material": mat, "dimensions": dims, "holes": holes,
-            "patterns": patterns, "bolt_patterns": bolt_patterns, "flanges": [], "pockets": pockets,
+            "patterns": patterns, "bolt_patterns": bolt_patterns, "flanges": flanges, "pockets": pockets,
             "fillets": fillets,
             "stated": stated,
             "note": ("only what the brief states; a feature nobody named is absent, so it is never added to "
@@ -430,6 +477,7 @@ def from_read(read_out: dict | None) -> dict:
                 "holes": [{**h, "source": _FALLBACK_LABEL} for h in base.get("holes") or []],
                 "patterns": [{**p, "source": _FALLBACK_LABEL} for p in base.get("patterns") or []],
                 "bolt_patterns": [{**b, "source": _FALLBACK_LABEL} for b in base.get("bolt_patterns") or []],
+                "flanges": [{**fl, "source": _FALLBACK_LABEL} for fl in base.get("flanges") or []],
                 "fillets": [{**f, "source": _FALLBACK_LABEL} for f in base.get("fillets") or []],
                 "dropped_features": rows["dropped"], "feature_source": "fallback rules"}
 
@@ -459,8 +507,16 @@ def from_read(read_out: dict | None) -> dict:
     for f in base.get("fillets") or []:
         if not _num(f.get("r_mm")) or not any(_num(x.get("r_mm")) == _num(f.get("r_mm")) for x in fillets):
             fillets.append({**f, "source": _FALLBACK_LABEL})
+    # A flange the reader names and the rules also read is one flange; one only the rules find is kept as the
+    # fallback row, so a reading that forgot the flange cannot quietly shrink the part (Part 3b).
+    flanges = list(rows["flanges"])
+    for fl in base.get("flanges") or []:
+        same = any(abs((_num(x.get("d_mm")) or -1) - (_num(fl.get("d_mm")) or -2)) <= 0.05
+                   and abs((_num(x.get("t_mm")) or -1) - (_num(fl.get("t_mm")) or -2)) <= 0.05 for x in flanges)
+        if not same:
+            flanges.append({**fl, "source": _FALLBACK_LABEL})
     contract = {**base, "holes": holes, "patterns": patterns,
-                "bolt_patterns": bolts, "flanges": rows["flanges"],
+                "bolt_patterns": bolts, "flanges": flanges,
                 "pockets": max(int(base.get("pockets") or 0), int(rows["pockets"] or 0)),
                 "fillets": fillets, "dropped_features": rows["dropped"],
                 "feature_source": "the reader's features, checked against the brief and cross-checked by the rules"}
@@ -535,6 +591,51 @@ def _outline(steps: list) -> tuple:
     return None
 
 
+def _flange_disc(steps: list, d: float, t: float) -> dict | None:
+    """The steps that make a Ød disc t thick: a circle sketch and the push that gives it its thickness.
+
+    The flange is not checked by "the number 110 is somewhere in the recipe" - a nozzle's exit diameter can be 110
+    by accident. It is checked by the pair: a circular sketch of Ø110 followed by an extrude of 8 mm, which is what
+    makes a flange (Part 3b). When the worker measured a section at the flange's own height, that measurement is
+    the judge and this structural reading is only the fallback.
+    """
+    prev = None
+    for s in steps or []:
+        if not isinstance(s, dict):
+            continue
+        kind = str(s.get("type") or s.get("op") or "")
+        p = s.get("p") if isinstance(s.get("p"), dict) else s
+        if kind == "sketch":
+            prof = str(p.get("prof") or p.get("shape") or "").lower()
+            dd = _num(p.get("D") if p.get("D") is not None else p.get("d"))
+            prev = dd if prof in ("circle", "disc") else None
+        elif kind in ("push", "extrude") and prev is not None:
+            depth = _num(p.get("dist") if p.get("dist") is not None else
+                         (p.get("depth") if p.get("depth") is not None else p.get("d")))
+            if depth is not None and abs(prev - d) <= 0.05 and abs(abs(depth) - t) <= 0.05:
+                return {"disc_mm": prev, "thickness_mm": abs(depth), "step": s.get("id")}
+            prev = None
+        else:
+            prev = None
+    return None
+
+
+def _flange_measured(measured: dict | None, t: float) -> float | None:
+    """The outer diameter the worker measured at the middle of a flange of thickness t, if it measured one."""
+    for s in ((measured or {}).get("sections") or {}).values():
+        if not isinstance(s, dict) or s.get("state") != "measured":
+            continue
+        try:
+            if abs(float(s.get("at")) - t / 2.0) > 0.51:
+                continue
+        except (TypeError, ValueError):
+            continue
+        obs = s.get("outer_diameter")
+        if isinstance(obs, dict) and obs.get("value") is not None:
+            return float(obs["value"])
+    return None
+
+
 def _all_numbers(steps: list) -> list:
     """Every number a recipe's steps carry, whatever key they use: a flange's D and its 8 mm are both here."""
     out = []
@@ -571,7 +672,7 @@ def _at_corner(hole: dict, width: float, height: float, u: float = 0.0, v: float
 
 
 def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
-            material: str | None = None) -> dict:
+            material: str | None = None, measured: dict | None = None) -> dict:
     """Compare the brief's contract with a recipe. -> {status, mismatches, checked, counts, note}.
 
     `status` is `ok` only when every stated feature is found with the same numbers; `mismatch` when the recipe is
@@ -691,19 +792,38 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
                 continue
         checked["bolt_pattern"] = "ok"
 
-    # A flange the brief sizes ("flange Ø110 x 8 mm"): both numbers have to be somewhere in the recipe.
+    # A flange the brief sizes ("flange Ø110 x 8 mm"): the recipe has to make that disc, and the kernel's own
+    # section at the flange's height is the judge when one was measured (Part 3b).
+    flange_evidence = []
     for fl in contract.get("flanges") or []:
-        sizes = _all_numbers(steps)
-        missing = [v for v in (_num(fl.get("d_mm")), _num(fl.get("t_mm")))
-                   if v is not None and not any(abs(s - v) <= 0.01 for s in sizes)]
-        if missing:
-            bad.append({"what": "flange", "brief": fl.get("quote"),
-                        "recipe": ", ".join(f"{v:g}" for v in sorted(set(sizes))[:10]) or "no size",
-                        "why": ("the brief sizes this flange; the recipe does not carry "
-                                + ", ".join(f"{v:g} mm" for v in missing))})
-            checked["flange"] = "mismatch"
-        else:
+        d, t = _num(fl.get("d_mm")), _num(fl.get("t_mm"))
+        if not d or not t:
+            continue
+        disc = _flange_disc(steps, d, t)
+        measured_d = _flange_measured(measured, t)
+        if measured_d is not None:
+            if abs(measured_d - d) > 1.0:
+                bad.append({"what": "flange", "brief": fl.get("quote"),
+                            "recipe": f"Ø{measured_d:g} at z={t / 2:g}",
+                            "why": (f"the brief sizes a Ø{d:g} x {t:g} mm flange; the kernel measured Ø{measured_d:g} "
+                                    f"at the middle of the flange")})
+                checked["flange"] = "mismatch"
+                continue
+            flange_evidence.append({"brief": f"Ø{d:g} x {t:g}", "measured_at_z": t / 2.0,
+                                    "measured_d_mm": round(measured_d, 3),
+                                    "source": "kernel section at the middle of the flange"})
             checked["flange"] = "ok"
+            continue
+        if disc is None:
+            bad.append({"what": "flange", "brief": fl.get("quote"),
+                        "recipe": "no circular sketch + extrude of that size",
+                        "why": (f"the brief sizes a Ø{d:g} x {t:g} mm flange; the recipe has no Ø{d:g} disc {t:g} mm "
+                                "thick, and no section was measured at its height to show one")})
+            checked["flange"] = "mismatch"
+            continue
+        flange_evidence.append({"brief": f"Ø{d:g} x {t:g}", **{k: v for k, v in disc.items()},
+                                "source": "the recipe's circular sketch and its extrude (no section measured)"})
+        checked["flange"] = "ok"
 
     total = len(holes)
     # The bolt circle is counted by its own check above; adding it here as well would count those holes twice.
@@ -756,7 +876,7 @@ def compare(contract: dict, steps: list | None = None, cad: dict | None = None,
     status = ("mismatch" if hard else
               ("unverified" if "unverified" in checked.values() else "ok"))
     return {"status": status, "mismatches": bad, "checked": checked,
-            "counts": {"expected": expected, "found": total},
+            "counts": {"expected": expected, "found": total}, "flanges": flange_evidence,
             "note": ("every feature the brief states is in the recipe, with the same numbers" if status == "ok" else
                      "the recipe cannot be checked against every feature the brief states" if status == "unverified"
                      else "the recipe is not the part the brief asked for; it is not validated and not exportable")}

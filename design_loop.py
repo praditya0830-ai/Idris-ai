@@ -164,8 +164,10 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
         except Exception:
             material = None
 
+    seen_measured = {"last": None}       # what the kernel measured this round, for the flange's own section
+
     def contract_check(round_steps) -> dict:
-        return brief_contract.compare(contract, round_steps, material=material)
+        return brief_contract.compare(contract, round_steps, material=material, measured=seen_measured["last"])
 
     checks = given_checks.checks_from_brief(brief)
     if not checks and not contract.get("stated"):
@@ -174,6 +176,9 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
                 "message": ("No given number in the brief, so nothing is claimed about the sizes; the variant is "
                             "shown as it is, without a 'done'.")}
     sections = given_checks.sections_for(checks)
+    # Part 3b (5 Dec 2026): a flange the brief sizes is measured where it is - the middle of its own thickness - so
+    # the comparison is the kernel's section, not a number that happens to appear in the recipe.
+    sections.update(brief_contract.flange_sections(contract))
     no_kernel = worker is None or not worker.configured()
     if no_kernel and not contract.get("stated"):
         # Nothing can be measured and the brief names no feature to compare: there is no round worth spending.
@@ -208,6 +213,7 @@ def run_variant(*, brief: str, steps, provider=None, feed=None, variant: int | N
         got = got if isinstance(got, dict) else {"state": "failed", "error": "the worker answered with no report"}
         if (got.get("state") or "failed") == "ok":
             got = _section_at_mid_height(worker, wk["steps"], got, checks, density, dfm=dfm_ask)
+            seen_measured["last"] = got
         if (got.get("state") or "failed") == "ok":
             current["steps"] = this_round            # the next round builds on what the kernel actually built
         return {"state": got.get("state") or "failed", "error": got.get("error") or got.get("reason"),
