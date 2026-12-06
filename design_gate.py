@@ -91,6 +91,30 @@ def _stages(out: dict) -> list[dict]:
     return rows
 
 
+def _variant_from(v: dict, contract: dict, brief: str) -> dict:
+    """One row per design of a five-preview run: its own recipe, measurement, judgement and preview."""
+    row = _variant({"contract": contract, "result": v.get("result"), "recipe": v.get("recipe"),
+                    "measured": v.get("measured"), "code_path": False}, brief)
+    row["variant"] = v.get("variant")
+    if v.get("preview"):
+        row["preview"] = v["preview"]
+    if v.get("error"):
+        row["error"] = v["error"]
+    return row
+
+
+def _from_variants(vout: dict, brief: str) -> dict:
+    """The five-preview run, in the shape the rest of the door reads (the selected design is the one judged)."""
+    rows = vout.get("variants") or []
+    chosen = next((v for v in rows if v.get("variant") == vout.get("selected")), None) or \
+        next((v for v in rows if v.get("measured")), {})
+    return {"state": vout.get("state"), "contract": vout.get("contract"), "recipe": chosen.get("recipe"),
+            "measured": chosen.get("measured"), "result": chosen.get("result"),
+            "views": (chosen.get("measured") or {}).get("png") and {"state": "ok"} or None,
+            "feed": vout.get("feed") or [], "rounds": 1 if chosen.get("result") else 0,
+            "error": vout.get("error"), "variants": rows, "selected": vout.get("selected")}
+
+
 def _variant(out: dict, brief: str) -> dict:
     """One row in the shape the card reads: the recipe, the measurement, the contract and its check."""
     contract = out.get("contract") or {}
@@ -128,6 +152,9 @@ def _answer(out: dict, brief: str = "") -> str:
     if state == "ai_unavailable":
         return ("Claude isn't configured on the server, so no design was made. The brief is kept as it was written; "
                 "nothing is designed from regexes.")
+    if state == "ai_budget_reached":
+        return ("Today's AI budget is spent, so no design was made: " + str(out.get("error") or "") +
+                ". The brief is kept as it was written; nothing is designed from regexes.")
     if state == "read_failed":
         return f"Claude's reading did not produce a valid contract: {out.get('error')}"
     if state == "conflict":
@@ -166,6 +193,9 @@ def _answer_id(out: dict) -> str:
     if state == "ai_unavailable":
         return ("Claude belum terpasang di server, jadi tidak ada desain yang dibuat. Brief-nya disimpan apa adanya; "
                 "IDRIS tidak mendesain dari pola teks.")
+    if state == "ai_budget_reached":
+        return ("Anggaran AI hari ini sudah habis, jadi tidak ada desain yang dibuat: " +
+                str(out.get("error") or "") + ". Brief-nya disimpan apa adanya; IDRIS tidak mendesain dari pola teks.")
     if state == "read_failed":
         return f"Pembacaan Claude tidak menghasilkan kontrak yang sah: {out.get('error')}"
     if state == "conflict":
@@ -195,7 +225,7 @@ def _answer_id(out: dict) -> str:
 
 def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=None, material=None,
             process=None, rounds: int = design_pipeline.MAX_ROUNDS, feed: list | None = None,
-            on_event=None) -> dict:
+            on_event=None, previews: int = 1) -> dict:
     """One brief through the one door -> the result shape `design_job` and the Studio poll.
 
     No `cad_fn`, no template, no rules: the engine and the judge are the pipeline. `ask_read`, `ask_recipe` and
@@ -209,8 +239,15 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                 "brief": str(brief or ""), "events": [], "stages": [], "variants": [], "concepts": [],
                 "contract": None, "answer": "That is a question, not a design brief. The chat answers it; no "
                                             "design job was started.", "elapsed_s": 0.0}
-    out = design_pipeline.run(str(brief or ""), provider=provider, ask_read=ask_read, ask_recipe=ask_recipe,
-                              build=build, material=material, process=process, rounds=rounds, feed=feed)
+    if int(previews) > 1:
+        # Rule 10: the engineer chooses from pictures, so the door asks for that many designs, builds each one and
+        # shows each one's own preview; the selected design is still the only one whose measurement decides `done`.
+        out = _from_variants(design_pipeline.run_variants(
+            str(brief or ""), count=int(previews), provider=provider, ask_read=ask_read,
+            ask_recipe=ask_recipe, build=build, material=material, process=process, feed=feed), brief)
+    else:
+        out = design_pipeline.run(str(brief or ""), provider=provider, ask_read=ask_read, ask_recipe=ask_recipe,
+                                  build=build, material=material, process=process, rounds=rounds, feed=feed)
     state = str(out.get("state") or "")
     rows = _stages(out)
     events = []
@@ -225,8 +262,11 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         if r["state"] != "not_run":
             events.append(_event(r["stage"], "pass" if r["state"] == "done" else "fail",
                                  str(r.get("why") or f"stage {r['stage']} {r['state']}")))
-    variant = _variant(out, brief) if (out.get("recipe") or out.get("measured")) else None
-    variants = [variant] if variant else []
+    if out.get("variants"):
+        variants = [_variant_from(v, out.get("contract") or {}, brief) for v in out["variants"]]
+    else:
+        variant = _variant(out, brief) if (out.get("recipe") or out.get("measured")) else None
+        variants = [variant] if variant else []
     if state == "needs_feature" and out.get("needs_feature"):
         events.append(_event("variants", "not_checked", "needs feature: " + str(out["needs_feature"])))
     done = bool((out.get("result") or {}).get("done"))
@@ -244,7 +284,7 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         "checks": (out.get("result") or {}).get("items") or [],
         "not_checked": [r.get("id") for r in (out.get("result") or {}).get("unchecked") or []],
         "label": "Validated" if done else "Not validated",
-        "built": 1 if variant else 0, "one_status": root,
+        "built": sum(1 for v in variants if v.get("built")), "one_status": root,
         "job_status": "done" if done else ("needs_input" if state == "conflict" else "failed"),
         "job_reason": None if done else out.get("error"),
         "elapsed_s": round(time.time() - t0, 1),

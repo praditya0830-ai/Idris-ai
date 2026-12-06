@@ -45,6 +45,15 @@ def default_capabilities() -> list[str]:
     return list(rfc.DEFAULT_CAPABILITIES)
 
 
+def _ai_budget_spent():
+    """The daily AI budget's refusal, or None. A budget that cannot be read is not spent."""
+    try:
+        import ai_budget
+        return ai_budget.gate()
+    except Exception:
+        return None
+
+
 def _images(payload: dict) -> list:
     return [{"mime": "image/png", "data": b64} for b64 in (payload.get("views") or {}).values() if b64]
 
@@ -120,6 +129,14 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
     caps = list(capabilities or default_capabilities())
     feed = feed if isinstance(feed, list) else []
 
+    # The daily AI budget is checked before anything is asked: a spent budget is `ai_budget_reached`, which is not
+    # the same answer as "Claude is not configured", and it is never a reason to design from a regex.
+    spent = _ai_budget_spent() if (ask_read is None and provider is None) else None
+    if spent:
+        _say(feed, stage="read", state="ai_budget_reached", error=spent)
+        return {"state": "ai_budget_reached", "contract": None, "error": spent, "rounds": 0, "feed": feed,
+                "result": None, "measured": None, "views": None}
+
     read = read_contract.read(brief_text, provider=provider, ask=ask_read)
     _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"),
          error=read.get("error"))
@@ -183,6 +200,16 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             recipe = ask_recipe(payload) if ask_recipe else None
             verdict = rfc.validate(recipe or {}, contract, caps)
             if verdict["state"] == "unsupported":
+                need = sorted({str(r.get("type")) for r in verdict.get("unsupported") or [] if r.get("type")})
+                if ask_code is None:
+                    # No code writer is configured, so this part cannot be made at all: say which feature is missing
+                    # instead of trying the same impossible recipe for twelve rounds.
+                    _say(feed, stage="round", round=round_no, state="needs_feature", features=need)
+                    return {"state": "needs_feature", "contract": contract, "rounds": round_no, "feed": feed,
+                            "result": None, "measured": measured, "views": None, "recipe": None,
+                            "needs_feature": ", ".join(need) or "an operation outside the feature tree",
+                            "error": "the feature tree has no operation for this part and no code writer is "
+                                     "configured: " + (", ".join(need) or "unknown operation")}
                 used_code, code_reason = True, verdict.get("why")
                 _say(feed, stage="round", round=round_no, state="unsupported", why=code_reason)
                 continue
@@ -236,6 +263,84 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             if 'recipe' in locals() else None, "code_path": used_code, "code_reason": code_reason,
             "error": f"{rounds} rounds done and these items are still red: {', '.join(map(str, remaining))}",
             "remaining": remaining}
+
+
+def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=None, ask_recipe=None,
+                 build=None, capabilities=None, process=None, material=None, feed=None) -> dict:
+    """Rule 10's previews on the new path: `count` different designs of one brief, each built, previewed and judged.
+
+    The read happens once, so every design answers the same locked contract. A repeated recipe is refused, each
+    design is built and measured by the worker, and the first one whose every contract item passes is the selected
+    design. The others are still returned with their own measurement and preview, because the engineer chooses from
+    pictures; none of them is called done unless its own measurement says so.
+    """
+    build = build or default_build
+    caps = list(capabilities or default_capabilities())
+    feed = feed if isinstance(feed, list) else []
+    spent = _ai_budget_spent() if (ask_read is None and provider is None) else None
+    if spent:
+        _say(feed, stage="read", state="ai_budget_reached", error=spent)
+        return {"state": "ai_budget_reached", "contract": None, "error": spent, "variants": [], "feed": feed}
+    read = read_contract.read(brief_text, provider=provider, ask=ask_read)
+    _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"), error=read.get("error"))
+    if read.get("state") != "locked":
+        return {"state": "ai_unavailable" if read.get("state") == "ai_unavailable" else "read_failed",
+                "contract": read.get("contract"), "error": read.get("error"), "variants": [], "feed": feed}
+    contract = read["contract"]
+    if contract.get("conflicts"):
+        _say(feed, stage="conflict", conflicts=contract["conflicts"])
+        return {"state": "conflict", "contract": contract, "variants": [], "feed": feed,
+                "conflicts": contract["conflicts"],
+                "error": "the brief states two numbers that cannot both hold; no build can make them both true"}
+
+    rows, tried, selected = [], set(), None
+    for i in range(1, max(1, int(count)) + 1):
+        payload = {"round": 1, "variant": i, "contract": contract, "capabilities": caps, "measured": None,
+                   "feedback": (None if i == 1 else
+                                f"This is design {i} of {count}: a different approach from the earlier ones."),
+                   "tried": sorted(tried), "views": {}}
+        recipe = ask_recipe(payload) if ask_recipe else None
+        verdict = rfc.validate(recipe or {}, contract, caps)
+        if verdict["state"] != "ok":
+            _say(feed, stage="variant", variant=i, state="rejected", why=verdict.get("why"))
+            rows.append({"variant": i, "recipe": recipe, "state": "rejected", "measured": None, "result": None,
+                         "error": verdict.get("why"),
+                         "preview": {"state": "unavailable",
+                                     "reason": "the recipe was rejected before a build"}})
+            continue
+        h = _hash(recipe.get("steps"))
+        if h in tried:
+            _say(feed, stage="variant", variant=i, state="rejected", why="the same recipe again")
+            rows.append({"variant": i, "recipe": recipe, "state": "rejected", "measured": None, "result": None,
+                         "error": "the same recipe again",
+                         "preview": {"state": "unavailable", "reason": "the same recipe again"}})
+            continue
+        tried.add(h)
+        try:
+            measured = build(recipe["steps"], {}, list(VIEWS))
+        except Exception as e:
+            _say(feed, stage="variant", variant=i, state="build_failed", error=str(e)[:300])
+            rows.append({"variant": i, "recipe": recipe, "state": "build_failed", "measured": None, "result": None,
+                         "error": str(e)[:300],
+                         "preview": {"state": "unavailable", "reason": "the kernel refused the recipe"}})
+            continue
+        recipe = {**recipe, "material": recipe.get("material") or material,
+                  "process": recipe.get("process") or process}
+        result = contract_check.check(contract, measured or {}, recipe)
+        png = (measured or {}).get("png") or {}
+        rows.append({"variant": i, "recipe": recipe, "state": "done" if result.get("done") else "not_finished",
+                     "measured": measured, "result": result,
+                     "preview": {"state": "ok" if png.get("iso") else "unavailable",
+                                 "reason": None if png.get("iso") else "the worker supplied no view"}})
+        _say(feed, stage="variant", variant=i, state=rows[-1]["state"], done=result.get("done"),
+             failed=[r.get("id") for r in result.get("failed") or []])
+        if result.get("done") and selected is None:
+            selected = i
+    built = [v for v in rows if v.get("measured")]
+    state = "done" if selected is not None else ("not_finished" if built else "read_failed")
+    return {"state": state, "contract": contract, "variants": rows, "selected": selected, "count": len(rows),
+            "feed": feed,
+            "error": None if selected is not None else f"none of the {len(rows)} designs passed every contract item"}
 
 
 def default_assembly_check(parts: list[dict]) -> dict:
