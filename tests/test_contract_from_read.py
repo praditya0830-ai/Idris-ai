@@ -60,8 +60,9 @@ def test_a_plain_nozzle_brief_gives_its_bolt_circle_and_flange():
     contract = brief_contract.from_read(read_out)
     assert len(contract["bolt_patterns"]) == 1
     bp = contract["bolt_patterns"][0]
-    assert bp["count"] == 8 and bp["d_mm"] == 6 and bp["pcd_mm"] == 95, bp
-    assert bp["source"] == "read by claude" and bp["label"] == "given"
+    assert bp["count"] == 8 and bp["d_mm"] == 6.6 and bp["pcd_mm"] == 95, bp
+    # The reader named the bolt (M6); the diameter is IDRIS's reading of the hole that bolt needs, and says so.
+    assert bp["source"] == "read by claude" and bp["label"] == "assumed" and bp["bolt"] == "M6"
     assert bp["quote"] in NOZZLE
     assert len(contract["flanges"]) == 1
     fl = contract["flanges"][0]
@@ -75,22 +76,23 @@ def test_an_indonesian_brief_gives_the_same_kind_of_contract():
     contract = brief_contract.from_read(read_out)
     assert len(contract["patterns"]) == 1
     pat = contract["patterns"][0]
-    assert pat["kind"] == "corner" and pat["count"] == 4 and pat["d_mm"] == 8, pat
+    assert pat["kind"] == "corner" and pat["count"] == 4 and pat["d_mm"] == 9.0, pat
     assert pat["quote"] == "empat lubang M8 di sudut"
     assert contract["pockets"] == 0, "a corner pattern is not a pocket"
     # and the deterministic comparison accepts a recipe that has those four corner holes
     steps = feature_recipe.plate_steps({"length_mm": 100, "width_mm": 60, "thickness_mm": 6},
-                                       [{"d_mm": 8, "x_mm": -45, "y_mm": -27},
-                                        {"d_mm": 8, "x_mm": 45, "y_mm": -27},
-                                        {"d_mm": 8, "x_mm": -45, "y_mm": 27},
-                                        {"d_mm": 8, "x_mm": 45, "y_mm": 27}])
+                                       [{"d_mm": 9.0, "x_mm": -45, "y_mm": -27},
+                                        {"d_mm": 9.0, "x_mm": 45, "y_mm": -27},
+                                        {"d_mm": 9.0, "x_mm": -45, "y_mm": 27},
+                                        {"d_mm": 9.0, "x_mm": 45, "y_mm": 27}])
     verdict = brief_contract.compare(contract, steps, material="aluminium")
     assert verdict["status"] == "ok", verdict["mismatches"]
 
 
 def test_a_count_written_before_a_size_word_still_counts():
     """"four M6 mounting holes" has a size word between the count and the noun: both the reader's row and the
-    fallback rule kept the count, and the contract holds one pattern with four holes of Ø6."""
+    fallback rule kept the count, and the contract holds one pattern with four Ø6.6 clearance holes (an M6 bolt
+    hole is ISO 273 medium clearance, not Ø6)."""
     brief = "enclosure 100 x 60 x 40 mm, four M6 mounting holes at the corners"
     raw = {"object": "enclosure", "process": None, "material": None, "shape_class": "prismatic",
            "parameters": [], "features": [{"type": "hole", "count": 4, "d": "M6", "pattern": "corner",
@@ -99,7 +101,7 @@ def test_a_count_written_before_a_size_word_still_counts():
     assert read_out["features"], read_out["dropped_features"]
     contract = brief_contract.from_read(read_out)
     assert len(contract["patterns"]) == 1, contract["patterns"]
-    assert contract["patterns"][0]["count"] == 4 and contract["patterns"][0]["d_mm"] == 6
+    assert contract["patterns"][0]["count"] == 4 and contract["patterns"][0]["d_mm"] == 6.6
 
 
 def test_a_feature_the_model_made_up_is_dropped_with_its_reason():
