@@ -7,25 +7,10 @@ name: design-flow-acceptance
 # The live run (tools/run_live.py, real model and real search, time and tokens per stage) is not here: it spends the
 # account's AI budget and a person runs it.
 on:
+  # Part 7 (6 Dec 2026): this gate runs on every pull request, not only on the paths below. A gate that is skipped
+  # reads as "Expected" on a PR forever; if a change does not touch the design flow it still runs, and the pytest
+  # files named here are small.
   pull_request:
-    paths:
-      - main.py
-      - cad_router.py
-      - design_job.py
-      - design_rules.py
-      - design_flow.py
-      - design_acceptance.py
-      - feature_recipe.py
-      - design_ladder.py
-      - llm.py
-      - colleague.py
-      - tools/run_live.py
-      - tests/test_design_flow_acceptance.py
-      - tests/test_fresh_brief_always_a_job.py
-      - tests/test_nozzle_template.py
-      - tests/test_design_keywords.py
-      - tests/test_design_flow.py
-      - .github/workflows/design-flow-acceptance.yml
   workflow_dispatch:
 
 jobs:

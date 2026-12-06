@@ -436,9 +436,11 @@ def test_the_gate_job_is_named_and_runs_the_acceptance_tests():
     text = wf.read_text(encoding="utf-8")
     assert "design-flow-acceptance" in text
     assert "tests/test_design_flow_acceptance.py" in text and "tests/test_design_keywords.py" in text
-    for path in ("main.py", "cad_router.py", "design_job.py", "design_rules.py", "feature_recipe.py",
-                 "design_ladder.py", "llm.py", "colleague.py"):
-        assert path in text, f"a PR touching {path} runs the gate"
+    # Part 7 (6 Dec 2026): the gate runs on every pull request, so it cannot be skipped by a paths filter and sit at
+    # "Expected" on a PR that changed something the old filter did not name.
+    assert "paths:" not in text.split("jobs:")[0], "the gate is filtered by paths again"
+    assert "pull_request:" in text
+    assert "Design flow acceptance (Uji 01-05)" in text
     rules_md = (pathlib.Path(__file__).resolve().parent.parent / "docs" / "DESIGN-RULES.md")
     assert "design-flow-acceptance" in rules_md.read_text(encoding="utf-8"), \
         "the docs say the gate must be green before merge"

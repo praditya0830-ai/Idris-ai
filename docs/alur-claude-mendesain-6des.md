@@ -148,3 +148,18 @@ build with no feature steps (that path used to skip the statuses entirely — th
 steps" bug). `design_flow`'s root puts `variant_status.root` in `one_status` and takes its `built` count from it.
 Tests: `tests/test_one_status.py` (6), plus the two updated acceptance tests, which now hand the build its kernel
 measurement the way the browser does.
+
+## Part 7 — live smoke, the acceptance gate, deploy and `/health`
+
+* `tools/live_smoke.py` runs the seven fixture briefs against `IDRIS_URL` (at most two variants each), classifies each
+  job as correct / honest not-finished / **false pass** / error, and exits 1 on the first false pass. A pass claim
+  while a contract item is `not_checked`, or while nothing was built, is a false pass by definition. The
+  `.github/workflows/live-smoke.yml` run is manual and daily; without the `IDRIS_URL` secret it says it skipped.
+* `design-flow-acceptance.yml` no longer filters on paths, so "Design flow acceptance (Uji 01-05)" runs on every pull
+  request instead of sitting at "Expected".
+* `cad_worker/cloudbuild.yaml` replaces the non-existent `gcloud builds submit --tag ... --file`; `DEPLOY.md` has one
+  copy-paste block from project to running service, and no `--no-allow-unauthenticated`: the `x-idris-token` guard is
+  what protects the worker.
+* `/health`'s worker check gets 30 s and answers `waking` (with the reason) for a cold start instead of
+  `failed: timeout`.
+* `qa/briefs-100.md` is the next stage's list of 100 briefs, in the same format, not run yet.
