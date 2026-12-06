@@ -359,7 +359,7 @@ def _read_by_rules(text: str, context: dict | None = None, why: str | None = Non
         sizes.append({"k": f"size_{len(sizes) + 1}", "value": value, "unit": "mm",
                       "text": f"{tok} {unit}", "label": rules.GIVEN, "source": "the request"})
     mat = _material_row("", text)
-    process = next((canon for word, canon in _PROCESSES if word in low), None)
+    process = _process_of(text)
     ctx = context if isinstance(context, dict) else {}
     cls = shape_class_of(ctx.get("part_spec") if isinstance(ctx.get("part_spec"), dict) else {}, text)
     return {"intent": "design", "request": text[:600], "brief": text[:4000], "sizes": sizes,
@@ -376,9 +376,17 @@ def _read_by_rules(text: str, context: dict | None = None, why: str | None = Non
 
 
 def _process_of(words: str) -> str | None:
-    """The engine's process word for a process Claude or the brief named, or None."""
+    """The engine's process word for a process Claude or the brief named, or None.
+
+    Matched on word boundaries, never as a substring: the short synonyms are real words ("cor") and used to fire
+    inside ordinary words - the enclosure brief's "four mounting holes at the corners" was read as casting, and the
+    casting wall (2.5 mm) was assumed for a part nobody said was cast.
+    """
     low = str(words or "").lower()
-    return next((canon for word, canon in _PROCESSES if word in low), None)
+    for word, canon in _PROCESSES:
+        if re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", low):
+            return canon
+    return None
 
 
 def _material_of(words: str) -> str | None:
@@ -576,20 +584,56 @@ def _object_of(read_out: dict) -> str:
     return re.sub(r"\s+", " ", head)[:80]
 
 
+# Part 4 of 5 Dec 2026: a part whose wall thickness nobody stated is not a question that stops the design (rule 4:
+# build first, ask beside the result). An enclosure, housing or box gets a wall from a named source, labelled
+# `assumed`, and the question stays beside the result so the engineer can change it.
+_ENCLOSURE_WORDS = re.compile(r"\b(?:enclosures?|housings?|box|casing|case|rumah|kotak|selubung)\b", re.I)
+_ENCLOSURE_WALL_MM = 3.0
+_ENCLOSURE_WALL_SOURCE = ("assumed: Machinery's Handbook, 31st ed. - a typical machined wall for an enclosure is "
+                          "3 mm; the brief states no wall thickness and names no process, so this handbook default "
+                          "is used and the engineer can change it")
+
+
 def _wall_assumption(read_out: dict) -> dict | None:
-    """The assumed wall, from the table the engine already has (rule 4 tier 2: an IDRIS table with a source)."""
+    """The assumed wall, from a named source (rule 4 tier 2: an IDRIS table with a source).
+
+    Order: the IDRIS table for the process AND material the brief names; the handbook wall for an enclosure whose
+    process nobody named; the machining table when only the material is known; the widest minimum of the named
+    process when only the process is known. Every branch names where the number comes from, and none of them invents
+    a material or a process the brief does not state.
+    """
     process = read_out.get("process")
     material = read_out.get("material")
-    if not process or not material:
-        return None
-    value = (dfm_rules.WALL_MIN_MM.get(process) or {}).get(material)
-    if value is None:
-        return None
-    src = dfm_rules.WALL_SOURCE.get(process) or {}
-    return {"k": "wall_t", "value": float(value), "unit": "mm",
-            "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[{process}][{material}] - "
-                       + str(src.get("text") or "")[:240]),
-            "tier": "IDRIS table (dfm_rules.WALL_MIN_MM)"}
+    if process and material:
+        value = (dfm_rules.WALL_MIN_MM.get(process) or {}).get(material)
+        if value is not None:
+            src = dfm_rules.WALL_SOURCE.get(process) or {}
+            return {"k": "wall_t", "value": float(value), "unit": "mm",
+                    "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[{process}][{material}] - "
+                               + str(src.get("text") or "")[:240]),
+                    "tier": "IDRIS table (dfm_rules.WALL_MIN_MM)"}
+    if not process and _ENCLOSURE_WORDS.search(str(read_out.get("request") or "")):
+        return {"k": "wall_t", "value": _ENCLOSURE_WALL_MM, "unit": "mm",
+                "source": _ENCLOSURE_WALL_SOURCE, "tier": "handbook (Machinery's Handbook)"}
+    if not process and material and (dfm_rules.WALL_MIN_MM.get("cnc") or {}).get(material) is not None:
+        value = dfm_rules.WALL_MIN_MM["cnc"][material]
+        src = dfm_rules.WALL_SOURCE.get("cnc") or {}
+        return {"k": "wall_t", "value": float(value), "unit": "mm",
+                "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[cnc][{material}] - "
+                           + str(src.get("text") or "")[:200]
+                           + "; the brief names no process, so the machining guideline is used"),
+                "tier": "IDRIS table (dfm_rules.WALL_MIN_MM, machining)"}
+    if process and not material:
+        row = {k: v for k, v in (dfm_rules.WALL_MIN_MM.get(process) or {}).items()
+               if isinstance(v, (int, float))}
+        if row:
+            value = max(row.values())
+            src = dfm_rules.WALL_SOURCE.get(process) or {}
+            return {"k": "wall_t", "value": float(value), "unit": "mm",
+                    "source": (f"assumed: physics/dfm_rules.py WALL_MIN_MM[{process}] - the largest minimum in "
+                               "that row, because the brief names no material; " + str(src.get("text") or "")[:200]),
+                    "tier": "IDRIS table (dfm_rules.WALL_MIN_MM)"}
+    return None
 
 
 def _research_size(research_out: dict | None) -> dict | None:
@@ -733,6 +777,11 @@ def calculate(read_out: dict, research_out: dict | None = None, wanted=("wall_t"
         if got:
             numbers.append({**rules.label_for(got["source"], got["value"], got["unit"]), "k": got["k"],
                             "tier": got["tier"]})
+            # Rule 4: the question is still shown, beside the result - it just does not hold the design back.
+            asked.append({"k": "wall_t", "assumed": True, "blocking": False,
+                          "value": got["value"], "unit": got["unit"], "source": got["source"],
+                          "question": (f"Wall thickness assumed {got['value']:g} mm from "
+                                       f"{got['tier']}; change it if this part needs another.")})
         else:
             asked.append({"k": "wall_t", "question": "What wall thickness should the part have?",
                           "suggested": {"value": "3 mm", "assumed": True,
@@ -1688,13 +1737,21 @@ def run(request: str, context: dict | None = None, provider=None, variant_count:
         out["calc_state"] = calc.get("state")          # rule 4: needs_input only when all three tiers are empty
         out["numbers"] = calc["numbers"]
         out["questions"] = calc["questions"]
+        # rule 4: the assumed values, with their source, shown beside the result and never as a stop
+        out["assumptions"] = [q for q in calc["questions"] if isinstance(q, dict) and q.get("blocking") is False]
         out["unlabelled"] = calc["unlabelled"]
         for n in (calc.get("numbers") or []):
             _say(feed, "calculate", "solver",
                  f"{n.get('k')} = {n.get('value')}{(' ' + n['unit']) if n.get('unit') else ''} "
                  f"({n.get('label')})", str(n.get("source") or "")[:300])
         for q in (calc.get("questions") or []):
-            _say(feed, "calculate", "note", f"Needs input: {q.get('k')}", str(q.get("question") or ""))
+            # Rule 4 (Part 4 of 5 Dec 2026): an assumed value is shown beside the result, not as a stop. Only a
+            # question with nothing assumed behind it is a real "needs input".
+            if q.get("blocking") is False:
+                _say(feed, "calculate", "note", f"Assumed {q.get('k')} = {q.get('value')} {q.get('unit') or ''}".strip(),
+                     str(q.get("source") or q.get("question") or "")[:300])
+            else:
+                _say(feed, "calculate", "note", f"Needs input: {q.get('k')}", str(q.get("question") or ""))
         concept_out = stage("concept", "concept", lambda: concept(read_out))
         _say(feed, "concept", "note", f"Concept: {concept_out.get('shape_class')} base shape",
              str(concept_out.get("reason") or ""))
@@ -1810,7 +1867,9 @@ def job_state(result: dict) -> tuple:
     rows = [v for v in result.get("variants") or [] if isinstance(v, dict)]
     previews = len([v for v in rows if (v.get("preview") or {}).get("state") == "ok"])
     broken = [v for v in rows if (v.get("preview") or {}).get("state") == "broken"]
-    questions = result.get("questions") or []
+    # An advisory question (an assumed wall, rule 4) is shown beside the result and never holds the job back.
+    questions = [q for q in result.get("questions") or []
+                 if isinstance(q, dict) and q.get("blocking") is not False]
     if result.get("stopped"):
         return "failed", str(result.get("stop_reason") or "stopped by the engineer")[:300]
     # Part 1 of 5 Dec 2026: a recipe that is not the brief's part is never `done` - a picture is not permission to
