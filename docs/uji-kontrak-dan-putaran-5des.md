@@ -251,3 +251,50 @@ pengikat M6 6 mm dari tiap sudut (di dalam R5, dan masih di dalam batas "sudut" 
 lubang 0,3 mm di bawah batas 0,5 mm tetap merah); rongga yang lebih kecil dari satu sel bisa terlewat, dan itu
 sebabnya `resolution_mm` ikut dilaporkan di setiap verdict. Aturan ini tidak menghitung sudut ondercut, akses pahat
 per arah, atau jalur bubuk yang berliku — hanya keterhubungan rongga ke luar.
+
+## Bagian 3b — flange nosel masuk kontrak (5 Des 2026)
+
+Review menemukan hal kedua: pada brief nosel Uji tangga 2 yang persis, `brief_contract.from_brief` mengembalikan
+`flanges: []`, padahal brief menulis "Inlet flange Ø110 mm, 8 mm thick". Pola 8 × M6 PCD 95 terbaca, flange-nya
+tidak — jadi tidak ada yang membandingkan flange brief dengan resep.
+
+Sekarang kontrak membacanya (`brief_contract._flange_rows`), dari kata-kata yang benar-benar dipakai engineer:
+
+| Brief | Yang dibaca |
+| --- | --- |
+| `flange 110 mm x 8 mm with 8 x M6 …` (fixture nosel) | Ø110 × 8 |
+| `inlet flange Ø110 mm, 8 mm thick` | Ø110 × 8 |
+| `inlet flange Ø110 × 8 mm` | Ø110 × 8 |
+| `flens Ø110 tebal 8 mm` | Ø110 × 8 |
+
+Setiap baris membawa `quote` verbatim dari brief (`{"d_mm": 110.0, "t_mm": 8.0, "quote": "flange 110 mm x 8 mm"}`).
+Flange yang hanya menyebut satu angka **tidak** menjadi baris: ukuran yang tidak disebut tidak dikarang (rule 3).
+`from_read` menggabungkan baris reader dan baris aturan: kalau reader lupa flange, baris aturan tetap masuk dengan
+label `found by fallback rules`, jadi pembacaan yang bolong tidak bisa mengecilkan part.
+
+Pembanding resep ↔ kontrak juga berubah. Dulu ia hanya mencari angka 110 dan 8 di mana pun dalam resep — diameter
+exit nosel bisa kebetulan 110. Sekarang:
+
+1. **Kernel yang jadi hakim** kalau ada section: `design_loop` menambahkan section di tengah tebal flange
+   (`brief_contract.flange_sections` → `z = t/2`, jadi `z=4` untuk flange 8 mm), dan `compare(..., measured=...)`
+   membandingkan `outer_diameter` section itu dengan Ø brief (toleransi 1 mm). Verdict-nya membawa
+   `flanges: [{brief, measured_at_z, measured_d_mm, source}]` sebagai bukti.
+2. **Tanpa kernel**: resep harus benar-benar membuat disc-nya — sketch lingkaran Ø110 diikuti push 8 mm
+   (`_flange_disc`), bukan sekadar memuat angka 110.
+
+Kalau tidak ada keduanya, itu `mismatch`: "the brief sizes a Ø110 x 8 mm flange; the recipe has no Ø110 disc 8 mm
+thick, and no section was measured at its height to show one".
+
+**Kontrak keempat brief fixture setelah perubahan** (`brief_contract.from_brief`, dibaca apa adanya dari
+`tests/fixtures/briefs/`):
+
+| Fixture | `holes` | `patterns` | `pockets` | `fillets` | `flanges` | `bolt_patterns` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `enclosure-manus.txt` | 1 × Ø15 @ (20, 25) | 4 sudut | 1 | R5 | — | — |
+| `indonesian.txt` | 1 × Ø15 @ (20, 25) | 4 sudut | 1 | R5 | — | — |
+| `nozzle-plain.txt` | — | — | — | — | **110 × 8** | 8 × M6 PCD 95 |
+| `nozzle-full.txt` | — | — | — | — | **110 × 8** | 8 × M6 PCD 95 |
+
+**Batas 3b:** yang diperiksa adalah diameter flange di tengah tebalnya dan bahwa resep membuat disc setebal itu.
+Posisi flange di sepanjang sumbu nosel tidak diperiksa (brief tidak menyebutnya), dan flange non-lingkaran (kotak)
+belum punya pembacaan sendiri — kontrak hanya mengenal flange bulat.
