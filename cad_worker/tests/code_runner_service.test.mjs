@@ -3,10 +3,22 @@
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 
-let runnerBase, workerBase, workerServer, post;
+let runnerBase, workerBase, workerServer, post, metadataServer;
 
 before(async () => {
+  // The worker authenticates to the runner with its Cloud Run ID token (Part 1, 6 Dec 2026). Here the metadata
+  // server is a stub and the test runner, like the real one, never reads the token: Cloud Run IAM is what checks
+  // it in the deployed pair. The strict side of that is `runner_identity.test.mjs`.
+  metadataServer = http.createServer((req, res) => {
+    if (req.headers["metadata-flavor"] !== "Google") { res.writeHead(403); return res.end(); }
+    res.writeHead(200, { "content-type": "text/plain" });
+    res.end("test-identity-token.payload.signature");
+  });
+  await new Promise((r) => metadataServer.listen(0, "127.0.0.1", r));
+  process.env.IDRIS_METADATA_HOST = "http://127.0.0.1:" + metadataServer.address().port;
+
   const runner = await import("../runner_server.mjs");
   await new Promise((r) => runner.server.listen(0, "127.0.0.1", r));
   runnerBase = "http://127.0.0.1:" + runner.server.address().port;
@@ -27,6 +39,7 @@ after(async () => {
   await new Promise((r) => workerServer.close(r));
   const runner = await import("../runner_server.mjs");
   await new Promise((r) => runner.server.close(r));
+  await new Promise((r) => metadataServer.close(r));
 });
 
 test("a code part runs in the runner and is measured by the worker", async () => {
@@ -89,6 +102,9 @@ test("capabilities say whether the isolated runner is configured, and name the b
   const c = await fetch(workerBase + "/capabilities").then((r) => r.json());
   assert.equal(c.code.isolation.configured, true);
   assert.equal(c.code.isolation.service, "idris-code-runner");
-  assert.match(c.code.isolation.boundary, /no secret, no role, internal ingress, all egress blocked/);
+  assert.match(c.code.isolation.boundary, /no secret, no role, all egress blocked/);
+  // Part 1 of 6 Dec 2026: ingress is `all` and the lock is Cloud Run IAM, so the boundary must say which
+  assert.match(c.code.isolation.identity, /ID token/);
+  assert.match(c.code.isolation.ingress, /no-allow-unauthenticated/);
   assert.match(c.code.isolation.measured_by, /this worker/);
 });
