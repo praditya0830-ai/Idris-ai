@@ -13,6 +13,7 @@ import { build, STEP_TYPES } from "./builder.mjs";
 import { measurePart, clash, measureFaces } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
 import { runCode } from "./code_sandbox.mjs";
+import { assemblyCheck, GAP_MIN } from "./assembly.mjs";
 import { dfmChecks, MACHINED_PROCESSES, POWDER_BED_PROCESSES, CAST_PROCESSES, POWDER_ESCAPE_MIN_MM } from "./dfm.mjs";
 
 const require = createRequire(import.meta.url);
@@ -185,6 +186,12 @@ const server = http.createServer(async (req, res) => {
       }
       const { mesh, ...rest } = got;
       return json(res, 200, { ...rest, png, commit: COMMIT });
+    }
+    if (url.pathname === "/assembly") {
+      // Part 4: the assembly check. Each part is built here and judged from its solid: overlap 0, the assumed
+      // minimum clearance, and interface holes on one axis.
+      return json(res, 200, { ok: true, ...assemblyCheck(data.parts || [], { gap_min: data.gap_min }),
+        gap_min_assumption: GAP_MIN, commit: COMMIT });
     }
     if (url.pathname === "/build" || url.pathname === "/measure") {
       const out = runRecipe(data);
