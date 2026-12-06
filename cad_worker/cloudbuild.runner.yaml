@@ -1,0 +1,25 @@
+# Cloud Build for idris-code-runner (Part 1, 6 Dec 2026).
+#
+# Same reason as the worker's cloudbuild.yaml: `gcloud builds submit --tag` only builds a root `Dockerfile`, and
+# Cloud Build has no `--file`, so the Dockerfile is named here and the context is the repository root.
+#
+#   gcloud builds submit --config cad_worker/cloudbuild.runner.yaml \
+#     --substitutions=_IMG=europe-west1-docker.pkg.dev/PROJECT/idris/code-runner:$(git rev-parse --short HEAD) .
+substitutions:
+  _IMG: ""
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - cad_worker/Dockerfile.runner
+      - -t
+      - ${_IMG}
+      - .
+images:
+  - ${_IMG}
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1800s
