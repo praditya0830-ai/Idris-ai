@@ -1,0 +1,259 @@
+"""The one door a design brief goes through (Bagian 3, 6 Dec 2026).
+
+Before this, a brief could be caught by several doors in `main.py` before it ever reached a contract: the router's
+part library (a "gear wheel" became a library gear), a primitive ("braket" became a box), the template ladder, the
+code path in the browser, or the colleague layer. Each of those answered without a locked contract, and none of
+them measured the part against what the brief said.
+
+Now there is one door:
+
+    a design brief  -> read_contract (Claude reads the whole brief, code validates it)
+                    -> recipe_from_claude (Studio features, every step says what it satisfies)
+                    -> the worker builds and measures it
+                    -> contract_check is the only thing that can say `done`
+
+    a question      -> the colleague/chat layer, which is allowed to talk and is not allowed to design
+
+This module is the door: `classify()` says which of the two a message is, and `run_job()` runs a brief through the
+pipeline and returns the shape `design_job` and the Studio already poll. It has no part library, no primitive, no
+template and no second AI provider: if Claude is not there the answer is `ai_unavailable`, never a regex design.
+
+The engine is `design_pipeline`; the judge is `contract_check`. A part the feature tree cannot make is reported as
+`needs_feature: <name>` with the feature named, not quietly built another way.
+"""
+from __future__ import annotations
+
+import re
+import time
+
+import design_pipeline
+
+# The six stages the Studio's bar has always drawn, in that order. The new path fills the ones it really runs and
+# says `not_run` for the ones it does not (a bar with a stage it did not run would be a lie, not a feature).
+STAGES = ("read", "research", "calculate", "concept", "variants", "show_and_choose")
+
+_ASK = re.compile(r"\b(?:design|make|create|build|draw|model|bikin|buat(?:kan)?|desain|cari(?:kan)?|rancang|"
+                  r"gambar)\b", re.I)
+_QUESTION = re.compile(r"^(?:what|why|how|which|who|when|where|is|are|does|do|can|could|should|apa|kenapa|"
+                       r"mengapa|bagaimana|gimana|berapa|mana|apakah|bisakah)\b", re.I)
+_NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?")
+
+
+def classify(text: str) -> dict:
+    """-> {kind: "brief"|"question", why}. A brief asks for a part or an assembly; nothing else is a door.
+
+    A question is a question even when it holds a number ("what is the ISO 273 clearance for M8?"); a brief is a
+    request to design something, with or without numbers ("bikin braket" is the exact S2 brief). No part name routes
+    anywhere: a gear wheel is a brief, not a library lookup.
+    """
+    body = str(text or "").strip()
+    if not body:
+        return {"kind": "question", "why": "an empty message is not a design brief"}
+    first = body.split(".")[0].strip()
+    if _QUESTION.match(first) and not _ASK.match(first):
+        return {"kind": "question", "why": "it starts as a question and asks for no part"}
+    if _ASK.search(first):
+        return {"kind": "brief", "why": "it asks for a part or an assembly"}
+    # A sentence with sizes but no verb ("braket L, pelat 3 mm, 60 x 40") is still a brief: the engineer wrote a
+    # bill of sizes, not a question.
+    if len(_NUMBER.findall(body)) >= 2 and not first.endswith("?"):
+        return {"kind": "brief", "why": "it states sizes to design to"}
+    return {"kind": "question", "why": "it asks for no part and states no sizes"}
+
+
+def _event(stage: str, status: str, message: str, round_no: int = 0) -> dict:
+    return {"t": round(time.time(), 2), "step": stage, "stage": stage, "status": status, "round": round_no,
+            "message": message}
+
+
+def _stages(out: dict) -> list[dict]:
+    """The six-stage bar, from what the pipeline really did."""
+    contract = out.get("contract") or {}
+    written = bool(out.get("recipe"))
+    built = bool(out.get("measured"))
+    judged = out.get("result") is not None
+    state = str(out.get("state") or "")
+    rows = [
+        {"stage": "read", "state": "done" if contract.get("state") == "locked" else
+         ("failed" if state in ("read_failed", "ai_unavailable") else "not_run"),
+         "why": None if contract.get("state") == "locked" else out.get("error")},
+        {"stage": "research", "state": "not_run",
+         "why": "the new path does not research the market for a part; the brief and the material table are the "
+                "sources it uses"},
+        {"stage": "calculate", "state": "not_run",
+         "why": "no size is calculated here: every number is the brief's or an assumption the recipe labels"},
+        {"stage": "concept", "state": "done" if written else "not_run"},
+        {"stage": "variants", "state": "done" if built else ("failed" if out.get("feed") else "not_run"),
+         "why": None if built else "Claude wrote no recipe that the worker could build"},
+        {"stage": "show_and_choose", "state": "done" if judged else "not_run",
+         "why": None if judged else "nothing was measured, so nothing could be judged"},
+    ]
+    return rows
+
+
+def _variant(out: dict, brief: str) -> dict:
+    """One row in the shape the card reads: the recipe, the measurement, the contract and its check."""
+    contract = out.get("contract") or {}
+    result = out.get("result") or {}
+    recipe = out.get("recipe") or {}
+    measured = out.get("measured") or {}
+    steps = recipe.get("steps") or []
+    return {
+        "name": str(recipe.get("approach") or "the judged design")[:120],
+        "idea": "read by Claude, built by the worker, judged item by item",
+        "built": bool(measured),
+        "ok": bool(measured),
+        "rung": "contract pipeline",
+        "steps": steps,
+        "cad": {"title": str(recipe.get("approach") or "design")[:80], "material": recipe.get("material"),
+                "steps": steps, "feature_tree": steps, "numbers": [],
+                "contract": contract, "check": result, "measured": measured},
+        "contract": contract, "check": result,
+        "preview": {"state": "ok" if (measured.get("png") or {}).get("iso") else "unavailable",
+                    "reason": None if (measured.get("png") or {}).get("iso") else "the worker supplied no view"},
+        "checks": result.get("items") or [],
+        "status_why": {}, "recipe_validated": bool(steps) and not out.get("code_path"),
+        "geometry_built": bool(measured), "geometry_measured": bool(measured.get("volume") is not None),
+        "dfm_status": "not_checked", "fea_status": "not_checked",
+        "label": "judged by the contract" if result.get("done") else "not finished",
+    }
+
+
+def _answer(out: dict, brief: str = "") -> str:
+    if _indonesian(brief):
+        return _answer_id(out)
+    contract = out.get("contract") or {}
+    result = out.get("result") or {}
+    state = out.get("state")
+    if state == "ai_unavailable":
+        return ("Claude isn't configured on the server, so no design was made. The brief is kept as it was written; "
+                "nothing is designed from regexes.")
+    if state == "read_failed":
+        return f"Claude's reading did not produce a valid contract: {out.get('error')}"
+    if state == "conflict":
+        why = "; ".join(str(c.get("why") or "") for c in out.get("conflicts") or [])
+        return ("The brief states two numbers that cannot both hold: " + why +
+                ". IDRIS keeps both numbers and does not design against a conflict; say which one is right and the "
+                "design runs again.")
+    if state == "needs_feature":
+        return ("This part needs a feature the worker does not have: " + str(out.get("needs_feature") or "") +
+                ". IDRIS says so instead of building a different part.")
+    items = result.get("items") or []
+    passed = [r for r in items if r.get("state") == "pass"]
+    failed = [r for r in items if r.get("state") not in ("pass",)]
+    head = (f"Built and judged: {len(passed)} of {len(items)} contract items pass"
+            + (f" after {out.get('rounds')} round(s)." if out.get("rounds") else "."))
+    if not failed:
+        return head + " Every item the brief states is measured on the part."
+    lines = [head, "Not passing:"]
+    for r in failed[:12]:
+        lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
+    return "\n".join(lines)
+
+
+def _indonesian(brief: str) -> bool:
+    try:
+        import brief as brief_mod
+        return brief_mod.language(brief) == "id"
+    except Exception:
+        return False
+
+
+def _answer_id(out: dict) -> str:
+    """The same honest answer in the brief's own language (S2 is exactly `bikin braket`)."""
+    result = out.get("result") or {}
+    state = out.get("state")
+    if state == "ai_unavailable":
+        return ("Claude belum terpasang di server, jadi tidak ada desain yang dibuat. Brief-nya disimpan apa adanya; "
+                "IDRIS tidak mendesain dari pola teks.")
+    if state == "read_failed":
+        return f"Pembacaan Claude tidak menghasilkan kontrak yang sah: {out.get('error')}"
+    if state == "conflict":
+        why = "; ".join(str(c.get("why") or "") for c in out.get("conflicts") or [])
+        return ("Brief ini menyebut dua angka yang tidak bisa benar bersamaan: " + why +
+                ". IDRIS menyimpan kedua angka dan tidak mendesain di atas konflik; sebutkan mana yang benar, "
+                "lalu desain dijalankan lagi.")
+    if state == "needs_feature":
+        return ("Part ini butuh fitur yang belum ada di worker: " + str(out.get("needs_feature") or "") +
+                ". IDRIS mengatakannya, bukan membangun part lain.")
+    items = result.get("items") or []
+    passed = [r for r in items if r.get("state") == "pass"]
+    rest = [r for r in items if r.get("state") != "pass"]
+    head = (f"Sudah dibangun dan dinilai: {len(passed)} dari {len(items)} butir kontrak lolos"
+            + (f" setelah {out.get('rounds')} putaran." if out.get("rounds") else "."))
+    if not rest:
+        return head + " Setiap angka yang disebut brief terukur di part."
+    lines = [head, "Yang belum lolos:"]
+    for r in rest[:12]:
+        lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
+    assumed = [r for r in items if r.get("label") == "assumed"]
+    if assumed:
+        lines.append("Angka yang saya asumsikan: " + ", ".join(str(r.get("quote") or r.get("id")) for r in assumed[:8]) +
+                     ". Sebutkan angkanya kalau mau saya pakai angka lain.")
+    return "\n".join(lines)
+
+
+def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=None, material=None,
+            process=None, rounds: int = design_pipeline.MAX_ROUNDS, feed: list | None = None,
+            on_event=None) -> dict:
+    """One brief through the one door -> the result shape `design_job` and the Studio poll.
+
+    No `cad_fn`, no template, no rules: the engine and the judge are the pipeline. `ask_read`, `ask_recipe` and
+    `build` are injectable so a test drives it with a recorded answer and a stub worker; in a real run they are
+    Claude and `cad_worker_client`.
+    """
+    t0 = time.time()
+    gate = classify(brief)
+    if gate["kind"] != "brief":
+        return {"ok": False, "state": "not_a_design", "design_state": "not_a_design", "error": gate["why"],
+                "brief": str(brief or ""), "events": [], "stages": [], "variants": [], "concepts": [],
+                "contract": None, "answer": "That is a question, not a design brief. The chat answers it; no "
+                                            "design job was started.", "elapsed_s": 0.0}
+    out = design_pipeline.run(str(brief or ""), provider=provider, ask_read=ask_read, ask_recipe=ask_recipe,
+                              build=build, material=material, process=process, rounds=rounds, feed=feed)
+    state = str(out.get("state") or "")
+    rows = _stages(out)
+    events = []
+    for f in out.get("feed") or []:
+        stage = str(f.get("stage") or "read")
+        status = str(f.get("state") or f.get("verdict") or "pass")
+        message = " ".join(str(f.get(k) or "") for k in ("why", "reason", "error", "path")).strip() or stage
+        events.append(_event(stage, "fail" if status in ("failed", "rejected", "build_failed", "unsupported") else
+                             ("not_checked" if status in ("conflict",) else "pass"),
+                             message[:300], int(f.get("round") or 0)))
+    for r in rows:
+        if r["state"] != "not_run":
+            events.append(_event(r["stage"], "pass" if r["state"] == "done" else "fail",
+                                 str(r.get("why") or f"stage {r['stage']} {r['state']}")))
+    variant = _variant(out, brief) if (out.get("recipe") or out.get("measured")) else None
+    variants = [variant] if variant else []
+    if state == "needs_feature" and out.get("needs_feature"):
+        events.append(_event("variants", "not_checked", "needs feature: " + str(out["needs_feature"])))
+    done = bool((out.get("result") or {}).get("done"))
+    import variant_status
+    root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
+    job = {
+        "ok": bool(variants), "state": "done" if done else state, "design_state": state,
+        "rule": "one door: contract -> recipe -> worker -> judge",
+        "contract": out.get("contract"), "result": out.get("result"), "measured": out.get("measured"),
+        "views": out.get("views"), "rounds": out.get("rounds") or 0, "recipe": out.get("recipe"),
+        "variants": variants, "concepts": variants, "variants_of": len(variants),
+        "steps": (out.get("recipe") or {}).get("steps") or [],
+        "events": events, "stages": rows, "stage": next((r["stage"] for r in rows if r["state"] not in ("done", "not_run")), None),
+        "feed": out.get("feed") or [], "answer": _answer(out, brief),
+        "checks": (out.get("result") or {}).get("items") or [],
+        "not_checked": [r.get("id") for r in (out.get("result") or {}).get("unchecked") or []],
+        "label": "Validated" if done else "Not validated",
+        "built": 1 if variant else 0, "one_status": root,
+        "job_status": "done" if done else ("needs_input" if state == "conflict" else "failed"),
+        "job_reason": None if done else out.get("error"),
+        "elapsed_s": round(time.time() - t0, 1),
+        "path": "design_gate",
+    }
+    if on_event:
+        for e in events:
+            try:
+                on_event(e)
+            except Exception:
+                pass
+    return job
