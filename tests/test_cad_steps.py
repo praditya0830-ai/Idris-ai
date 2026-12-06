@@ -30,17 +30,23 @@ def test_a_through_hole_and_a_fillet_carry_their_numbers():
                                {"id": 3, "type": "hole", "p": {"D": 6, "x": 20, "y": 0, "depthMode": "thru"}},
                                {"id": 4, "type": "edge", "p": {"mode": "fillet", "r": 2}}])
     assert got["steps"][2] == {"type": "hole", "p": {"d": 6.0, "at": [20.0, 0.0], "thru": True}}
-    # An edge fillet says which edges it dresses: a prism's vertical ones are the R5 outer corners.
     assert got["steps"][3] == {"type": "fillet", "p": {"r": 2.0, "which": "vertical"}}
+
+
+def test_a_wall_is_sent_as_the_workers_shell_with_the_face_the_recipe_opens():
+    got = cad_steps.to_worker([{"id": "base", "type": "sketch", "p": {"prof": "rect", "W": 40, "Hh": 40}},
+                              {"id": "body", "type": "push", "p": {"dist": 20}},
+                              {"id": "shell", "type": "wall", "p": {"t": 3, "open": "top"}}])
+    assert got["steps"][-1] == {"type": "wall", "p": {"t": 3.0, "open": "top"}}
 
 
 def test_a_feature_the_worker_cannot_build_is_refused_by_name_never_skipped():
     with pytest.raises(cad_steps.Unbuildable) as e:
         cad_steps.to_worker([{"id": "base", "type": "sketch", "p": {"prof": "rect", "W": 40, "Hh": 40}},
-                             {"id": "shell", "type": "wall", "p": {"t": 3}}])
-    assert "shell" in str(e.value) and "wall" in str(e.value)
-    ok, why = cad_steps.rebuildable([{"id": "x", "type": "wall", "p": {"t": 3}}])
-    assert ok is False and "wall" in why
+                             {"id": "bend", "type": "smbase", "p": {}}])
+    assert "smbase" in str(e.value) and "server kernel" in str(e.value)
+    ok, why = cad_steps.rebuildable([{"id": "x", "type": "smbase", "p": {}}])
+    assert ok is False and "smbase" in why
 
 
 def test_the_analysis_steps_change_no_geometry_so_they_are_dropped_not_built():

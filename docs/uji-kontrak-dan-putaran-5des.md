@@ -75,6 +75,7 @@ tetap disebut di sini supaya bedanya tidak hilang.
 
 ## Yang belum selesai / batas
 
+- **Shell, fillet tepi terpilih, dan revolve** — ditutup Bagian 2b (5 Des 2026); lihat bagian 2b di bawah.
 - ~~**Kernel server belum bisa cut-extrude**~~ — **ditutup Bagian 2a (5 Des 2026)**: `push`/`extrude` dengan
   `op: "cut"`, langkah `cut` sendiri, `hole` buta, dan `pattern` (circle/linear/corner) sekarang ada di
   `cad_worker/builder.mjs`; lihat bagian 2a di bawah. Shell (`wall`) masih ditolak dengan namanya.
@@ -146,5 +147,50 @@ memotong lubangnya.
 - `brief_contract._outline` sekarang juga membawa titik asal sketsa; lubang sudut dikenali baik untuk pelat yang
   digambar dari (0, 0) maupun yang digambar terpusat (dulu pelat dari origin selalu dianggap "0 corner hole").
 
-**Batas bagian ini:** shell/`wall` masih belum ada (langkah `wall` ditolak dengan namanya, tidak dilewati), dan
-nosel revolve belum diuji di bagian ini — keduanya di Bagian 2b.
+**Batas bagian ini:** shell/`wall` belum ada di 2a (langkah `wall` ditolak dengan namanya, tidak dilewati), dan
+nosel revolve belum diuji di sini — keduanya dikerjakan di Bagian 2b.
+
+## Bagian 2b — kernel fillet, revolve, dan shell (5 Des 2026)
+
+**Yang ditambahkan** (`cad_worker/builder.mjs`, `server.mjs`, `cad_steps.py`):
+
+- `wall` = shell: `body.shell(t, finder.inPlane("XY", at))` dengan `open: "top"` (enclosure) atau `"bottom"`
+  (nampan). Shell tertutup tanpa muka terbuka ditolak dengan alasannya, bukan dibuat diam-diam.
+- fillet/chamfer memilih tepi: `which: "vertical"` untuk empat tepi tegak (R5 sudut luar) atau `"all"`.
+- `revolve` dari profil tertutup dipakai untuk nosel; `/capabilities` sekarang juga mendaftar `wall` dan
+  `revolve` beserta artinya.
+- `cad_steps` memetakan langkah `wall` Studio ke langkah `wall` worker, dan operasi sheet-metal yang belum ada
+  (`smbase`, `smedge`, `smmiter`, `hem`, `jog`, `form`, `weldtrim`, `surfbound`, `repeat`) tetap ditolak dengan
+  `operation 'X' not supported by the server kernel`.
+
+**Angka kernel vs analitik** (diukur dari mesh di `cad_worker`; `node --test`, `node tests/container_check.mjs`):
+
+| Tes | Rumus / asumsi | Analitik (mm³) | Kernel (mm³) | Selisih |
+| --- | --- | --- | --- | --- |
+| Fillet R5, empat tepi tegak, 80 × 50 × 30 | 80·50·30 − 4 · (1 − π/4) · 5² · 30 | 119 356,19 | 119 356,19 | 0,000 % (toleransi 0,1 %) |
+| Shell 3 mm, muka atas terbuka | 80·50·30 − 74·44·27 (rongga 3 mm di dinding dan lantai) | 32 088,00 | 32 088,00 | 0,000 % |
+| Pocket internal tertutup (asumsi 2a) | pelat 80·50·30 − pocket 74·44·24 | 41 856,00 | 41 856,00 | 0,000 % |
+| Nosel kerucut, throat Ø20 → exit Ø44 pada 20 mm | volume π·h/3 (R² + R·r + r²) | 16 839,29 | 16 838,94 | 0,002 % (toleransi 1 %) |
+| Ø throat pada z = 0,5 | Ø = 20 + 24·z/20 | 20,60 | 20,62 | 0,1 % |
+| Ø exit pada z = 19,5 | Ø = 20 + 24·z/20 | 43,40 | 43,40 | 0,0 % |
+| Operasi di luar daftar (`sweep`, `loft`) | — | — | HTTP 400, `operation 'X' not supported by the server kernel` | — |
+
+Catatan jujur: `wall` pada section persegi **tidak** dibaca lewat `wall` section (itu selisih radius rata-rata: 5,8
+untuk dinding 3 mm yang benar), jadi resep shell di `recipes.json` memeriksa volumenya; angka `wall` section tetap
+dilaporkan apa adanya dan tidak dipakai untuk lulus.
+
+**Brief enclosure persis pada kepala Bagian 2b** (`IDRIS_CAD_WORKER_URL=http://127.0.0.1:8081 python3
+tools/run_brief_enclosure.py`):
+
+```
+status: done | rounds: 1
+round 1: contract ok (material, pattern, hole_count, pocket, fillet semua "ok")
+kernel: state ok, volume 98661.84 mm3, bounds [0,0,0]..[80,50,30], 5 hole(s)
+kernel vs analytic: 98661.84 vs 98661.84 mm3 (0.000 % off)
+```
+
+Tidak ada cek merah di putaran mana pun: `contract: ok` dan satu cek ukuran (Ø15) lulus pada putaran 1, jadi
+putaran 2 dan seterusnya tidak dipakai.
+
+**Batas 2b:** shell hanya untuk muka terbuka top/bottom (bukan sembarang muka), dan nosel diuji sebagai kerucut
+polos — nosel bell dengan profil lengkung belum punya angka pembanding di tes container.

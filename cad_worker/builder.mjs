@@ -174,9 +174,23 @@ export function build(steps) {
         record.cuts.push({ depth, op: "pattern", count: centres.length,
           kind: String(p.kind || p.pattern || "circle").toLowerCase() });
       } else if (type === "wall") {
-        // shelling is a Studio kernel feature (makeOffset/shell); until it is here, a wall recipe must say so
-        throw new Error(`wall ${num(p.t ?? p.thickness)} mm: shelling is not in this build yet `
-          + `(the Studio's wall/sheet-metal feature is); the wall is measured from the revolve profile instead`);
+        if (!body) throw new Error("no body to shell");
+        const t = num(p.t ?? p.thickness ?? p.wall_t);
+        if (!Number.isFinite(t) || t <= 0) throw new Error("a wall needs its thickness");
+        const open = String(p.open ?? "top").toLowerCase();
+        const face = {
+          top: "XY", atas: "XY", "z+": "XY", bottom: "XY", bawah: "XY", "z-": "XY",
+        }[open];
+        if (open === "none" || open === "closed") {
+          throw new Error("a closed shell has no open face, so there is no cavity to make (say which face is open: "
+            + "top, bottom)");
+        }
+        if (!face) throw new Error(`open face '${open}' is not one this worker shells (top, bottom)`);
+        const at = ["bottom", "bawah", "z-"].includes(open) ? 0 : topOf(body);
+        // A wall is a shell with one face removed: the top of an enclosure, or the bottom of a tray.
+        body = body.shell(t, (finder) => finder.inPlane("XY", at));
+        record.wall = t;
+        record.cuts.push({ depth: null, op: "shell", t, open });
       } else if (type === "fillet") {
         if (!body) throw new Error("no body to fillet");
         const r = num(p.r ?? p.radius);

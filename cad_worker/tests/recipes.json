@@ -318,5 +318,144 @@
     "volume": 74216.98,
     "tolerance": 100,
     "holes": 8
+  },
+  {
+    "name": "80 x 50 x 30 with R5 on the four vertical edges",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 80,
+          "h": 50
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 30
+        }
+      },
+      {
+        "id": 3,
+        "type": "fillet",
+        "p": {
+          "r": 5,
+          "which": "vertical"
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 15
+      }
+    },
+    "volume": 119356.19,
+    "tolerance": 120,
+    "parts": 4
+  },
+  {
+    "name": "80 x 50 x 30 shelled 3 mm with the top open",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 80,
+          "h": 50
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 30
+        }
+      },
+      {
+        "id": 3,
+        "type": "wall",
+        "p": {
+          "t": 3,
+          "open": "top"
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 15
+      }
+    },
+    "volume": 32088,
+    "tolerance": 40
+  },
+  {
+    "name": "conical nozzle, throat 20 mm to exit 44 mm over 20 mm",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "plane": "XZ",
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              22,
+              20
+            ],
+            [
+              0,
+              20
+            ]
+          ],
+          "closed": true
+        }
+      },
+      {
+        "id": 2,
+        "type": "revolve",
+        "p": {
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    ],
+    "sections": {
+      "throat": {
+        "z": 0.5
+      },
+      "exit": {
+        "z": 19.5
+      }
+    },
+    "volume": 16839.29,
+    "tolerance": 200,
+    "section_checks": [
+      {
+        "section": "throat",
+        "field": "outer_diameter",
+        "value": 20.6,
+        "tol": 0.3
+      },
+      {
+        "section": "exit",
+        "field": "outer_diameter",
+        "value": 43.4,
+        "tol": 0.5
+      }
+    ]
   }
 ]

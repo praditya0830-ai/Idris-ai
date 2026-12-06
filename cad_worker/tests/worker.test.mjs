@@ -170,6 +170,31 @@ test("R5 on the vertical edges rounds the four outer corners, not the top and bo
   assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
 });
 
+test("a 3 mm wall on an 80 x 50 x 30 box with the top open leaves the cavity the formula says", async () => {
+  // Shell: the outside, less a 74 x 44 x 27 cavity (3 mm on every wall and on the floor).
+  const got = await post("/build", { steps: [...PLATE, { id: 3, type: "wall", p: { t: 3, open: "top" } }] });
+  assert.equal(got.status, 200);
+  const want = 80 * 50 * 30 - 74 * 44 * 27;   // 32088 mm3
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+});
+
+test("a revolved nozzle measures the throat and the exit the recipe states, within 1 %", async () => {
+  // A plain conical nozzle: throat Ø20 at z = 0, exit Ø44 at z = 20, revolved from its own profile.
+  const steps = [
+    { id: 1, type: "sketch", p: { plane: "XZ", points: [[0, 0], [10, 0], [22, 20], [0, 20]], closed: true } },
+    { id: 2, type: "revolve", p: { axis: [0, 0, 1] } },
+  ];
+  const got = await post("/build", { steps, measure: { sections: { throat: { z: 0.5 }, exit: { z: 19.5 } } } });
+  assert.equal(got.status, 200);
+  // The same taper, worked out by hand: Ø = 20 + (44 - 20) * z / 20.
+  for (const [name, z, want] of [["throat", 0.5, 20 + 24 * 0.5 / 20], ["exit", 19.5, 20 + 24 * 19.5 / 20]]) {
+    const sec = got.body.sections[name];
+    assert.equal(sec.state, "measured", `${name}: ${JSON.stringify(sec)}`);
+    const d = sec.outer_diameter.value;
+    assert.ok(Math.abs(d - want) / want < 0.01, `${name}: ${d}, want ${want}`);
+  }
+});
+
 test("an operation the kernel does not build is named, not half built", async () => {
   const got = await post("/build", { steps: [...CUBE, { id: 3, type: "sweep", p: {} }] });
   assert.equal(got.status, 400);
@@ -178,9 +203,12 @@ test("an operation the kernel does not build is named, not half built", async ()
 });
 
 test("a step this worker cannot build is named, never skipped", async () => {
-  const got = await post("/build", { steps: [...CUBE, { id: 3, type: "wall", p: { t: 2 } }] });
+  // `wall` used to be the example here; since Part 2b it is built, so the test names a feature that is still out
+  // of the kernel's list.
+  const got = await post("/build", { steps: [...CUBE, { id: 3, type: "loft", p: {} }] });
   assert.equal(got.status, 400);
-  assert.match(got.body.error, /step 3 \(wall\)/);
+  assert.match(got.body.error, /step 3: operation 'loft'/);
+  assert.match(got.body.error, /operation 'loft' not supported by the server kernel/);
   assert.equal("volume" in got.body, false);
 });
 
@@ -222,6 +250,9 @@ test("health and capabilities describe the same kernel the build uses", async ()
   // Part 2a: the operations the kernel cuts with are listed, so a recipe can ask whether they are there.
   assert.ok(c.build.steps.includes("cut") && c.build.steps.includes("hole") && c.build.steps.includes("pattern"));
   assert.deepEqual(c.build.operations.pattern.kinds, ["circle", "linear", "corner"]);
+  // Part 2b: shelling and a revolved profile are part of what the kernel says it builds.
+  assert.ok(c.build.steps.includes("wall") && c.build.steps.includes("revolve"));
+  assert.ok(c.build.operations.wall && c.build.operations.revolve);
   assert.equal(c.units, "mm");
 });
 
