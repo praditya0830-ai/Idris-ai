@@ -175,7 +175,7 @@ const round = (v, n = 4) => Math.round(v * 10 ** n) / 10 ** n;
 const pt = (p) => (Array.isArray(p) ? p : [p.x ?? 0, p.y ?? 0, p.z ?? 0]);
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
-/** The radius of a circular edge, from three points on it: the circle through them is the edge itself. */
+/** The radius and the plane normal of a circular edge, from three points on it. */
 function circleRadius(edge) {
   try {
     const a = pt(edge.pointAt(0)), b = pt(edge.pointAt(0.3)), c = pt(edge.pointAt(0.7));
@@ -186,7 +186,8 @@ function circleRadius(edge) {
     const twiceArea = Math.hypot(cx, cy, cz);
     if (twiceArea < 1e-9) return null;
     const r = (ab * bc * ca) / (2 * twiceArea);
-    return Number.isFinite(r) && r > 1e-6 ? r : null;
+    if (!(Number.isFinite(r) && r > 1e-6)) return null;
+    return { r, normal: [cx / twiceArea, cy / twiceArea, cz / twiceArea] };
   } catch (e) {
     return null;
   }
@@ -199,7 +200,7 @@ export function cylinderFaces(shape) {
     if (String(f.geomType) !== "CYLINDRE") continue;
     const b = f.boundingBox.bounds;
     const ext = [b[1][0] - b[0][0], b[1][1] - b[0][1], b[1][2] - b[0][2]];
-    const axisIdx = ext.indexOf(Math.max(...ext));
+    let axisIdx = ext.indexOf(Math.max(...ext));
     const perp = [0, 1, 2].filter((i) => i !== axisIdx).map((i) => ext[i]);
     const d_bbox = Math.max(...perp);
     let area = null;
@@ -208,9 +209,16 @@ export function cylinderFaces(shape) {
     const d_area = area && h > 1e-9 ? area / (Math.PI * h) : null;        // area of a full cylinder = pi d h
     // A quarter-round corner's bbox is r x r, so its longest side is r, not 2r. The circular edges of the face
     // carry the radius itself, so they are read first; the bbox and the area are only fallbacks.
-    const radii = (f.edges || []).filter((e) => String(e.geomType) === "CIRCLE")
-      .map(circleRadius).filter((r) => r != null).sort((x, y) => x - y);
+    const circles = (f.edges || []).filter((e) => String(e.geomType) === "CIRCLE")
+      .map(circleRadius).filter((r) => r != null);
+    const radii = circles.map((c) => c.r).sort((x, y) => x - y);
     const r_edge = radii.length ? radii[Math.floor(radii.length / 2)] : null;
+    // The axis is the circle's plane normal, not the longest side of a box: a Ø10 hole through a 10 mm plate has
+    // three equal box sides, and guessing x there would put every interface hole on the wrong axis.
+    if (circles.length) {
+      const n = circles[0].normal.map((v) => Math.abs(v));
+      axisIdx = n.indexOf(Math.max(...n));
+    }
     const mid = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2, (b[0][2] + b[1][2]) / 2];
     const boss = hasMaterial(shape, mid);
     out.push({

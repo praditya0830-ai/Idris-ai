@@ -112,3 +112,23 @@ earlier one is rejected. An item no check can measure stops the loop at once ins
 
 `scripts`/tests: `tests/test_contract_check.py` (the judge) and `tests/test_design_pipeline.py` (flat plate first
 is red, the L is then done; 12 red rounds end `not_finished`; K4 never builds; the code path is still judged).
+
+## Part 4 — `assembly_contract.py` + `POST /assembly`, the check between parts
+
+An assembly's locked contract is split without inventing anything: a part is a name the brief uses (gear, housing,
+bracket…) with two or more geometric items under it, and a size that only one name carries is an interface. S1's
+housing keeps 120 × 80 × 60; "shaft and bore Ø25" is one size two parts share, so it becomes the interface, and
+so does any size both parts state.
+
+Each part is designed by Part 2–3 as before (`design_pipeline.run`), then:
+
+* an interface a part does not have is that part's fault: it is designed again with the reason,
+* `POST /assembly` builds every part and measures the assembly: the volume of each pair's intersection (0), each
+  pair's gap against IDRIS's assumed minimum (parts may touch, told with its source, never overlap), and interface
+  holes of the same diameter on the same axis,
+* an interference repeats only the parts named in it, once.
+
+The failure reason always names a part and its number (`gear has no measured Ø25`, `two parts interfere`), never the
+old "None of this part's variants could be built". Tests: `tests/test_assembly_contract.py` (6) and
+`cad_worker/tests/assembly.test.mjs` (4), including a Ø10 hole through a 10 mm plate, whose axis comes from the
+circle's plane normal rather than a box side that is 10 mm in all three directions.
