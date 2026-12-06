@@ -1303,6 +1303,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(*res)
             return
 
+        if base.startswith("/design/job/") and base.rstrip("/").endswith(("/recheck", "/choose")):
+            # Bagian 4 (6 Dec 2026): an edit in the feature tree is built, measured and judged again by the worker,
+            # against the same locked contract; the panel then marks the items the edit broke.
+            import design_job
+            path = base.rstrip("/")
+            res = (design_job.handle_recheck(path, params) if path.endswith("/recheck")
+                   else design_job.handle_choice(path, params))
+            if res is not None:
+                self._send_json(*res)
+                return
+
         if base == "/design/job":
             # Bagian G1: a design is not cut off by the ~85 s HTTP limit, so it runs as a job
             import design_job

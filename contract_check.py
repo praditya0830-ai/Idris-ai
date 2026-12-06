@@ -395,6 +395,33 @@ def _process(row, item, recipe):
     return _pass(row, {"recipe": have}, "process", "the recipe's process")
 
 
+def from_worker(payload: dict) -> dict:
+    """The worker's `/build` answer as the measurement this module reads.
+
+    `measure.mjs` returns the faces under `faces` (planes, cylinders, angles, removed, bolt circles) and the rest
+    at the top; this is the one place that shape is turned into the judge's input, so a recheck and a design round
+    can never disagree about what was measured.
+    """
+    payload = payload if isinstance(payload, dict) else {}
+    faces = payload.get("faces") if isinstance(payload.get("faces"), dict) else {}
+    out = {
+        "bounds": payload.get("bounds"),
+        "volume": payload.get("volume"),
+        "area": payload.get("area"),
+        "sections": payload.get("sections") or {},
+        "holes": payload.get("holes") or [],
+        "planes": faces.get("planes") or [],
+        "cylinders": faces.get("cylinders") or [],
+        "angles": faces.get("angles") or [],
+        "removed": faces.get("removed") or [],
+        "bolt_circles": faces.get("bolt_circles") or [],
+        "hole_counts": faces.get("hole_counts") or [],
+        "png": payload.get("png") or {},
+        "state": payload.get("state"),
+    }
+    return {k: v for k, v in out.items() if v is not None}
+
+
 def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> dict:
     """Check every contract item against the measurement. -> {verdict, items, counts, done, ...}.
 
