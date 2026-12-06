@@ -8,14 +8,16 @@
  *   - no secret and no environment of its own: the only variable read is PORT, which Cloud Run sets (a test
  *     is started by the test in-process, on its own port);
  *   - the Cloud Run service account has no role;
- *   - ingress is internal, so only the project's own network reaches it; the worker calls it with its own identity
- *     (roles/run.invoker), not with a token of its own;
+ *   - the service is `--no-allow-unauthenticated`, so Cloud Run refuses a request that does not carry an ID token
+ *     for this service's URL. The worker calls it with its own identity (`roles/run.invoker` is the only grant),
+ *     not with a token of its own, and defers that check entirely: this file never reads `Authorization`;
  *   - egress is blocked at the service (VPC egress all-traffic, no NAT), so even a kernel bug cannot call out.
  *
- * On top of that, every request carries a one-time ticket (`x-idris-ticket`): a random value the worker makes per
- * request. The runner remembers the tickets it has seen and refuses a second use, so a captured request cannot be
- * replayed. The ticket is an anti-replay measure, not the authentication - authentication is Cloud Run IAM plus
- * internal ingress.
+ * On top of that, every request carries a replay hint (`x-idris-ticket`): a random value the worker makes per
+ * request. This process remembers the tickets it has seen and refuses a second use, so a replay that lands on the
+ * same instance is stopped. It is a hint, not the authentication and not a single-use token: a second instance has
+ * its own memory, and the runner cannot verify an identity it never sees. Cloud Run IAM authenticates the caller
+ * before the request arrives.
  *
  * Routes: GET /health, POST /code {code, params, timeout_s}, both JSON.
  */

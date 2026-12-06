@@ -13,6 +13,7 @@ import opencascade from "replicad-opencascadejs";
 import { build, STEP_TYPES } from "./builder.mjs";
 import { measurePart, clash, measureFaces } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
+import { cloudRunIdentityToken } from "./google_identity.mjs";
 
 import { assemblyCheck, GAP_MIN } from "./assembly.mjs";
 import { dfmChecks, MACHINED_PROCESSES, POWDER_BED_PROCESSES, CAST_PROCESSES, POWDER_ESCAPE_MIN_MM } from "./dfm.mjs";
@@ -114,12 +115,31 @@ async function codePart(data) {
       error: "the isolated code runner is not configured (IDRIS_CODE_RUNNER_URL); a code part is never run on "
         + "the worker itself" };
   }
+  // The runner is `--no-allow-unauthenticated`: Cloud Run checks the caller before the application runs, so the
+  // worker sends its own ID token, minted by the metadata server for exactly this URL, and `roles/run.invoker` on
+  // the runner is the only grant involved. Without that token the call is a 403 - so when no token can be had,
+  // the part fails here with the reason instead of being attempted anonymously.
+  let authorization;
+  try {
+    const identity = await cloudRunIdentityToken(runner);
+    authorization = `Bearer ${identity.token}`;
+  } catch (e) {
+    return { state: "failed", ms: Date.now() - t0,
+      error: "the worker has no Cloud Run identity for the code runner, and the runner refuses an anonymous call "
+        + `(403): ${String((e && e.message) || e).slice(0, 200)}` };
+  }
   const timeoutS = Math.max(1, Math.min(120, Number(data.timeout_s) || 60));
   let got = {};
   try {
     const r = await fetch(runner + "/code", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-idris-ticket": randomBytes(24).toString("base64url") },
+      headers: {
+        "content-type": "application/json",
+        authorization,
+        // an anti-replay hint for one instance, not the authentication: the runner cannot verify an identity it
+        // never sees, Cloud Run IAM already did that before the request arrived
+        "x-idris-ticket": randomBytes(24).toString("base64url"),
+      },
       body: JSON.stringify({ code: data.code, params: data.params, timeout_s: timeoutS }),
       signal: AbortSignal.timeout((timeoutS + 60) * 1000),
     });
@@ -225,8 +245,12 @@ const server = http.createServer(async (req, res) => {
           isolation: {
             service: "idris-code-runner",
             configured: Boolean(codeRunnerUrl()),
-            boundary: "separate Cloud Run service: no secret, no role, internal ingress, all egress blocked; the "
-              + "child process runs with --permission and no process global",
+            boundary: "separate Cloud Run service: no secret, no role, all egress blocked; the child process runs "
+              + "with --permission and no process global",
+            identity: "this worker's Cloud Run ID token, minted by the metadata server per request audience = the "
+              + "runner's URL; the runner is --no-allow-unauthenticated and roles/run.invoker for this identity is "
+              + "the only grant, so IAM is the lock",
+            ingress: "all, with --no-allow-unauthenticated: IAM refuses an anonymous caller (403) before the app",
             measured_by: "this worker, from the STEP the runner returns",
           },
         },
