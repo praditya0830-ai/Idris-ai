@@ -630,6 +630,97 @@ def handle_choice(base: str, params: dict):
     return choose(job_id, params)
 
 
+def _locked_contract(result: dict) -> dict | None:
+    """The job's contract, wherever the job kept it: the top level, or the reading it came from."""
+    for got in ((result or {}).get("contract"), ((result or {}).get("read") or {}).get("contract"),
+                ((result or {}).get("pipeline") or {}).get("contract")):
+        if isinstance(got, dict) and got.get("state") == "locked":
+            return got
+    return None
+
+
+def recheck(job_id: str, params: dict, build_fn=None) -> tuple:
+    """POST /design/job/<id>/recheck: the edited feature tree, built, measured and judged again (Bagian 4).
+
+    The Studio sends the tree the engineer just edited, as the worker builds it (`steps`). The worker builds and
+    measures it, `contract_check` judges every locked item, and the rows go back (and into the job) so the panel can
+    mark exactly the items the edit broke. Nothing here can edit the contract: a contract whose items no longer
+    match its lock is refused with the reason.
+    """
+    import contract_check
+    import read_contract
+
+    with _LOCK:
+        box = _STORE.get(job_id or "-")
+    if not box:
+        return 404, {"success": False, "error": f"unknown design job '{str(job_id)[:40]}'"}
+    result = box.get("result") or {}
+    contract = _locked_contract(result)
+    if contract is None:
+        return 409, {"success": False, "error": "this job has no locked contract, so an edit cannot be judged",
+                     "job_id": job_id}
+    if not read_contract.verify_locked(contract):
+        return 409, {"success": False, "error": "the job's contract no longer matches its lock; it is not "
+                                                  "re-judged against an edited contract", "job_id": job_id}
+    steps = params.get("steps")
+    if not isinstance(steps, list) or not steps:
+        return 400, {"success": False, "error": "send `steps`: the edited feature tree in the worker's own "
+                                                  "vocabulary", "job_id": job_id}
+    step_limit = 400
+    if len(steps) > step_limit:
+        return 400, {"success": False, "error": f"{len(steps)} steps; the worker builds up to {step_limit}"}
+    if build_fn is None:
+        import design_pipeline
+        build_fn = design_pipeline.default_build
+    recipe = {"steps": steps, "material": params.get("material"), "process": params.get("process")}
+    try:
+        got = build_fn(steps, {}, ["iso"])
+    except TypeError:
+        got = build_fn(steps, {}, ["iso"])
+    if not isinstance(got, dict) or got.get("state") in ("failed", "unavailable"):
+        error = str((got or {}).get("error") or (got or {}).get("reason") or "the worker did not answer")[:300]
+        with _LOCK:
+            result["recheck"] = {"state": "build_failed", "error": error, "at": time.time()}
+            box["result"] = result
+        return 502, {"success": False, "error": f"the edited tree was not measured: {error}", "job_id": job_id,
+                     "state": "build_failed"}
+    check = contract_check.check(contract, contract_check.from_worker(got), recipe)
+    rows = [{"id": r.get("id"), "kind": r.get("kind"), "quote": r.get("quote"), "state": r.get("state"),
+             "observed": r.get("observed"), "reason": r.get("reason"), "check": r.get("check")}
+            for r in check.get("items") or []]
+    broken = [r["id"] for r in rows if r["state"] != "pass"]
+    with _LOCK:
+        contract["check"] = {"items": check.get("items") or [], "done": check.get("done"),
+                            "verdict": check.get("verdict"), "counts": check.get("counts"),
+                            "at": time.time(), "source": "recheck of the edited feature tree"}
+        result["contract"] = contract
+        result["recheck"] = {"state": "done" if check.get("done") else "not_done", "broken": broken,
+                            "at": time.time(), "steps": len(steps)}
+        box["result"] = result
+        box.setdefault("events", []).append({
+            "t": round(time.time() - float(box.get("created") or time.time()), 2), "step": "check",
+            "stage": "variants", "status": "pass" if check.get("done") else "fail", "round": 0,
+            "message": ("the edited tree passed every contract item" if check.get("done") else
+                        "the edited tree broke: " + ", ".join(str(x) for x in broken)),
+        })
+    return 200, {"success": bool(check.get("done")), "ok": bool(check.get("done")), "job_id": job_id,
+                 "contract": contract, "check": {"items": rows, "done": check.get("done"),
+                                                   "verdict": check.get("verdict"), "broken": broken,
+                                                   "counts": check.get("counts")},
+                 "measured": {"bounds": got.get("bounds"), "volume": got.get("volume")},
+                 "note": "built and measured by the worker, judged by the locked contract; the contract itself "
+                         "was not edited"}
+
+
+def handle_recheck(base: str, params: dict):
+    """Route hook: /design/job/<id>/recheck."""
+    p = str(base or "").rstrip("/")
+    if not (p.startswith("/design/job/") and p.endswith("/recheck")):
+        return None
+    job_id = p[len("/design/job/"):-len("/recheck")].strip("/")
+    return recheck(job_id, params)
+
+
 def _image_review(request: str, cad: dict, images: list, rnd: int, provider=None):
     """The browser's renders -> the AI reviewer, when the job was not given one (item 8)."""
     def look(cad_now: dict) -> dict:
