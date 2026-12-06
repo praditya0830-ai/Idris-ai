@@ -477,6 +477,7 @@ def from_read(read_out: dict | None) -> dict:
                 "holes": [{**h, "source": _FALLBACK_LABEL} for h in base.get("holes") or []],
                 "patterns": [{**p, "source": _FALLBACK_LABEL} for p in base.get("patterns") or []],
                 "bolt_patterns": [{**b, "source": _FALLBACK_LABEL} for b in base.get("bolt_patterns") or []],
+                "flanges": [{**fl, "source": _FALLBACK_LABEL} for fl in base.get("flanges") or []],
                 "fillets": [{**f, "source": _FALLBACK_LABEL} for f in base.get("fillets") or []],
                 "dropped_features": rows["dropped"], "feature_source": "fallback rules"}
 
