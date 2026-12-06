@@ -92,7 +92,7 @@ def test_the_plain_nozzle_brief_gives_its_flange_and_bolt_circle():
     assert len(contract["flanges"]) == 1
     assert (contract["flanges"][0]["d_mm"], contract["flanges"][0]["t_mm"]) == (110, 8)
     bolt = contract["bolt_patterns"][0]
-    assert (bolt["count"], bolt["d_mm"], bolt["pcd_mm"]) == (8, 6, 95)
+    assert (bolt["count"], bolt["d_mm"], bolt["pcd_mm"]) == (8, 6.6, 95)
     assert contract["material"]["known"] is True
     assert contract["material"]["quote"] == "Inconel 718"
     for quote in _quotes(contract):
@@ -103,7 +103,7 @@ def test_the_full_nozzle_brief_gives_its_flange_and_bolt_circle():
     contract = brief_contract.from_brief(NOZZLE_FULL, {})
     assert (contract["flanges"][0]["d_mm"], contract["flanges"][0]["t_mm"]) == (110, 8)
     bolt = contract["bolt_patterns"][0]
-    assert (bolt["count"], bolt["d_mm"], bolt["pcd_mm"]) == (8, 6, 95)
+    assert (bolt["count"], bolt["d_mm"], bolt["pcd_mm"]) == (8, 6.6, 95)
     assert contract["material"]["text"].startswith("Inconel 718")
     for quote in _quotes(contract):
         assert quote in NOZZLE_FULL, quote

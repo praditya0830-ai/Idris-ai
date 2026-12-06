@@ -21,6 +21,8 @@ geometry; they are reported as `dropped`, not built.
 """
 from __future__ import annotations
 
+import hole_sizes
+
 # features the worker really builds (cad_worker/builder.mjs STEP_TYPES). Part 2a of 5 Dec 2026 added the cut extrude
 # and hole patterns, so a pocket or a bolt circle is no longer refused here.
 WORKER_TYPES = ("sketch", "push", "extrude", "revolve", "hole", "pattern", "fillet", "chamfer", "translate", "cut")
@@ -64,6 +66,19 @@ def _points(p: dict) -> list:
         if isinstance(a, (list, tuple)) and len(a) >= 2:
             out.append([_num(a[0]), _num(a[1])])
     return out
+
+
+def _hole_d(value, words: str = "", kind: str | None = None):
+    """A hole size the recipe states, with a bolt size read as the hole it needs (Part 3c of 5 Dec 2026).
+
+    A recipe says `d: 6.6` for a bolt hole and `d: 5` for a tapped M6; a recipe that says `d: "M6"` means the bolt,
+    so the diameter comes from `hole_sizes` (ISO 273 medium clearance, or the tap drill when the step says tapped)
+    instead of the bolt's own Ø6.
+    """
+    if hole_sizes.is_designation(value):
+        got = hole_sizes.resolve(value, words, kind)
+        return got["d_mm"] if got else None
+    return _num(value)
 
 
 def _at(p: dict) -> list:
@@ -123,7 +138,9 @@ def one(step: dict) -> list:
         axis = [(_num(axis[i]) if i < len(axis) and _num(axis[i]) is not None else 0.0) for i in range(3)]
         return [{"type": "revolve", "p": {"axis": axis}}]
     if kind == "hole":
-        d = _num(p.get("d") if p.get("d") is not None else p.get("D"))
+        how = "tapped" if (str(p.get("kind") or "").lower() in ("tapped", "thread", "ulir") or p.get("thread")) else None
+        d = _hole_d(p.get("d") if p.get("d") is not None else p.get("D"),
+                    str(p.get("note") or p.get("why") or ""), how)
         x, y = _num(p.get("x")) or 0.0, _num(p.get("y")) or 0.0
         if not d:
             raise Unbuildable("a hole needs its diameter")
@@ -184,7 +201,9 @@ def _pattern(p: dict) -> list:
     kind = str(p.get("kind") or p.get("pattern") or "circle").lower()
     if kind not in PATTERN_KINDS:
         raise Unbuildable(f"operation 'pattern {kind}' not supported by the server kernel")
-    d = _num(p.get("d") if p.get("d") is not None else p.get("D"))
+    how = "tapped" if (str(p.get("kind") or "").lower() in ("tapped", "thread", "ulir") or p.get("thread")) else None
+    d = _hole_d(p.get("d") if p.get("d") is not None else p.get("D"),
+                str(p.get("note") or p.get("why") or ""), how)
     if not d:
         raise Unbuildable("a hole pattern needs its diameter")
     out = {"kind": "linear" if kind in ("linear", "row") else ("corner" if kind in ("corner", "corners") else "circle"),

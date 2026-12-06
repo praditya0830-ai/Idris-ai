@@ -38,11 +38,12 @@ const POCKET = [
   { id: 4, type: "push", p: { dist: 24, op: "cut", z: 6 } },
 ];
 const HOLE_15 = [...PLATE, { id: 3, type: "hole", p: { d: 15, at: [20, 25], thru: true } }];
-const CORNERS_M6 = [...PLATE, { id: 3, type: "pattern", p: { kind: "corner", count: 4, d: 6, inset: 4 } }];
+// An M6 bolt hole is the ISO 273 medium clearance Ø6.6, not the bolt's own Ø6 (Part 3c of 5 Dec 2026).
+const CORNERS_M6 = [...PLATE, { id: 3, type: "pattern", p: { kind: "corner", count: 4, d: 6.6, inset: 4 } }];
 const FLANGE_PCD95 = [
   { id: 1, type: "sketch", p: { shape: "circle", d: 110 } },
   { id: 2, type: "push", p: { dist: 8 } },
-  { id: 3, type: "pattern", p: { kind: "circle", count: 8, d: 6, pcd: 95, at: [0, 0] } },
+  { id: 3, type: "pattern", p: { kind: "circle", count: 8, d: 6.6, pcd: 95, at: [0, 0] } },
 ];
 
 let base, server;
@@ -126,20 +127,20 @@ test("a Ø15 through hole removes its cylinder from a body with no pocket", asyn
   assert.ok(Math.abs(got.body.sections.mid.inner_diameter.value - 15) < 0.3);
 });
 
-test("four corner M6 holes are four holes at the corners", async () => {
+test("four corner M6 bolt holes are four Ø6.6 holes at the corners", async () => {
   const got = await post("/build", { steps: CORNERS_M6 });
   assert.equal(got.status, 200);
-  const want = 80 * 50 * 30 - 4 * Math.PI * 3 * 3 * 30;   // 116607.08 mm3
+  const want = 80 * 50 * 30 - 4 * Math.PI * 3.3 * 3.3 * 30;   // 115894.56 mm3: ISO 273 medium clearance, not Ø6
   assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
   assert.equal(got.body.holes.length, 4);
   const centres = got.body.holes.map((h) => h.at.join(",")).sort();
   assert.deepEqual(centres, ["4,4", "4,46", "76,4", "76,46"]);
 });
 
-test("8 x M6 on a PCD 95 are 8 holes 45 degrees apart at 47.5 mm", async () => {
+test("8 x M6 bolt holes on a PCD 95 are 8 Ø6.6 holes 45 degrees apart at 47.5 mm", async () => {
   const got = await post("/build", { steps: FLANGE_PCD95 });
   assert.equal(got.status, 200);
-  const want = Math.PI * 55 * 55 * 8 - 8 * Math.PI * 3 * 3 * 8;
+  const want = Math.PI * 55 * 55 * 8 - 8 * Math.PI * 3.3 * 3.3 * 8;   // 73837.04 mm3
   assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
   assert.equal(got.body.holes.length, 8);
   const angles = got.body.holes.map((h) => (Math.atan2(h.at[1], h.at[0]) * 180) / Math.PI)

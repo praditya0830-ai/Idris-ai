@@ -45,11 +45,11 @@ READ = {"object": "enclosure", "process": None, "material": "AlMgSi 1 F31", "sha
 # The numbers the brief does not state, written down as assumptions:
 #   * the internal pocket is 28 x 20 mm and 20 mm deep, its lower-left corner at (31, 4), clear of the datum hole
 #     and of the corner fasteners, because the brief does not size or place it;
-#   * a "corner fastener hole" with no size is M6, 6 mm in from each corner: outside the R5 corner, so the fillet
-#     does not cut into the hole, and inside the plate.
+#   * a "corner fastener hole" with no size is an M6 bolt hole - Ø6.6 (ISO 273 medium clearance), 6 mm in from each
+#     corner: outside the R5 corner, so the fillet does not cut into the hole, and inside the plate.
 PLATE = {"length_mm": 80, "width_mm": 50, "thickness_mm": 30}
 POCKET = {"w": 28, "h": 20, "depth": 20, "u": 31, "v": 4, "floor_mm": 6}
-FASTENER = {"d": 6, "inset": 6}
+FASTENER = {"d": 6.6, "inset": 6}      # M6 bolt hole = ISO 273 medium clearance Ø6.6, not Ø6 (Part 3c)
 
 BASE = [
     {"id": "base", "type": "sketch", "p": {"prof": "rect", "W": 80, "Hh": 50, "plane": "XY", "u": 0, "v": 0}},
