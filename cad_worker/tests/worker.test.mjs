@@ -25,6 +25,26 @@ const TAPERED = [   // a nozzle-ish contour: outer wall 12 at the top, 10 at the
   { id: 2, type: "revolve", p: {} },
 ];
 
+const PLATE = [
+  { id: 1, type: "sketch", p: { shape: "rect", w: 80, h: 50 } },
+  { id: 2, type: "push", p: { dist: 30 } },
+];
+/* Part 2a: the pocket the instruction sizes - 80 x 50 x 30, 3 mm wall on every side, closed under a 3 mm floor.
+ * The assumption (closed, not open on one face) is written here and in the docs: the open variant would be a 74 x 44
+ * x 27 cavity and 32088 mm3, and the two are never mixed. */
+const POCKET = [
+  ...PLATE,
+  { id: 3, type: "sketch", p: { shape: "rect", w: 74, h: 44, at: [3, 3] } },
+  { id: 4, type: "push", p: { dist: 24, op: "cut", z: 6 } },
+];
+const HOLE_15 = [...PLATE, { id: 3, type: "hole", p: { d: 15, at: [20, 25], thru: true } }];
+const CORNERS_M6 = [...PLATE, { id: 3, type: "pattern", p: { kind: "corner", count: 4, d: 6, inset: 4 } }];
+const FLANGE_PCD95 = [
+  { id: 1, type: "sketch", p: { shape: "circle", d: 110 } },
+  { id: 2, type: "push", p: { dist: 8 } },
+  { id: 3, type: "pattern", p: { kind: "circle", count: 8, d: 6, pcd: 95, at: [0, 0] } },
+];
+
 let base, server;
 before(async () => {
   process.env.IDRIS_CAD_WORKER_NO_LISTEN = "1";          // the test owns the listener
@@ -82,6 +102,81 @@ test("a tapered revolve is measured at each height it is asked for", async () =>
   assert.ok(Math.abs(m.sections.upper.wall.value - 9) < 0.6);               // 12 - 3
 });
 
+test("a cut extrude leaves a closed pocket of the analytic volume", async () => {
+  const got = await post("/build", { steps: POCKET, measure: { sections: { wall: { z: 15 } } } });
+  assert.equal(got.status, 200);
+  const want = 80 * 50 * 30 - 74 * 44 * 24;           // 41856 mm3: closed cavity, 3 mm floor and walls
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+  const wall = got.body.sections.wall;
+  assert.equal(wall.loops, 2);
+  // The inner reading is twice the mean radius of the cavity loop (75.06 mm for a 74 x 44 rectangle), not its
+  // diagonal; the wall of the section is the number this test can hold to 0.5 mm.
+  assert.ok(wall.inner_diameter.value > 70 && wall.inner_diameter.value < 80, `inner ${wall.inner_diameter.value}`);
+  assert.ok(Math.abs(wall.wall.value - 3) < 0.5, `wall ${wall.wall.value}`);
+  assert.deepEqual(got.body.bounds, [[0, 0, 0], [80, 50, 30]]);
+});
+
+test("a Ø15 through hole removes its cylinder from a body with no pocket", async () => {
+  const got = await post("/build", { steps: HOLE_15, measure: { sections: { mid: { z: 15 } } } });
+  assert.equal(got.status, 200);
+  const want = 80 * 50 * 30 - Math.PI * 7.5 * 7.5 * 30;   // 114698.56 mm3
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+  assert.equal(got.body.holes.length, 1);
+  assert.deepEqual(got.body.holes[0].at, [20, 25]);
+  assert.ok(Math.abs(got.body.sections.mid.inner_diameter.value - 15) < 0.3);
+});
+
+test("four corner M6 holes are four holes at the corners", async () => {
+  const got = await post("/build", { steps: CORNERS_M6 });
+  assert.equal(got.status, 200);
+  const want = 80 * 50 * 30 - 4 * Math.PI * 3 * 3 * 30;   // 116607.08 mm3
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+  assert.equal(got.body.holes.length, 4);
+  const centres = got.body.holes.map((h) => h.at.join(",")).sort();
+  assert.deepEqual(centres, ["4,4", "4,46", "76,4", "76,46"]);
+});
+
+test("8 x M6 on a PCD 95 are 8 holes 45 degrees apart at 47.5 mm", async () => {
+  const got = await post("/build", { steps: FLANGE_PCD95 });
+  assert.equal(got.status, 200);
+  const want = Math.PI * 55 * 55 * 8 - 8 * Math.PI * 3 * 3 * 8;
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+  assert.equal(got.body.holes.length, 8);
+  const angles = got.body.holes.map((h) => (Math.atan2(h.at[1], h.at[0]) * 180) / Math.PI)
+    .map((a) => (a + 360) % 360).sort((a, b) => a - b);
+  for (let i = 0; i < 8; i++) assert.ok(Math.abs(angles[i] - i * 45) < 1e-3, angles.join(","));
+  for (const h of got.body.holes) {
+    assert.ok(Math.abs(Math.hypot(h.at[0], h.at[1]) - 47.5) < 1e-3, `radius ${Math.hypot(h.at[0], h.at[1])}`);
+  }
+});
+
+test("a cut step takes the sketch before it", async () => {
+  const steps = [
+    ...PLATE,
+    { id: 3, type: "sketch", p: { shape: "circle", d: 10, at: [40, 25] } },
+    { id: 4, type: "cut", p: { depth: 10, z: 20 } },
+  ];
+  const got = await post("/build", { steps });
+  assert.equal(got.status, 200);
+  const want = 80 * 50 * 30 - Math.PI * 5 * 5 * 10;
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}`);
+});
+
+test("R5 on the vertical edges rounds the four outer corners, not the top and bottom edges", async () => {
+  // The enclosure's R5 outer corners: four vertical edges, so the plate loses (4 - pi) R^2 of area over its height.
+  const got = await post("/build", { steps: [...PLATE, { id: 3, type: "fillet", p: { r: 5, which: "vertical" } }] });
+  assert.equal(got.status, 200);
+  const want = (80 * 50 - (4 - Math.PI) * 25) * 30;   // 119356.20 mm3
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+});
+
+test("an operation the kernel does not build is named, not half built", async () => {
+  const got = await post("/build", { steps: [...CUBE, { id: 3, type: "sweep", p: {} }] });
+  assert.equal(got.status, 400);
+  assert.match(got.body.error, /operation 'sweep' not supported by the server kernel/);
+  assert.equal("volume" in got.body, false);
+});
+
 test("a step this worker cannot build is named, never skipped", async () => {
   const got = await post("/build", { steps: [...CUBE, { id: 3, type: "wall", p: { t: 2 } }] });
   assert.equal(got.status, 400);
@@ -124,6 +219,9 @@ test("health and capabilities describe the same kernel the build uses", async ()
   const c = await fetch(base + "/capabilities").then((r) => r.json());
   assert.deepEqual(c.render.views, ["iso", "front", "top", "right"]);
   assert.ok(c.build.steps.includes("revolve"));
+  // Part 2a: the operations the kernel cuts with are listed, so a recipe can ask whether they are there.
+  assert.ok(c.build.steps.includes("cut") && c.build.steps.includes("hole") && c.build.steps.includes("pattern"));
+  assert.deepEqual(c.build.operations.pattern.kinds, ["circle", "linear", "corner"]);
   assert.equal(c.units, "mm");
 });
 

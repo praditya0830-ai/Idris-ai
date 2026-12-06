@@ -3,7 +3,7 @@
 Rule 4 of `specs/aturan-desain-idris.md`: "Bangun dulu, tanya menyusul." An enclosure, housing or box whose brief
 states no wall thickness used to stop at `needs_input` when the IDRIS table had no row for its process and material,
 so the design waited for a number the engineer had not been asked about. Now `wall_t` is assumed from a named source
-- the IDRIS table for the process and material, the handbook wall for an enclosure, the machining table when only
+- the IDRIS table for the process and material, IDRIS's enclosure default for an enclosure, the machining table when only
 the material is known - labelled `assumed`, with the question still shown beside the result.
 
 What these tests hold:
@@ -36,7 +36,10 @@ def test_the_enclosure_brief_gets_an_assumed_wall_from_a_named_source():
     assert wall is not None, calc
     assert wall["label"] == "assumed", wall
     assert wall["value"] == 3.0 and wall["unit"] == "mm"
-    assert "Machinery's Handbook" in wall["source"], wall["source"]
+    # Part 3 (5 Dec 2026): no handbook page nobody verified. The default is IDRIS's own table, with an id.
+    assert wall["idris_table"] == "idris.enclosure.wall_default", wall
+    assert wall["idris_table"] in wall["source"], wall["source"]
+    assert "Machinery" not in wall["source"], wall["source"]
     assert calc["state"] != "needs_input", calc["state"]
     advisory = [q for q in calc["questions"] if q.get("k") == "wall_t"]
     assert advisory and advisory[0]["blocking"] is False, calc["questions"]
@@ -49,7 +52,8 @@ def test_a_named_process_and_material_use_their_own_table_row():
     calc = flow.calculate(read_out, {})
     wall = _wall(calc)
     assert wall is not None and wall["value"] == 1.0, wall
-    assert "WALL_MIN_MM[sheet][aluminium]" in wall["source"], wall["source"]
+    assert wall["idris_table"] == "idris.dfm.wall_min[sheet][aluminium]", wall
+    assert wall["idris_table"] in wall["source"], wall["source"]
 
 
 def test_a_material_with_no_process_uses_the_machining_row_and_says_so():
@@ -57,7 +61,8 @@ def test_a_material_with_no_process_uses_the_machining_row_and_says_so():
     calc = flow.calculate(read_out, {})
     wall = _wall(calc)
     assert wall is not None and wall["label"] == "assumed", wall
-    assert "WALL_MIN_MM[cnc][aluminium]" in wall["source"], wall["source"]
+    assert wall["idris_table"] == "idris.dfm.wall_min[cnc][aluminium]", wall
+    assert wall["idris_table"] in wall["source"], wall["source"]
     assert "no process" in wall["source"]
 
 

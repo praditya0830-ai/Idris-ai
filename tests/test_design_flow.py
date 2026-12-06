@@ -89,7 +89,9 @@ def test_every_number_the_variants_use_is_labelled():
     assert "envelope" not in read_out["request"].lower()
     wall = [n for n in numbers if n.get("k") == "wall_t"]
     assert wall and wall[0]["label"] == R.ASSUMED
-    assert "dfm_rules" in wall[0]["source"], "an assumed value names the table it came from"
+    # The source names the IDRIS table and the row it came from (id + process + material), not a module name and
+    # no longer a handbook page nobody opened: that is what makes the number traceable.
+    assert "idris.dfm.wall_min" in wall[0]["source"], "an assumed value names the table it came from"
 
 
 def test_a_number_that_cannot_be_labelled_is_reported_not_used():

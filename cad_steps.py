@@ -21,13 +21,16 @@ geometry; they are reported as `dropped`, not built.
 """
 from __future__ import annotations
 
-# features the worker really builds (cad_worker/builder.mjs STEP_TYPES)
-WORKER_TYPES = ("sketch", "push", "extrude", "revolve", "hole", "fillet", "chamfer", "translate")
+# features the worker really builds (cad_worker/builder.mjs STEP_TYPES). Part 2a of 5 Dec 2026 added the cut extrude
+# and hole patterns, so a pocket or a bolt circle is no longer refused here.
+WORKER_TYPES = ("sketch", "push", "extrude", "revolve", "hole", "pattern", "fillet", "chamfer", "translate", "cut")
 
 # feature_recipe's analysis steps: they read the part, they do not change it
 ANALYSIS_TYPES = ("motion", "sizes", "curv")
 
 ADDITIVE_OPS = ("none", "", "add", "new", "join", "fuse", "union")   # no op named means additive
+CUT_OPS = ("cut", "subtract", "remove")                              # a pocket goes in from the top face
+PATTERN_KINDS = ("circle", "circular", "pcd", "bolt_circle", "linear", "row", "corner", "corners")
 
 
 class Unbuildable(Exception):
@@ -98,14 +101,17 @@ def one(step: dict) -> list:
     if kind == "sketch":
         return sketch(p)
     if kind in ("push", "extrude"):
-        op = p.get("op")
-        if str(op).lower() not in ADDITIVE_OPS:
-            raise Unbuildable(f"the server kernel cannot extrude with op '{op}' "
-                              "(it builds additive extrusions; a cut extrude has no worker feature yet)")
+        op = str(p.get("op") or "add").lower()
         depth = _num(p.get("depth") if p.get("depth") is not None else (p.get("d") if p.get("d") is not None else p.get("dist")))
         if depth is None:
             raise Unbuildable("an extrude needs its depth")
-        return [{"type": "extrude", "p": {"depth": depth}}]
+        if op in CUT_OPS:
+            # A Studio pocket is the sketch on the top plane pushed in by -depth: the worker cuts from the top face
+            # by `depth`, so the floor is where the recipe says, not where a sign happens to land.
+            return [{"type": "push", "p": {"depth": abs(depth), "op": "cut", "z": "top"}}]
+        if op not in ADDITIVE_OPS:
+            raise Unbuildable(f"operation '{op}' not supported by the server kernel (a push adds or cuts)")
+        return [{"type": "extrude", "p": {"depth": abs(depth)}}]
     if kind == "revolve":
         axis = p.get("axis") if isinstance(p.get("axis"), list) else [0, 0, 1]
         axis = [(_num(axis[i]) if i < len(axis) and _num(axis[i]) is not None else 0.0) for i in range(3)]
@@ -124,17 +130,30 @@ def one(step: dict) -> list:
                 raise Unbuildable("a blind hole needs its depth")
             out["p"]["depth"] = depth
         return [out]
+    if kind in ("pattern", "hole_pattern", "bolt_pattern"):
+        return _pattern(p)
+    if kind == "cut":
+        # A Studio cut carries its own profile and the depth it goes in by; the sketch before it is not reused.
+        depth = _num(p.get("depth") if p.get("depth") is not None else (p.get("d") if p.get("d") is not None else p.get("dist")))
+        if not depth:
+            raise Unbuildable("a cut needs its depth")
+        out = [{"type": "cut", "p": {"depth": abs(depth), "z": "top"}}]
+        if p.get("prof"):
+            out = sketch(p) + out
+        return out
     if kind == "edge":
         mode = str(p.get("mode") or "fillet").lower()
         r = _num(p.get("r") if p.get("r") is not None else p.get("d"))
         if not r:
             raise Unbuildable(f"an edge {mode} needs its size")
-        return [{"type": "fillet", "p": {"r": r}}] if mode == "fillet" else [{"type": "chamfer", "p": {"d": r}}]
+        which = str(p.get("which") or "vertical").lower()
+        return ([{"type": "fillet", "p": {"r": r, "which": which}}] if mode == "fillet"
+                else [{"type": "chamfer", "p": {"d": r}}])
     if kind == "fillet":
         r = _num(p.get("r") if p.get("r") is not None else p.get("radius"))
         if not r:
             raise Unbuildable("a fillet needs its radius")
-        return [{"type": "fillet", "p": {"r": r}}]
+        return [{"type": "fillet", "p": {"r": r, "which": str(p.get("which") or "vertical").lower()}}]
     if kind == "chamfer":
         d = _num(p.get("d") if p.get("d") is not None else p.get("size"))
         if not d:
@@ -144,9 +163,48 @@ def one(step: dict) -> list:
         by = p.get("by") if isinstance(p.get("by"), list) else [0, 0, 0]
         return [{"type": "translate", "p": {"by": [(_num(by[i]) or 0.0) if i < len(by) else 0.0 for i in range(3)]}}]
     if kind in ("wall", "smbase", "smedge", "smmiter", "hem", "jog", "form", "weldtrim", "surfbound", "repeat"):
-        raise Unbuildable(f"the server kernel has no '{kind}' feature yet "
+        raise Unbuildable(f"operation '{kind}' not supported by the server kernel yet "
                           f"(the Studio builds it; the worker report says so instead of skipping it)")
-    raise Unbuildable(f"'{kind}' is not a feature this build knows")
+    raise Unbuildable(f"operation '{kind}' not supported by the server kernel")
+
+
+def _pattern(p: dict) -> list:
+    """A hole group -> the worker's own `pattern` step (circle, line, or the four corners of the body)."""
+    kind = str(p.get("kind") or p.get("pattern") or "circle").lower()
+    if kind not in PATTERN_KINDS:
+        raise Unbuildable(f"operation 'pattern {kind}' not supported by the server kernel")
+    d = _num(p.get("d") if p.get("d") is not None else p.get("D"))
+    if not d:
+        raise Unbuildable("a hole pattern needs its diameter")
+    out = {"kind": "linear" if kind in ("linear", "row") else ("corner" if kind in ("corner", "corners") else "circle"),
+           "d": d, "count": int(_num(p.get("count")) or (4 if kind in ("corner", "corners") else 1))}
+    for key in ("pcd", "pcd_mm"):
+        if _num(p.get(key)):
+            out["pcd"] = _num(p[key])
+    if out["kind"] == "circle" and not out.get("pcd"):
+        raise Unbuildable("a circular hole pattern needs its PCD")
+    holes = p.get("holes")
+    if isinstance(holes, list) and holes:
+        # A group whose centres are stated one by one is cut as separate holes; a pattern would have to infer them.
+        out["count"] = len(holes)
+    at = p.get("at")
+    if isinstance(at, (list, tuple)) and len(at) >= 2 and _num(at[0]) is not None:
+        out["at"] = [_num(at[0]), _num(at[1])]
+    elif _num(p.get("x")) is not None or _num(p.get("y")) is not None:
+        out["at"] = [_num(p.get("x")) or 0.0, _num(p.get("y")) or 0.0]
+    for key in ("dx", "dy", "inset", "start_deg"):
+        if _num(p.get(key)) is not None:
+            out[key] = _num(p[key])
+    mode = str(p.get("depthMode") or "thru").lower()
+    if mode in ("blind", "buta"):
+        depth = _num(p.get("depth"))
+        if not depth:
+            raise Unbuildable("a blind pattern needs its depth")
+        out["thru"] = False
+        out["depth"] = depth
+    else:
+        out["thru"] = True
+    return [{"type": "pattern", "p": out}]
 
 
 def to_worker(steps) -> dict:

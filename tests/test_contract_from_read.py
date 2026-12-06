@@ -112,7 +112,11 @@ def test_a_feature_the_model_made_up_is_dropped_with_its_reason():
     reasons = " ".join(str(d.get("why")) for d in read_out["dropped_features"])
     assert "not in the brief" in reasons and "no quote" in reasons and "does not contain 12" in reasons
     contract = brief_contract.from_read(read_out)
-    assert contract["pockets"] == 0 and contract["bolt_patterns"] == [] and contract["flanges"] == []
+    assert contract["pockets"] == 0 and contract["flanges"] == []
+    # The model's bolt pattern was dropped (no quote), but the brief does state that circle: the fallback rules add
+    # their own row and say so, so dropping an invented feature never loses a real one.
+    assert len(contract["bolt_patterns"]) == 1, contract["bolt_patterns"]
+    assert contract["bolt_patterns"][0]["source"] == "found by fallback rules"
 
 
 def test_a_feature_the_reader_missed_is_added_by_the_fallback_rules():

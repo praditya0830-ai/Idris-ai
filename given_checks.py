@@ -95,6 +95,37 @@ def _positions(text: str, fallback: dict | None) -> dict[str, float]:
     return got
 
 
+_HOLE_WORDS = re.compile(r"\b(?:holes?|lubang|through|thru)\b", re.I)
+_DIA_MARK = re.compile(r"[Ø⌀ø]|\bphi\b|\bdia(?:meter)?\b|\bD\s*=", re.I)
+
+
+def _diameter_is_a_hole(brief: str, value: float) -> bool:
+    """Is this Ø the brief's own hole - "a Ø15 mm through hole" - rather than the part's outside?
+
+    The check for a hole is the inner diameter of the section; measuring the outside of the part against a hole's
+    size would fail a part that is right. The hole word has to follow the Ø closely ("Ø10 hole", "Ø15 mm through
+    hole"), so a shaft's own Ø30 is not turned into a hole by a hole mentioned later in the sentence.
+    """
+    text = str(brief or "")
+    for m in _DIA_MARK.finditer(text):
+        got = re.search(r"(\d+(?:[.,]\d+)?)", text[m.start():m.start() + 40])
+        if not got:
+            continue
+        try:
+            if abs(float(got.group(1).replace(",", ".")) - float(value)) > 0.01:
+                continue
+        except (TypeError, ValueError):
+            continue
+        # The hole word has to belong to this Ø: another marker in between means the hole word is about that one
+        # ("a stepped shaft Ø30 with a Ø10 hole" - the Ø10 is the hole, not the Ø30).
+        window = text[m.start():m.start() + 25]
+        nxt = _DIA_MARK.search(window[1:])
+        head = window[:nxt.start() + 1] if nxt else window
+        if _HOLE_WORDS.search(head):
+            return True
+    return False
+
+
 def checks_from_brief(brief: str, positions: dict | None = None, wall_at: float | None = None) -> list[dict]:
     """The checks a brief implies. Diameters and holes are checked at their height, the wall at `wall_at` (or the
     highest measured diameter), the length across the whole part."""
@@ -112,7 +143,8 @@ def checks_from_brief(brief: str, positions: dict | None = None, wall_at: float 
             checks.append({
                 "id": f"diameter:{n['name']}@{z:g}", "kind": "diameter", "name": n["name"], "given": n["value"],
                 "axis": "z", "at": z, "tol": max(DEFAULT_TOL_MM, DEFAULT_TOL_REL * n["value"]),
-                "label": "given", "measure": "outer_diameter",
+                "label": "given",
+                "measure": ("inner_diameter" if _diameter_is_a_hole(brief, n["value"]) else "outer_diameter"),
             })
         elif n["kind"] == "holes":
             z = where.get(n["name"]) or where.get("holes") or where.get("diameter") or 0.0
@@ -217,6 +249,13 @@ def run(checks, measured: dict | None, unavailable: str | None = None) -> dict:
                     obs = sec.get(field)
                     if isinstance(obs, dict) and obs.get("value") is not None:
                         cands.append((abs(float(obs["value"]) - float(c["given"])), field, float(obs["value"]), obs))
+                if c.get("measure") == "inner_diameter":
+                    # A hole's size is any of the section's inner loops, not only the first: a plate with a Ø15 hole
+                    # and four M6 holes has five, and reading only the first compared 15 against 6.
+                    for h in sec.get("holes") or []:
+                        if isinstance(h, dict) and h.get("d") is not None:
+                            cands.append((abs(float(h["d"]) - float(c["given"])), "hole", float(h["d"]),
+                                          {"method": f"inner loop of the kernel section at {h.get('at')}"}))
                 if not cands:
                     got.update(_verdict(None, f"the section at {c['at']} has no diameter"))
                 else:

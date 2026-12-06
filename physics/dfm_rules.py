@@ -39,6 +39,27 @@ VERIFIED = "verified"
 VERIFIED_SERIES = "standard series"
 UNVERIFIED = "guideline, source not verified"
 
+# ------------------------------------------------------------------ the tables' names, for a source that can be checked
+# Part 3 of 5 Dec 2026: an assumed number must say where it came from in a way a reader can look up. The two tables
+# below are IDRIS's own, so each row carries an id, and a report prints that id instead of pointing at a handbook
+# page nobody verified: a source that names "Machinery's Handbook, 31st ed." without a table or a page cannot be
+# checked, and a number behind it is not traceable.
+WALL_TABLE_ID = "idris.dfm.wall_min"
+WALL_TABLE_BASIS = ("IDRIS design table, physics/dfm_rules.py WALL_MIN_MM: values from published workshop "
+                    "guidelines, each row carrying its own guideline text; a guideline, not a clause in a standard")
+# An enclosure whose brief names no process and no wall: no process row applies, so the number is IDRIS's own design
+# default, with an id, and it says what it is.
+ENCLOSURE_DEFAULT_WALL = {
+    "id": "idris.enclosure.wall_default",
+    "mm": 3.0,
+    "basis": ("IDRIS design default for a machined enclosure: 3 mm is thick enough to hold M3 threads and to mill "
+              "flat, and thin enough to keep the part light. It is a design default, not a clause in a standard, "
+              "and the engineer can change it."),
+    "status": UNVERIFIED,
+    "reviewed": "2026-12-05",
+}
+
+
 # AWS D1.1/D1.1M:2025, Clause 7.13, Table 7.7 "Minimum Fillet Weld Sizes" (Table 5.8 in the 2015/2020
 # editions), leg length against the base-metal thickness T: T <= 6 mm -> 3 mm, 6 < T <= 12 -> 5 mm,
 # 12 < T <= 20 -> 6 mm, T > 20 mm -> 8 mm. T governs by the thicker part joined for a non-low-hydrogen single

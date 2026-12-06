@@ -2,10 +2,44 @@
   {
     "name": "cube 50",
     "steps": [
-      {"id": 1, "type": "sketch", "p": {"points": [[0, 0], [50, 0], [50, 50], [0, 50]], "closed": true}},
-      {"id": 2, "type": "push", "p": {"depth": 50}}
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              50,
+              0
+            ],
+            [
+              50,
+              50
+            ],
+            [
+              0,
+              50
+            ]
+          ],
+          "closed": true
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 50
+        }
+      }
     ],
-    "sections": {"mid": {"z": 25}},
+    "sections": {
+      "mid": {
+        "z": 25
+      }
+    },
     "volume": 125000,
     "tolerance": 125,
     "wall": null
@@ -13,24 +47,276 @@
   {
     "name": "tube 40 od / 20 id x 30",
     "steps": [
-      {"id": 1, "type": "sketch", "p": {"plane": "XZ", "points": [[10, 0], [20, 0], [20, 30], [10, 30]], "closed": true}},
-      {"id": 2, "type": "revolve", "p": {}}
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "plane": "XZ",
+          "points": [
+            [
+              10,
+              0
+            ],
+            [
+              20,
+              0
+            ],
+            [
+              20,
+              30
+            ],
+            [
+              10,
+              30
+            ]
+          ],
+          "closed": true
+        }
+      },
+      {
+        "id": 2,
+        "type": "revolve",
+        "p": {}
+      }
     ],
-    "sections": {"mid": {"z": 15}},
-    "volume": 28274.333882308139,
+    "sections": {
+      "mid": {
+        "z": 15
+      }
+    },
+    "volume": 28274.33388230814,
     "tolerance": 30,
     "wall": 10
   },
   {
     "name": "cube 50 with a 10 mm hole",
     "steps": [
-      {"id": 1, "type": "sketch", "p": {"points": [[0, 0], [50, 0], [50, 50], [0, 50]], "closed": true}},
-      {"id": 2, "type": "push", "p": {"depth": 50}},
-      {"id": 3, "type": "hole", "p": {"d": 10, "at": [25, 25], "thru": true}}
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              50,
+              0
+            ],
+            [
+              50,
+              50
+            ],
+            [
+              0,
+              50
+            ]
+          ],
+          "closed": true
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 50
+        }
+      },
+      {
+        "id": 3,
+        "type": "hole",
+        "p": {
+          "d": 10,
+          "at": [
+            25,
+            25
+          ],
+          "thru": true
+        }
+      }
     ],
-    "sections": {"mid": {"z": 25}},
+    "sections": {
+      "mid": {
+        "z": 25
+      }
+    },
     "volume": 121073.00440846295,
     "tolerance": 300,
     "inner_diameter": 10
+  },
+  {
+    "name": "80 x 50 x 30 with a closed 74 x 44 x 24 pocket",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 80,
+          "h": 50
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 30
+        }
+      },
+      {
+        "id": 3,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 74,
+          "h": 44,
+          "at": [
+            3,
+            3
+          ]
+        }
+      },
+      {
+        "id": 4,
+        "type": "push",
+        "p": {
+          "depth": 24,
+          "op": "cut",
+          "z": 6
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 15
+      }
+    },
+    "volume": 41856,
+    "tolerance": 40,
+    "wall": 3
+  },
+  {
+    "name": "80 x 50 x 30 with a 15 mm through hole",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 80,
+          "h": 50
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 30
+        }
+      },
+      {
+        "id": 3,
+        "type": "hole",
+        "p": {
+          "d": 15,
+          "at": [
+            20,
+            25
+          ],
+          "thru": true
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 15
+      }
+    },
+    "volume": 114698.56,
+    "tolerance": 200,
+    "inner_diameter": 15
+  },
+  {
+    "name": "80 x 50 x 30 with four corner M6 holes",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "rect",
+          "w": 80,
+          "h": 50
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 30
+        }
+      },
+      {
+        "id": 3,
+        "type": "pattern",
+        "p": {
+          "kind": "corner",
+          "count": 4,
+          "d": 6,
+          "inset": 4,
+          "thru": true
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 15
+      }
+    },
+    "volume": 116607.08,
+    "tolerance": 100,
+    "holes": 4
+  },
+  {
+    "name": "110 mm flange with 8 x M6 on a PCD 95",
+    "steps": [
+      {
+        "id": 1,
+        "type": "sketch",
+        "p": {
+          "shape": "circle",
+          "d": 110
+        }
+      },
+      {
+        "id": 2,
+        "type": "push",
+        "p": {
+          "depth": 8
+        }
+      },
+      {
+        "id": 3,
+        "type": "pattern",
+        "p": {
+          "kind": "circle",
+          "count": 8,
+          "d": 6,
+          "pcd": 95,
+          "at": [
+            0,
+            0
+          ]
+        }
+      }
+    ],
+    "sections": {
+      "mid": {
+        "z": 4
+      }
+    },
+    "volume": 74216.98,
+    "tolerance": 100,
+    "holes": 8
   }
 ]

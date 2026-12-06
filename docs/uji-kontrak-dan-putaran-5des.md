@@ -23,37 +23,47 @@ dan ditumpuk pada bagian sebelumnya, jadi diff-nya menyusut sendiri setelah indu
 
 ## Jalan brief enclosure (fixture Claude)
 
-Brief yang dijalankan: *"Design an aluminium enclosure 100 x 60 x 40 mm in AlMgSi 1 F31, one Ø15 hole at (20, 25),
-four M6 mounting holes at the corners, and an internal pocket 40 x 20 mm."*
+Brief yang dijalankan: *"Design a 80 x 50 x 30 mm aluminium enclosure with R5 outer corners, a Ø15 mm through hole
+centered 20 mm from the short edge and 25 mm from the other datum, an internal pocket, and four corner fastener
+holes. Use AlMgSi 1 F31."* — kata per kata dari brief Manus.
 
-1. **Kontrak dari tahap Read** (fixture, karena tidak ada kunci provider di host ini):
+**Brief disederhanakan.** Versi pertama dokumen ini menjalankan brief lain (100 x 60 x 40 mm, pocket 40 x 20, lubang
+M6 di sudut): teks Manus persis tidak tersedia di host itu, jadi yang dipakai brief yang lebih mudah dibaca mesin —
+dan itu bukan brief yang diuji tim solver. Bagian ini sekarang memakai brief Manus persis; brief yang disederhanakan
+tetap disebut di sini supaya bedanya tidak hilang.
 
-   - `holes`: 1 lubang Ø15 di (20, 25), quote `one Ø15 hole at (20, 25)`, sumber `read by claude`;
-   - `patterns`: 4 lubang sudut Ø6, quote `four M6 mounting holes at the corners`, sumber `read by claude`;
-   - `pockets`: 1; `bolt_patterns`/`flanges` kosong; `dropped_features` kosong;
-   - material: `AlMgSi1 F31`, EN 573-3 (komposisi) + EN 515 (temper F31 = T6).
+1. **Kontrak dari tahap Read** (fixture Claude):
 
-2. **Putaran kerja.** Resep Manus (dua lubang Ø15 di ±20, 0, tanpa lubang sudut, tanpa pocket) → putaran 1
-   `contract=mismatch`. Yang dikirim ke Claude adalah item kontraknya sendiri, misalnya:
-   *"the brief states Ø15 at (20, 25); the recipe has no hole there"* dan *"the brief asks for 4 hole(s) at the
-   corners"*. Putaran 2 dengan resep fixture (1 lubang di (20, 25), 4 lubang Ø6 di sudut, pocket internal 40 × 20)
-   → `contract=ok`, **2 putaran**.
+   - `dimensions`: 80 × 50 × 30 mm, ketiganya `given` dengan satu quote `80 x 50 x 30 mm`;
+   - `holes`: 1 lubang Ø15 di x 20, y 25, label `assumed`: "20 mm dari sisi pendek dan 25 mm dari datum lain" adalah
+     datum yang ditafsirkan kode, dan alasan tafsirnya ikut ditulis di baris itu;
+   - `patterns`: 4 lubang sudut, quote `four corner fastener holes`;
+   - `pockets`: 1; `fillets`: R5, quote `R5 outer corners`;
+   - `material`: AlMgSi1 F31, quote `AlMgSi 1 F31` — verbatim. Versi pertama menulis quote `AlMgSi1 F31`, yang tidak
+     ada di brief.
 
-   Dua jalur dijalankan, dan hasilnya berbeda karena kemampuan kernel, bukan karena kontrak:
+2. **Kontrak dari aturan cadangan** (tanpa AI) memberi baris yang sama dengan quote verbatim. Tes
+   `tests/test_contract_exact_briefs.py` memeriksa kedua jalur untuk keempat brief fixture: enclosure Manus, nosel
+   polos, nosel lengkap, dan satu brief Bahasa Indonesia.
 
-   - **tanpa kernel** (kontrak deterministik): status `not_checked`, 2 putaran, kontrak `ok`, ukuran
-     `unmeasured` — persis aturan pada perintah Bagian 1 ("ukuran geometri berstatus `not_checked`").
-   - **dengan jalur kernel server**: resep yang cocok kontrak **tidak bisa dibangun** server, karena kernel
-     server belum punya cut-extrude: `step pocket_b (push): the server kernel cannot extrude with op 'cut'`. Jadi
-     job berakhir `not_finished` dengan alasan itu, bukan `done`. Ini batas kernel yang jujur dilaporkan, bukan
-     kontrak yang gagal.
+3. **Putaran kerja.** Resep Manus (dua Ø15 di ±20, 0) → putaran 1 `mismatch` dengan lima item: `hole position`
+   ("the brief states Ø15 at (20, 25); the recipe has no hole there"), `hole pattern` (4 sudut, resep 0),
+   `hole count` (5 vs 2), `pocket`, dan `fillet`. Resep yang ditulis ulang (1 lubang di (20, 25), 4 lubang Ø6 di
+   sudut, pocket internal, fillet R5) → `contract=ok` pada putaran 2.
 
-3. **`wall_t`.** Brief tidak menyebut tebal dinding dan tidak menyebut proses → `wall_t = 3 mm`, label `assumed`,
-   sumber `Machinery's Handbook, 31st ed.` (lihat catatan batas di bawah). Pertanyaan tetap ada di
+   - Tanpa kernel: status `not_checked`, 2 putaran, ukuran `unmeasured`.
+   - Dengan jalur kernel server: resep itu belum bisa dibangun (`cut` dan fillet belum ada di kernel), jadi job
+     berhenti `not_finished` **dengan alasan kernel**, bukan karena kontrak. PR `infra/cad-worker-cut-and-hole` dan
+     `infra/cad-worker-fillet-revolve` menutup bagian itu, dan laporan di sana memuat jalannya brief persis sampai
+     `done`.
+
+4. **`wall_t`.** Brief tidak menyebut tebal dinding dan tidak menyebut proses → `wall_t = 3 mm`, label `assumed`,
+   sumber `idris.enclosure.wall_default` (tabel IDRIS dengan id, basis, dan status guideline; bukan halaman handbook
+   yang tidak pernah diverifikasi). Pertanyaan tetap ada di
    `questions` dengan `blocking: false`, dan `calculate` berstatus `done`; `job_state` dengan satu pratinjau =
    `done`, bukan `needs_input`.
 
-4. **Pratinjau rusak sebelum/sesudah Bagian 3.** Empat pratinjau bergaya job `bd1492ae37bd` (koordinat 66/92,
+5. **Pratinjau rusak sebelum/sesudah Bagian 3.** Empat pratinjau bergaya job `bd1492ae37bd` (koordinat 66/92,
    viewBox 320×200, stroke 1,5, label di angka basis):
 
    - sebelum (pemeriksa lama, semua angka SVG): **4 dari 4 "rusak"**;
@@ -65,14 +75,76 @@ four M6 mounting holes at the corners, and an internal pocket 40 x 20 mm."*
 
 ## Yang belum selesai / batas
 
-- **Kernel server belum bisa cut-extrude**, jadi pocket internal tidak bisa dibangun di jalur server; jalur
-  Studio (kernel browser) yang bisa. Job dengan pocket akan berhenti `not_finished` dengan alasan itu sampai
-  fitur kernel ditambahkan.
+- ~~**Kernel server belum bisa cut-extrude**~~ — **ditutup Bagian 2a (5 Des 2026)**: `push`/`extrude` dengan
+  `op: "cut"`, langkah `cut` sendiri, `hole` buta, dan `pattern` (circle/linear/corner) sekarang ada di
+  `cad_worker/builder.mjs`; lihat bagian 2a di bawah. Shell (`wall`) masih ditolak dengan namanya.
 - **Tidak ada kunci provider AI di host ini**, jadi seluruh pembacaan memakai fixture Claude; panggilan model
   sungguhan tidak dijalankan di sini.
 - **Tidak ada Chromium lokal**, jadi spec Playwright Studio Bagian 5 ditulis dan dicek sintaksnya
   (`node --check`), tetapi tidak dijalankan di host ini; ia berjalan di CI "Studio browser specs (Playwright)".
-- **Sumber tebal dinding enclosure**: `Machinery's Handbook, 31st ed.` disebut tanpa nomor halaman; IDRIS tidak
-  memverifikasi halaman itu. Tabel `physics/dfm_rules.py` tetap dipakai lebih dulu saat proses dan material
-  disebut.
+- **Sumber tebal dinding enclosure** (dulu): `Machinery's Handbook, 31st ed.` disebut tanpa nomor halaman, jadi
+  angkanya tidak bisa ditelusuri. Bagian 3 (5 Des 2026) menggantinya dengan `idris.enclosure.wall_default` di
+  `physics/dfm_rules.py`; setiap baris `wall_t` assumed sekarang membawa `idris_table` dengan id yang juga muncul di
+  `source`, dan tes `tests/test_wall_source.py` menolak rujukan handbook tanpa halaman di jalur ini.
 - **Spec acuan tidak ditemukan** seperti disebut di atas.
+
+## Bagian 2a — kernel cut dan lubang (5 Des 2026)
+
+**Yang ditambahkan ke kernel server** (`cad_worker/builder.mjs`, `server.mjs`, `cad_steps.py`):
+
+- `push`/`extrude` dengan `op: "cut"` memotong, bukan menambah. `z: "top"` memulai potongan dari muka atas, jadi
+  pocket masuk dari atas seperti pocket Studio (`dist: -PD, op: "cut"` di `feature_recipe.pocket_steps`).
+- `cut` sebagai langkah sendiri memakai sketsa sebelumnya; `hole` bisa tembus atau buta (`thru: false` + `depth`).
+- `pattern` mengulang lubang: `circle` (`count`, `d`, `pcd`, `center`/`at`, `start_deg`), `linear` (`count`, `d`,
+  `at`, `dx`, `dy`), `corner` (`count`, `d`, `inset` dari bounding box benda).
+- `/capabilities` mendaftar `cut`, `hole`, `pattern` beserta bentuk polanya.
+- Operasi di luar daftar dijawab dengan namanya: `operation 'X' not supported by the server kernel`. Tidak ada
+  langkah yang dilewati diam-diam, jadi resep yang tidak bisa dibangun tidak pernah datang setengah jadi.
+- `fillet`/`chamfer` sekarang memilih tepi lewat `which: "vertical"` (empat tepi tegak prisma — R5 sudut luar)
+  atau `"all"`. (`replicad`'s `parallelTo` menyaring menurut *bidang*, bukan arah; meminta "Z" diam-diam
+  mengembalikan dua belas tepi dan ikut membulatkan muka atas/bawah — 116733,77 mm³, bukan 119356,19.)
+
+**Angka kernel vs analitik** (resep yang sama dibangun di `cad_worker`, diukur dari mesh, bukan dari resep):
+
+| Benda | Analitik (mm³) | Kernel (mm³) | Selisih |
+| --- | --- | --- | --- |
+| pelat 80 × 50 × 30 dengan pocket tertutup 74 × 44 × 24 | 41 856,00 | 41 856,00 | 0,000 % |
+| pelat yang sama dengan lubang Ø15 tembus | 114 698,56 | 114 698,56 | 0,000 % |
+| empat lubang M6 di sudut (inset 4) | 116 607,08 | 116 607,08 | 0,000 % |
+| flensa Ø110 × 8, 8 × M6 pada PCD 95 | 74 216,98 | 74 216,98 | 0,000 % |
+| pelat 80 × 50 × 30, R5 sudut luar (empat tepi tegak) | 119 356,19 | 119 356,19 | 0,000 % |
+
+**Brief enclosure persis, dijalankan lewat worker sungguhan** (`tools/run_brief_enclosure.py`, worker lokal
+`http://127.0.0.1:8080`, 5 Des 2026):
+
+```
+brief: Design a 80 x 50 x 30 mm aluminium enclosure with R5 outer corners, a Ø15 mm through hole centered 20 mm
+from the short edge and 25 mm from the other datum, an internal pocket, and four corner fastener holes.
+Use AlMgSi 1 F31.
+analytic: plate 119356.19 mm3, pocket 12000.00, datum 5301.44, corners 3392.92 -> 98661.84 mm3
+status: done | rounds: 1
+check diameter:a@0: pass, observed 14.986 mm (inner loop at [20.007, 25.000])
+kernel: state ok, volume 98661.84 mm3, bounds [0, 0, 0]..[80, 50, 30], 5 hole(s), 82 ms
+kernel vs analytic: 98661.84 vs 98661.84 mm3 (0.000 % off)
+```
+
+Bacaan fixture (bukan model) dipakai supaya yang diuji kernel, kontrak, dan loop — bukan provider. Asumsi yang
+tidak disebut brief ditulis terbuka di skrip: pocket adalah rongga tertutup 30 × 20 mm sedalam 20 mm yang tidak
+menabrak lubang datum dan fastener; "corner fastener hole" tanpa ukuran = M6, 6 mm dari tiap sudut supaya R5 tidak
+memotong lubangnya.
+
+**Yang ditemukan dan diperbaiki di jalur pengukuran** (supaya angka di atas jujur):
+
+- `given_checks` membaca "Ø15 mm through hole" sebagai diameter **luar** part; sekarang Ø yang diikuti kata
+  hole/through/lubang diukur sebagai `inner_diameter`.
+- Section kernel hanya melaporkan satu `inner_diameter` (loop pertama). Sekarang setiap loop dalam dilaporkan
+  (`holes: [{d, at}]`), dan pemeriksaan Ø lubang memilih loop yang cocok, bukan yang pertama — dulu 15 dibandingkan
+  dengan 6 (lubang M6).
+- Pemeriksaan default untuk lubang meminta section di z = 0, yaitu muka bawah; kernel menjawab "kosong" dengan
+  benar. `design_loop._section_at_mid_height` mengukur ulang di tengah tinggi part dan menyimpan `asked_at` serta
+  `measured_at_mid_height`, jadi tidak ada angka yang diklaim diukur di ketinggian yang tidak diukur.
+- `brief_contract._outline` sekarang juga membawa titik asal sketsa; lubang sudut dikenali baik untuk pelat yang
+  digambar dari (0, 0) maupun yang digambar terpusat (dulu pelat dari origin selalu dianggap "0 corner hole").
+
+**Batas bagian ini:** shell/`wall` masih belum ada (langkah `wall` ditolak dengan namanya, tidak dilewati), dan
+nosel revolve belum diuji di bagian ini — keduanya di Bagian 2b.
