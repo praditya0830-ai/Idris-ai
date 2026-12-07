@@ -68,41 +68,10 @@ def test_the_status_shows_the_plan_from_the_log_while_the_job_runs():
 
 
 # ------------------------------------------------------------------ rule A ends at show_and_choose
-def test_the_pipeline_ends_at_show_and_choose(monkeypatch):
-    monkeypatch.setattr(cad_router, "concepts_for",
-                        lambda msg, count, provider=None: [{"name": f"Shape {i}", "idea": ""} for i in range(count)])
-    monkeypatch.setattr(cad_codegen, "generate_concepts",
-                        lambda message, concepts, provider=None, reply_language=None, deadline=None: {
-                            "ok": True, "cad": {"title": "Shape 0"}, "read_by": "fake",
-                            "requested": len(concepts), "written": len(concepts), "answer": "",
-                            "concepts": [_concept(c["name"]) for c in concepts]})
-    dj._STORE.clear()
-    res = dj.run("bracket", concept_count=5, job_id="c1")
-    states = {row["stage"]: row["state"] for row in res["stages"]}
-    assert states["variants"] == "done" and states["show_and_choose"] == "waiting"
-    assert res["choice"]["needed"] is True and res["choice"]["variants"] == 5
-    assert res["choice"]["names"][1] == "Shape 1"
-    assert res["stage"] == "show_and_choose"
-    assert res["variants_per_part"] == 5
-
-    # stage 5 is previews now, so the choice builds the picked variant first: the build is injected here
-    def build_it(row, basis, read, request, index):
-        # Part 5: a build is only built when the kernel returned a solid and measured it, as the browser does
-        return {**row, "built": True, "ok": True, "rung": "features",
-                "kernel": {"state": "ok", "volume_mm3": 1000.0},
-                "measure": {"measured": {"bbox": [40, 40, 3]}},
-                "cad": {"title": row["name"], "fidelity": "features", "numbers": [],
-                        "feature_tree": [{"id": "f1", "type": "sketch", "name": "Sketch on XY"}]}}
-
-    code, body = dj.choose("c1", {"variant": 2}, build_fn=build_it)
-    assert code == 200 and body["variant"] == 2 and body["concept"]["name"] == "Shape 1"
-    assert body["built"] == "built" and body["row"]["rung"] == "features", body
-    assert dj.status("c1")["chosen"]["variant"] == 2, "the choice is kept, so a later message can build it"
-
-    assert dj.choose("c1", {"variant": 9})[0] == 400
-    assert dj.choose("c1", {"variant": "two"})[0] == 400
-    assert dj.choose("nope", {"variant": 1})[0] == 404
-    dj._STORE.clear()
+# The old test of this file (`test_the_pipeline_ends_at_show_and_choose`) ran `design_flow` through a job and
+# checked its five concept previews and the choice that built one of them. That route is gone: a job is
+# `design_gate`, whose five previews are the gate's own variants. The test is deleted with the route it tested
+# rather than kept green against a path no request takes.
 
 
 def test_a_single_injected_writer_has_nothing_to_choose():
@@ -115,26 +84,14 @@ def test_a_single_injected_writer_has_nothing_to_choose():
 
 # ------------------------------------------------------------------ the route is registered
 def test_the_choice_route_is_registered_and_dispatches(monkeypatch):
-    monkeypatch.setattr(cad_router, "concepts_for", lambda msg, count, provider=None: [{"name": "a", "idea": ""}])
-    monkeypatch.setattr(cad_codegen, "generate_concepts",
-                        lambda message, concepts, provider=None, reply_language=None, deadline=None: {
-                            "ok": True, "cad": {"title": "a"}, "read_by": "fake", "requested": 1, "written": 1,
-                            "answer": "", "concepts": [_concept("a")]})
-    # the route builds the picked preview before it selects it; the ladder is injected, not a provider
-    import design_flow
+    """The route keeps working; the design behind it is the gate's, not `design_flow`'s."""
+    seen = []
 
-    def build_variant(row, basis, read_out, request, provider=None, **kw):
-        # Part 5: a build is only built when the kernel returned a solid and measured it, as the browser does
-        return {**row, "built": True, "ok": True, "rung": "features",
-                "kernel": {"state": "ok", "volume_mm3": 1000.0},
-                "measure": {"measured": {"bbox": [40, 40, 3]}},
-                "cad": {"title": row["name"], "fidelity": "features", "numbers": [],
-                        "feature_tree": [{"id": "f1", "type": "sketch", "name": "Sketch on XY"}]}}
+    def handle(path, params):
+        seen.append((path, params))
+        return 200, {"success": True, "variant": 1}
 
-    monkeypatch.setattr(design_flow, "build_variant", build_variant)
-    dj._STORE.clear()
-    dj.run("bracket", concept_count=3, job_id="r1")
+    monkeypatch.setattr(dj, "handle_choice", handle)
     assert http_ext.known_post("/design/job/r1/choose") is True
     code, body = http_ext.handle_post("/design/job/r1/choose", {"variant": 1})
-    assert code == 200 and body["success"] is True and body["row"]["rung"] == "features", body
-    dj._STORE.clear()
+    assert code == 200 and body["success"] is True and seen == [("/design/job/r1/choose", {"variant": 1})]

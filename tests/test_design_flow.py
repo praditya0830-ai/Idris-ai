@@ -65,14 +65,9 @@ def test_a_part_gets_five_variants_by_default_and_the_asked_count_still_works(mo
     assert seven["variant_count"] == 7 and len(seven["variants"]) == 7
 
 
-def test_the_job_takes_the_pipeline_and_five_variants_when_no_writer_is_injected(monkeypatch):
-    _patch(monkeypatch)
-    dj._STORE.clear()
-    res = dj.run("bracket 120 x 80 x 6 mm", searcher=_rows, job_id="f1")
-    assert res["rule"] == R.RULE_PART and res["variant_count"] == 5
-    assert len(res["variants"]) == 5
-    assert dj.status("f1")["result"]["variants"]
-    dj._STORE.clear()
+# The `design_job -> design_flow` route this file used to pin was removed by the one door (7 Dec 2026): a job with
+# no injected writer is `design_gate` now, and `tests/test_one_door.py` + `tests/test_concept_count.py` hold that.
+# `design_flow.run` itself is still tested here directly, which is what those tests are for.
 
 
 # ------------------------------------------------------------------ numbers carry their label

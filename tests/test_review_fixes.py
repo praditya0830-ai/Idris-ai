@@ -41,20 +41,26 @@ def _ok(prompt, provider=None):
 
 
 # ------------------------------------------------------------------ item 1: no time budget on a design path (rule 8)
-def test_the_chat_ladder_ignores_the_old_85_s_budget_and_always_tries_the_simplified_version(monkeypatch):
-    """The 85 s cut was removed on 30 Nov 2026: a leftover value in the environment cannot shorten a design."""
+def test_the_chat_ignores_the_old_85_s_budget_and_never_runs_the_old_writers(monkeypatch):
+    """The 85 s cut was removed on 30 Nov 2026, and the one door (7 Dec 2026) took the old writers off the path.
+
+    A leftover `IDRIS_CAD_BUDGET_S` in the environment can neither shorten a design nor bring the old ladder back.
+    """
     import cad_codegen
+    import cad_fallback
+    import design_gate
     monkeypatch.setenv("IDRIS_CAD_BUDGET_S", "0")
     calls = []
-
-    def gen(msg, ctx, prov, lang):
-        calls.append(msg)
-        return {"ok": False, "cad": None, "answer": "no", "attempts": []}
-
-    monkeypatch.setattr(cad_codegen, "generate", gen)
+    monkeypatch.setattr(cad_codegen, "generate", lambda *a, **k: calls.append("codegen"))
+    monkeypatch.setattr(cad_fallback, "design", lambda *a, **k: calls.append("fallback"))
+    monkeypatch.setattr(design_gate, "run_job", lambda brief, **kw: {
+        "state": "done", "answer": "ok", "contract": {"state": "locked"}, "result": {"done": True},
+        "variants": [{"name": "plate", "built": True, "cad": {"title": "plate", "steps": [], "params": []}}],
+        "checks": [], "label": "Validated", "not_checked": [], "recipe": {"steps": []}, "events": [],
+        "stages": [], "rounds": 1, "path": "design_gate"})
     out = main.Handler._chat_cad(None, "plat 120 mm x 80 mm x 6 mm", None)
-    assert len(calls) == 2 and "simplest valid version" in calls[1].lower()
-    assert [p["value"] for p in out["cad"]["params"]] == [120.0, 80.0, 6.0]
+    assert calls == [], "an old writer ran on a design request"
+    assert out["cad"]["title"] == "plate"
     assert "IDRIS_CAD_BUDGET_S" not in open("main.py", encoding="utf-8").read()
 
 

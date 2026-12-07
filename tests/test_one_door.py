@@ -198,3 +198,131 @@ def test_the_door_reports_its_own_path():
     got = design_gate.run_job(brief("k4"), ask_read=tdp.fake_read(answer("k4")),
                               ask_recipe=lambda p: tdp.a_recipe(["d1"]), build=tdp.FakeBuild([tdp.K1_L]))
     assert got["path"] == "design_gate" and got["rule"].startswith("one door")
+
+
+# ---------------------------------------------------------------- 4. the route through main.py
+# The order of 7 Dec 2026: every design brief, from anywhere in main.py, reaches `design_gate`; the old doors stay
+# in the repo for their own unit tests and are never called from a design request; a plain question stays a
+# question and is answered by the chat. These tests drive the real `/chat` handler in process, with the job and the
+# gate injected, so no provider is called and nothing is built.
+GATE_ANSWER = {"state": "not_finished", "ok": False, "answer": "the gate ran", "contract": {"state": "locked"},
+               "result": {"done": False, "items": []}, "checks": [], "label": "Not validated", "events": [],
+               "stages": [], "not_checked": [], "recipe": {"steps": []}, "rounds": 1, "variants": [],
+               "job_status": "not_finished", "path": "design_gate"}
+
+GEARBOX = "Design a gearbox, 15 kW, 1500 rpm, ratio 8"
+QUESTION = "What is the ISO 273 clearance for M8?"
+
+
+def _post_chat(monkeypatch, message, ctx=None):
+    """POST /chat in process on the real handler -> (status, body)."""
+    import io
+
+    import main
+    h = object.__new__(main.Handler)
+    raw = json.dumps({"message": message, "context": ctx or {}}).encode()
+    h.path = "/chat"
+    h.headers = {"Content-Length": str(len(raw))}
+    h.rfile = io.BytesIO(raw)
+    h.client_address = ("127.0.0.1", 1)
+    got = {}
+    h._send_json = lambda code, payload: got.update(code=code, d=payload)
+    h.do_POST()
+    assert "d" in got, "the chat handler sent no answer"
+    return got["code"], got["d"]
+
+
+def test_every_exact_brief_from_main_is_a_brief_for_the_gate(monkeypatch):
+    import main
+    seen = []
+    monkeypatch.setattr(design_gate, "run_job", lambda b, **kw: (seen.append(b) or dict(GATE_ANSWER)))
+    for name in ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure"):
+        assert main.design_route(brief(name))["route"] == "free_design", name
+    assert main.design_route(GEARBOX)["route"] == "free_design"
+    assert main.design_route(QUESTION)["route"] == "other"
+    # a part name routes nowhere: the classifier is the gate's own, and no library/primitive route exists
+    assert main.design_route("Design a bearing 6205")["route"] == "free_design"
+
+
+def test_main_starts_one_job_per_brief_and_none_for_a_question(monkeypatch):
+    import design_job
+    jobs = []
+    monkeypatch.setattr(design_job, "submit", lambda message, **kw: (jobs.append(message) or "job-1"))
+    monkeypatch.setenv("IDRIS_CONCEPTS", "1")
+    monkeypatch.setenv("IDRIS_LLM_PER_MIN", "500")
+    for name in ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure"):
+        code, out = _post_chat(monkeypatch, brief(name))
+        assert code == 200 and out["route"] == "design_job", (name, out.get("answer"))
+        assert jobs[-1] == brief(name), name
+        assert out["job_id"] == "job-1" and out["stages"][0] == "read"
+        assert "ai_code_step" not in json.dumps(out), "the server asked the browser to run AI code"
+    code, out = _post_chat(monkeypatch, GEARBOX)
+    assert out["route"] == "design_job" and "gearbox" in jobs[-1]
+    # a plain question starts nothing: the chat answers it
+    import llm
+    monkeypatch.setattr(llm, "interpret", lambda *a, **k: {
+        "success": True, "intent": "discuss", "answer": "The ISO 273 medium clearance for M8 is 9 mm.",
+        "params": {}, "actions": [], "rejected": [], "select": None, "compare": None})
+    before = len(jobs)
+    code, out = _post_chat(monkeypatch, QUESTION)
+    assert code == 200 and len(jobs) == before, "a question started a design"
+    assert out.get("route") != "design_job" and out.get("job_id") is None
+
+
+def test_an_edit_still_goes_through_the_gate_and_never_the_ladder(monkeypatch):
+    import io
+
+    import main
+    seen = []
+    monkeypatch.setattr(design_gate, "run_job", lambda b, **kw: (seen.append(b) or dict(GATE_ANSWER)))
+    monkeypatch.setenv("IDRIS_CONCEPTS", "1")
+    h = object.__new__(main.Handler)
+    raw = json.dumps({"message": "make the holes M10",
+                      "context": {"current_cad": {"request": "Design an L bracket", "title": "L bracket"}}}).encode()
+    h.path = "/chat"
+    h.headers = {"Content-Length": str(len(raw))}
+    h.rfile = io.BytesIO(raw)
+    h.client_address = ("127.0.0.1", 1)
+    got = {}
+    h._send_json = lambda code, payload: got.update(code=code, d=payload)
+    h.do_POST()
+    assert got["code"] == 200
+    assert seen and seen[-1] == "Design an L bracket. make the holes M10", seen
+    assert got["d"]["route"]["read_by"] == "design_gate.classify", got["d"].get("route")
+    assert "ai_code_step" not in json.dumps(got["d"])
+
+
+def test_the_chat_door_and_the_edit_door_call_no_old_door():
+    src = (ROOT.parent / "main.py").read_text(encoding="utf-8")
+    chat = src[src.index('if base == "/chat":'):]
+    for name in ("design_ladder.design(", "design_flow.run(", "_read_by_rules(", "brief_contract.",
+                 "cad_fallback.", "design_loop.", "cad_router.route("):
+        assert name not in chat, f"the chat door still calls {name}"
+    edit = src[src.index("def _chat_cad("):src.index("def _cleanup_old_files(")]
+    for name in OLD_DOORS:
+        assert name not in edit, f"the edit door still calls {name}"
+    assert "design_gate.run_job(" in edit
+
+
+def test_the_job_door_runs_the_gate_and_not_the_old_pipeline(monkeypatch):
+    import design_job
+    seen = []
+    monkeypatch.setattr(design_gate, "run_job", lambda b, **kw: (seen.append((b, kw.get("previews")))
+                                                                or dict(GATE_ANSWER, state="done",
+                                                                        job_status="done")))
+    design_job._STORE.clear()
+    got = design_job.run("bikin braket", job_id="door-1")
+    assert seen and seen[-1] == ("bikin braket", 5), seen
+    assert got["path"] == "design_gate"
+    assert design_job.status("door-1")["result"]["path"] == "design_gate"
+    design_job._STORE.clear()
+
+
+def test_the_new_path_never_sends_an_ai_code_step():
+    """The browser no longer builds code the AI wrote: the one door builds on the server, and its payload says so."""
+    got = design_gate.run_job(brief("k1"), ask_read=tdp.fake_read(answer("k1")),
+                              ask_recipe=lambda p: tdp.a_recipe([i["id"] for i in tdp.ANSWER_ITEMS()], p["round"]),
+                              build=tdp.FakeBuild([tdp.K1_L]), material="steel", process="cnc")
+    text = json.dumps(got)
+    assert "ai_code_step" not in text and "new Function" not in text
+    assert got["path"] == "design_gate"

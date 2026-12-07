@@ -213,7 +213,9 @@ def test_one_part_of_a_product_stays_a_design(monkeypatch):
 def test_the_chat_reads_the_plan_before_it_routes_the_sentence():
     src = open(os.path.join(os.path.dirname(__file__), "..", "main.py"), encoding="utf-8").read()
     chat = src[src.index('if base == "/chat":'):]
-    assert chat.index('ctx.get("assembly_plan")') < chat.index("cad_router.route(")
+    assert chat.index('ctx.get("assembly_plan")') < chat.index("design_route(msg, ctx)")
+    # the old router no longer picks a design path in the chat door: a brief is the gate, and only the gate
+    assert "cad_router.route(" not in chat
     assert chat.index('routed.get("route") == "assembly"') < chat.index("self._chat_cad(msg, ctx")
     assert "_assembly_confirming(" in chat, "a stale plan may only answer a short yes, not every sentence"
 
