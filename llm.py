@@ -192,6 +192,22 @@ def cad_models_for(provider: str) -> list:
     return models_for(provider)
 
 
+# Design work (Read, recipe, the rounds that write and repair a part) needs a stronger model than a label or a
+# one-line summary does. K6 of 6 Dec 2026: one env for it, default claude-sonnet-5-5, and Haiku stays for the cheap
+# calls. The format is the same as every other call: adaptive thinking plus `output_config.effort` (rule 8).
+DESIGN_MODEL_ENV = "IDRIS_DESIGN_MODEL"
+DEFAULT_DESIGN_MODEL = "claude-sonnet-5-5"
+
+
+def design_model(provider: str = "claude") -> str:
+    """The model for a design call: IDRIS_DESIGN_MODEL, else claude-sonnet-5-5 for Claude (other providers unchanged)."""
+    if provider != "claude":
+        return model_for(provider)
+    raw = (os.environ.get(DESIGN_MODEL_ENV) or "").strip()
+    ok = [m.strip() for m in raw.replace("\n", ",").split(",") if re.fullmatch(r"[A-Za-z0-9._/-]+", m.strip())]
+    return ok[0] if ok else DEFAULT_DESIGN_MODEL
+
+
 def model_for(provider: str) -> str:
     return models_for(provider)[0]
 
@@ -334,9 +350,14 @@ def parse_part(message: str, provider=None) -> dict:
 
 
 def call_provider(provider: str, system: str, user: str, max_tokens: int = 500, timeout: float | None = None,
-                  thinking: str | None = None) -> tuple:
+                  thinking: str | None = None, model: str | None = None) -> tuple:
     """Returns (text, model_used). Per model: one quick retry on overload (503/429/500); then the next model.
-    'provider:model' = exactly that model, one call, no retry (the caller schedules retries itself)."""
+    'provider:model' = exactly that model, one call, no retry (the caller schedules retries itself).
+    `model` pins one model for the named provider (the design model); without it the provider's list is used."""
+    if ":" not in str(provider) and model:
+        if not os.environ.get(KEY_ENV[provider]):
+            raise LLMError(f"{provider} is not configured on the server", 503)
+        return _ask(provider, model, system, user, max_tokens, timeout, thinking), model
     if ":" in provider:
         provider, model = provider.split(":", 1)
         if not os.environ.get(KEY_ENV[provider]):
@@ -642,7 +663,7 @@ VISION_PROVIDERS = ("claude", "openai", "gemini")
 
 
 def call_vision(provider: str, system: str, text: str, images: list, max_tokens: int = 4000,
-                timeout: float = 90.0, thinking: str | None = None) -> tuple:
+                timeout: float = 90.0, thinking: str | None = None, model: str | None = None) -> tuple:
     """images = [{"mime": "image/png", "data": base64}] -> (text, model). Same retry/fallback as call_provider.
 
     `thinking` (Bagian 4 uses `medium`) puts adaptive thinking and `output_config.effort` on the Claude body.
@@ -659,7 +680,7 @@ def call_vision(provider: str, system: str, text: str, images: list, max_tokens:
     if not key:
         raise LLMError(f"{provider} is not configured on the server", 503)
     last = None
-    for model in models_for(provider):
+    for model in ([model] if model else models_for(provider)):
         try:
             if provider == "claude":
                 base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")

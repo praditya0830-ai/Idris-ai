@@ -25,6 +25,7 @@ The rule that matters most (no false pass): `done` is true only when every row i
 from __future__ import annotations
 
 import math
+import re
 
 TOL_MM = 0.3
 TOL_REL = 0.005
@@ -138,6 +139,20 @@ def _dimension(row, item, measured, recipe):
     if want is None:
         return _skip(row, "the item states no length in mm (a count, an angle or a name)")
     target = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
+    # "R5" is a radius, written with the brief's own mark. The kernel reports a cylinder's diameter, so the radius
+    # is half of it: checking that is not an approximation, it is the same number.
+    if re.fullmatch(r"\s*[Rr]\s*\d+(?:[.,]\d+)?\s*", str(item.get("value") or "")):
+        radii = []
+        for c in cylinders(measured):
+            d = _num(c.get("diameter"))
+            r = _num(c.get("radius")) if c.get("radius") is not None else (d / 2 if d else None)
+            if r is not None:
+                radii.append(round(r, 3))
+        if any(_close(r, want, 0.3) for r in radii):
+            return _pass(row, {"radius": want, "measured": radii[:8]}, "dimension radius",
+                         "a cylindrical face of that radius")
+        return _fail(row, {"measured": radii[:8]}, "dimension radius", "a cylindrical face of that radius",
+                     f"no cylindrical face has R{want:g}")
     if any(w in target for w in ("module", "teeth", "tooth", "pitch")):
         return _skip(row, "a gear's module and tooth count are not a length the kernel measures here")
     ext = extents(measured)
@@ -207,8 +222,12 @@ def _count(row, item, contract, measured):
     # four - and the missing diameter stays an assumption for the recipe, never a number invented here.
     words = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
     if any(w in words for w in ("hole", "holes", "fastener", "lubang")):
+        # A hole another item names (a Ø15 cable hole, a Ø200 conflict) is not one of this count, whatever kind
+        # the reader gave that item: the count is of the holes no other item states.
         claimed = {round(float(f["value_mm"]), 3) for f in (contract.get("items") or [])
-                   if f.get("kind") == "feature" and f.get("value_mm") is not None}
+                   if f.get("value_mm") is not None
+                   and re.search(r"hole|holes|lubang|bore|Ø|⌀", " ".join(str(f.get(k) or "") for k in
+                                                                        ("quote", "target", "note")), re.I)}
         rest = [h for h in holes(measured)
                 if not any(_close(h.get("diameter"), c, 0.3) for c in claimed)]
         if rest:
@@ -226,6 +245,15 @@ def _feature(row, item, measured):
     want = _num(item.get("count") or 1)
     words = " ".join(str(item.get(k) or "") for k in ("quote", "note", "target")).lower()
     if d is None:
+        # A feature named without a size ("an internal pocket") is still a feature the part can have or lack: the
+        # brief states no size to measure, so its presence is what is checked and the row says exactly that.
+        if "pocket" in words or "saku" in words:
+            enclosed = [r for r in removed(measured) if r.get("enclosed")]
+            if enclosed:
+                return _pass(row, {"size": enclosed[0].get("size"), "volume": enclosed[0].get("volume")},
+                             "feature pocket", "an enclosed cut was measured (the brief states no pocket size)")
+            return _fail(row, {"removed": [r.get("size") for r in removed(measured)][:5]}, "feature pocket",
+                         "an enclosed cut was measured", "the brief asks for a pocket and no enclosed cut was measured")
         return _skip(row, "the feature states no size the kernel can measure")
     if "pocket" in words or "saku" in words:
         enclosed = [r for r in removed(measured) if r.get("enclosed")]
@@ -366,6 +394,16 @@ def _shape(row, item, measured):
                          "shape flange", "a cylindrical face of the flange diameter")
         return _fail(row, {"diameters": [c.get("diameter") for c in cylinders(measured)][:8]}, "shape flange",
                      "a cylindrical face of the flange diameter", f"no Ø{d:g} flange was measured")
+    if "enclosure" in words or "housing" in words or "box" in words:
+        # An enclosure is a closed body with something cut out of it: the bounding box proves the body, and an
+        # enclosed pocket proves it encloses. A plain solid would be a block, not an enclosure.
+        enclosed = [r for r in removed(measured) if r.get("enclosed")]
+        if b and enclosed:
+            return _pass(row, {"bbox": ext, "pockets": len(enclosed)}, "shape enclosure",
+                         "a closed body with an enclosed pocket")
+        return _fail(row, {"bbox": b, "pockets": len(enclosed)}, "shape enclosure",
+                     "a closed body with an enclosed pocket",
+                     "the part is not an enclosure: no enclosed cut was measured")
     return _skip(row, "no measured check is defined for this shape yet")
 
 
@@ -436,6 +474,11 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
             continue
         row = _row(item)
         kind = str(item.get("kind") or "")
+        if item.get("state") == "not_checked":
+            # K4: a shape the reader could not describe is kept in the contract and never checked; it cannot pass
+            # and it cannot make the job done.
+            rows.append(_skip(row, str(item.get("reason") or "the reader supplied no value for this item")))
+            continue
         try:
             if kind == "dimension":
                 rows.append(_dimension(row, item, measured, recipe))

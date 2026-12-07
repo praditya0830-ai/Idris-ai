@@ -1,11 +1,63 @@
 {
   "brief": "bughunt-6des-s1",
-  "source": "synthetic",
-  "recorded_at": null,
-  "recorded_model": null,
-  "recorded_by": null,
-  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
+  "source": "claude-recording",
+  "recorded_at": "2026-12-07T02:40:15Z",
+  "recorded_model": "claude-sonnet-5-5",
+  "recorded_by": "tools/record_claude_fixtures.py",
+  "read_calls": 2,
+  "note": "Recorded from a live Claude call; the brief text is the fixture brief, unchanged.",
   "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "gear wheel",
+        "value": "gear wheel",
+        "unit": null,
+        "target": "gear",
+        "note": ""
+      },
+      {
+        "id": "s2",
+        "kind": "shape",
+        "quote": "housing box",
+        "value": "housing box",
+        "unit": null,
+        "target": "housing",
+        "note": ""
+      },
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "120x80x60",
+        "value": 120,
+        "unit": null,
+        "target": "housing box length",
+        "note": "unit not stated in the brief"
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "120x80x60",
+        "value": 80,
+        "unit": null,
+        "target": "housing box width",
+        "note": "unit not stated in the brief"
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "120x80x60",
+        "value": 60,
+        "unit": null,
+        "target": "housing box height",
+        "note": "unit not stated in the brief"
+      }
+    ],
+    "ignored": []
+  },
+  "synthetic_answer": {
     "language": "en",
     "items": [
       {

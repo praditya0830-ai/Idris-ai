@@ -122,8 +122,10 @@ def test_k1_runs_the_whole_way_and_is_done_with_the_briefs_holes_and_shape():
                               material="steel", process="cnc")
     assert got["state"] == "done", got.get("error")
     items = {i["id"]: i for i in got["contract"]["items"]}
-    assert items["s1"]["value"] == "L"
-    assert items["c1"]["value"] == 2 and items["f1"]["value"] == "M8"
+    # K4: the recorded answer writes the shape as the canonical "L bracket" beside the brief's own "braket L",
+    # and the M8 is a dimension item (d2) that resolves to the ISO 273 clearance hole.
+    assert items["s1"]["value"] == "L bracket" and items["s1"]["quote"] == "braket L"
+    assert items["c1"]["value"] == 2 and items["d2"]["value"] == "M8" and items["d2"]["value_mm"] == 9.0
     # every contract item passes on the measurement, and only the judge said so
     assert got["result"]["done"] is True and all(r["state"] == "pass" for r in got["result"]["items"])
     stages = {r["stage"]: r["state"] for r in got["stages"]}
@@ -181,7 +183,7 @@ def test_the_answer_names_the_items_that_did_not_pass():
                               build=tdp.FakeBuild([tdp.K1_FLAT]))
     assert got["state"] != "done"
     assert "Yang belum lolos" in got["answer"]
-    assert re.search(r"- (s1|c1|f1)", got["answer"]), got["answer"]
+    assert re.search(r"- (s1|c1|d2)", got["answer"]), got["answer"]
     assert "tidak mendesain" not in got["answer"]
 
 

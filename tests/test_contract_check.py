@@ -117,8 +117,9 @@ def test_a_missing_pocket_and_a_wrong_corner_radius_are_red():
     got = contract_check.check(c, bad, {"material": "aluminium", "process": "cnc"})
     assert got["done"] is False
     states = {r["id"]: r["state"] for r in got["items"]}
-    assert states["s2"] == "fail"                              # the pocket
-    assert states["s1"] == "fail"                              # R5
+    # The recording states the pocket as a feature (f3) and R5 as a dimension (d4); both are red without them.
+    assert states["f3"] == "fail"                              # the pocket
+    assert states["d4"] == "fail"                              # R5
 
 
 def test_k4_is_never_done_because_the_brief_itself_conflicts():

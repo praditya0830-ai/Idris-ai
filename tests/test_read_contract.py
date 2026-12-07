@@ -57,7 +57,7 @@ def test_k1_l_bracket_is_a_shape_and_its_bolts_are_clearance_holes():
     shape = [i for i in items(c) if i["kind"] == "shape"]
     assert shape and "braket L" in shape[0]["quote"]
     assert {3.0, 60.0, 40.0} <= set(values(c))
-    bolt = next(i for i in items(c, "feature") if i.get("value") == "M8")
+    bolt = next(i for i in items(c) if i.get("value") == "M8")
     assert bolt["value_mm"] == pytest.approx(9.0)          # ISO 273 medium clearance for M8, not 8
     assert "ISO 273" in bolt["d_source"]
     assert bolt["label"] == "assumed" and bolt["assumed_why"]
@@ -68,8 +68,9 @@ def test_k2_inches_are_converted_by_code():
     c = contract("k2")
     v = values(c)
     assert 50.8 in v and 254.0 in v
-    key = next(i for i in items(c) if i["kind"] == "shape")
-    assert "keyway" in key["quote"]
+    # The recorded answer reads the shaft as the shape and the keyway as its own feature; both are the brief's.
+    assert any(i["kind"] == "shape" and "shaft" in i["quote"] for i in items(c))
+    assert any("keyway" in str(i.get("quote") or "").lower() for i in items(c))
 
 
 def test_k4_keeps_both_numbers_and_records_the_conflict():
@@ -139,7 +140,7 @@ def test_an_uncovered_number_fails_the_read():
     """K4's failure in the old layer: the numbers silently left the contract. Here that fails the read."""
     b = brief("k4")
     ans = fixture("k4")["answer"]
-    kept = [i for i in ans["items"] if i["id"] != "f1"]
+    kept = [i for i in ans["items"] if i["id"] != "d4"]        # the item that holds the Ø200
     c = read_contract.build(b, kept, [])
     assert c["state"] == "rejected"
     assert "200" in c["errors"]["uncovered"]

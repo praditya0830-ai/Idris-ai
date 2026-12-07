@@ -59,7 +59,8 @@ def parts_of(contract: dict) -> tuple[list[dict], list[dict]]:
     parts, loose = [], []
     for key in order:
         items = groups[key]
-        if key == "part" or len(items) < 2:
+        named_shape = any(str(i.get("kind")) == "shape" for i in items) and key != "part"
+        if key == "part" or (len(items) < 2 and not named_shape):
             loose.extend(items)
         else:
             parts.append({"name": key, "items": [str(i.get("id")) for i in items],

@@ -27,7 +27,9 @@ REQUIRED = {
     "k2": {"numbers": {50.8, 254.0}, "shape": "keyway", "holes": set(), "material": None},
     "k4": {"numbers": {100.0, 60.0, 5.0, 200.0}, "shape": None, "holes": {200.0}, "material": None},
     "k6": {"numbers": {110.0, 8.0, 95.0}, "shape": "flange", "holes": {6.6}, "material": "stainless"},
-    "s1": {"numbers": {2.0, 20.0, 120.0, 80.0, 60.0}, "shape": None, "holes": set(), "material": "aluminium"},
+    # The exact S1 brief states only 120 x 80 x 60 (the housing); it names a gear wheel with no size and no material,
+    # so a recording that invented a module-2 gear or an aluminium grade would fail this table.
+    "s1": {"numbers": {120.0, 80.0, 60.0}, "shape": None, "holes": set(), "material": None},
     "s2": {"numbers": set(), "shape": None, "holes": set(), "material": None},
     "enclosure": {"numbers": {80.0, 50.0, 30.0, 5.0, 15.0, 20.0, 25.0}, "shape": "R5",
                   "holes": set(), "material": "aluminium"},
