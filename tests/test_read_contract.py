@@ -85,7 +85,9 @@ def test_k4_keeps_both_numbers_and_records_the_conflict():
 def test_k6_flange_bolt_circle():
     c = contract("k6")
     assert {110.0, 8.0, 95.0} <= set(values(c))
-    hole = next(i for i in items(c, "feature") if i.get("bolt"))
+    # The recording writes the M6 as the clearance hole's size (a dimension, not a feature): the row is found by
+    # its bolt mark, never by its id or kind.
+    hole = next(i for i in c["items"] if i.get("bolt"))
     assert hole["value_mm"] == pytest.approx(6.6)
     count = next(i for i in items(c, "count") if i.get("count") is None)
     assert count["value"] == 8
@@ -116,9 +118,11 @@ def test_enclosure_contract_has_every_stated_feature():
     # The exact brief states no wall thickness, no pocket size and no fastener size: those are assumptions for the
     # recipe, so the contract holds only the numbers the brief really writes.
     assert {80.0, 50.0, 30.0, 5.0, 15.0, 20.0, 25.0} <= set(values(c))
-    shapes = [i for i in items(c, "shape") if "R5" in i["quote"]]
+    # The recording writes R5 as a dimension (the radius is a length) and keeps the through hole and the corner
+    # holes as feature rows; both shapes of answer are the brief's own words, so the tests find them by quote.
+    shapes = [i for i in c["items"] if "R5" in str(i.get("quote") or "")]
     assert shapes and shapes[0]["value_mm"] == pytest.approx(5.0)
-    pocket = next(i for i in items(c, "shape") if "pocket" in i["quote"].lower())
+    pocket = next(i for i in c["items"] if "pocket" in str(i.get("quote") or "").lower())
     assert pocket["value_mm"] is None, "the brief names a pocket but states no pocket size"
     corners = next(i for i in items(c, "count") if "fastener" in i["quote"].lower())
     assert corners["value"] == 4 and not corners.get("bolt")

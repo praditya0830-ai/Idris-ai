@@ -114,13 +114,18 @@ def test_s1_is_two_parts_and_the_housing_is_measured_at_120x80x60():
     assert got["interfaces"] == []
     stages = [row.get("stage") for row in got["feed"]]
     assert "part" in stages and "assembly" in stages
-    # What the pipeline honestly cannot say yet: the chapter has no measured check for a "box" or a "gear" outline,
-    # so those two items are `not_checked` and the state is `not_finished` rather than a borrowed `done`.
+    # The housing is measurable end to end: its three sizes are checked as dimensions and its "housing box"
+    # item is checked as the bounding box the brief states, so the part is done.
     housing_items = {i["id"]: i for i in got["parts"]["housing"]["result"]["items"]}
     assert housing_items["d1"]["state"] == "pass" and housing_items["d3"]["state"] == "pass"
-    assert housing_items["sh2"]["state"] == "not_checked"
+    assert housing_items["s2"]["state"] == "pass", housing_items["s2"]
+    assert got["parts"]["housing"]["state"] == "done"
+    # The gear's own outline is still not measurable by any check in the chapter, so that item is `not_checked`
+    # and the assembly is `not_finished` with the part that is not done named - never a borrowed `done`.
+    gear_items = {i["id"]: i for i in got["parts"]["gear"]["result"]["items"]}
+    assert gear_items["s1"]["state"] == "not_checked"
     assert got["state"] == "not_finished"
-    assert "not_checked" in str(got["parts"]["housing"]["result"].get("unchecked"))
+    assert "not_checked" in str(got["parts"]["gear"]["result"].get("unchecked"))
 
 
 def test_a_clashing_assembly_is_reported_and_never_done():
