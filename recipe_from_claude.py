@@ -49,7 +49,15 @@ Rules, all checked by code:
 - Never design at a process minimum (`wall_min`, `min_radius`): those are bounds the finished part is checked
   against, not sizes to choose.
 - Use exactly the contract's numbers for the items it states. Do not round, do not convert, do not re-read a
-  bolt size: the hole diameter is the contract's `value_mm`."""
+  bolt size: the hole diameter is the contract's `value_mm`.
+- `p` uses the worker's own field names, one step per feature (the worker rejects a name it does not know):
+  sketch: {"plane": "XY"|"XZ"|"YZ", "points": [[x, y], ...], "closed": true} or
+          {"plane": "XY", "shape": "circle", "d": 20, "at": [x, y]} or {"shape": "rect", "w": 40, "h": 20};
+  extrude/push: {"sketch": "s1", "depth": 40, "op": "add"|"cut"};
+  revolve: {"sketch": "s1", "angle": 360};
+  hole: {"d": 9, "at": [x, y], "through": true} (one hole per step, or "count" with "radius"/"pitch" on a circle);
+  fillet: {"r": 4}; chamfer: {"d": 2}; translate: {"by": [x, y, z]}.
+  A sketch has ONE profile: to cut a second outline, make another sketch and cut with it."""
 
 CODE_SYSTEM = """You write replicad JavaScript for ONE part IDRIS Studio's feature tree cannot make. Answer with one
 JSON object, no prose:
@@ -99,6 +107,51 @@ def _walk(node, out, depth=0):
 def numbers_of(recipe: dict) -> set:
     out = set()
     _walk((recipe or {}).get("steps") or [], out)
+    return out
+
+
+# The recipe writer is Claude. It is told every size is a millimetre and it reads a contract whose own field is
+# `value_mm`, so it writes `distance_mm`, `diameter_mm`, `points_mm`; the worker's builder reads `depth`, `d`,
+# `points`. That is a spelling difference between two halves of the same pipeline, not a design error, and 7 Dec 2026
+# it cost every brief in the seven-brief run its build ("an extrude needs a depth", "sketch s1 has no points"). It is
+# normalised here, once, instead of being sent back to the model as a failed design.
+_PARAM_ALIASES = {"distance": "depth", "length": "depth", "diameter": "d", "dia": "d",
+                  "width": "w", "height": "h", "radius": "r", "thickness": "h"}
+
+
+def worker_steps(steps) -> list:
+    """The recipe's steps with each `p` in the spelling `cad_worker/builder.mjs` reads.
+
+    Nothing is invented: an alias is only added when the worker's own key is absent, `_mm` keeps its short form next
+    to the original, and every value stays the number the recipe wrote (so the contract's sizes are untouched).
+    """
+    out = []
+    for step in steps or []:
+        if not isinstance(step, dict):
+            out.append(step)
+            continue
+        p = step.get("p") if isinstance(step.get("p"), dict) else {}
+        shapes = p.get("shapes")
+        if isinstance(shapes, list) and len(shapes) == 1 and isinstance(shapes[0], dict):
+            # a writer that packed one profile into a list is still one sketch; the worker reads it from `p`
+            p = {**{k: v for k, v in shapes[0].items() if k not in p}, **p}
+            if "shape" not in p and "kind" in shapes[0]:
+                p["shape"] = shapes[0]["kind"]
+        q = {}
+        for k, v in p.items():
+            q[k] = v
+            if isinstance(k, str) and len(k) > 3 and k.endswith("_mm"):
+                q.setdefault(k[:-3], v)
+        for src, dst in _PARAM_ALIASES.items():
+            if src in q and dst not in q:
+                q[dst] = q[src]
+        size = q.get("size")
+        if isinstance(size, (list, tuple)) and len(size) == 2:
+            q.setdefault("w", size[0])
+            q.setdefault("h", size[1])
+        if "center" in q and "at" not in q:
+            q["at"] = q["center"]
+        out.append({**step, "p": q})
     return out
 
 

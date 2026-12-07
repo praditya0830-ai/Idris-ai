@@ -1,0 +1,84 @@
+# PR C (7 Dec 2026): the seven exact briefs from `main.py` through `design_gate` on a real kernel.
+#
+# This is the gate that cannot pass on a stub: the CAD worker runs here, in the same job, and the test asks it to
+# build and measure the recipe. The Claude side is PR A's recorded read plus the recipe Sonnet wrote on 7 Dec 2026,
+# so the job needs no provider key and costs nothing to run.
+name: e2e-real-kernel-7
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  seven:
+    name: Seven briefs on the real kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PORT: "8099"
+      IDRIS_CAD_WORKER_TOKEN: dev
+      IDRIS_CAD_WORKER_URL: http://127.0.0.1:8099
+      IDRIS_CAD_WORKER_TIMEOUT_S: "300"
+    steps:
+      - uses: actions/checkout@v4
+
+      # A gate that names a test this checkout does not have must fail, not skip it silently.
+      - name: Every file this gate needs must be in this checkout
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import sys
+          need = ["tests/test_e2e_real_kernel_7.py", "cad_worker/server.mjs", "cad_worker/package-lock.json"]
+          need += [f"tests/fixtures/gate_recipes/{n}.json" for n in
+                   ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure")]
+          need += [f"tests/fixtures/briefs/bughunt-6des-{n}.txt" for n in
+                   ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure")]
+          missing = [p for p in need if not pathlib.Path(p).is_file()]
+          if missing:
+              print("MISSING: " + ", ".join(missing), file=sys.stderr)
+              raise SystemExit(1)
+          print("the gate has every file it names")
+          PY
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cad_worker/package-lock.json
+      - name: npm ci (the kernel's own dependencies)
+        working-directory: cad_worker
+        run: npm ci --no-audit --no-fund
+
+      # OpenCascade's wasm is loaded once at start; /health answers `kernel: ready` when it is in.
+      - name: Start the CAD worker
+        working-directory: cad_worker
+        run: |
+          nohup node server.mjs > /tmp/cad_worker.log 2>&1 &
+          echo $! > /tmp/cad_worker.pid
+      - name: Wait for the kernel
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS -H "x-idris-token: $IDRIS_CAD_WORKER_TOKEN" "$IDRIS_CAD_WORKER_URL/health" \
+                 | grep -q '"ready"'; then
+              echo "kernel ready after ${i} checks"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "the worker never reported a ready kernel:" >&2
+          cat /tmp/cad_worker.log >&2
+          exit 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy scipy pytest
+
+      - name: The seven briefs, through main.py, on the real kernel
+        run: pytest -q tests/test_e2e_real_kernel_7.py -s
+
+      - name: Stop the worker
+        if: always()
+        run: |
+          if [ -f /tmp/cad_worker.pid ]; then kill "$(cat /tmp/cad_worker.pid)" || true; fi
+          tail -50 /tmp/cad_worker.log || true

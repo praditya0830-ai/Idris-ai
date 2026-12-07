@@ -1,0 +1,107 @@
+{
+ "brief": "Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle",
+ "brief_file": "tests/fixtures/briefs/bughunt-6des-k4.txt",
+ "read_answer": {
+  "language": "en",
+  "items": [
+   {
+    "id": "s1",
+    "kind": "shape",
+    "quote": "bracket",
+    "value": "bracket",
+    "unit": null,
+    "target": "part",
+    "note": ""
+   },
+   {
+    "id": "s2",
+    "kind": "shape",
+    "quote": "plate",
+    "value": "plate",
+    "unit": null,
+    "target": "bracket",
+    "note": ""
+   },
+   {
+    "id": "d1",
+    "kind": "dimension",
+    "quote": "100x60x5 mm",
+    "value": 100,
+    "unit": "mm",
+    "target": "plate length",
+    "note": "first of three plate dimensions 100 x 60 x 5"
+   },
+   {
+    "id": "d2",
+    "kind": "dimension",
+    "quote": "100x60x5 mm",
+    "value": 60,
+    "unit": "mm",
+    "target": "plate width",
+    "note": ""
+   },
+   {
+    "id": "d3",
+    "kind": "dimension",
+    "quote": "100x60x5 mm",
+    "value": 5,
+    "unit": "mm",
+    "target": "plate thickness",
+    "note": ""
+   },
+   {
+    "id": "d4",
+    "kind": "dimension",
+    "quote": "\u00d8200 mm",
+    "value": 200,
+    "unit": "mm",
+    "target": "hole diameter",
+    "note": ""
+   },
+   {
+    "id": "f1",
+    "kind": "feature",
+    "quote": "hole",
+    "value": "hole",
+    "unit": null,
+    "target": "plate",
+    "note": ""
+   },
+   {
+    "id": "p1",
+    "kind": "position",
+    "quote": "in the middle",
+    "value": "center of plate",
+    "unit": null,
+    "target": "hole centered on plate",
+    "note": ""
+   }
+  ],
+  "ignored": [],
+  "conflict": {
+   "items": [
+    "d1",
+    "d2",
+    "d4"
+   ],
+   "why": "A \u00d8200 mm hole cannot fit in a 100 x 60 mm plate."
+  }
+ },
+ "read_calls_replayed": 1,
+ "recipes": [],
+ "expect": {
+  "state": "conflict",
+  "label": "Not validated",
+  "rounds": 0,
+  "built": 0,
+  "job_status": "needs_input",
+  "measured": null,
+  "items": [],
+  "not_checked": [],
+  "answer": "The brief states two numbers that cannot both hold: the brief states a \u00d8200 hole in a 100x60x5 plate: the hole is wider than the plate's 60 mm side, so both numbers cannot hold at once. IDRIS keeps both numbers and does not design against a conflict; say which one is right and the design runs again."
+ },
+ "recorded_at": "2026-12-07T06:10:32Z",
+ "seconds": 0.0,
+ "previews": 1,
+ "rounds_budget": 4
+}
