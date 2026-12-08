@@ -66,6 +66,65 @@ SHAPE_PATTERNS = (
     ("flange", re.compile(r"\bflanges?\b|\bflens\b", re.I)),
 )
 
+# K4 of 6 Dec 2026: a shape the brief names in its own words ("braket L") may be written in the item's `value`
+# with the canonical term ("L bracket"). The quote still has to be the brief's exact substring, so this only lets
+# the value speak the vocabulary the geometry check uses; it never invents a shape the brief does not state.
+SHAPE_ALIASES = {
+    "l bracket": "L bracket", "l": "L bracket", "l shaped": "L bracket", "l shape": "L bracket",
+    "l shaped bracket": "L bracket", "bracket l": "L bracket", "angle bracket": "L bracket",
+    "u channel": "U channel", "u": "U channel", "channel u": "U channel", "u shaped": "U channel",
+    "u shape": "U channel", "u profile": "U channel",
+    "90 deg bend": "90 deg bend", "bend 90": "90 deg bend", "right angle bend": "90 deg bend",
+    "keyway": "keyway", "key slot": "keyway", "slot": "keyway",
+    "pocket": "pocket", "recess": "pocket", "saku": "pocket",
+    "fillet": "fillet", "radius": "fillet",
+    "flange": "flange", "flens": "flange",
+}
+
+
+def _norm_words(text) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+
+
+def canonical_shape(value) -> str | None:
+    """The canonical name of a shape term the reader may use in `value`, or None when it is not one."""
+    return SHAPE_ALIASES.get(_norm_words(value))
+
+
+def _canonical_shape_ok(value, quote: str) -> bool:
+    """Is `value` the canonical name of a shape whose own words are in the (exact) quote?"""
+    name = canonical_shape(value)
+    if not name:
+        return False
+    for known, pat in SHAPE_PATTERNS:
+        if known == name and pat.search(str(quote or "")):
+            return True
+    return False
+
+
+def _value_ok(kind: str, value, quote: str) -> bool:
+    """K4: is this `value` allowed next to this exact quote?
+
+    `quote` is the brief's own words and never changes. `value` is the solver's vocabulary:
+
+      * a value that carries numbers (a size, a bolt size, a count, two coordinates "20, 25") is accepted only
+        when every one of its numbers is written in the quote;
+      * a `shape` or `feature` value with no number is the name of a feature ("L bracket", "keyway",
+        "bolt hole circle pattern"): it may be the canonical term even when the brief says it another way
+        ("braket L"), because the quote already proves the brief states it;
+      * a `position` with no number is a datum word ("center"); the quote is what places it.
+
+    A false quote is still rejected before this runs.
+    """
+    q = str(quote or "")
+    nums = numbers_in(str(value))
+    if nums:
+        return all(_appears(n, q) for n in nums)
+    if kind in ("shape", "feature", "position"):
+        return bool(str(value or "").strip())
+    return _appears(value, q)
+
+
 _NUM = re.compile(r"(?<![\w.])[-−]?\d+(?:[.,]\d+)?")
 _DESIGNATION = re.compile(r"\b(?:[MR]|Ø|⌀|ø)\s*\d+(?:[.,]\d+)?", re.I)
 _ENVELOPE = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)", re.I)
@@ -161,6 +220,30 @@ def numbers_in(text: str) -> list[str]:
     return [r[1] for r in rows]
 
 
+def _brief_length_unit(text: str) -> str | None:
+    """The length unit the brief itself writes most often (mm, in, ...), or None when it writes none.
+
+    Used only for a number the brief leaves without a unit in a brief that is otherwise in one unit ("tinggi 60"
+    beside "pelat baja 3 mm"): the unit is then labelled `assumed` with the reason, never passed off as given.
+    """
+    counts: dict = {}
+    for m in re.finditer(r"(?<![\w.])\d+(?:[.,]\d+)?\s*(mm|cm|m|in|inch|inches|ft|feet|\"|'')\b",
+                         str(text or ""), re.I):
+        u = _unit_key(m.group(1))
+        if u in TO_MM:
+            counts[u] = counts.get(u, 0) + 1
+    if not counts:
+        # IDRIS works in millimetres and every brief it is asked in is metric unless it says otherwise: a brief
+        # that writes "120x80x60" with no unit at all is read as mm, labelled `assumed` (`_unit_reason`).
+        return "mm"
+    return max(counts, key=lambda k: counts[k])
+
+
+def _brief_writes_a_unit(text: str) -> bool:
+    return bool(re.search(r"(?<![\w.])\d+(?:[.,]\d+)?\s*(mm|cm|m|in|inch|inches|ft|feet|\"|'')\b",
+                          str(text or ""), re.I))
+
+
 def _unit_key(unit) -> str:
     return str(unit or "").strip().lower().replace("″", '"')
 
@@ -169,6 +252,10 @@ def _convert(value, unit) -> tuple:
     """-> (value_mm or None, error or None). Code converts; an unknown length unit is an error, never a guess."""
     u = _unit_key(unit)
     if u in COUNT_UNITS:
+        # "R5" is a radius and "Ø110" a diameter: the brief states the size with a mark, code reads the number.
+        m = re.fullmatch(r"\s*[RrØ⌀ø]\s*(\d+(?:[.,]\d+)?)\s*", str(value or ""))
+        if m:
+            return round(float(m.group(1).replace(",", ".")), 6), None
         return None, None
     if u not in TO_MM:
         return None, f"the unit '{unit}' is not a length IDRIS converts"
@@ -202,8 +289,11 @@ def _item_error(it: dict, brief_text: str, seen: set) -> str | None:
         return None
     if kind in SIZED:
         if it.get("value") in (None, ""):
+            if kind in ("shape", "feature", "position"):
+                return None             # K4: kept as `not_checked` below; `read` asks Claude again first
             return f"{iid}: a {kind} needs its value"
-        if not _appears(it.get("value"), quote):
+        if not _value_ok(kind, it.get("value"), quote) and not (
+                kind in ("shape", "feature") and _canonical_shape_ok(it.get("value"), quote)):
             return f"{iid}: the value {it.get('value')!r} does not appear in its quote"
         unit = it.get("unit")
         u = _unit_key(unit)
@@ -355,6 +445,14 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
         seen.add(it["id"])
         it.setdefault("source", raw.get("source") or "claude")
         it["label"] = raw.get("label") or "given"
+        if it["kind"] in ("shape", "feature", "position") and it.get("value") in (None, ""):
+            # K4: Read does not fail over one shape without a value. `read` asks again (twice at most), and if the
+            # answer is still empty the item stays in the contract as `not_checked` with its reason, so the judge
+            # can never call the part done on a shape nobody described.
+            it["state"] = "not_checked"
+            it["needs_value"] = True
+            it["reason"] = (f"Claude returned no value for this {it['kind']} item ({it.get('quote')!r}); "
+                            "it is kept and not checked")
         if raw.get("assumed_why"):
             it["assumed_why"] = raw["assumed_why"]
         if it["kind"] == "material":
@@ -382,6 +480,20 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
             else:
                 mm, _err = _convert(it.get("value"), it.get("unit"))
                 it["value_mm"] = mm
+                if (mm is None and it["kind"] in ("dimension", "position")
+                        and _num(it.get("value")) is not None):
+                    # The brief leaves this number without a unit ("tinggi 60" beside "pelat baja 3 mm"). The
+                    # brief's own unit is used, labelled `assumed` with the reason, so the number is measurable
+                    # and the contract still says where it came from.
+                    unit = _brief_length_unit(brief_text)
+                    if unit:
+                        it["value_mm"] = round(_num(it["value"]) * TO_MM[unit], 6)
+                        it["unit"] = unit
+                        it["label"] = "assumed"
+                        it["assumed_why"] = (f"the brief writes {it.get('value')} without a unit; "
+                                              + (f"its other sizes are in {unit}, so {unit} is assumed"
+                                                 if _brief_writes_a_unit(brief_text) else
+                                                 f"IDRIS reads a unitless size as {unit}, and says so"))
         accepted.append(it)
 
     # The material the brief names must be in the contract even when Claude forgot it.
@@ -425,6 +537,7 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
     ok = not rejected and not uncovered and not missing
     return {"ok": ok, "items": accepted, "rejected": rejected, "uncovered": uncovered,
             "missing": missing, "conflicts": conflicts, "material": mat,
+            "unread_shapes": [i["id"] for i in accepted if i.get("needs_value")],
             "declared_conflicts": declared,
             "counts": {"items": len(accepted), "rejected": len(rejected),
                        "numbers in brief": len(numbers_in(brief_text)), "uncovered": len(uncovered)}}
@@ -455,6 +568,7 @@ def build(brief_text: str, items: list, ignored: list | None = None, *, source: 
         "errors": ({"rejected": verdict["rejected"], "uncovered": verdict["uncovered"],
                     "missing": verdict["missing"]} if not verdict["ok"] else None),
         "counts": verdict["counts"],
+        "unread_shapes": verdict.get("unread_shapes") or [],
     }
     contract["hash"] = digest(contract["brief_text"], contract["items"], contract["ignored"])
     return contract
@@ -474,13 +588,18 @@ def safe_ask(provider=None, ask=None):
         return ask
     import llm
 
+    prov = provider or (llm.provider_order() or ["claude"])[0]
+
     def _ask(system: str, user: str) -> str:
-        text, _model = llm.call_provider(provider, system, user, max_tokens=16000, thinking="medium")
+        # K6: the Read is design work, so it asks the design model (IDRIS_DESIGN_MODEL, default claude-sonnet-5-5),
+        # with rule 8's adaptive thinking and output_config.effort=medium.
+        text, _model = llm.call_provider(prov, system, user, max_tokens=16000, thinking="medium",
+                                        model=llm.design_model(prov))
         return text
     return _ask
 
 
-def _complaint(verdict: dict) -> str:
+def _complaint(verdict: dict, unread: list | None = None) -> str:
     rows = []
     for r in verdict.get("rejected") or []:
         rows.append(f"- rejected: {r.get('why')}")
@@ -489,6 +608,9 @@ def _complaint(verdict: dict) -> str:
                     + ", ".join(verdict["uncovered"]))
     for m in verdict.get("missing") or []:
         rows.append(f"- missing: {m.get('what')}")
+    for iid in unread if unread is not None else verdict.get("unread_shapes") or []:
+        rows.append(f"- no value: the shape item {iid} has no `value`. Give it the value in words (for example "
+                    f"\"L bracket\" or \"U channel\"), keeping its quote an exact substring of the brief")
     return ("Your answer was rejected by the code that checks it. Fix exactly these and answer again, with the "
             "whole JSON object:\n" + "\n".join(rows))
 
@@ -507,11 +629,12 @@ def parse_answer(text: str) -> dict | None:
         return None
 
 
-def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 2, model: str | None = None) -> dict:
+def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 3, model: str | None = None) -> dict:
     """Claude reads the whole brief -> a validated, locked contract, or an honest failure (never invented).
 
-    At most `max_calls` calls (the order's Read budget); a second call names every rejection. Without a provider
-    the answer is `ai_unavailable`: there is no regex design path behind this function.
+    At most `max_calls` calls: the first answer and up to two corrections, which is K4 of 6 Dec 2026 (a shape with
+    no value is asked again, twice at most). Every correction names all the rejections and every shape still
+    without a value. Without a provider the answer is `ai_unavailable`: there is no regex design path here.
     """
     brief_text = str(brief_text or "").strip()
     if not brief_text:
@@ -535,8 +658,10 @@ def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 2, model:
         if not isinstance(got, dict):
             last = "Your answer was not a JSON object. Answer with the JSON object only."
             continue
+        import llm                        # the model that really answered (K6), when the call went through llm
+        used = model or (llm.last_meta() or {}).get("model") or got.get("model")
         contract = build(brief_text, got.get("items") or [], got.get("ignored") or [],
-                         source="claude", model=model or got.get("model"), calls=call)
+                         source="claude", model=used, calls=call)
         if contract["state"] == "locked":
             # A conflict Claude declared in its own answer is kept, with the brief's two numbers.
             for c in got.get("conflict") or got.get("conflicts") or []:
@@ -544,8 +669,16 @@ def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 2, model:
                     contract["conflicts"].append({"id": f"declared:{c.get('items')}", "label": "conflict",
                                                  "why": str(c.get("why") or "")[:300],
                                                  "items": c.get("items") or [], "changed": False})
-            return {"state": "locked", "contract": contract, "calls": call, "error": None}
-        last = _complaint(contract.get("errors") or {})
+            unread = contract.get("unread_shapes") or []
+            if unread and call < max(1, int(max_calls)):
+                # K4: a shape with `value: null` is asked again with the error, twice at most; the contract stays
+                # open so the next answer can fill it. Only after the last call does the item become `not_checked`
+                # (never a failed Read, never a silent drop).
+                last = _complaint({}, unread)
+                continue
+            return {"state": "locked", "contract": contract, "calls": call, "error": None,
+                    "unread_shapes": unread}
+        last = _complaint(contract.get("errors") or {}, contract.get("unread_shapes"))
     return {"state": "failed", "contract": contract, "calls": max(1, int(max_calls)),
             "error": f"the read did not produce a contract after {max_calls} calls",
             "detail": contract.get("errors")}

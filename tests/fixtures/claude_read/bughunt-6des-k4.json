@@ -1,11 +1,98 @@
 {
   "brief": "bughunt-6des-k4",
-  "source": "synthetic",
-  "recorded_at": null,
-  "recorded_model": null,
-  "recorded_by": null,
-  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
+  "source": "claude-recording",
+  "recorded_at": "2026-12-07T02:51:26Z",
+  "recorded_model": "claude-sonnet-5-5",
+  "recorded_by": "tools/record_claude_fixtures.py",
+  "read_calls": 2,
+  "note": "Recorded from a live Claude call; the brief text is the fixture brief, unchanged.",
   "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "bracket",
+        "value": "bracket",
+        "unit": null,
+        "target": "part",
+        "note": ""
+      },
+      {
+        "id": "s2",
+        "kind": "shape",
+        "quote": "plate",
+        "value": "plate",
+        "unit": null,
+        "target": "bracket",
+        "note": ""
+      },
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "100x60x5 mm",
+        "value": 100,
+        "unit": "mm",
+        "target": "plate length",
+        "note": "first of three plate dimensions 100 x 60 x 5"
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "100x60x5 mm",
+        "value": 60,
+        "unit": "mm",
+        "target": "plate width",
+        "note": ""
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "100x60x5 mm",
+        "value": 5,
+        "unit": "mm",
+        "target": "plate thickness",
+        "note": ""
+      },
+      {
+        "id": "d4",
+        "kind": "dimension",
+        "quote": "Ø200 mm",
+        "value": 200,
+        "unit": "mm",
+        "target": "hole diameter",
+        "note": ""
+      },
+      {
+        "id": "f1",
+        "kind": "feature",
+        "quote": "hole",
+        "value": "hole",
+        "unit": null,
+        "target": "plate",
+        "note": ""
+      },
+      {
+        "id": "p1",
+        "kind": "position",
+        "quote": "in the middle",
+        "value": "center of plate",
+        "unit": null,
+        "target": "hole centered on plate",
+        "note": ""
+      }
+    ],
+    "ignored": [],
+    "conflict": {
+      "items": [
+        "d1",
+        "d2",
+        "d4"
+      ],
+      "why": "A Ø200 mm hole cannot fit in a 100 x 60 mm plate."
+    }
+  },
+  "synthetic_answer": {
     "language": "en",
     "items": [
       {

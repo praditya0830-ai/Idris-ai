@@ -84,7 +84,9 @@ def test_the_item_the_edit_broke_is_named_and_never_called_a_pass():
     assert status == 200
     assert body["success"] is False and body["check"]["done"] is False
     broken = {r["id"]: r["state"] for r in body["check"]["items"] if r["state"] != "pass"}
-    assert "f1" in broken and broken["f1"] == "fail"      # the two M8 clearance holes
+    # The recorded k1 read writes the M8 as a dimension (d2), so that is the item the missing holes break; the
+    # count (c1) breaks with them.
+    assert "d2" in broken and broken["d2"] == "fail"      # the M8 clearance hole
     assert "c1" in broken                                 # the count of them
     assert body["check"]["broken"]
     # the job panel reads this, so it is stored on the job too

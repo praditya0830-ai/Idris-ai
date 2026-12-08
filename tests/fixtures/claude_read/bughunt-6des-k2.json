@@ -1,11 +1,54 @@
 {
   "brief": "bughunt-6des-k2",
-  "source": "synthetic",
-  "recorded_at": null,
-  "recorded_model": null,
-  "recorded_by": null,
-  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
+  "source": "claude-recording",
+  "recorded_at": "2026-12-07T02:39:23Z",
+  "recorded_model": "claude-sonnet-5-5",
+  "recorded_by": "tools/record_claude_fixtures.py",
+  "read_calls": 2,
+  "note": "Recorded from a live Claude call; the brief text is the fixture brief, unchanged.",
   "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "2 inch diameter",
+        "value": 2,
+        "unit": "in",
+        "target": "shaft diameter",
+        "note": ""
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "10 inch long",
+        "value": 10,
+        "unit": "in",
+        "target": "shaft length",
+        "note": ""
+      },
+      {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "shaft",
+        "value": "shaft",
+        "unit": null,
+        "target": "part",
+        "note": "cylindrical shaft"
+      },
+      {
+        "id": "f1",
+        "kind": "feature",
+        "quote": "a keyway",
+        "value": "keyway",
+        "unit": null,
+        "target": "shaft",
+        "note": ""
+      }
+    ],
+    "ignored": []
+  },
+  "synthetic_answer": {
     "language": "en",
     "items": [
       {

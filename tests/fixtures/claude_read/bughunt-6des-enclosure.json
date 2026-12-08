@@ -1,11 +1,166 @@
 {
   "brief": "bughunt-6des-enclosure",
-  "source": "synthetic",
-  "recorded_at": null,
-  "recorded_model": null,
-  "recorded_by": null,
-  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
+  "source": "claude-recording",
+  "recorded_at": "2026-12-07T02:48:53Z",
+  "recorded_model": "claude-sonnet-5-5",
+  "recorded_by": "tools/record_claude_fixtures.py",
+  "read_calls": 2,
+  "note": "Recorded from a live Claude call; the brief text is the fixture brief, unchanged.",
   "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "80",
+        "value": 80,
+        "unit": "mm",
+        "target": "enclosure length",
+        "note": "first of 80 x 50 x 30 mm; unit mm from the brief"
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "50",
+        "value": 50,
+        "unit": "mm",
+        "target": "enclosure width",
+        "note": "second of 80 x 50 x 30 mm"
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "30 mm",
+        "value": 30,
+        "unit": "mm",
+        "target": "enclosure height",
+        "note": "third of 80 x 50 x 30 mm"
+      },
+      {
+        "id": "d4",
+        "kind": "dimension",
+        "quote": "R5",
+        "value": "R5",
+        "unit": null,
+        "target": "outer corners",
+        "note": "fillet radius"
+      },
+      {
+        "id": "d5",
+        "kind": "dimension",
+        "quote": "Ø15 mm",
+        "value": 15,
+        "unit": "mm",
+        "target": "through hole diameter",
+        "note": ""
+      },
+      {
+        "id": "p1",
+        "kind": "position",
+        "quote": "20 mm from the short edge",
+        "value": 20,
+        "unit": "mm",
+        "target": "through hole center, from the short edge datum",
+        "note": ""
+      },
+      {
+        "id": "p2",
+        "kind": "position",
+        "quote": "25 mm from the other datum",
+        "value": 25,
+        "unit": "mm",
+        "target": "through hole center, from the other datum",
+        "note": ""
+      },
+      {
+        "id": "c1",
+        "kind": "count",
+        "quote": "four corner fastener holes",
+        "value": 4,
+        "unit": null,
+        "target": "corner fastener holes",
+        "note": "the brief writes the count in words"
+      },
+      {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "mechanical enclosure",
+        "value": "enclosure",
+        "unit": null,
+        "target": "part",
+        "note": ""
+      },
+      {
+        "id": "f1",
+        "kind": "feature",
+        "quote": "R5 outer corners",
+        "value": "R5 outer corners",
+        "unit": null,
+        "target": "outer corners",
+        "note": ""
+      },
+      {
+        "id": "f2",
+        "kind": "feature",
+        "quote": "through hole",
+        "value": "through hole",
+        "unit": null,
+        "target": "enclosure",
+        "note": ""
+      },
+      {
+        "id": "f3",
+        "kind": "feature",
+        "quote": "internal pocket",
+        "value": "internal pocket",
+        "unit": null,
+        "target": "enclosure",
+        "note": ""
+      },
+      {
+        "id": "f4",
+        "kind": "feature",
+        "quote": "corner fastener holes",
+        "value": "corner fastener holes",
+        "unit": null,
+        "target": "corners",
+        "note": ""
+      },
+      {
+        "id": "m1",
+        "kind": "material",
+        "quote": "AlMgSi 1 F31",
+        "value": "AlMgSi 1 F31",
+        "unit": null,
+        "target": "part",
+        "note": ""
+      },
+      {
+        "id": "pr1",
+        "kind": "process",
+        "quote": "3-axis CNC",
+        "value": "3-axis CNC",
+        "unit": null,
+        "target": "part",
+        "note": ""
+      }
+    ],
+    "ignored": [
+      {
+        "text": "3",
+        "reason": "the 3 in '3-axis CNC' is part of the process name, not a size"
+      },
+      {
+        "text": "1",
+        "reason": "the 1 in 'AlMgSi 1' is part of the material designation"
+      },
+      {
+        "text": "31",
+        "reason": "the 31 in 'F31' is part of the material temper designation"
+      }
+    ]
+  },
+  "synthetic_answer": {
     "language": "en",
     "items": [
       {

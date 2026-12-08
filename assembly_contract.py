@@ -46,10 +46,19 @@ def parts_of(contract: dict) -> tuple[list[dict], list[dict]]:
     The housing of S1 keeps its three given sizes (120 x 80 x 60) because they are two or more items under one
     name; the "shaft and bore" item is one size that two parts share, so it is loose and becomes an interface.
     """
+    geometric = [i for i in (contract or {}).get("items") or []
+                 if str(i.get("kind")) in ("dimension", "count", "feature", "shape", "position")]
+    # One named shape is one part, whatever word each size of it uses: an L bracket is written "braket L" and its
+    # sizes are "plate length/width/thickness", and that is still one bracket, not a bracket plus a plate. An
+    # assembly names its parts, so it always has two shapes (or none, and then the names below decide).
+    shapes = [i for i in geometric if str(i.get("kind")) == "shape" and _part_of(i)]
+    if len(shapes) == 1:
+        name = _part_of(shapes[0]) or "part"
+        return [{"name": name, "items": [str(i.get("id")) for i in geometric],
+                 "sizes": [i.get("value_mm") for i in geometric if i.get("value_mm") is not None],
+                 "quotes": [i.get("quote") for i in geometric][:6]}], []
     groups, order = {}, []
-    for item in (contract or {}).get("items") or []:
-        if str(item.get("kind")) not in ("dimension", "count", "feature", "shape", "position"):
-            continue
+    for item in geometric:
         name = _part_of(item)
         key = name or "part"
         if key not in groups:
@@ -59,7 +68,8 @@ def parts_of(contract: dict) -> tuple[list[dict], list[dict]]:
     parts, loose = [], []
     for key in order:
         items = groups[key]
-        if key == "part" or len(items) < 2:
+        named_shape = any(str(i.get("kind")) == "shape" for i in items) and key != "part"
+        if key == "part" or (len(items) < 2 and not named_shape):
             loose.extend(items)
         else:
             parts.append({"name": key, "items": [str(i.get("id")) for i in items],

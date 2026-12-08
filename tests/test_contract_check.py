@@ -93,9 +93,11 @@ ENCLOSURE = {
                plane((0, 0, 1), 40 * 25, (40, 25, 10)), plane((0, 0, 1), 80 * 50, (40, 25, 3)),
                plane((-1, 0, 0), 50 * 30, (3, 25, 15)), plane((0, -1, 0), 30 * 80, (40, 3, 15))],
     "angles": near((0, 2, 90), (0, 3, 90), (2, 3, 90), (0, 4, 90)),
-    "cylinders": [cyl(15, "hole", (20, 25, 15)),
-                  cyl(4.5, "hole", (4, 4, 15)), cyl(4.5, "hole", (76, 4, 15)),
-                  cyl(4.5, "hole", (4, 46, 15)), cyl(4.5, "hole", (76, 46, 15)),
+    # The cable hole and the four corner holes are through holes in a 30 mm tall box: their cylinder length is the
+    # box's own height, which is what `measure.mjs` reports for a hole that goes through.
+    "cylinders": [cyl(15, "hole", (20, 25, 15), length=30),
+                  cyl(4.5, "hole", (4, 4, 15), length=30), cyl(4.5, "hole", (76, 4, 15), length=30),
+                  cyl(4.5, "hole", (4, 46, 15), length=30), cyl(4.5, "hole", (76, 46, 15), length=30),
                   cyl(10, "convex", (0, 0, 15), r=5), cyl(10, "convex", (80, 0, 15), r=5),
                   cyl(10, "convex", (0, 50, 15), r=5), cyl(10, "convex", (80, 50, 15), r=5)],
     "removed": [{"bbox": [[20, 12.5, 3], [60, 37.5, 13]], "size": [40, 25, 10], "volume": 10000,
@@ -117,8 +119,9 @@ def test_a_missing_pocket_and_a_wrong_corner_radius_are_red():
     got = contract_check.check(c, bad, {"material": "aluminium", "process": "cnc"})
     assert got["done"] is False
     states = {r["id"]: r["state"] for r in got["items"]}
-    assert states["s2"] == "fail"                              # the pocket
-    assert states["s1"] == "fail"                              # R5
+    # The recording states the pocket as a feature (f3) and R5 as a dimension (d4); both are red without them.
+    assert states["f3"] == "fail"                              # the pocket
+    assert states["d4"] == "fail"                              # R5
 
 
 def test_k4_is_never_done_because_the_brief_itself_conflicts():
@@ -159,6 +162,105 @@ def test_the_result_turns_into_the_work_loops_own_red_checks():
     rows = contract_check.as_checks(got)
     assert rows and all(r["state"] in ("fail", "unmeasured") for r in rows)
     assert any(r["kind"] == "contract" and r["contract_id"] == "s1" for r in rows)
+
+
+# --------------------------------------------------- the word features, each against its own measurement
+
+def one(*items, brief="A part."):
+    """A contract built by the reader's own code, so the check under test is the only thing added here."""
+    c = read_contract.build(brief, [dict(i, id=i.get("id") or f"i{n}") for n, i in enumerate(items)])
+    assert c["state"] == "locked", c.get("errors")
+    return c
+
+
+def state_of(got, id_):
+    return next(r for r in got["items"] if r["id"] == id_)
+
+
+def test_a_through_hole_is_a_hole_whose_length_is_the_parts_own_extent():
+    c = one({"kind": "feature", "quote": "through hole", "value": "through hole"}, brief="A plate with a through hole.")
+    through = {"bounds": [[0, 0, 0], [80, 50, 10]], "planes": [], "cylinders": [cyl(15, "hole", (20, 25, 5), length=10)]}
+    assert state_of(contract_check.check(c, through), "i0")["state"] == "pass"
+    blind = {"bounds": [[0, 0, 0], [80, 50, 10]], "planes": [], "cylinders": [cyl(15, "hole", (20, 25, 5), length=4)]}
+    row = state_of(contract_check.check(c, blind), "i0")
+    assert row["state"] == "fail" and "through" in row["reason"]
+
+
+def test_corner_fastener_holes_are_counted_only_near_a_corner():
+    c = one({"kind": "count", "quote": "four corner fastener holes", "value": 4, "target": "corner fastener holes"},
+            {"kind": "feature", "quote": "corner fastener holes", "value": "corner fastener holes",
+             "target": "corners"},
+            brief="A box with four corner fastener holes.")
+    four = {"bounds": [[0, 0, 0], [80, 50, 30]], "planes": [],
+            "cylinders": [cyl(4.5, "hole", (4, 4, 15), length=30), cyl(4.5, "hole", (76, 4, 15), length=30),
+                          cyl(4.5, "hole", (4, 46, 15), length=30), cyl(4.5, "hole", (76, 46, 15), length=30)]}
+    assert contract_check.check(c, four)["done"] is True
+    # A hole in the middle is not a corner hole, however many holes there are.
+    moved = json.loads(json.dumps(four))
+    moved["cylinders"][0]["center"] = [40, 25, 15]
+    row = state_of(contract_check.check(c, moved), "i1")
+    assert row["state"] == "fail" and row["observed"]["count"] == 3
+
+
+def test_a_pocket_needs_a_cavity_and_a_part_below_its_solid_envelope():
+    c = one({"kind": "feature", "quote": "internal pocket", "value": "internal pocket"},
+            brief="A box with an internal pocket.")
+    pocket = {"bounds": [[0, 0, 0], [80, 50, 30]], "volume": 100000, "planes": [],
+              "removed": [{"size": [40, 25, 10], "volume": 10000, "open": False, "enclosed": True}]}
+    assert state_of(contract_check.check(c, pocket), "i0")["state"] == "pass"
+    solid = {"bounds": [[0, 0, 0], [80, 50, 30]], "volume": 120000, "planes": [], "removed": []}
+    row = state_of(contract_check.check(c, solid), "i0")
+    assert row["state"] == "fail" and "no cut" in row["reason"]
+    # A cut reported without the volume is not enough on its own to claim the part is below its envelope.
+    full = {"bounds": [[0, 0, 0], [80, 50, 30]], "volume": 120000, "planes": [],
+            "removed": [{"size": [40, 25, 10], "volume": 10000, "open": True, "enclosed": False}]}
+    assert state_of(contract_check.check(c, full), "i0")["state"] == "fail"
+
+
+def test_a_u_channel_is_a_base_with_two_parallel_walls_nothing_less():
+    c = one({"kind": "shape", "quote": "U-channel", "value": "U-channel"}, brief="A U-channel.")
+    u = {"bounds": [[0, 0, 0], [150, 50, 20]], "planes": [
+        plane((0, 0, -1), 3000, (75, 25, 0)), plane((-1, 0, 0), 2600, (0, 25, 10)),
+        plane((1, 0, 0), 2600, (150, 25, 10))], "angles": near((0, 1, 90), (0, 2, 90), (1, 2, 180))}
+    assert state_of(contract_check.check(c, u), "i0")["state"] == "pass"
+    angle = {"bounds": [[0, 0, 0], [150, 50, 20]], "planes": [
+        plane((0, 0, -1), 3000, (75, 25, 0)), plane((-1, 0, 0), 2600, (0, 25, 10))],
+        "angles": near((0, 1, 90))}
+    row = state_of(contract_check.check(c, angle), "i0")
+    assert row["state"] == "fail" and "base" in row["reason"]
+
+
+def test_a_chamfer_is_a_flat_face_that_is_not_square_to_the_axes():
+    c = one({"kind": "feature", "quote": "chamfer", "value": "chamfer"}, brief="A plate with a chamfer.")
+    n = 0.7071067811865476
+    chamfered = {"bounds": [[0, 0, 0], [100, 60, 5]], "planes": [
+        plane((0, 0, 1), 6000, (50, 30, 5)), plane((n, n, 0), 70, (1.5, 1.5, 2.5))], "cylinders": []}
+    assert state_of(contract_check.check(c, chamfered), "i0")["state"] == "pass"
+    square = {"bounds": [[0, 0, 0], [100, 60, 5]], "planes": [plane((0, 0, 1), 6000, (50, 30, 5))]}
+    assert state_of(contract_check.check(c, square), "i0")["state"] == "fail"
+
+
+def test_a_keyway_is_an_open_cut_narrow_across_and_long_along_the_shaft():
+    c = one({"kind": "feature", "quote": "keyway", "value": "keyway"}, brief="A shaft with a keyway.")
+    keyed = {"bounds": [[0, 0, 0], [20, 20, 100]], "planes": [],
+             "removed": [{"size": [6, 3, 40], "volume": 720, "open": True, "enclosed": False}]}
+    assert state_of(contract_check.check(c, keyed), "i0")["state"] == "pass"
+    slot = {"bounds": [[0, 0, 0], [20, 20, 100]], "planes": [],
+            "removed": [{"size": [12, 10, 12], "volume": 1440, "open": True, "enclosed": False}]}
+    assert state_of(contract_check.check(c, slot), "i0")["state"] == "fail"
+
+
+def test_a_box_is_measured_by_the_bounding_box_the_brief_states():
+    c = one({"kind": "shape", "quote": "housing box", "value": "housing box", "target": "housing"},
+            {"kind": "dimension", "quote": "120x80x60", "value": 120, "unit": "mm", "target": "housing length"},
+            {"kind": "dimension", "quote": "120x80x60", "value": 80, "unit": "mm", "target": "housing width"},
+            {"kind": "dimension", "quote": "120x80x60", "value": 60, "unit": "mm", "target": "housing height"},
+            brief="A housing box 120x80x60 mm.")
+    box = {"bounds": [[0, 0, 0], [120, 80, 60]], "planes": []}
+    assert contract_check.check(c, box)["done"] is True
+    wrong = {"bounds": [[0, 0, 0], [120, 80, 40]], "planes": []}
+    row = state_of(contract_check.check(c, wrong), "i0")
+    assert row["state"] == "fail" and "60.0" in row["reason"]
 
 
 def test_zero_of_three_views_while_the_worker_lives_is_a_bug_not_a_result():

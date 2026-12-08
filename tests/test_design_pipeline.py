@@ -48,18 +48,29 @@ K1_FLAT = {
 }
 
 
+def fastener_ids(ids):
+    """The contract item(s) that name a bolt. The recipe puts its clearance holes on those items.
+
+    The recorded k1 read names the M8 as a `dimension` (`d2`), not a `feature`, so the recipe reads the bolt items
+    from the contract instead of a hard-coded id: the fixture is the read's answer, and a test may not assume an id
+    the answer did not write.
+    """
+    return [i["id"] for i in ANSWER_ITEMS() if i.get("bolt") and (not ids or i["id"] in ids)]
+
+
 def a_recipe(ids, round_no=0):
     """A recipe that satisfies the contract; round_no moves one hole so round n is a genuinely different recipe."""
+    holes = fastener_ids(ids)
     return {"approach": f"L profile, pushed 40 mm, two clearance holes (round {round_no})",
             "steps": [
                 {"id": "s1", "type": "sketch", "satisfies": ids,
                  "p": {"points": [[0, 0], [40, 0], [40, 3], [3, 3], [3, 60], [0, 60]], "closed": True}},
                 {"id": "s2", "type": "push", "satisfies": ids, "p": {"depth": 40}},
             ] + ([
-                {"id": "s3", "type": "hole", "satisfies": ["f1"],
+                {"id": "s3", "type": "hole", "satisfies": holes,
                  "p": {"d": 9, "at": [20, round(45 + round_no * 0.25, 3)], "thru": True}},
-                {"id": "s4", "type": "hole", "satisfies": ["f1"], "p": {"d": 9, "at": [20, 40], "thru": True}},
-            ] if "f1" in ids else []),
+                {"id": "s4", "type": "hole", "satisfies": holes, "p": {"d": 9, "at": [20, 40], "thru": True}},
+            ] if holes else []),
             "assumed": []}
 
 

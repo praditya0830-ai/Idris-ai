@@ -30,6 +30,11 @@ def ids(contract, kind=None):
     return [i["id"] for i in contract["items"] if kind is None or i["kind"] == kind]
 
 
+def hole_ids(contract):
+    """The contract items that name a bolt. The recorded k1 read writes the M8 as a dimension, not a feature."""
+    return [i["id"] for i in contract["items"] if i.get("bolt")]
+
+
 def a_recipe(contract):
     """A recipe that satisfies every geometric item: an L profile, pushed to 3 mm, with two Ø9 holes."""
     geom = [i["id"] for i in rfc.geometric_items(contract)]
@@ -38,7 +43,8 @@ def a_recipe(contract):
                 {"id": "s1", "type": "sketch", "satisfies": geom,
                  "p": {"plane": "XY", "points": [[0, 0], [40, 0], [40, 3], [3, 3], [3, 60], [0, 60]], "closed": True}},
                 {"id": "s2", "type": "push", "satisfies": geom, "p": {"depth": 40}},
-                {"id": "s3", "type": "hole", "satisfies": ["f1"], "p": {"d": 9.0, "at": [20, 45], "thru": True}},
+                {"id": "s3", "type": "hole", "satisfies": hole_ids(contract),
+                 "p": {"d": 9.0, "at": [20, 45], "thru": True}},
             ],
             "assumed": [{"field": "hole_at_y", "value": 45, "why": "the brief places the holes from the top edge",
                          "label": "assumed", "source": "20 mm from the 60 mm top edge"}]}
@@ -105,7 +111,7 @@ def test_the_code_path_needs_a_missing_feature_or_three_feature_limited_rounds()
 
 def test_a_code_answer_must_be_parametric_and_linked_to_the_contract(contract):
     answer = {"why": "no involute profile in the feature tree",
-              "params": {"hole_d": {"value": 9.0, "item": "f1"}},
+              "params": {"hole_d": {"value": 9.0, "item": hole_ids(contract)[0]}},
               "missing_features": [{"name": "involute gear tooth profile", "example": "20 teeth, module 2"}],
               "code": "return R.makeCylinder(params.hole_d / 2, 10);",
               "satisfies": ids(contract)}

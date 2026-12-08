@@ -1,11 +1,99 @@
 {
   "brief": "bughunt-6des-k6",
-  "source": "synthetic",
-  "recorded_at": null,
-  "recorded_model": null,
-  "recorded_by": null,
-  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
+  "source": "claude-recording",
+  "recorded_at": "2026-12-07T02:40:00Z",
+  "recorded_model": "claude-sonnet-5-5",
+  "recorded_by": "tools/record_claude_fixtures.py",
+  "read_calls": 2,
+  "note": "Recorded from a live Claude call; the brief text is the fixture brief, unchanged.",
   "answer": {
+    "language": "en",
+    "items": [
+      {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "flange",
+        "value": "flange",
+        "unit": null,
+        "target": "part",
+        "note": ""
+      },
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "Ø110 mm",
+        "value": 110,
+        "unit": "mm",
+        "target": "flange outer diameter",
+        "note": ""
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "8 mm thick",
+        "value": 8,
+        "unit": "mm",
+        "target": "flange thickness",
+        "note": ""
+      },
+      {
+        "id": "c1",
+        "kind": "count",
+        "quote": "8 x M6 holes",
+        "value": 8,
+        "unit": null,
+        "target": "holes",
+        "note": ""
+      },
+      {
+        "id": "b1",
+        "kind": "dimension",
+        "quote": "M6",
+        "value": "M6",
+        "unit": null,
+        "target": "bolt holes",
+        "note": "bolt size; code maps to ISO 273 clearance hole"
+      },
+      {
+        "id": "f1",
+        "kind": "feature",
+        "quote": "8 x M6 holes on a Ø95 mm circle",
+        "value": "bolt hole circle pattern",
+        "unit": null,
+        "target": "flange",
+        "note": ""
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "Ø95 mm",
+        "value": 95,
+        "unit": "mm",
+        "target": "bolt circle diameter",
+        "note": ""
+      },
+      {
+        "id": "m1",
+        "kind": "material",
+        "quote": "stainless steel",
+        "value": "stainless steel",
+        "unit": null,
+        "target": "part",
+        "note": "grade not stated"
+      },
+      {
+        "id": "p1",
+        "kind": "process",
+        "quote": "CNC",
+        "value": "CNC",
+        "unit": null,
+        "target": "part",
+        "note": ""
+      }
+    ],
+    "ignored": []
+  },
+  "synthetic_answer": {
     "language": "en",
     "items": [
       {

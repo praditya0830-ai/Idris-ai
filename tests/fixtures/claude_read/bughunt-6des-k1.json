@@ -1,11 +1,81 @@
 {
   "brief": "bughunt-6des-k1",
-  "source": "synthetic",
-  "recorded_at": null,
-  "recorded_model": null,
-  "recorded_by": null,
-  "note": "Synthetic answer written to exercise the validator against the exact brief text. It is NOT a recording of Claude. See MANIFEST.md; tools/record_claude_fixtures.py replaces it when a key is present.",
+  "source": "claude-recording",
+  "recorded_at": "2026-12-07T02:39:10Z",
+  "recorded_model": "claude-sonnet-5-5",
+  "recorded_by": "tools/record_claude_fixtures.py",
+  "read_calls": 2,
+  "note": "Recorded from a live Claude call; the brief text is the fixture brief, unchanged.",
   "answer": {
+    "language": "id",
+    "items": [
+      {
+        "id": "s1",
+        "kind": "shape",
+        "quote": "braket L",
+        "value": "L bracket",
+        "unit": null,
+        "target": "bracket",
+        "note": ""
+      },
+      {
+        "id": "m1",
+        "kind": "material",
+        "quote": "pelat baja",
+        "value": "steel plate",
+        "unit": null,
+        "target": "bracket",
+        "note": ""
+      },
+      {
+        "id": "d1",
+        "kind": "dimension",
+        "quote": "3 mm",
+        "value": 3,
+        "unit": "mm",
+        "target": "plate thickness",
+        "note": ""
+      },
+      {
+        "id": "c1",
+        "kind": "count",
+        "quote": "dua lubang",
+        "value": 2,
+        "unit": null,
+        "target": "holes",
+        "note": "quote contains the count as a word, dua = 2"
+      },
+      {
+        "id": "d2",
+        "kind": "dimension",
+        "quote": "M8",
+        "value": "M8",
+        "unit": null,
+        "target": "hole bolt size",
+        "note": ""
+      },
+      {
+        "id": "d3",
+        "kind": "dimension",
+        "quote": "tinggi 60",
+        "value": 60,
+        "unit": null,
+        "target": "height",
+        "note": "unit not stated in brief"
+      },
+      {
+        "id": "d4",
+        "kind": "dimension",
+        "quote": "lebar 40",
+        "value": 40,
+        "unit": null,
+        "target": "width",
+        "note": "unit not stated in brief"
+      }
+    ],
+    "ignored": []
+  },
+  "synthetic_answer": {
     "language": "id",
     "items": [
       {

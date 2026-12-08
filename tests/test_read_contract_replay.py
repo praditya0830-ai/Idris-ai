@@ -27,7 +27,9 @@ REQUIRED = {
     "k2": {"numbers": {50.8, 254.0}, "shape": "keyway", "holes": set(), "material": None},
     "k4": {"numbers": {100.0, 60.0, 5.0, 200.0}, "shape": None, "holes": {200.0}, "material": None},
     "k6": {"numbers": {110.0, 8.0, 95.0}, "shape": "flange", "holes": {6.6}, "material": "stainless"},
-    "s1": {"numbers": {2.0, 20.0, 120.0, 80.0, 60.0}, "shape": None, "holes": set(), "material": "aluminium"},
+    # The exact S1 brief states only 120 x 80 x 60 (the housing); it names a gear wheel with no size and no material,
+    # so a recording that invented a module-2 gear or an aluminium grade would fail this table.
+    "s1": {"numbers": {120.0, 80.0, 60.0}, "shape": None, "holes": set(), "material": None},
     "s2": {"numbers": set(), "shape": None, "holes": set(), "material": None},
     "enclosure": {"numbers": {80.0, 50.0, 30.0, 5.0, 15.0, 20.0, 25.0}, "shape": "R5",
                   "holes": set(), "material": "aluminium"},
@@ -60,7 +62,11 @@ def test_the_seven_briefs_from_a_real_recording(name):
         assert any(want["shape"].lower() in str(i.get("quote") or "").lower()
                    for i in c["items"] if i.get("kind") in ("shape", "feature"))
     if want["holes"]:
-        assert want["holes"] <= {round(float(i["value_mm"]), 3) for i in c["items"] if i.get("bolt")}
+        # A hole's size is written with the brief's own mark (Ø9, Ø6.6, Ø200) or as the bolt it clears (M8, M6);
+        # the recording for k4 keeps the Ø200 as a dimension, which is the same number in a different row.
+        assert want["holes"] <= {round(float(i["value_mm"]), 3) for i in c["items"]
+                                 if i.get("value_mm") is not None
+                                 and (i.get("bolt") or "Ø" in str(i.get("quote") or ""))}
     if want["material"]:
         mat = next(i for i in c["items"] if i["kind"] == "material")
         assert (mat.get("resolved") or {}).get("family") == want["material"]

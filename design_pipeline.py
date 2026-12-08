@@ -68,11 +68,14 @@ def default_ask_recipe(provider=None):
                 + "CONTRACT: " + json.dumps(rfc.geometric_items(contract), ensure_ascii=False)[:14000]
                 + "\n\n" + (payload.get("feedback") or "This is the first round."))
         images = _images(payload)
+        prov = provider or (llm.provider_order() or ["claude"])[0]
+        model = llm.design_model(prov)      # K6: the recipe is design work, not a label
         if images:
-            text, _ = llm.call_vision(provider, rfc.RECIPE_SYSTEM, user, images, max_tokens=16000, timeout=0,
-                                      thinking="high")
+            text, _ = llm.call_vision(prov, rfc.RECIPE_SYSTEM, user, images, max_tokens=16000, timeout=0,
+                                      thinking="high", model=model)
         else:
-            text, _ = llm.call_provider(provider, rfc.RECIPE_SYSTEM, user, max_tokens=16000, thinking="high")
+            text, _ = llm.call_provider(prov, rfc.RECIPE_SYSTEM, user, max_tokens=16000, thinking="high",
+                                        model=model)
         return llm.extract_json(text)
     return ask
 
@@ -86,11 +89,14 @@ def default_ask_code(provider=None):
         user = ("CONTRACT: " + json.dumps(rfc.geometric_items(contract), ensure_ascii=False)[:14000]
                 + "\n\n" + (payload.get("feedback") or "This is the first code round."))
         images = _images(payload)
+        prov = provider or (llm.provider_order() or ["claude"])[0]
+        model = llm.design_model(prov)
         if images:
-            text, _ = llm.call_vision(provider, rfc.CODE_SYSTEM, user, images, max_tokens=16000, timeout=0,
-                                      thinking="high")
+            text, _ = llm.call_vision(prov, rfc.CODE_SYSTEM, user, images, max_tokens=16000, timeout=0,
+                                      thinking="high", model=model)
         else:
-            text, _ = llm.call_provider(provider, rfc.CODE_SYSTEM, user, max_tokens=16000, thinking="high")
+            text, _ = llm.call_provider(prov, rfc.CODE_SYSTEM, user, max_tokens=16000, thinking="high",
+                                        model=model)
         return llm.extract_json(text)
     return ask
 

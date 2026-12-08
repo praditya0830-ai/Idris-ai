@@ -25,12 +25,15 @@ The rule that matters most (no false pass): `done` is true only when every row i
 from __future__ import annotations
 
 import math
+import re
 
 TOL_MM = 0.3
 TOL_REL = 0.005
 
 _LARGE = 0.1          # a "large" flat face: at least 10% of the bounding box's biggest side squared
 SMALL_DIRS = 2        # a keyway is narrow in two directions
+_STOP = {"outer", "inner", "with", "from", "that", "this", "part", "shape", "each", "four", "their",
+         "inside", "made", "mm", "and"}   # words that never name the part a box item belongs to
 
 
 def _num(v):
@@ -100,6 +103,147 @@ def plane_gaps(measured: dict) -> list[dict]:
     return rows
 
 
+def envelope_volume(measured: dict):
+    """The volume of the part's bounding box: a pocket means the part holds less than this solid envelope."""
+    ext = extents(measured)
+    if len(ext) != 3:
+        return None
+    return ext[0] * ext[1] * ext[2]
+
+
+def cavities(measured: dict) -> list[dict]:
+    """Material cut out of the body: an enclosed cavity (a blind pocket) or one the scan reached (open to a face)."""
+    return [r for r in removed(measured) if r.get("enclosed") or r.get("open")]
+
+
+def _axis_index(axis) -> int | None:
+    return {"x": 0, "y": 1, "z": 2}.get(str(axis or "").lower()[:1])
+
+
+def through_holes(measured: dict) -> list[dict]:
+    """A hole whose axis length is the part's own extent along that axis: it goes through the part."""
+    ext = extents(measured)
+    out = []
+    for h in holes(measured):
+        i, length = _axis_index(h.get("axis")), _num(h.get("length"))
+        if i is None or length is None or len(ext) != 3:
+            continue
+        if _close(length, ext[i], 0.6):
+            out.append(h)
+    return out
+
+
+def corner_holes(measured: dict) -> list[dict]:
+    """Holes inside a corner: within 15% of the side's length of two sides, the way corner holes are placed."""
+    b, ext = bbox(measured), extents(measured)
+    if not b or len(ext) != 3:
+        return []
+    out = []
+    for h in holes(measured):
+        c = h.get("center") or []
+        if len(c) != 3:
+            continue
+        near = 0
+        for i in range(3):
+            side = float(ext[i])
+            d = min(float(c[i]) - float(b[0][i]), float(b[1][i]) - float(c[i]))
+            if side > 0 and d >= -TOL_MM and d <= 0.15 * side + 1e-9:
+                near += 1
+        if near >= 2:
+            out.append(h)
+    return out
+
+
+def inclined_planes(measured: dict) -> list[dict]:
+    """A flat face that is not square to the axes: the face a chamfer leaves on an edge."""
+    out = []
+    for p in planes(measured):
+        n = [abs(float(x)) for x in (p.get("normal") or []) if x is not None]
+        if len(n) == 3 and any(min(abs(v), abs(v - 1)) > 0.02 for v in n):
+            out.append(p)
+    return out
+
+
+_RADIUS = re.compile(r"(?<![a-z])r\s*(\d+(?:[.,]\d+)?)", re.I)
+
+
+def radius_in_text(text: str):
+    """The radius a feature's own words state ("R5 outer corners" -> 5.0)."""
+    m = _RADIUS.search(str(text or ""))
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def _large_faces(measured: dict) -> list[dict]:
+    ext = extents(measured)
+    big = max(ext or [0]) ** 2 * _LARGE
+    return [p for p in planes(measured) if (_num(p.get("area")) or 0) >= big]
+
+
+def _same_direction(a: dict, b: dict) -> bool:
+    na, nb = a.get("normal") or [], b.get("normal") or []
+    if len(na) != 3 or len(nb) != 3:
+        return False
+    return abs(abs(sum(na[k] * nb[k] for k in range(3))) - 1) <= 0.02
+
+
+def _square_to(a: dict, b: dict) -> bool:
+    na, nb = a.get("normal") or [], b.get("normal") or []
+    if len(na) != 3 or len(nb) != 3:
+        return False
+    return abs(sum(na[k] * nb[k] for k in range(3))) <= 0.02
+
+
+def _pocket(row, item, measured, size=None, check="feature pocket") -> dict:
+    """A pocket is a cavity cut out of the body, on a part that holds less than its solid envelope.
+
+    The measurement the worker returns says which cut reaches the outside (`open`) and which is blind
+    (`enclosed`); both are cavities in the part. The envelope test is what stops a plain solid from passing: nothing
+    was cut out of it, so its volume is the volume of its own box.
+    """
+    cav = cavities(measured)
+    env, vol = envelope_volume(measured), _num(measured.get("volume"))
+    if not cav:
+        return _fail(row, {"removed": [r.get("size") for r in removed(measured)][:5]}, check,
+                     "a cavity cut out of the body, on a part below its solid envelope",
+                     "no cut was measured inside the part: there is no pocket")
+    if env is not None and vol is not None and vol >= env - 1e-6:
+        return _fail(row, {"volume": vol, "envelope": round(env, 3)}, check,
+                     "a cavity cut out of the body, on a part below its solid envelope",
+                     f"the part's volume is {vol:g} mm3, the volume of its own box: nothing was cut out of it")
+    pick = cav[0]
+    if size is not None:
+        cand = [r for r in cav if any(_close(s, size, 0.7) for s in r.get("size") or [])]
+        if not cand:
+            return _fail(row, {"cavities": [r.get("size") for r in cav][:5]}, check,
+                         "a cavity with that side", f"no cavity has a side of {size:g} mm")
+        pick = cand[0]
+    return _pass(row, {"size": pick.get("size"), "volume": pick.get("volume"),
+                       "open": pick.get("open"), "part_volume": vol,
+                       "envelope": round(env, 3) if env is not None else None}, check,
+                 "a cavity cut out of the body, on a part below its solid envelope")
+
+
+def _keyway(row, item, measured, check="feature keyway") -> dict:
+    """A keyway is material removed from a surface: an open cut, narrow across and long along the shaft."""
+    narrow = [r for r in removed(measured) if r.get("open")
+              and len([s for s in r.get("size") or [] if s <= 8.5]) >= SMALL_DIRS]
+    if not narrow:
+        return _fail(row, {"removed": [r.get("size") for r in removed(measured)][:5]}, check,
+                     "an open cut, narrow in two directions and long in one",
+                     "no open cut is narrow in two directions: there is no keyway")
+    r = narrow[0]
+    size = sorted([float(s) for s in r.get("size") or []], reverse=True)
+    if len(size) == 3 and size[0] < 2 * size[1] - 0.6:
+        return _fail(row, {"size": r.get("size")}, check, "an open cut, narrow in two directions and long in one",
+                     f"the removed block is {r.get('size')}: it is not long along the shaft")
+    want = _num(item.get("value_mm"))
+    if want is not None and not any(_close(s, want, 0.6) for s in r["size"]):
+        return _fail(row, {"size": r["size"]}, check, "the removed block's own size",
+                     f"the keyway's removed block is {r['size']}, and none of it is {want:g} mm")
+    return _pass(row, {"size": r["size"], "volume": r.get("volume")}, check,
+                 "an open cut, narrow in two directions and long in one")
+
+
 def _axis_of(item: dict) -> str:
     words = " ".join(str(item.get(k) or "") for k in ("note", "target", "quote")).lower()
     if any(w in words for w in ("left", "right", "kiri", "kanan", " x ", "x=", "along x")):
@@ -138,6 +282,20 @@ def _dimension(row, item, measured, recipe):
     if want is None:
         return _skip(row, "the item states no length in mm (a count, an angle or a name)")
     target = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
+    # "R5" is a radius, written with the brief's own mark. The kernel reports a cylinder's diameter, so the radius
+    # is half of it: checking that is not an approximation, it is the same number.
+    if re.fullmatch(r"\s*[Rr]\s*\d+(?:[.,]\d+)?\s*", str(item.get("value") or "")):
+        radii = []
+        for c in cylinders(measured):
+            d = _num(c.get("diameter"))
+            r = _num(c.get("radius")) if c.get("radius") is not None else (d / 2 if d else None)
+            if r is not None:
+                radii.append(round(r, 3))
+        if any(_close(r, want, 0.3) for r in radii):
+            return _pass(row, {"radius": want, "measured": radii[:8]}, "dimension radius",
+                         "a cylindrical face of that radius")
+        return _fail(row, {"measured": radii[:8]}, "dimension radius", "a cylindrical face of that radius",
+                     f"no cylindrical face has R{want:g}")
     if any(w in target for w in ("module", "teeth", "tooth", "pitch")):
         return _skip(row, "a gear's module and tooth count are not a length the kernel measures here")
     ext = extents(measured)
@@ -185,18 +343,23 @@ def _count(row, item, contract, measured):
     want = _num(item.get("value"))
     if want is None:
         return _skip(row, "the count has no number")
-    # The feature the count belongs to: a bolt hole with the same target, or the same quote.
-    feats = [i for i in (contract.get("items") or []) if i.get("kind") == "feature" and i.get("bolt")]
-    same = [f for f in feats if f.get("quote") == item.get("quote") or f.get("target") == item.get("target")]
-    if same:
-        d = _num(same[0].get("value_mm"))
+    items = [i for i in (contract.get("items") or []) if isinstance(i, dict)]
+    words = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
+    # The hole the count belongs to. A bolt size (M8 -> Ø9 clearance, M6 -> Ø6.6) is read as a dimension or as a
+    # feature depending on the brief, so the count looks at both and matches on the same quote/target; a contract
+    # with a single bolt size needs no matching at all.
+    bolt = [i for i in items if i.get("bolt") and _num(i.get("value_mm")) is not None]
+    same = [f for f in bolt if f.get("quote") == item.get("quote") or f.get("target") == item.get("target")]
+    pick = (same or (bolt if len(bolt) == 1 else []))[:1]
+    if pick:
+        d = _num(pick[0].get("value_mm"))
         got = [h for h in holes(measured) if _close(h.get("diameter"), d, 0.1)]
-        if got:
-            return (_pass(row, {"count": len(got), "diameter": d}, "count", "holes of that diameter")
+        if got or any(w in words for w in ("hole", "holes", "lubang")):
+            return (_pass(row, {"count": len(got), "diameter": d}, "count", "holes of that bolt clearance")
                     if len(got) == int(want) else
-                    _fail(row, {"count": len(got), "diameter": d}, "count", "holes of that diameter",
+                    _fail(row, {"count": len(got), "diameter": d}, "count", "holes of that bolt clearance",
                           f"the brief states {int(want)} hole(s) of Ø{d:g}; the kernel found {len(got)}"))
-    if "teeth" in " ".join(str(item.get(k)) for k in ("target", "note", "quote")).lower():
+    if "teeth" in words:
         return _skip(row, "a gear's tooth count is not measured by the kernel; the gear is checked by its profile")
     circles = (measured or {}).get("bolt_circles") or []
     for c in circles:
@@ -205,10 +368,14 @@ def _count(row, item, contract, measured):
     # A brief can count holes without stating their size (the exact enclosure brief: "four corner fastener
     # holes"). The count is then checked on the holes no other item names - the Ø15 cable hole is not one of the
     # four - and the missing diameter stays an assumption for the recipe, never a number invented here.
-    words = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
     if any(w in words for w in ("hole", "holes", "fastener", "lubang")):
-        claimed = {round(float(f["value_mm"]), 3) for f in (contract.get("items") or [])
-                   if f.get("kind") == "feature" and f.get("value_mm") is not None}
+        # A hole another item names (a Ø15 cable hole, a Ø200 conflict) is not one of this count, whatever kind
+        # the reader gave that item: the count is of the holes no other item states. Only a diameter written with
+        # the brief's own mark (Ø/⌀) claims a hole; a bolt size is the clearance this count is about, not a hole
+        # to subtract from it.
+        claimed = {round(float(f["value_mm"]), 3) for f in items
+                   if f.get("value_mm") is not None and not f.get("bolt")
+                   and re.search(r"[Ø⌀]", " ".join(str(f.get(k) or "") for k in ("quote", "value")))}
         rest = [h for h in holes(measured)
                 if not any(_close(h.get("diameter"), c, 0.3) for c in claimed)]
         if rest:
@@ -221,10 +388,81 @@ def _count(row, item, contract, measured):
                  f"the brief states {int(want)}; no measured group has that count")
 
 
-def _feature(row, item, measured):
+def _stated_count(item, contract, keys) -> int | None:
+    """The number a count item states for this feature ("4 x corner fastener holes" -> 4)."""
+    for i in (contract or {}).get("items") or []:
+        if not isinstance(i, dict) or i.get("kind") != "count" or _num(i.get("value")) is None:
+            continue
+        other = " ".join(str(i.get(k) or "") for k in ("quote", "target", "note")).lower()
+        if all(k in other for k in keys) or other == " ".join(str(item.get(k) or "") for k in
+                                                              ("quote", "target", "note")).lower():
+            return int(_num(i.get("value")))
+    return None
+
+
+def _feature(row, item, contract, measured):
     d = _num(item.get("value_mm"))
     want = _num(item.get("count") or 1)
-    words = " ".join(str(item.get(k) or "") for k in ("quote", "note", "target")).lower()
+    words = " ".join(str(item.get(k) or "") for k in ("quote", "note", "target", "value")).lower()
+    # A feature named in words is measurable too. Each branch below is one row of the order's feature table, and the
+    # row's `how` says exactly what was measured; a feature no branch can measure stays `not_checked` and can never
+    # make a job done.
+    if "pocket" in words or "saku" in words:
+        return _pocket(row, item, measured, size=d)
+    if "keyway" in words or "alur" in words:
+        return _keyway(row, item, measured)
+    if "corner" in words and any(w in words for w in ("fastener", "mounting", "hole", "holes", "lubang")):
+        n = _stated_count(item, contract, ("corner",))
+        if n is None:
+            return _skip(row, "the corner holes are named but the brief states no count for them")
+        got = corner_holes(measured)
+        obs = {"count": len(got), "diameters": sorted({round(float(h.get("diameter") or 0), 3) for h in got})}
+        if len(got) >= n:
+            return _pass(row, obs, "feature corner holes",
+                         "holes within 15% of a side's length of two sides")
+        return _fail(row, obs, "feature corner holes", "holes within 15% of a side's length of two sides",
+                     f"the brief states {n} corner hole(s); the kernel found {len(got)}")
+    if "through" in words or "tembus" in words:
+        stated = [_num(i.get("value_mm")) for i in (contract.get("items") or [])
+                  if isinstance(i, dict) and _num(i.get("value_mm")) is not None
+                  and re.search(r"[Ø⌀]", " ".join(str(i.get(k) or "") for k in ("quote", "value")))
+                  and "hole" in " ".join(str(i.get(k) or "") for k in ("quote", "target", "note")).lower()]
+        got = [h for h in through_holes(measured)
+               if not stated or any(_close(h.get("diameter"), s, 0.3) for s in stated)]
+        ext = extents(measured)
+        if got:
+            return _pass(row, {"count": len(got), "diameters": sorted({round(float(h.get("diameter") or 0), 3)
+                                                                       for h in got})}, "feature through hole",
+                         "a hole whose length is the part's own extent along its axis")
+        return _fail(row, {"holes": [{"diameter": h.get("diameter"), "length": h.get("length"),
+                                      "axis": h.get("axis")} for h in holes(measured)][:6], "extents": ext},
+                     "feature through hole", "a hole whose length is the part's own extent along its axis",
+                     "no measured hole runs through the part on the axis the brief states")
+    if "chamfer" in words or "chamfer" in words or "champer" in words:
+        got = inclined_planes(measured)
+        if got:
+            return _pass(row, {"inclined_faces": len(got)}, "feature chamfer",
+                         "a flat face that is not square to the axes, on an edge")
+        return _fail(row, {"planes": len(planes(measured))}, "feature chamfer",
+                     "a flat face that is not square to the axes, on an edge",
+                     "every measured flat face is square to the axes: nothing is chamfered")
+    radius = radius_in_text(" ".join(str(item.get(k) or "") for k in ("quote", "target", "note")))
+    if "fillet" in words or "radius" in words or radius is not None:
+        want_r = radius if radius is not None else d
+        radii = sorted({round((_num(c.get("radius")) if c.get("radius") is not None
+                               else (_num(c.get("diameter")) or 0) / 2), 3) for c in cylinders(measured)})
+        if want_r is None:
+            if cylinders(measured):
+                return _pass(row, {"radii": radii[:8]}, "feature fillet",
+                             "a cylindrical face where an edge would be")
+            return _fail(row, {"faces": 0}, "feature fillet", "a cylindrical face where an edge would be",
+                         "the part has no rounded face")
+        same = [r for r in radii if _close(r, want_r, 0.3)]
+        if same:
+            return _pass(row, {"radius": want_r, "measured": radii[:8]}, "feature fillet",
+                         "a cylindrical face of that radius")
+        return _fail(row, {"radius": want_r, "measured": radii[:8]}, "feature fillet",
+                     "a cylindrical face of that radius", f"no cylindrical face has R{want_r:g}")
     if d is None:
         return _skip(row, "the feature states no size the kernel can measure")
     if "pocket" in words or "saku" in words:
@@ -276,15 +514,15 @@ def _position(row, item, measured):
                  f"no measured hole sits {want:g} mm from a datum on {axis or 'any axis'}")
 
 
-def _shape(row, item, measured):
-    words = " ".join(str(item.get(k) or "") for k in ("quote", "note", "target")).lower()
+def _shape(row, item, contract, measured):
+    words = " ".join(str(item.get(k) or "") for k in ("quote", "note", "target", "value")).lower()
     ps = planes(measured)
     b = bbox(measured)
     if not b:
         return _skip(row, "no bounding box was measured")
     ext = extents(measured)
     big = max(ext or [0]) ** 2 * _LARGE
-    large = [p for p in ps if (_num(p.get("area")) or 0) >= big]
+    large = _large_faces(measured)
     angles = (measured or {}).get("angles") or []
 
     def area_at(idx, fallback=None):
@@ -304,42 +542,35 @@ def _shape(row, item, measured):
         return _fail(row, {"faces": len(large), "angles": [a.get("angle_deg") for a in angles[:4]]},
                      "shape L", "two large flat faces at 90 degrees",
                      "the part has no pair of large flat faces at 90 degrees: it is not an L")
-    if "u channel" in words or "kanal u" in words:
-        if len(at90) >= 2:
-            return _pass(row, {"bends": len(at90)}, "shape U", "two 90 degree bends")
-        return _fail(row, {"bends": len(at90)}, "shape U", "two 90 degree bends",
-                     "a U-channel needs two 90 degree bends between large faces")
+    if "u channel" in words or "u-channel" in words or "kanal u" in words:
+        # A U-channel is one base and two walls: three large flat faces, the walls parallel to each other and each
+        # square to the base. Two 90 degree bends alone could be an angle, so the third face is required.
+        triples = []
+        for i in range(len(large)):
+            for j in range(i + 1, len(large)):
+                if not _same_direction(large[i], large[j]):
+                    continue
+                for k in range(len(large)):
+                    if k in (i, j):
+                        continue
+                    if _square_to(large[k], large[i]) and _square_to(large[k], large[j]):
+                        triples.append((i, j, k))
+        if triples:
+            i, j, k = triples[0]
+            return _pass(row, {"faces": len(large), "walls": [i, j], "base": k}, "shape U",
+                         "three large flat faces: one base and two parallel walls")
+        return _fail(row, {"faces": len(large), "bends": len(at90)}, "shape U",
+                     "three large flat faces: one base and two parallel walls",
+                     "the part has no base with two parallel large walls square to it: it is not a U-channel")
     if "90" in words or "bend" in words or "tekuk" in words:
         if at90:
             return _pass(row, {"angles": [a["angle_deg"] for a in at90[:3]]}, "shape bend", "a 90 degree bend")
         return _fail(row, {"angles": [a.get("angle_deg") for a in angles[:4]]}, "shape bend", "a 90 degree bend",
                      "no two large flat faces meet at 90 degrees")
     if "keyway" in words or "alur" in words:
-        narrow = [r for r in removed(measured) if r.get("open")
-                  and len([s for s in r.get("size") or [] if s <= 8.5]) >= SMALL_DIRS]
-        want = _num(item.get("value_mm"))
-        if not narrow:
-            return _fail(row, {"removed": [r.get("size") for r in removed(measured)][:5]}, "shape keyway",
-                         "an open block of removed material, narrow in two directions",
-                         "the kernel found no open cut that is narrow in two directions: no keyway")
-        r = narrow[0]
-        if want is not None and not any(_close(s, want, 0.6) for s in r["size"]):
-            return _fail(row, {"size": r["size"]}, "shape keyway", "the removed block's own size",
-                         f"the keyway's removed block is {r['size']}, and none of it is {want:g} mm")
-        return _pass(row, {"size": r["size"], "volume": r.get("volume")}, "shape keyway",
-                     "an open block of removed material, narrow in two directions")
+        return _keyway(row, item, measured, check="shape keyway")
     if "pocket" in words or "saku" in words:
-        enclosed = [r for r in removed(measured) if r.get("enclosed")]
-        if not enclosed:
-            return _fail(row, {"removed": [r.get("size") for r in removed(measured)][:5]}, "shape pocket",
-                         "an enclosed block of removed material", "no enclosed cut was measured")
-        want = _num(item.get("value_mm"))
-        r = enclosed[0]
-        if want is not None and not any(_close(s, want, 0.7) for s in r["size"]):
-            return _fail(row, {"size": r["size"]}, "shape pocket", "the pocket's own size",
-                         f"the pocket measures {r['size']}; the brief names {want:g} mm")
-        return _pass(row, {"size": r["size"], "volume": r.get("volume")}, "shape pocket",
-                     "an enclosed block of removed material")
+        return _pocket(row, item, measured, size=_num(item.get("value_mm")), check="shape pocket")
     if "r5" in words or "fillet" in words or "radius" in words or "corner" in words:
         want = _num(item.get("value_mm"))
         cyl = cylinders(measured)
@@ -366,6 +597,38 @@ def _shape(row, item, measured):
                          "shape flange", "a cylindrical face of the flange diameter")
         return _fail(row, {"diameters": [c.get("diameter") for c in cylinders(measured)][:8]}, "shape flange",
                      "a cylindrical face of the flange diameter", f"no Ø{d:g} flange was measured")
+    if "enclosure" in words or "behuizing" in words:
+        # An enclosure is a closed body with something cut out of it: the bounding box proves the body, and a cavity
+        # proves it encloses. A plain solid would be a block, not an enclosure.
+        cav = cavities(measured)
+        env, vol = envelope_volume(measured), _num(measured.get("volume"))
+        if b and cav and (env is None or vol is None or vol < env - 1e-6):
+            return _pass(row, {"bbox": ext, "cavities": len(cav), "volume": vol,
+                               "envelope": round(env, 3) if env is not None else None}, "shape enclosure",
+                         "a closed body holding less than its solid envelope, with a cavity inside")
+        return _fail(row, {"bbox": b, "cavities": len(cav), "volume": vol}, "shape enclosure",
+                     "a closed body holding less than its solid envelope, with a cavity inside",
+                     "the part is not an enclosure: nothing was cut out inside it")
+    if "box" in words or "housing" in words or "kotak" in words:
+        # A box is measurable by its own box: the sizes the contract states for this part must be the sides of the
+        # measured bounding box. (The enclosure branch above asks for more, because an enclosure is more.)
+        name = next((w for w in re.findall(r"[a-z]{4,}", words) if w not in _STOP), "")
+        stated = [round(float(i["value_mm"]), 3) for i in (contract.get("items") or [])
+                  if isinstance(i, dict) and i.get("kind") == "dimension" and _num(i.get("value_mm")) is not None
+                  and name and name in " ".join(str(i.get(k) or "") for k in ("target", "quote")).lower()]
+        rest, missing = [float(x) for x in ext], []
+        for v in stated:
+            hit = next((x for x in rest if _close(x, v, 0.6)), None)
+            if hit is None:
+                missing.append(v)
+            else:
+                rest.remove(hit)
+        if missing:
+            return _fail(row, {"bbox": ext, "stated": stated}, "shape box",
+                         "the measured bounding box is the box the contract states",
+                         f"the part's box is {ext}; the brief states {missing} mm, which is not a side of it")
+        return _pass(row, {"bbox": ext, "stated": stated}, "shape box",
+                     "the measured bounding box is the box the contract states")
     return _skip(row, "no measured check is defined for this shape yet")
 
 
@@ -436,17 +699,22 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
             continue
         row = _row(item)
         kind = str(item.get("kind") or "")
+        if item.get("state") == "not_checked":
+            # K4: a shape the reader could not describe is kept in the contract and never checked; it cannot pass
+            # and it cannot make the job done.
+            rows.append(_skip(row, str(item.get("reason") or "the reader supplied no value for this item")))
+            continue
         try:
             if kind == "dimension":
                 rows.append(_dimension(row, item, measured, recipe))
             elif kind == "count":
                 rows.append(_count(row, item, contract, measured))
             elif kind == "feature":
-                rows.append(_feature(row, item, measured))
+                rows.append(_feature(row, item, contract, measured))
             elif kind == "position":
                 rows.append(_position(row, item, measured))
             elif kind == "shape":
-                rows.append(_shape(row, item, measured))
+                rows.append(_shape(row, item, contract, measured))
             elif kind == "material":
                 rows.append(_material(row, item, recipe))
             elif kind == "process":
