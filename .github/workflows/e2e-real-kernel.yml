@@ -19,6 +19,12 @@ jobs:
       IDRIS_CAD_WORKER_TOKEN: dev
       IDRIS_CAD_WORKER_URL: http://127.0.0.1:8099
       IDRIS_CAD_WORKER_TIMEOUT_S: "300"
+      # Part 3 of 7 Dec 2026: the isolated code runner runs in this same job, and a stand-in for the Cloud Run
+      # metadata server mints the identity the worker calls it with. The recorded briefs do not need it (they
+      # replay recipes), but a live round 3 that falls back to code must be able to run here.
+      IDRIS_CODE_RUNNER_URL: http://127.0.0.1:8090
+      IDRIS_METADATA_HOST: http://127.0.0.1:8079
+      IDRIS_CODE_RUNNER_PORT: "8090"
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +34,8 @@ jobs:
           python3 - <<'PY'
           import pathlib
           import sys
-          need = ["tests/test_e2e_real_kernel_7.py", "cad_worker/server.mjs", "cad_worker/package-lock.json"]
+          need = ["tests/test_e2e_real_kernel_7.py", "cad_worker/server.mjs", "cad_worker/package-lock.json",
+                  "cad_worker/runner_server.mjs", "cad_worker/tests/metadata_stub.mjs"]
           need += [f"tests/fixtures/gate_recipes/{n}.json" for n in
                    ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure")]
           need += [f"tests/fixtures/briefs/bughunt-6des-{n}.txt" for n in
@@ -48,6 +55,24 @@ jobs:
       - name: npm ci (the kernel's own dependencies)
         working-directory: cad_worker
         run: npm ci --no-audit --no-fund
+
+      # Part 3: the code runner is its own service; locally that is a second process, started before the worker.
+      - name: Start the code runner and the metadata stand-in
+        working-directory: cad_worker
+        run: |
+          nohup node tests/metadata_stub.mjs > /tmp/metadata.log 2>&1 &
+          echo $! > /tmp/metadata.pid
+          PORT=$IDRIS_CODE_RUNNER_PORT nohup node runner_server.mjs > /tmp/code_runner.log 2>&1 &
+          echo $! > /tmp/code_runner.pid
+          for i in $(seq 1 30); do
+            if curl -fsS "http://127.0.0.1:$IDRIS_CODE_RUNNER_PORT/health" > /dev/null; then
+              echo "code runner up"; exit 0
+            fi
+            sleep 1
+          done
+          echo "the code runner never answered /health" >&2
+          cat /tmp/code_runner.log >&2
+          exit 1
 
       # OpenCascade's wasm is loaded once at start; /health answers `kernel: ready` when it is in.
       - name: Start the CAD worker
@@ -77,8 +102,11 @@ jobs:
       - name: The seven briefs, through main.py, on the real kernel
         run: pytest -q tests/test_e2e_real_kernel_7.py -s
 
-      - name: Stop the worker
+      - name: Stop the worker, the runner and the stand-in
         if: always()
         run: |
-          if [ -f /tmp/cad_worker.pid ]; then kill "$(cat /tmp/cad_worker.pid)" || true; fi
+          for f in /tmp/cad_worker.pid /tmp/code_runner.pid /tmp/metadata.pid; do
+            if [ -f "$f" ]; then kill "$(cat "$f")" || true; fi
+          done
           tail -50 /tmp/cad_worker.log || true
+          tail -20 /tmp/code_runner.log || true
