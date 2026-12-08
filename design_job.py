@@ -880,16 +880,18 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
     `not_checked`. `review(cad)` -> {"verdict": "ok"|"revise", "notes": [...]} likewise needs renders.
     """
     if cad_fn is None:
-        import design_flow
+        # The one door (7 Dec 2026): a job is `design_gate`, which reads the whole brief with Claude, writes the
+        # recipe, builds it on the worker and judges every contract item. `design_flow`, the ladder and the rules
+        # reader are no longer on this path; they stay in the repo for their own unit tests and are deleted after
+        # 23 December. `runner` is still injectable so a test can drive the job's own work.
+        import design_gate
         feed = feed_for(job_id)
-        common = dict(variant_count=int(concept_count or variant_count or
-                                        rules.variants_for(rules.RULE_PART)),
-                      job_id=job_id, on_event=on_event, searcher=searcher, measurements=measurements)
+        previews = int(concept_count or variant_count or rules.variants_for(rules.RULE_PART))
+        common = dict(variant_count=previews, job_id=job_id, on_event=on_event, searcher=searcher,
+                      measurements=measurements)
         if runner is None:
-            # the job's own pipeline: it writes the activity feed the Studio polls (rule 9). `count_fn` reads the
-            # count the Studio may still have changed before the Variants stage (problem 3).
-            got = design_flow.run(request, context, provider, feed=feed,
-                                  count_fn=lambda: (_STORE.get(job_id) or {}).get("variant_count"), **common)
+            got = design_gate.run_job(request, provider=provider, previews=previews, feed=feed,
+                                      on_event=on_event)
         else:
             got = runner(request, context, provider, **common)
         with _LOCK:
@@ -1277,8 +1279,10 @@ def status(job_id: str) -> dict | None:
     body["variants_per_part"] = rules.variants_for(rules.RULE_PART)
     if box.get("chosen"):
         body["chosen"] = box["chosen"]
-    if status_ in ("done", "needs_input"):
-        # the box wins: a variant built after the job finished lives here, not in the queue's snapshot
+    if status_ in ("done", "needs_input", "not_finished"):
+        # the box wins: a variant built after the job finished lives here, not in the queue's snapshot. A job the
+        # gate left `not_finished` still has a contract, its variants and the items that did not pass, and the
+        # Studio draws them from this result, so it is returned too.
         body["result"] = box.get("result") or (job or {}).get("result")
     if status_ in ("failed", "needs_input"):
         # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red

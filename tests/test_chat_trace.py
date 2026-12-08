@@ -37,7 +37,8 @@ BUILT = {"success": True, "answer": "4 feature steps for the bracket.", "rung": 
          "design_shape_class": {"shape_class": "plate"}, "cad": {"title": "Bracket"}, "cad_attempts": []}
 
 
-def _chat(monkeypatch, *, message="a bracket for the snow plow", route=None, refs=None, cad=None, edit=False,
+def _chat(monkeypatch, *, message="Design a bracket for the snow plow, 80 x 50 x 6 mm", route=None, refs=None,
+          cad=None, edit=False,
           job_id="job-1"):
     """One /chat turn. A fresh part brief starts rule A's job; `edit=True` opens a part, so the feature path runs."""
     monkeypatch.setattr(llm, "check_rate", lambda *a, **k: None)
@@ -82,8 +83,8 @@ def test_the_route_step_carries_the_reason(monkeypatch):
     _status, answer = _chat(monkeypatch)
     route = next(row for row in answer["trace"] if row["step"] == chat_trace.STEP_ROUTE)
     assert "free_design" in route["detail"]
-    assert "a new part with sizes it can build" in route["detail"]
-    assert route["source"] == "cad_router"
+    assert "asks for a part" in route["detail"], route["detail"]
+    assert route["source"] == "design_gate.classify"
 
 
 def test_a_build_turn_adds_the_shape_class_to_the_route_step(monkeypatch):

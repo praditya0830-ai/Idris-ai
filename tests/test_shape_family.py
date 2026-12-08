@@ -72,35 +72,41 @@ def test_the_cad_writer_receives_the_family_in_its_user_block():
     assert "The Studio's own shape family" in block and "l_bracket" in block
 
 
-def test_chat_checks_the_family_before_it_reaches_a_prompt(monkeypatch):
-    import cad_fallback
+GATE_OUT = {"state": "done", "answer": "ok", "contract": {"state": "locked"}, "result": {"done": True},
+            "variants": [{"name": "Bracket", "built": True, "cad": {"title": "Bracket", "steps": []}}],
+            "checks": [], "label": "Validated", "not_checked": [], "recipe": {"steps": []}, "events": [],
+            "stages": [], "rounds": 1, "path": "design_gate"}
+
+
+def test_chat_reports_the_family_as_not_applied_by_the_one_door(monkeypatch):
+    """UI v65: the hint is still checked, but the recipe writer never sees it, so the answer cannot claim it ran."""
+    import design_gate
     seen = {}
 
-    def fake_design(message, context=None, provider=None, reply_language=None, deadline=None):
-        seen["context"] = context
-        return {"answer": "ok", "cad": {"title": "Bracket"}, "cad_attempts": [], "fidelity": "full",
-                "validated": True, "not_checked": []}
+    def gate(brief, **kw):
+        seen["brief"], seen["kw"] = brief, kw
+        return dict(GATE_OUT)
 
-    monkeypatch.setattr(cad_fallback, "design", fake_design)
+    monkeypatch.setattr(design_gate, "run_job", gate)
     out = main.Handler._chat_cad(None, "bracket", {"shape_family": _sf()}, None)
-    assert out["shape_family"]["used"] is True and out["shape_family"]["name"] == "l_bracket"
-    assert seen["context"]["shape_family"]["design_space"]["leg_t"] == 3
+    assert out["shape_family"]["used"] is False and out["shape_family"]["name"] == "l_bracket"
+    assert "one door" in out["shape_family"]["why"]
+    assert "shape_family" not in seen["kw"]
 
 
 def test_a_family_that_cannot_be_read_is_dropped_and_the_answer_says_why(monkeypatch):
-    import cad_fallback
+    import design_gate
     seen = {}
 
-    def fake_design(message, context=None, provider=None, reply_language=None, deadline=None):
-        seen["context"] = context
-        return {"answer": "ok", "cad": {"title": "Bracket"}, "cad_attempts": [], "fidelity": "full",
-                "validated": True, "not_checked": []}
+    def gate(brief, **kw):
+        seen["brief"], seen["kw"] = brief, kw
+        return dict(GATE_OUT)
 
-    monkeypatch.setattr(cad_fallback, "design", fake_design)
+    monkeypatch.setattr(design_gate, "run_job", gate)
     out = main.Handler._chat_cad(None, "bracket", {"shape_family": {"name": "x"}}, None)
     assert out["shape_family"]["used"] is False and "principle" in out["shape_family"]["why"]
-    assert "shape_family" not in seen["context"]        # nothing half accepted reached the writer
-    assert "shape_family_error" in seen["context"]      # and the answer can still say why
+    assert "shape_family" not in seen["kw"]            # nothing half accepted reached the writer
+    assert "shape_family" in out, "the answer can still say why"
 
 
 def test_an_assembly_answer_does_not_pretend_the_family_was_applied():

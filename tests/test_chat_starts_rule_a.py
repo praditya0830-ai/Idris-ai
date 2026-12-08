@@ -67,19 +67,23 @@ def test_an_edit_to_the_open_part_stays_on_the_feature_path(monkeypatch):
         assert main._concept_decision(FREE, {key: {"x": 1}}, None) == "cad", key
 
 
-def test_make_the_holes_m10_is_an_edit_with_no_deadline(monkeypatch):
+def test_make_the_holes_m10_is_an_edit_through_the_gate(monkeypatch):
+    """Rule 8 still holds (no 85 s cut), and the edit is designed by the one door, not by the ladder."""
+    import design_gate
     seen = {}
 
-    def fake_design(message, context=None, provider=None, reply_language=None, deadline=None, **kw):
-        seen["message"], seen["deadline"] = message, deadline
-        return {"ok": True, "cad": {"title": "bracket", "code": "return {};"}, "answer": "done",
-                "read_by": "fake", "rung": "features", "validated": False}
+    def fake_gate(brief, **kw):
+        seen["brief"], seen["previews"] = brief, kw.get("previews")
+        return {"state": "done", "answer": "done", "contract": {"state": "locked"}, "result": {"done": True},
+                "variants": [{"name": "bracket", "built": True, "cad": {"title": "bracket", "steps": []}}],
+                "checks": [], "label": "Validated", "not_checked": [], "recipe": {"steps": []}, "events": [],
+                "stages": [], "rounds": 1, "path": "design_gate"}
 
-    monkeypatch.setattr(design_ladder, "design", fake_design)
+    monkeypatch.setattr(design_gate, "run_job", fake_gate)
     ctx = {"current_cad": {"title": "bracket"}, "part_spec": {"numbers": [{"k": "length_mm", "value": 80}]}}
     out = main.Handler._chat_cad(None, "make the holes M10", ctx)
-    assert seen["message"] == "make the holes M10"
-    assert seen["deadline"] is None                       # rule 8: no 85 s cut in the design path
+    assert seen["brief"] == "bracket. make the holes M10"
+    assert seen["previews"] == 1                          # one design, built and judged on the server
     assert out["cad"]["title"] == "bracket"
 
 

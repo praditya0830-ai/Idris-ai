@@ -238,3 +238,27 @@ def test_not_finished_says_which_items_are_red():
     assert got["state"] == "not_finished"
     assert got["not_checked"] or got["checks"]
     assert "Yang belum lolos" in got["answer"] or "Not passing" in got["answer"]
+
+
+def test_the_pipeline_writes_its_recipe_with_the_model_when_nobody_injects_one(monkeypatch):
+    """The one door must design on its own: the recipe writer defaults to the design model, not to nothing."""
+    import design_pipeline
+
+    called = []
+
+    def fake_recipe_writer(provider=None):
+        def ask(payload):
+            called.append(payload["contract"]["brief_text"])
+            ids = [i["id"] for i in payload["contract"]["items"]]
+            return {"approach": "a plate", "steps": [
+                {"id": "s1", "type": "sketch", "satisfies": ids, "p": {"shape": "rect", "w": 40, "h": 60}},
+                {"id": "s2", "type": "push", "satisfies": ids, "p": {"depth": 3}}]}
+        return ask
+
+    monkeypatch.setattr(design_pipeline, "default_ask_recipe", fake_recipe_writer)
+    got = design_gate.run_job(brief("k1"), ask_read=tdp.fake_read(answer("k1")), build=tdp.FakeBuild([tdp.K1_L]),
+                              material="steel", process="cnc")
+    assert called and called[0].strip() == brief("k1").strip(), \
+        "the gate never asked the design model for a recipe"
+    assert got["contract"]["state"] == "locked"
+    assert got["contract"]["brief_text"].strip() == brief("k1").strip()

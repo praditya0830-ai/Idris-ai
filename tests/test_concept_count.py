@@ -114,21 +114,26 @@ def test_a_concept_the_ai_budget_cannot_pay_for_is_reported_not_dropped(monkeypa
 
 
 # ------------------------------------------------------------------ the background job
-def test_a_concept_job_runs_rule_a_and_returns_every_concept(monkeypatch):
-    monkeypatch.setattr(cad_router, "concepts_for",
-                        lambda msg, count, provider=None: [{"name": f"Shape {i}", "idea": ""} for i in range(count)])
-    monkeypatch.setattr(cad_codegen, "generate_concepts",
-                        lambda message, concepts, provider=None, reply_language=None, deadline=None: {
-                            "ok": True, "cad": {"title": "Shape 0"}, "read_by": "fake", "requested": len(concepts),
-                            "written": len(concepts), "answer": "5 concepts",
-                            "concepts": [_concept(c["name"]) for c in concepts]})
+def test_a_concept_job_runs_the_gate_with_the_asked_count(monkeypatch):
+    """Since the one door (7 Dec 2026) a job with no injected writer is `design_gate`, not rule A's pipeline.
+
+    The count the Studio asked for is how many designs the gate builds and judges; the job keeps the gate's own
+    result so `status(job)` can show it.
+    """
+    import design_gate
+    seen = {}
+
+    def gate(brief, **kw):
+        seen["brief"], seen["previews"] = brief, kw.get("previews")
+        return {"state": "not_finished", "answer": "one item unchecked", "path": "design_gate", "rounds": 1,
+                "variants": [{"name": f"Shape {i}", "built": True, "cad": {"title": f"Shape {i}"}} for i in range(5)],
+                "label": "Not validated", "not_checked": ["no kernel measurement"], "contract": {"state": "locked"},
+                "checks": [], "recipe": {"steps": []}, "events": [], "stages": []}
+
+    monkeypatch.setattr(design_gate, "run_job", gate)
     dj._STORE.clear()
     res = dj.run("bracket L 40", concept_count=5, job_id="cj1")
-    assert res["concept_count"] == 5 and len(res["concepts"]) == 5
-    assert res["label"] == "Not validated"
-    assert any("kernel" in n for n in res["not_checked"]), "no concept was measured here"
-    # Review of #49: the old two-event log is now rule A's six stages, each with its own work.
-    assert list(dict.fromkeys(e["stage"] for e in res["events"])) == ["read", "research", "calculate",
-                                                                      "concept", "variants", "show_and_choose"]
-    assert {e["step"] for e in res["events"] if e["stage"] == "variants"} == {"code"}
+    assert seen["brief"] == "bracket L 40" and seen["previews"] == 5
+    assert len(res["variants"]) == 5 and res["label"] == "Not validated"
+    assert dj.status("cj1")["result"]["variants"] == res["variants"]
     dj._STORE.clear()

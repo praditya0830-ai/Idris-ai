@@ -11,12 +11,15 @@ CI because it spends the account's AI budget.
 """
 import json
 
+import pytest
+
 import cad_codegen
 import cad_router
 import design_acceptance as acc
 import design_flow as flow
 import design_job as dj
 import design_rules as R
+import read_contract
 
 
 def _rows(query, count):
@@ -331,18 +334,25 @@ def test_every_variant_is_a_preview_until_it_is_built_and_none_is_a_design_witho
 
 
 # ------------------------------------------------------------------ the job takes the same pipeline
-def test_the_design_job_runs_the_same_pipeline_for_uji_01(monkeypatch):
-    _patch(monkeypatch)
+def test_the_design_job_runs_the_gate_for_uji_01():
+    """`design_job.run` with no injected writer runs `design_gate`, and the Studio polls the gate's own result."""
     dj._STORE.clear()
     prompt = dict(acc.PROMPTS)["uji-01"]
-    res = dj.run(prompt, searcher=_rows, job_id="acc-01")
+    answer = json.dumps({"items": _read_items(prompt), "ignored": []})
+
+    def runner(request, context, provider, **kw):
+        return design_gate.run_job(request, ask_read=lambda system, user: answer,
+                                   ask_recipe=_recipe, build=_build, previews=5)
+
+    got = dj.run(prompt, job_id="acc-01", runner=runner)
     st = dj.status("acc-01")
-    assert res["rule"] == R.RULE_PART and res["variant_count"] == 5
+    assert got["path"] == "design_gate"
     assert st["result"]["variants"] and len(st["result"]["variants"]) == 5
-    assert [e["stage"] for e in st["events"] if e.get("stage")][:1] == ["read"]
-    stages = [row["stage"] for row in st["result"]["stages"] if row["state"] != "not_run"]
+    assert st["result"]["contract"]["brief_text"] == prompt
+    stages = [row["stage"] for row in st["result"]["stages"]]
     assert stages == list(R.PART_STAGES), stages
-    assert acc.unlabelled_numbers(st["result"]) == []
+    assert [row["state"] for row in st["result"]["stages"] if row["stage"] in ("research", "calculate")] == \
+        ["not_run", "not_run"]
     dj._STORE.clear()
 
 
@@ -374,40 +384,19 @@ def _post_chat(monkeypatch, message, context=None, brief=None, route=None):
     return got["code"], got["d"]
 
 
-def test_a_rocket_nozzle_starts_the_job_and_asks_the_size_beside_it(monkeypatch):
-    code, d = _post_chat(monkeypatch, "Design a rocket nozzle with a bell contour",
-                         brief={"object": "rocket nozzle"})
+def test_a_brief_starts_the_job_at_once_and_asks_no_size(monkeypatch):
+    """Rule 11 (7 Dec 2026): a size the brief does not state is assumed by the design, never asked back.
+
+    This replaces the four tests of the old brief layer (`test_a_rocket_nozzle_starts_the_job_and_asks_the_size...`,
+    `test_a_5kn_bell_nozzle...`, `test_the_size_the_engineer_answers_is_not_asked_again`,
+    `test_a_ladder_asks_once_with_the_default_it_suggests`): they drove the question-and-answer layer that the one
+    door no longer has, so they are deleted with the route they tested rather than kept green against it.
+    """
+    code, d = _post_chat(monkeypatch, "Design a rocket nozzle with a bell contour")
     assert code == 200 and d["route"] == "design_job", d.get("answer")
     assert d["job_id"] == "job-chat" and d["stages"] == list(R.PART_STAGES)
-    qs = d.get("brief_questions") or []
-    assert any(q.get("k") == "sizes" and q.get("blocking") is False for q in qs), qs
-
-
-def test_a_5kn_bell_nozzle_starts_and_keeps_its_load_as_given(monkeypatch):
-    code, d = _post_chat(monkeypatch, "bell nozzle for a 5 kN engine", brief={"object": "bell nozzle"})
-    assert code == 200 and d["route"] == "design_job", d.get("answer")
-    assert "5 kN" in (d["brief"].get("loads") or ""), d["brief"].get("loads")
-
-
-def test_the_size_the_engineer_answers_is_not_asked_again(monkeypatch):
-    _code, first = _post_chat(monkeypatch, "Design a rocket nozzle", brief={"object": "rocket nozzle"})
-    assert any(q.get("k") == "sizes" for q in first.get("brief_questions") or []), first.get("brief_questions")
-    _code2, second = _post_chat(monkeypatch, "throat 30 mm, exit 90 mm",
-                                context={"brief": first["brief"]}, brief={"object": "rocket nozzle"})
-    assert second["route"] == "design_job", second.get("answer")
-    assert "throat 30 mm" in (second["brief"].get("key_sizes") or ""), second["brief"].get("key_sizes")
-    assert not any(q.get("k") == "sizes" for q in second.get("brief_questions") or []), \
-        "a question the engineer answered is asked again"
-
-
-def test_a_ladder_asks_once_with_the_default_it_suggests(monkeypatch):
-    code, d = _post_chat(monkeypatch, "design a ladder for 2 people",
-                         brief={"object": "ladder", "purpose": "climb to a roof", "key_sizes": "1500 mm",
-                                "human_safety": True})
-    assert code == 200 and d["route"]["route"] == "brief", d.get("route")
-    qs = [q for q in d.get("questions") or [] if q.get("k") == "loads"]
-    assert len(qs) == 1, d.get("questions")
-    assert qs[0]["suggested"]["assumed"] is True and qs[0]["suggested"]["source"].startswith("handbook:")
+    assert not (d.get("brief_questions") or []), "the one door asks nothing before it designs"
+    assert (d.get("routed") or {}).get("read_by") == "design_gate.classify"
 
 
 def test_calculate_fills_an_assumed_size_with_its_source_and_stops_only_when_all_three_tiers_are_empty():
@@ -525,16 +514,17 @@ def test_no_design_brief_is_diverted_by_a_method_a_standard_or_a_gear_number(mon
         assert d.get("job_id") == "job-free", name
 
 
-def test_a_sentence_that_names_a_gearbox_still_goes_to_the_gearbox_flow(monkeypatch):
-    import llm
+def test_a_sentence_that_names_a_gearbox_is_a_brief_for_the_same_door(monkeypatch):
+    """7 Dec 2026: a gearbox brief is a design brief. It is read by the gate, and Calculate says `not_run`."""
+    import design_gate
 
-    monkeypatch.setattr(llm, "interpret", lambda *a, **k: {
-        "success": True, "intent": "set_params", "answer": "the gearbox reader owns this sentence",
-        "params": {}, "actions": [], "rejected": [], "select": None, "compare": None})
     code, d = _post_chat_free(monkeypatch, "Design a gearbox, 15 kW, 1500 rpm, ratio 8", route=GEAR_FIXTURE)
-    # a gearbox sentence is answered by the gearbox reader, never turned into a rule A part job
-    assert code == 200 and d.get("answer") == "the gearbox reader owns this sentence", d.get("answer")
-    assert d.get("route") != "design_job" and d.get("job_id") is None
+    assert code == 200 and d.get("route") == "design_job", d.get("answer")
+    assert d.get("job_id") == "job-free"
+    assert design_gate.classify("Design a gearbox, 15 kW, 1500 rpm, ratio 8")["kind"] == "brief"
+    assert any(row["stage"] == "calculate" and row["state"] == "not_run"
+               for row in design_gate._stages({"contract": {"state": "locked"}})), \
+        "Calculate is not run on the new path, and the bar says so"
 
 
 def test_the_solver_word_lists_no_longer_read_a_weak_gear_word_as_a_gearbox():
@@ -549,3 +539,107 @@ def test_the_solver_word_lists_no_longer_read_a_weak_gear_word_as_a_gearbox():
     assert cad_codegen.looks_like_object_request("Design a pump impeller, 3000 rpm, ratio 2")
     assert cad_codegen.looks_like_object_request("Design a topology-optimised bracket for 3 kN")
     assert not cad_codegen.looks_like_object_request("Design a gearbox, 15 kW, 1500 rpm, ratio 8")
+
+
+# ------------------------------------------------------------------ Uji 01-05 through the one door
+# Bagian 3 (6 Dec 2026) and the 7 Dec order: the acceptance briefs no longer run `design_flow` through the job.
+# Every one of them is a brief for `design_gate`, and what the gate does around the model is what these tests hold:
+# one locked contract, five built variants each with its own preview and measurement, the six stages drawn from
+# what really ran (research and calculate say `not_run`), and every number labelled. The model's read and recipe are
+# injected, so nothing here spends the AI budget.
+import design_gate
+
+GEOMETRIC = ("dimension", "count", "feature", "shape", "position")
+
+
+def _read_items(prompt: str) -> list[dict]:
+    """A read that says exactly what the brief writes: every number, quoting itself, plus the shape it names."""
+    items = [{"id": f"n{n}", "kind": "dimension", "quote": text, "value": float(text.replace(",", ".")),
+              "unit": None, "target": "size"} for n, text in enumerate(read_contract.numbers_in(prompt))]
+    for shape in ("L bracket", "enclosure", "frame", "flange", "bracket"):
+        if shape.lower() in prompt.lower():
+            items.append({"id": "s1", "kind": "shape", "quote": shape, "value": shape, "unit": None,
+                          "target": "part"})
+            break
+    return items
+
+
+def _recipe(payload: dict) -> dict:
+    """One plate per design, a different width for each, so five variants are five recipes and not one repeated."""
+    ids = [str(i["id"]) for i in payload["contract"]["items"] if i.get("kind") in GEOMETRIC]
+    width = 90.0 + float(payload.get("variant") or 0)
+    return {"approach": f"a plate {width:g} x 100 mm", "assumed": [],
+            "steps": [{"id": "s1", "type": "sketch", "satisfies": ids, "p": {"shape": "rect", "w": width, "h": 100}},
+                      {"id": "s2", "type": "push", "satisfies": ids, "p": {"depth": 10}}]}
+
+
+def _build(steps, sections=None, render=None) -> dict:
+    """What the worker answers for that plate: a measured box, no holes, and the views the Studio shows."""
+    width = 90.0
+    for step in steps or []:
+        if isinstance(step, dict) and (step.get("p") or {}).get("w"):
+            width = float(step["p"]["w"])
+    return {"state": "ok", "bounds": [[0, 0, 0], [width, 100, 10]], "volume": width * 1000,
+            "planes": [{"normal": [0, 0, -1], "area": width * 100, "center": [width / 2, 50, 0]},
+                       {"normal": [0, 0, 1], "area": width * 100, "center": [width / 2, 50, 10]}],
+            "angles": [], "cylinders": [], "removed": [], "bolt_circles": [],
+            "png": {"iso": "x", "top": "x", "front": "x"}}
+
+
+def _gate(prompt: str) -> dict:
+    answer = json.dumps({"items": _read_items(prompt), "ignored": []})
+    return design_gate.run_job(prompt, ask_read=lambda system, user: answer, ask_recipe=_recipe, build=_build,
+                               previews=5)
+
+
+@pytest.mark.parametrize("name", [n for n, _ in acc.PROMPTS])
+def test_every_acceptance_brief_is_one_locked_contract_with_five_built_variants(name):
+    prompt = dict(acc.PROMPTS)[name]
+    got = _gate(prompt)
+    assert got["contract"]["state"] == "locked", got["contract"].get("errors")
+    assert got["contract"]["brief_text"] == prompt, "the contract keeps the brief, character for character"
+    assert got["path"] == "design_gate"
+    assert len(got["variants"]) == 5, [v.get("state") for v in got["variants"]]
+    for v in got["variants"]:
+        assert v["built"] is True, v.get("error")
+        assert (v["cad"].get("measured") or {}).get("bounds"), v.get("name")
+        assert v["preview"]["state"] == "ok", v["preview"]
+    # nothing here is called done: a plain plate does not carry the brief's own sizes
+    assert got["state"] == "not_finished" and got["label"] == "Not validated"
+
+
+@pytest.mark.parametrize("name", [n for n, _ in acc.PROMPTS])
+def test_every_acceptance_brief_draws_only_the_stages_it_really_ran(name):
+    got = _gate(dict(acc.PROMPTS)[name])
+    stages = {row["stage"]: row for row in got["stages"]}
+    assert [row["stage"] for row in got["stages"]] == list(R.PART_STAGES)
+    assert stages["read"]["state"] == "done" and stages["concept"]["state"] == "done"
+    assert stages["variants"]["state"] == "done" and stages["show_and_choose"]["state"] == "done"
+    for stage in ("research", "calculate"):
+        assert stages[stage]["state"] == "not_run", stages[stage]
+        assert stages[stage]["why"], "a stage that did not run says why"
+
+
+@pytest.mark.parametrize("name", [n for n, _ in acc.PROMPTS])
+def test_every_number_in_an_acceptance_brief_is_labelled_and_accounted_for(name):
+    got = _gate(dict(acc.PROMPTS)[name])
+    items = [i for i in got["contract"]["items"] if i.get("value_mm") is not None]
+    assert items, name
+    for item in items:
+        assert item["label"] in (R.GIVEN, R.COMPUTED, R.ASSUMED), item
+    # every row of the judgement is one of the five states the order names, and a row that is not a pass says why
+    for row in got["checks"]:
+        assert row["state"] in ("pass", "fail", "not_checked", "missing", "conflict"), row
+        if row["state"] != "pass":
+            assert row.get("reason") or row.get("observed") is not None, row
+
+
+def test_an_acceptance_brief_that_names_its_material_keeps_it_in_the_contract():
+    for name, word, family in (("uji-01", "aluminium", "aluminium"), ("uji-02", "aluminium", "aluminium"),
+                               ("uji-03", "steel", "steel"), ("uji-04", "steel", "steel"),
+                               ("uji-05", "PA12", "PA12")):
+        prompt = dict(acc.PROMPTS)[name]
+        assert word.lower() in prompt.lower(), name
+        got = _gate(prompt)
+        mats = [i for i in got["contract"]["items"] if i.get("kind") == "material"]
+        assert mats and word.lower() in str(mats[0].get("value") or "").lower(), (name, mats)

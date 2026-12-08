@@ -184,6 +184,20 @@ def _assembly_confirming(msg: str, plan) -> bool:
     return bool(text) and len(text) <= 80 and bool(words & set(_ASSEMBLY_YES))
 
 
+def _shape_family_one_door(ctx) -> dict | None:
+    """UI v65: what happened to the Studio's family hint, said honestly on the one door.
+
+    `design_gate` reads the brief with Claude and writes the recipe from that reading; a `shape_family` hint is not
+    passed to the recipe writer, so the answer must not claim it was applied. A hint that cannot be read is still
+    rejected with its reason, exactly as before the route changed.
+    """
+    got = _shape_family_reply(ctx)
+    if not got or not got.get("used"):
+        return got
+    return {**got, "used": False,
+            "why": "the one door reads the brief and writes the recipe; a Studio family hint is not passed to it"}
+
+
 def _clean_shape_family(ctx):
     """UI v65: `context.shape_family` = {name, principle, design_space}, the Studio's own family for one part.
 
@@ -343,6 +357,25 @@ def _new_design_message(message: str, ctx) -> bool:
     return bool(named and not (named & open_named))    # no size: only a part the open one does not name
 
 
+def design_route(message: str, ctx=None) -> dict:
+    """The only two routes a chat message has (7 Dec 2026): a design brief, or not a design brief.
+
+    The router no longer chooses between a part library, a primitive, the template ladder and a free design: every
+    brief - a bracket, a gearbox, a whole assembly - is the same door, `design_gate`, and the gate's own `classify`
+    is what tells a brief from a question. A part name routes nowhere.
+
+    `route` keeps the name `free_design` because the Studio and the job door already read it; it now means "the one
+    gate" and never "write code in the chat".
+    """
+    import design_gate
+    got = design_gate.classify(message)
+    if got.get("kind") == "brief":
+        return {"route": "free_design", "kind": "part", "library_id": None, "query": {}, "concepts": [],
+                "reason": got.get("why"), "read_by": "design_gate.classify", "gate": True}
+    return {"route": "other", "kind": "question", "library_id": None, "query": {}, "concepts": [],
+            "reason": got.get("why"), "read_by": "design_gate.classify", "gate": True}
+
+
 def _concept_decision(routed, ctx, concept_count, message: str = "") -> str:
     """What a message that would write CAD code must do (rule A; Bagian 2 of 2 Dec 2026).
 
@@ -416,8 +449,8 @@ def _design_job_reply(msg: str, ctx, provider=None, concept_count=None) -> dict 
             "estimate": est, "eta_s": est.get("estimate_s"),
             "answer": ("Rule A runs this brief as a job: " + " -> ".join(planned.get("stages") or []) + ". "
                        + str(est.get("message") or "") + " "
-                       + f"{planned.get('variants_per_part')} variants will be shown for you to choose; nothing "
-                         "is built or checked until your browser does it.")}
+                       + f"{planned.get('variants_per_part')} variants are built and measured on the server and "
+                         "shown for you to choose; every one is judged against the same locked contract.")}
 
 
 def _fault(e: Exception) -> str:
@@ -1103,7 +1136,7 @@ class Handler(BaseHTTPRequestHandler):
         UI v65: `context.shape_family` is checked here too, so every door that writes CAD code with a context
         (`/chat`, `/cad/try`) reads the same contract and the answer always says what happened to the hint.
         """
-        import design_ladder
+        import design_gate
         import part_spec
         ctx, _sf = _clean_shape_family(ctx)
         # Bagian 2 (2 Dec 2026): this door no longer answers a fresh part brief. A sentence that asks for a new
@@ -1127,23 +1160,33 @@ class Handler(BaseHTTPRequestHandler):
                 "compare": None}
         # Rule 8: no deadline on a design path. The 85 s value this used to read from the environment cut a real
         # design in half; the only limit now is the stall watchdog of one provider call.
-        # v0.43 (design ladder): features -> code -> an honest failure report. A failed part carries NO design
-        # geometry; the old envelope is only `preview_cad`, labelled "failed preview", and never a result.
-        r = design_ladder.design(msg, ctx, provider, reply_language, deadline=None)
-        cad = r.get("cad")
-        has_geom = bool(isinstance(cad, dict) and (cad.get("code") or cad.get("feature_tree")))
-        fidelity = r.get("fidelity") if has_geom else None
-        return {**base, "answer": r["answer"], "cad": cad, "provider": r.get("read_by"),
+        #
+        # One door (7 Dec 2026): an edit or a repair is still a design request, so it runs `design_gate` too - the
+        # sentence is read together with the words of the part already open, the contract is locked again and the
+        # worker builds and judges it. Nothing here writes CAD code in the chat any more, and no old design module
+        # runs on a request.
+        request = str(msg or "").strip()
+        # The open part's words are the request, title, object and name the Studio sent, so the same word can arrive
+        # twice ("Design an L bracket" + the title "bracket"); a sentence made of repeated words is not a brief.
+        open_text = " ".join(dict.fromkeys((_open_text(ctx) or "").split()))
+        if open_text and open_text.lower() not in request.lower():
+            request = f"{open_text}. {request}"
+        out = design_gate.run_job(request, provider=provider, previews=1)
+        variant = next((v for v in out.get("variants") or [] if v.get("cad") or v.get("built")),
+                       (out.get("variants") or [{}])[0])
+        return {**base, "answer": out.get("answer"), "cad": variant.get("cad"),
+                "provider": "IDRIS design gate",
                 "language": "en" if llm.want_english(reply_language) else None,
-                "missing": r.get("missing") or [], "fidelity": fidelity, "rung": r.get("rung"),
-                "design_report": r.get("report"), "preview_cad": (r.get("preview") or {}).get("cad"),
-                "numbers": r.get("numbers") or [], "design_shape_class": r.get("shape_class"),
-                "recipe": r.get("recipe"), "part_spec": ctx.get("part_spec"),
-                "features_error": r.get("features_error"),
-                "cad_attempts": r.get("attempts") or [],
-                "validated": bool(r.get("validated")), "target_check": r.get("target_check"),
-                "shape_family": _shape_family_reply(ctx),          # UI v65: accepted, or why it was dropped
-                "not_checked": r.get("not_checked") or []}
+                "route": {"route": "design_gate", "of": "edit", "kind": "part",
+                          "reason": "every design request goes through the one gate",
+                          "read_by": "design_gate"},
+                "contract": out.get("contract"), "checks": out.get("checks") or [],
+                "variants": out.get("variants") or [], "label": out.get("label"),
+                "missing": [], "fidelity": None, "rung": "contract pipeline",
+                "numbers": [], "design_shape_class": None, "recipe": out.get("recipe"),
+                "part_spec": ctx.get("part_spec"), "cad_attempts": [], "validated": False,
+                "shape_family": _shape_family_one_door(ctx),
+                "not_checked": out.get("not_checked") or []}
 
     def _cleanup_old_files(self, max_age_s: int = 3600) -> None:
         now = time.time()
@@ -1490,19 +1533,15 @@ class Handler(BaseHTTPRequestHandler):
                     routed = {"route": "brief", "kind": (open_brief or {}).get("kind") or "part", "brief": {},
                               "library_id": None, "query": {}, "concepts": [],
                               "reason": "an open brief: this message answers it", "read_by": "design brief (open)"}
-                elif not gear_ctx and not _repair:
+                elif not _repair:
                     # Bagian 2 (2 Dec 2026): an open design no longer skips the reading. The nozzle test sent its
                     # brief beside a `current_cad` from an earlier session, so this condition was false, no route
                     # was read, and `_chat_cad` wrote a flange recipe inside the chat request. A repair or an
                     # answer to a missing size is still not re-read (it is not a design sentence).
                     try:
-                        import cad_router
-                        routed = cad_router.route(msg, has_gearbox, params.get("provider"))
-                        # a reader that could not answer is remembered for /health (Bagian 4), never only logged
-                        last = getattr(cad_router, "last_error", None)
-                        if routed is None and callable(last) and last():
-                            row = last()
-                            ai_status.note(row.get("provider"), row.get("status"), row.get("error") or "")
+                        # The route is a question or a brief, decided by the gate's own classifier; no library,
+                        # primitive, ladder or gearbox route can catch a design brief before the gate sees it.
+                        routed = design_route(msg, ctx)
                     except Exception as e:
                         traceback.print_exc()
                         ai_status.note(params.get("provider"), None, f"{type(e).__name__}: {e}")

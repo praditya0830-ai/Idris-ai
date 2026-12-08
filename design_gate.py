@@ -285,7 +285,11 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         "not_checked": [r.get("id") for r in (out.get("result") or {}).get("unchecked") or []],
         "label": "Validated" if done else "Not validated",
         "built": sum(1 for v in variants if v.get("built")), "one_status": root,
-        "job_status": "done" if done else ("needs_input" if state == "conflict" else "failed"),
+        # A job that ran and did not pass is `not_finished`, not `failed`: it has a contract, its variants and the
+        # items that are red, and the Studio draws them. `failed` is kept for a job that could not design at all.
+        "job_status": ("done" if done else ("needs_input" if state == "conflict" else
+                                            "not_finished" if state in ("not_finished", "needs_feature") else
+                                            "failed")),
         "job_reason": None if done else out.get("error"),
         "elapsed_s": round(time.time() - t0, 1),
         "path": "design_gate",

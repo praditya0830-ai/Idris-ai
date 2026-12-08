@@ -123,33 +123,28 @@ def _one_turn(monkeypatch, message, router_answer):
     return order, h.sent[-1][1]
 
 
-def test_the_reader_is_asked_before_the_keyword_rules(monkeypatch):
-    """Rule 2 (Arya, 29 Nov 2026): Claude reads the sentence; the keyword rules only answer when it gave nothing.
+def test_a_design_brief_is_read_by_the_gate_classifier_and_no_old_door_is_asked(monkeypatch):
+    """One door (7 Dec 2026): the route is `design_gate.classify`, so the old reader and the keyword rules are gone.
 
-    This is a behaviour test, as the 3 Dec instruction asks: the old one searched main.py for the text
-    `cad_router.route(` in front of `plib.match_sentence(msg)`, so it broke every time that guard was legitimately
-    reworded (PR #74 turned the `if` into an `elif` with a repair check) and it could pass for reasons that had
-    nothing to do with what /chat does. Here the two doors are faked and the order they were asked in is asserted.
+    This stays a behaviour test rather than a text search: both old doors are faked and neither may record a turn,
+    and the trace has to name the classifier as the source of the route.
     """
     order, out = _one_turn(monkeypatch, "spur gear module 2, 32 teeth, face width 15 mm",
                            {"route": "free_design", "kind": "part", "library_id": None, "query": {},
-                            "concepts": [], "reason": "a part brief", "read_by": "fake router"})
-    assert order == ["router"], "the keyword rules must not be asked when the reader answered"
+                            "concepts": [], "reason": "a fake reader answer", "read_by": "fake router"})
+    assert order == [], "an old door was asked; the gate classifier owns the route"
     assert out.get("route") == "design_job", out.get("answer")
     row = next(r for r in out["trace"] if r["step"] == chat_trace.STEP_ROUTE)
-    assert 'route "free_design"' in row["detail"] and row["source"] == "fake router"
+    assert 'route "free_design"' in row["detail"] and row["source"] == "design_gate.classify"
 
 
-def test_when_the_reader_is_away_the_keyword_rules_answer_after_it(monkeypatch):
-    """No reader, and the rules are consulted -- after it, and only because it gave nothing usable."""
-    order, out = _one_turn(monkeypatch, "design a bottle opener", None)
-    assert order == ["router", "rules"]
+def test_a_question_stays_a_question_and_starts_no_job(monkeypatch):
+    """The other side of the same door: a sentence that asks nothing to build is answered, not designed."""
+    order, out = _one_turn(monkeypatch, "what is a fillet?", None)
+    assert order == []
+    assert out.get("route") != "design_job" and out.get("job_id") is None
     row = next(r for r in out["trace"] if r["step"] == chat_trace.STEP_ROUTE)
-    # the row is the fallback's, not the reader's: a reader that answered would be labelled with its own read_by
-    # ("fake router" below), and this one gave nothing, so the row can only come from the rules or the product route
-    assert row["source"] != "fake router", row["source"]
-    # with no reading the turn is either a conversation or the fallback's own route -- never the reader's
-    assert "no design route" in row["detail"] or "fallback" in row["detail"], row["detail"]
+    assert 'route "other"' in row["detail"] and row["source"] == "design_gate.classify"
 
 
 def test_concepts_come_from_their_own_call_without_numbers(monkeypatch):

@@ -16,8 +16,8 @@ from http.server import HTTPServer
 import pytest
 
 import cad_router
+import design_gate
 import design_job
-import design_ladder
 import main
 
 # Uji A: the nozzle brief of the Manus test, with the sizes the solver team listed.
@@ -31,24 +31,25 @@ FREE = {"route": "free_design", "kind": "part", "library_id": None, "query": {},
 
 @pytest.fixture
 def chat(monkeypatch):
-    """A real HTTP server on the real handler, plus the injected job, router and ladder."""
-    started, ladder_calls = [], []
-
-    def route(message, has_gearbox=False, provider=None, **kw):
-        return dict(FREE)
+    """A real HTTP server on the real handler, plus the injected job and the gate's own answer."""
+    started, gate_calls = [], []
 
     def submit(message, context=None, provider=None, **kw):
         started.append({"message": message, "context": context, "concept_count": kw.get("concept_count")})
         return "job-uji-a"
 
-    def design(message, context=None, provider=None, reply_language=None, deadline=None, **kw):
-        ladder_calls.append({"message": message, "deadline": deadline})
-        return {"answer": "edited the open part", "cad": {"title": "bracket", "code": "return { body };"},
-                "read_by": "fake ladder", "rung": "features", "validated": False, "numbers": []}
+    def gate(brief, **kw):
+        # the edit door is the same gate as the job door: one design, built and judged on the server
+        gate_calls.append({"brief": brief, "previews": kw.get("previews")})
+        return {"state": "done", "ok": True, "answer": "edited the open part through the gate",
+                "contract": {"state": "locked"}, "result": {"done": True, "items": []},
+                "checks": [], "label": "Validated", "events": [], "stages": [], "not_checked": [],
+                "recipe": {"steps": []}, "rounds": 1,
+                "variants": [{"name": "bracket", "built": True, "ok": True, "rung": "contract pipeline",
+                              "cad": {"title": "bracket", "steps": [], "feature_tree": []}}]}
 
-    monkeypatch.setattr(cad_router, "route", route)
     monkeypatch.setattr(design_job, "submit", submit)
-    monkeypatch.setattr(design_ladder, "design", design)
+    monkeypatch.setattr(design_gate, "run_job", gate)
     monkeypatch.setenv("IDRIS_CONCEPTS", "1")
     # these tests speak to the real handler from 127.0.0.1, the same address the rest of the suite uses; the
     # per-minute request limit is not what they are checking, and 8 posts would use it up for every later test.
@@ -60,7 +61,7 @@ def chat(monkeypatch):
     thread.start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:
-        yield {"base": base, "started": started, "ladder": ladder_calls, "monkeypatch": monkeypatch}
+        yield {"base": base, "started": started, "gate": gate_calls, "monkeypatch": monkeypatch}
     finally:
         srv.shutdown()
         srv.server_close()
@@ -89,7 +90,7 @@ def test_the_nozzle_brief_starts_a_job_with_an_empty_context(chat):
     assert out["poll"] == "/design/job/job-uji-a"
     assert out["stages"] == ["read", "research", "calculate", "concept", "variants", "show_and_choose"]
     assert chat["started"] and chat["started"][-1]["message"] == UJI_A
-    assert not chat["ladder"]                      # the one-design door was never used
+    assert not chat["gate"]                        # the synchronous door was never used
     assert out.get("trace")                         # "See reasoning" has the route row
 
 
@@ -100,20 +101,19 @@ def test_the_same_brief_beside_an_open_flange_is_still_a_job(chat):
     assert status == 200
     assert out["route"] == "design_job" and out["job_id"] == "job-uji-a"
     assert chat["started"], "a new brief beside an open design must still start rule A"
-    assert not chat["ladder"]
+    assert not chat["gate"]
 
 
-def test_a_router_that_fails_falls_back_to_the_rules_and_says_so(chat):
+def test_the_old_router_is_never_asked_which_design_path_to_take(chat):
+    """The route is a question or a brief, and the gate's own classifier decides it."""
     def boom(*a, **k):
-        raise RuntimeError("the reader is down")
+        raise AssertionError("the old router still picks a design path")
 
     chat["monkeypatch"].setattr(cad_router, "route", boom)
     status, out = _post(chat["base"], "/chat", {"message": UJI_A, "context": {}})
     assert status == 200
     assert out["route"] == "design_job"
-    assert "intent from fallback rules" in json.dumps(out.get("routed") or {})
-    route_rows = [r for r in out.get("trace") or [] if r.get("step") == "Picked a build route"]
-    assert route_rows and "fallback" in json.dumps(route_rows[-1])
+    assert (out.get("routed") or {}).get("read_by") == "design_gate.classify"
 
 
 def test_a_router_that_reads_the_brief_as_a_conversation_still_starts_a_job(chat):
@@ -125,7 +125,7 @@ def test_a_router_that_reads_the_brief_as_a_conversation_still_starts_a_job(chat
 
 
 # ------------------------------------------------------------------ the open part keeps its door
-def test_make_the_holes_m10_is_still_an_edit(chat):
+def test_make_the_holes_m10_is_still_an_edit_through_the_same_gate(chat):
     chat["monkeypatch"].setattr(cad_router, "route", lambda *a, **k: {"route": "other", "read_by": "fake router",
                                                                      "library_id": None, "query": {},
                                                                      "concepts": [], "reason": "a change"})
@@ -133,8 +133,9 @@ def test_make_the_holes_m10_is_still_an_edit(chat):
     status, out = _post(chat["base"], "/chat", {"message": "make the holes M10", "context": ctx})
     assert status == 200
     assert out.get("job_id") is None
-    assert chat["ladder"] and chat["ladder"][-1]["message"] == "make the holes M10"
-    assert out["answer"] == "edited the open part"
+    # the edit is read together with the open part's own words, and built and judged by the gate
+    assert chat["gate"] and chat["gate"][-1]["brief"] == "Design an L bracket. make the holes M10"
+    assert out["answer"] == "edited the open part through the gate"
 
 
 def test_an_answer_to_a_missing_size_is_not_re_read_as_a_design(chat):
@@ -145,14 +146,14 @@ def test_an_answer_to_a_missing_size_is_not_re_read_as_a_design(chat):
     ctx = {"pending_cad": {"request": "Design a bracket", "missing": [{"k": "length_mm"}]}}
     status, out = _post(chat["base"], "/chat", {"message": "80 mm", "context": ctx})
     assert status == 200 and out.get("job_id") is None
-    assert chat["ladder"]
+    assert chat["gate"] and "80 mm" in chat["gate"][-1]["brief"]
 
 
 def test_the_edit_door_itself_refuses_a_new_brief(chat):
     ctx = {"current_cad": {"title": "Flange", "request": "Design a flange 140 mm"}}
     out = main.Handler._chat_cad(None, UJI_A, ctx)
     assert out["route"] == "design_job" and out["job_id"] == "job-uji-a"
-    assert not chat["ladder"]
+    assert not chat["gate"]
 
 
 # ------------------------------------------------------------------ the deploy check

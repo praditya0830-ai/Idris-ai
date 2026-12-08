@@ -134,6 +134,12 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
     build = build or default_build
     caps = list(capabilities or default_capabilities())
     feed = feed if isinstance(feed, list) else []
+    # The recipe writer defaults to the design model (K6). Without this a real run had no writer at all: `_run_part`
+    # saw `ask_recipe is None`, wrote no recipe and reported "the recipe has no steps" for three rounds, so the one
+    # door could only ever design when a test injected a writer. The CODE writer is not defaulted here: a feature
+    # the tree has not got stays `needs_feature` until an operator wires the code path, and is never quietly
+    # replaced by a different kind of part.
+    ask_recipe = ask_recipe or default_ask_recipe(provider)
 
     # The daily AI budget is checked before anything is asked: a spent budget is `ai_budget_reached`, which is not
     # the same answer as "Claude is not configured", and it is never a reason to design from a regex.
@@ -283,6 +289,7 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
     build = build or default_build
     caps = list(capabilities or default_capabilities())
     feed = feed if isinstance(feed, list) else []
+    ask_recipe = ask_recipe or default_ask_recipe(provider)     # the five designs are written by the design model
     spent = _ai_budget_spent() if (ask_read is None and provider is None) else None
     if spent:
         _say(feed, stage="read", state="ai_budget_reached", error=spent)
