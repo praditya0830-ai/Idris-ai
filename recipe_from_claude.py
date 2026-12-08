@@ -21,10 +21,79 @@ fallback lowers "cannot be built", it never bypasses the judge.
 """
 from __future__ import annotations
 
+import json
+import os
 import re
+from functools import lru_cache
 
-DEFAULT_CAPABILITIES = ("sketch", "push", "extrude", "revolve", "hole", "wall", "fillet", "chamfer", "cut", "fuse",
-                        "translate")
+_SCHEMA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cad_worker", "schema.json")
+_EXAMPLES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cad_worker", "examples",
+                              "proven_recipes.json")
+
+
+@lru_cache(maxsize=1)
+def schema_snapshot() -> dict:
+    """The step schema as `cad_worker/builder.mjs` defines it, snapshotted at `cad_worker/schema.json`.
+
+    This is the same object `GET /capabilities` serves (`build.schema`), and a worker test fails while the snapshot
+    and the builder disagree - so the prompt is written from one list, not from prose that drifts.
+    """
+    try:
+        with open(_SCHEMA_FILE, encoding="utf-8") as f:
+            got = json.load(f)
+        return got if isinstance(got, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def capabilities_from(schema: dict | None) -> list[str]:
+    """The step names a schema allows, in the order the worker lists them."""
+    return [str(k) for k in (schema or {})]
+
+
+@lru_cache(maxsize=1)
+def examples() -> list[dict]:
+    """The recipes that have been built on the real kernel, with the volume worked out by hand."""
+    try:
+        with open(_EXAMPLES_FILE, encoding="utf-8") as f:
+            got = json.load(f)
+        rows = got.get("recipes") if isinstance(got, dict) else None
+        return [r for r in rows or [] if isinstance(r, dict) and r.get("steps")]
+    except (OSError, ValueError):
+        return []
+
+
+def schema_text(schema: dict | None) -> str:
+    """The worker's own words for every step and every parameter, as a block the model reads."""
+    schema = schema if isinstance(schema, dict) and schema else schema_snapshot()
+    if not schema:
+        return "(the worker's schema could not be read)"
+    lines = []
+    for step, row in schema.items():
+        row = row if isinstance(row, dict) else {}
+        takes = row.get("takes") or {}
+        aliases = row.get("aliases") or {}
+        lines.append(f'{step}: ' + "; ".join(f'"{k}" = {v}' for k, v in takes.items()))
+        if aliases:
+            lines.append("  (also accepted: " + ", ".join(f"{a} = {b}" for a, b in aliases.items()) + ")")
+    return "\n".join(lines)
+
+
+def examples_text(limit: int = 3) -> str:
+    """`limit` whole recipes that the kernel has built, so the model copies working shapes instead of guessing."""
+    rows = examples()[:max(1, int(limit))]
+    if not rows:
+        return ""
+    out = []
+    for row in rows:
+        out.append(json.dumps({"brief": row.get("brief"), "steps": row.get("steps")}, ensure_ascii=False,
+                              indent=1))
+    return "\n".join(out)
+
+
+DEFAULT_CAPABILITIES = tuple(capabilities_from(schema_snapshot())) or ("sketch", "push", "extrude", "revolve",
+                                                                       "hole", "wall", "fillet", "chamfer", "cut",
+                                                                       "fuse", "translate")
 
 # A process bound is a check, not a design value. Designing a wall at exactly `wall_min` because the process allows
 # it is the failure this list exists for.
@@ -35,6 +104,8 @@ GEOMETRIC_KINDS = ("dimension", "count", "feature", "shape", "position")
 RECIPE_SYSTEM = """You write ONE CAD feature recipe for IDRIS Studio, from a locked contract. Answer with one JSON
 object, no prose:
 {"approach": "one line: the shape and how it is made",
+ "material": "the contract's material family, in its own words",
+ "process": "the contract's process, in its own words",
  "steps": [{"id": "s1", "type": "sketch", "satisfies": ["d1"], "p": {...}}],
  "assumed": [{"field": "bend_radius_mm", "value": 3, "why": "...", "label": "assumed", "source": "..."}],
  "notes": ""}
@@ -50,23 +121,27 @@ Rules, all checked by code:
   against, not sizes to choose.
 - Use exactly the contract's numbers for the items it states. Do not round, do not convert, do not re-read a
   bolt size: the hole diameter is the contract's `value_mm`.
-- `p` uses the worker's own field names, one step per feature (the worker rejects a name it does not know):
-  sketch: {"plane": "XY"|"XZ"|"YZ", "points": [[x, y], ...], "closed": true} or
-          {"plane": "XY", "shape": "circle", "d": 20, "at": [x, y]} or {"shape": "rect", "w": 40, "h": 20};
-  extrude/push: {"sketch": "s1", "depth": 40, "op": "add"|"cut"};
-  revolve: {"sketch": "s1", "angle": 360};
-  hole: {"d": 9, "at": [x, y], "through": true} (one hole per step, or "count" with "radius"/"pitch" on a circle);
-  fillet: {"r": 4}; chamfer: {"d": 2}; translate: {"by": [x, y, z]}.
-  A sketch has ONE profile: to cut a second outline, make another sketch and cut with it."""
+- `material` and `process` answer the contract's material and process items in the contract's own words (the family,
+  not a grade you chose). A material or process item the recipe leaves empty is `not_checked`, and a job with any
+  `not_checked` item is never `done`.
+- `p` uses exactly the field names in FEATURE SCHEMA below, one step per feature. A parameter a step does not
+  take is refused with an error, so read the schema before writing a step; `satisfies` is the recipe's own field,
+  not a step parameter.
+- A sketch has ONE profile: to cut a second outline, make another sketch and cut with it. A hole that is a ring of
+  holes is a `pattern` step, never `count` on `hole`.
+- The PROVEN RECIPES below were built on the worker; copy their shape, not only their syntax."""
 
 CODE_SYSTEM = """You write replicad JavaScript for ONE part IDRIS Studio's feature tree cannot make. Answer with one
 JSON object, no prose:
 {"why": "which Studio feature is missing, and why the part needs it",
+ "satisfies": ["d1", "d2"],
  "params": {"hole_d": {"value": 9.0, "item": "f1"}, "leg_h": {"value": 60, "item": "d2"}},
  "missing_features": [{"name": "involute gear tooth profile", "example": "20 teeth, module 2"}],
  "code": "// returns a replicad shape\\nreturn R.makeCylinder(params.hole_d/2, 10);"}
 
 Rules, all checked:
+- `satisfies` lists every geometric contract item id this part answers (each dimension, count, feature, shape and
+  position). A code part that does not name an item is rejected before it runs, the same way a recipe is.
 - `code` is the body of a function `(R, params) => shape`. Use only the replicad functions you are given. There is
   no network, no file system, no `require`, no `import`, no `process`.
 - Every number you use that the contract states comes from `params`, and every entry in `params` names the
@@ -115,8 +190,18 @@ def numbers_of(recipe: dict) -> set:
 # `points`. That is a spelling difference between two halves of the same pipeline, not a design error, and 7 Dec 2026
 # it cost every brief in the seven-brief run its build ("an extrude needs a depth", "sketch s1 has no points"). It is
 # normalised here, once, instead of being sent back to the model as a failed design.
+#
+# The aliases are the step's own, read from `cad_worker/schema.json` (the worker's `STEP_SCHEMA`): `radius` is `r` on
+# a fillet and means nothing on a hole, so a rename done without the step in hand hides the real error.
 _PARAM_ALIASES = {"distance": "depth", "length": "depth", "diameter": "d", "dia": "d",
-                  "width": "w", "height": "h", "radius": "r", "thickness": "h"}
+                  "width": "w", "height": "h"}
+
+
+def aliases_for(step_type) -> dict:
+    """The step's own alias table, from the worker's schema (with the shared spellings as a floor)."""
+    row = schema_snapshot().get(str(step_type or "")) or {}
+    got = row.get("aliases") if isinstance(row, dict) else None
+    return {**_PARAM_ALIASES, **(got if isinstance(got, dict) else {})}
 
 
 def worker_steps(steps) -> list:
@@ -137,22 +222,34 @@ def worker_steps(steps) -> list:
             p = {**{k: v for k, v in shapes[0].items() if k not in p}, **p}
             if "shape" not in p and "kind" in shapes[0]:
                 p["shape"] = shapes[0]["kind"]
+        aliases = aliases_for(step.get("type"))
         q = {}
         for k, v in p.items():
             q[k] = v
             if isinstance(k, str) and len(k) > 3 and k.endswith("_mm"):
                 q.setdefault(k[:-3], v)
-        for src, dst in _PARAM_ALIASES.items():
-            if src in q and dst not in q:
-                q[dst] = q[src]
+        for src, dst in aliases.items():
+            for key in (src, src + "_mm"):
+                if key in q and dst not in q:
+                    q[dst] = q[key]
         size = q.get("size")
         if isinstance(size, (list, tuple)) and len(size) == 2:
             q.setdefault("w", size[0])
             q.setdefault("h", size[1])
-        if "center" in q and "at" not in q:
-            q["at"] = q["center"]
         out.append({**step, "p": q})
     return out
+
+
+def _numbers(node, out: list) -> None:
+    """Every number inside a step's parameters, however it is nested."""
+    if isinstance(node, dict):
+        for v in node.values():
+            _numbers(v, out)
+    elif isinstance(node, (list, tuple)):
+        for v in node:
+            _numbers(v, out)
+    elif isinstance(node, (int, float)) and not isinstance(node, bool):
+        out.append(abs(float(node)))
 
 
 def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> dict:
@@ -193,6 +290,24 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
                 unknown_satisfies.append({"step": step.get("id") or n, "id": sid})
             else:
                 satisfied.add(sid)
+    # A size the writer put into a step's parameters is answered by that step even when the step does not name the
+    # item: k1's 40 mm width rides in `depth`, k6's Ø6.6 rides in the pattern's `d`. The label exists so every stated
+    # size is accounted for, and a parameter carrying the same number accounts for it; the judge still measures the
+    # number on the built part. Names are preferred (they are what the feedback quotes), this is the fallback.
+    by_param = {}
+    for n, step in enumerate(steps):
+        if not isinstance(step, dict):
+            continue
+        nums = []
+        _numbers(step.get("p") or {}, nums)
+        for sid, it in items.items():
+            val = it.get("value_mm")
+            if sid in satisfied or val is None:
+                continue
+            if any(abs(x - float(val)) <= 0.05 for x in nums):
+                by_param.setdefault(sid, []).append(step.get("id") or n)
+    satisfied |= set(by_param)
+
     missing = [i for i in items if i not in satisfied]
 
     # An assumed value has to be labelled with a reason and a source.
@@ -221,6 +336,7 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
 
     out = {"state": "ok", "why": None, "unsatisfied": missing, "unknown_satisfies": unknown_satisfies,
            "unsupported": unsupported, "bad_steps": bad_steps, "unlabelled": unlabelled,
+
            "design_from_minimum": from_minimum,
            "counts": {"steps": len(steps), "items": len(items), "satisfied": len(satisfied),
                       "assumed": len(assumed) if isinstance(assumed, list) else 0}}
@@ -266,6 +382,35 @@ def should_use_code(verdict: dict | None, failed_rounds: int = 0, kinds: list | 
     return False, "the feature tree can make this part; the code path is the fallback, not the first choice"
 
 
+_NO_WORD = ("not stated", "not specified", "unspecified", "unknown", "none", "n/a", "-", "tidak disebutkan")
+
+
+def with_contract_words(recipe: dict, contract: dict) -> dict:
+    """The recipe's `material` and `process`, or the contract's own words for them.
+
+    A writer that leaves them out is not making a design decision: the brief said "stainless steel, CNC" and the
+    contract locked that family. Copying the contract's own word is what makes the material and process rows
+    checkable; inventing one would not be. Nothing else is touched.
+    """
+    out = dict(recipe or {})
+    for kind in ("material", "process"):
+        word = str(out.get(kind) or "").strip().lower()
+        # A writer that has nothing to say sometimes says so ("not stated in the contract"). That is not a word the
+        # brief used, so it is treated as absent - the same as leaving the field out.
+        if word and not any(p in word for p in _NO_WORD):
+            continue
+        out.pop(kind, None)
+        for item in (contract or {}).get("items") or []:
+            if not isinstance(item, dict) or item.get("kind") != kind:
+                continue
+            resolved = item.get("resolved") or {}
+            word = resolved.get("family") or item.get("value")
+            if word:
+                out[kind] = word
+            break
+    return out
+
+
 def validate_code(answer: dict, contract: dict) -> dict:
     """Check the code answer before it reaches the sandbox: parameters named, all of them linked to contract items."""
     answer = answer if isinstance(answer, dict) else {}
@@ -308,15 +453,28 @@ def validate_code(answer: dict, contract: dict) -> dict:
                      "measured and checked by the same contract as any other part")}
 
 
-def make_recipe(contract: dict, ask, capabilities=None, examples: str = "", calc: str = "",
-                assumed=None, tries: int = 2) -> dict:
+def system_prompt(schema: dict | None = None) -> str:
+    """The recipe writer's system prompt: the rules, then the worker's own schema and proven recipes.
+
+    The schema is the object `GET /capabilities` serves (`build.schema`); without a worker it is the snapshot the
+    builder keeps. Nothing in here is written by hand, so a word the model is shown is a word the kernel reads.
+    """
+    return (RECIPE_SYSTEM
+            + "\n\nFEATURE SCHEMA (exactly what the worker takes; a parameter outside it is an error):\n"
+            + schema_text(schema)
+            + "\n\nPROVEN RECIPES (built on the worker, with the volume measured):\n"
+            + (examples_text() or "(none)"))
+
+
+def make_recipe(contract: dict, ask, capabilities=None, schema: dict | None = None, examples: str = "",
+                calc: str = "", assumed=None, tries: int = 2) -> dict:
     """Ask Claude for a recipe and judge it, re-asking with every rejection at most `tries` times."""
-    import json
-    caps = list(capabilities or DEFAULT_CAPABILITIES)
-    system = RECIPE_SYSTEM
-    user = (f"CAPABILITIES: {', '.join(caps)}\n\nCONTRACT (locked; {len(geometric_items(contract))} geometric "
+    caps = list(capabilities or capabilities_from(schema or schema_snapshot()) or DEFAULT_CAPABILITIES)
+    system = system_prompt(schema)
+    user = (f"CONTRACT (locked; {len(geometric_items(contract))} geometric "
             f"items):\n{json.dumps(geometric_items(contract), ensure_ascii=False, indent=1)[:12000]}\n\n"
-            f"CALCULATE: {calc or '(none)'}\n\nEXAMPLES (examples only, never a gate): {examples or '(none)'}")
+            f"CALCULATE: {calc or '(none)'}\n\nEXAMPLES (from the brief's own process, never a gate): "
+            f"{examples or '(none)'}")
     last = None
     for attempt in range(1, max(1, int(tries)) + 1):
         got = ask(system, user if attempt == 1 else user + "\n\n" + str(last))

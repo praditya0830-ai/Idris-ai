@@ -1,0 +1,347 @@
+"""Live gate runs: the real briefs through `/chat` -> `design_gate` -> Claude -> the real CAD worker.
+
+This is the half of the seven-brief gate that spends money, so it is never part of CI. It exists so the recorded
+fixtures (`tests/fixtures/gate_recipes/*.json`) are made by the same route the test replays, and so the wider brief
+list can be run once and written down with its rounds, its models and its cost.
+
+    export IDRIS_CAD_WORKER_URL=http://127.0.0.1:8099 IDRIS_CAD_WORKER_TOKEN=dev
+    python tools/run_gate_live.py --brief k6 --write-fixture
+    python tools/run_gate_live.py --briefs-file qa/briefs-100.md --rows 8-30 --out rounds_data/live-23.json
+
+What is recorded, per brief:
+
+  * `read_answer`: the read's own JSON, as Claude wrote it (the accepted call, not a correction that was rejected);
+  * `recipes`: every recipe the writer returned, in the order it was asked for;
+  * `models`: which model wrote each round (`normal` / `hard`), and whether the round was features or code;
+  * `expect`: the `/chat` result the replay test compares against - state, label, rounds, built and every check item
+    with the size that decided it. An expectation is only ever what the run produced.
+
+`--write-fixture` writes the four fields the e2e test needs plus the recording's own record; it never edits an
+expectation to make a brief look better. The run's cost comes from `ai_budget` around the brief.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import pathlib
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import design_gate            # noqa: E402
+import design_job             # noqa: E402
+import design_pipeline        # noqa: E402
+import llm                    # noqa: E402
+import read_contract          # noqa: E402
+
+
+def _usage() -> dict:
+    try:
+        import ai_budget
+        got = ai_budget.usage()
+        return got if isinstance(got, dict) else {}
+    except Exception:
+        return {}
+
+
+def _cost(usage: dict) -> float:
+    for key in ("estimated_cost_usd_month", "cost_month_usd", "estimated_cost_usd_today", "cost_usd", "cost"):
+        try:
+            if usage.get(key) is not None:
+                return float(usage[key])
+        except (TypeError, ValueError):
+            continue
+    return 0.0
+
+
+class Recorder:
+    """Hooks on the read and the recipe writer: what they answered, and which model answered it."""
+
+    def __init__(self):
+        self.read_answers: list[str] = []
+        self.recipes: list[dict] = []
+        self.models: list[dict] = []
+        self._safe_ask = read_contract.safe_ask
+        self._factory = design_pipeline.default_ask_recipe
+        self._code_factory = design_pipeline.default_ask_code
+        self._path = "features"
+
+    def __enter__(self):
+        rec = self
+
+        def safe_ask(provider, ask):
+            inner = rec._safe_ask(provider, ask)
+
+            def ask_with_record(system, user):
+                text = inner(system, user)
+                rec.read_answers.append(text if isinstance(text, str) else json.dumps(text))
+                return text
+            return ask_with_record
+
+        read_contract.safe_ask = safe_ask
+
+        def factory(provider=None, hard=False):
+            ask = rec._factory(provider, hard)
+
+            def ask_with_record(payload):
+                got = ask(payload)
+                rec.recipes.append(got)
+                prov = provider or (llm.provider_order() or ["claude"])[0]
+                rec.models.append({"round": (payload or {}).get("round"), "hard": bool(hard),
+                                   "model": llm.design_model(prov, hard=hard), "path": rec._path})
+                return got
+            ask_with_record.default = True
+            ask_with_record.hard = bool(hard)
+            return ask_with_record
+
+        design_pipeline.default_ask_recipe = factory
+
+        def code_factory(provider=None, hard=False):
+            ask = rec._code_factory(provider, hard)
+
+            def ask_with_record(payload):
+                got = ask(payload)
+                rec.answers_code = getattr(rec, "answers_code", []) + [got]
+                prov = provider or (llm.provider_order() or ["claude"])[0]
+                rec.models.append({"round": (payload or {}).get("round"), "hard": bool(hard),
+                                   "model": llm.design_model(prov, hard=hard), "path": "code"})
+                return got
+            ask_with_record.default = True
+            ask_with_record.hard = bool(hard)
+            return ask_with_record
+
+        design_pipeline.default_ask_code = code_factory
+        return self
+
+    def __exit__(self, *exc):
+        read_contract.safe_ask = self._safe_ask
+        design_pipeline.default_ask_recipe = self._factory
+        design_pipeline.default_ask_code = self._code_factory
+        return False
+
+
+def _post_chat(message: str, previews: int = 1) -> tuple[int, dict, dict]:
+    """The real `/chat` handler in this process, with the job run on this thread so its result can be read."""
+    import main
+
+    ran: dict = {}
+    real_submit = design_job.submit
+
+    def submit(request, **kw):
+        job_id = kw.pop("job_id", None) or "live-gate"
+        keep = {k: v for k, v in kw.items() if k in ("context", "provider", "measurements", "concept_count")}
+        # The door's own default is five designs; a recorded brief is one design through four rounds, so the replay
+        # test and the recording compare the same thing.
+        if keep.get("concept_count") is None:
+            keep["concept_count"] = int(previews or 1)
+        ran["result"] = design_job.run(request, job_id=job_id, **keep)
+        return job_id
+
+    design_job.submit = submit
+    try:
+        h = object.__new__(main.Handler)
+        raw = json.dumps({"message": message, "context": {}}).encode()
+        h.path = "/chat"
+        h.headers = {"Content-Length": str(len(raw))}
+        h.rfile = io.BytesIO(raw)
+        h.client_address = ("127.0.0.1", 1)
+        got: dict = {}
+        h._send_json = lambda code, payload: got.update(code=code, d=payload)
+        h.do_POST()
+    finally:
+        design_job.submit = real_submit
+    if "d" not in got:
+        raise RuntimeError("the chat handler sent no answer")
+    job_id = got["d"].get("job_id") or "live-gate"
+    return got["code"], got["d"], design_job.status(job_id)
+
+
+def _accepted_read(rec: Recorder, brief: str) -> tuple[str, int]:
+    """The read answer that produced the locked contract, and how many calls it took."""
+    for i, text in enumerate(reversed(rec.read_answers), start=1):
+        try:
+            got = read_contract.parse_answer(text)
+        except Exception:
+            continue
+        if not isinstance(got, dict):
+            continue
+        contract = read_contract.build(brief, got.get("items") or [], got.get("ignored") or [])
+        if contract.get("state") == "locked":
+            return text, i
+    return (rec.read_answers[-1] if rec.read_answers else ""), len(rec.read_answers)
+
+
+def _expect(job: dict) -> dict:
+    res = job.get("result") or {}
+    measured = res.get("measured") or {}
+    keep = {k: measured.get(k) for k in ("state", "volume", "area", "bounds", "mass_g", "sections", "holes",
+                                         "hole_counts", "bolt_circles", "faces", "error") if measured.get(k) is not None}
+    # The shape the e2e test compares is `design_job.status()`'s `result`, which is this gate job itself: rounds,
+    # built, label, checks and path live at its top level, not inside the pipeline's result.
+    return {"state": job.get("design_state") or res.get("state") or job.get("state"), "label": job.get("label"),
+            "rounds": job.get("rounds"), "built": job.get("built"), "job_status": job.get("job_status"),
+            "measured": keep, "items": job.get("checks") or res.get("items") or [],
+            "path": job.get("path"), "code_reason": job.get("code_reason") or res.get("code_reason")}
+
+
+def replay_run(run_path: pathlib.Path, *, rounds: int = 4, write_fixture: bool = True) -> dict:
+    """Run a recorded brief again through the current pipeline, with no model call at all.
+
+    The read and every recipe come from a run that was recorded live; the pipeline, the worker and the judge are
+    the current ones. This is how a fixture's `expect` is refreshed after a fix without spending money - and how a
+    recording made before a fix is checked against the code that ships.
+    """
+    import read_contract
+
+    doc = json.loads(run_path.read_text(encoding="utf-8"))
+    row = (doc.get("results") or [doc])[0]
+    if "brief" not in row and doc.get("brief"):
+        row = dict(doc)
+    read_answer = row.get("read_answer") or ""
+    if not read_answer:
+        # the live run keeps the read answer in the fixture it wrote, not in its own row
+        old = HERE / "tests" / "fixtures" / "gate_recipes" / f"{row.get('id')}.json"
+        if old.exists():
+            read_answer = (json.loads(old.read_text(encoding="utf-8")) or {}).get("read_answer") or ""
+    recipes = row.get("recipes") or []
+    if not read_answer:
+        raise SystemExit(f"{run_path}: no recorded read")    # k4 is a conflict: it has a read and no recipe
+    t0 = time.time()
+    out = design_gate.run_job(row["brief"], ask_read=lambda *a, **k: read_answer,
+                              ask_recipe=_replay_recipes(recipes), previews=1, rounds=rounds)
+    brief_id = row.get("id") or run_path.stem
+    got = {"id": brief_id, "brief": row.get("brief"), "state": out.get("design_state") or out.get("state"),
+           "rounds": out.get("rounds"), "built": (out.get("variants") or [{}])[0].get("built") if out.get("variants") else None,
+           "seconds": round(time.time() - t0, 1), "cost_usd": 0.0, "expect": _expect(out),
+           "feed": [{k: v for k, v in e.items() if k in ("stage", "round", "state", "why")} for e in out.get("events") or []],
+           "recipes": recipes, "read_answer": read_answer, "models": [{"path": "replay", "model": "recorded"}]}
+    del read_contract
+    if write_fixture:
+        fixture = {"brief": row["brief"], "brief_file": row.get("brief_file") or "",
+                   "read_answer": read_answer, "read_calls_replayed": 1, "recipes": recipes,
+                   "expect": got["expect"], "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   "seconds": got["seconds"], "previews": 1, "rounds_budget": rounds,
+                   "recorded_from": str(run_path.name), "recorded_mode": "replay of a live run"}
+        target = HERE / "tests" / "fixtures" / "gate_recipes" / f"{got['id']}.json"
+        target.write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        got["fixture"] = str(target.relative_to(HERE))
+    return got
+
+
+def _replay_recipes(recipes: list):
+    box = {"i": 0}
+
+    def ask(payload):
+        i = min(box["i"], len(recipes) - 1)
+        box["i"] += 1
+        return recipes[i]
+    return ask
+
+
+def run_one(brief_id: str, brief: str, *, rounds: int = 4, write_fixture: bool = False,
+            previews: int = 1) -> dict:
+    t0 = time.time()
+    before = _usage()
+    with Recorder() as rec:
+        code, answer, job = _post_chat(brief, previews=previews)
+    after = _usage()
+    res = job.get("result") or {}
+    doc = {"id": brief_id, "brief": brief, "http": code, "answer": answer.get("answer"),
+           "state": res.get("state"), "rounds": res.get("rounds"), "built": res.get("built"),
+           "models": rec.models, "recipes_returned": len(rec.recipes), "recipes": rec.recipes,
+           "read_calls": len(rec.read_answers), "seconds": round(time.time() - t0, 1),
+           "cost_usd": round(_cost(after) - _cost(before), 6), "expect": _expect(job),
+           "feed": [{k: v for k, v in e.items() if k in ("stage", "round", "state", "why", "path", "model",
+                                                         "features", "error", "failed", "unchecked")}
+                    for e in job.get("events") or []][:40]}
+    if write_fixture:
+        read_answer, calls = _accepted_read(rec, brief)
+        fixture = {"brief": brief, "brief_file": f"tests/fixtures/briefs/bughunt-6des-{brief_id}.txt",
+                   "read_answer": read_answer, "read_calls_replayed": max(1, calls),
+                   "recipes": rec.recipes or [], "expect": doc["expect"],
+                   "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   "seconds": doc["seconds"], "previews": previews, "rounds_budget": rounds}
+        out = HERE / "tests" / "fixtures" / "gate_recipes" / f"{brief_id}.json"
+        out.write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        doc["fixture"] = str(out.relative_to(HERE))
+    return doc
+
+
+def _briefs_from(path: pathlib.Path, rows: tuple[int, int] | None) -> list[tuple[str, str]]:
+    out = []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    picked = lines[rows[0] - 1:rows[1]] if rows else lines
+    for line in picked:
+        if "|" not in line:
+            continue
+        left, right = line.split("|", 1)
+        left = left.strip()
+        if not left.isdigit():
+            continue
+        out.append((f"brief-{int(left):02d}", right.strip()))
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--brief", help="a brief id under tests/fixtures/briefs (bughunt-6des-<id>.txt)")
+    ap.add_argument("--briefs-file", help="a `id | text` file, e.g. qa/briefs-100.md")
+    ap.add_argument("--rows", help="1-based inclusive row range in that file, e.g. 8-30")
+    ap.add_argument("--rounds", type=int, default=4)
+    ap.add_argument("--previews", type=int, default=1)
+    ap.add_argument("--write-fixture", action="store_true")
+    ap.add_argument("--replay-run", help="a JSON written by this tool: replay its read and recipes, no model call")
+    ap.add_argument("--out", default="rounds_data/gate-live.json")
+    args = ap.parse_args()
+
+    if args.replay_run:
+        doc = replay_run(HERE / args.replay_run, rounds=args.rounds, write_fixture=args.write_fixture)
+        print(f"{doc['id']}: {doc['state']} after {doc['rounds']} round(s) -> {doc.get('fixture')}")
+        for item in (doc.get("expect") or {}).get("items") or []:
+            if item.get("state") != "pass":
+                print(f"   {item.get('state')}: {item.get('id')} {item.get('reason')}")
+        return 0
+
+    rows = None
+    if args.rows:
+        a, _, b = args.rows.partition("-")
+        rows = (int(a), int(b or a))
+    jobs: list[tuple[str, str]] = []
+    if args.brief:
+        path = HERE / "tests" / "fixtures" / "briefs" / f"bughunt-6des-{args.brief}.txt"
+        jobs.append((args.brief, path.read_text(encoding="utf-8").strip()))
+    if args.briefs_file:
+        jobs += _briefs_from(HERE / args.briefs_file, rows)
+    if not jobs:
+        ap.error("give --brief or --briefs-file")
+
+    results = []
+    for brief_id, brief in jobs:
+        print(f"== {brief_id}: {brief[:90]}", flush=True)
+        try:
+            doc = run_one(brief_id, brief, rounds=args.rounds, write_fixture=args.write_fixture,
+                          previews=args.previews)
+        except Exception as e:                      # a crashed brief is a result, not a lost brief
+            doc = {"id": brief_id, "brief": brief, "state": "crashed", "error": f"{type(e).__name__}: {e}"}
+        results.append(doc)
+        print(f"   {doc.get('state')} after {doc.get('rounds')} round(s), cost {doc.get('cost_usd')} USD, "
+              f"{doc.get('seconds')} s", flush=True)
+        for row in (doc.get("expect") or {}).get("items") or []:
+            if row.get("state") != "pass":
+                print(f"   {row.get('state')}: {row.get('id')} {row.get('reason')}", flush=True)
+
+    out = HERE / args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"results": results, "usage": _usage()}, indent=1, ensure_ascii=False) + "\n",
+                   encoding="utf-8")
+    print(f"wrote {out.relative_to(HERE)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,1 +1,143 @@
-{}
+{
+  "circular (polar) hole pattern on a bolt circle diameter": {
+    "count": 1,
+    "example": "8 x Ø6.6 clearance holes for M6, equally spaced on a Ø95 mm bolt circle in a Ø110 x 8 mm flange",
+    "examples": [
+      "8 x Ø6.6 clearance holes for M6, equally spaced on a Ø95 mm bolt circle in a Ø110 x 8 mm flange"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "circular (polar) hole pattern on a bolt circle in a round flange": {
+    "count": 1,
+    "example": "Ø110 x 8 mm disc with 8 x Ø6.6 (M6 clearance, ISO 273) holes equally spaced on a Ø95 mm pitch circle",
+    "examples": [
+      "Ø110 x 8 mm disc with 8 x Ø6.6 (M6 clearance, ISO 273) holes equally spaced on a Ø95 mm pitch circle"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "circular (polar) pattern of hole features about the part axis": {
+    "count": 1,
+    "example": "8 x Ø6.6 through-holes equally spaced on a Ø95 bolt circle",
+    "examples": [
+      "8 x Ø6.6 through-holes equally spaced on a Ø95 bolt circle"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "circular (polar) pattern of holes about an axis": {
+    "count": 2,
+    "example": "8 x Ø6.6 clearance holes equally spaced on a Ø95 mm bolt circle",
+    "examples": [
+      "8 x Ø6.6 clearance holes equally spaced on a Ø95 bolt circle",
+      "8 x Ø6.6 clearance holes equally spaced on a Ø95 mm bolt circle"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "circular (polar) pattern of holes on a bolt circle": {
+    "count": 1,
+    "example": "8 x Ø6.6 mm M6 clearance holes equally spaced on a Ø95 mm pitch circle through an 8 mm flange",
+    "examples": [
+      "8 x Ø6.6 mm M6 clearance holes equally spaced on a Ø95 mm pitch circle through an 8 mm flange"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "circular pattern of through-holes on a bolt circle": {
+    "count": 1,
+    "example": "8 × Ø6.6 holes equally spaced on Ø95 PCD",
+    "examples": [
+      "8 × Ø6.6 holes equally spaced on Ø95 PCD"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "exact circular edges in sketch extrude (analytic cylindrical faces instead of faceted polygons)": {
+    "count": 1,
+    "example": "Ø110 mm disc, 8 mm thick, rim measured as a true cylinder",
+    "examples": [
+      "Ø110 mm disc, 8 mm thick, rim measured as a true cylinder"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "exact cylindrical faces (no faceted revolve)": {
+    "count": 1,
+    "example": "Ø110 flange OD as a true cylinder",
+    "examples": [
+      "Ø110 flange OD as a true cylinder"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "extrude of a true circular sketch profile (analytic cylinder, not a polygon)": {
+    "count": 1,
+    "example": "Ø110 circle extruded 8 mm",
+    "examples": [
+      "Ø110 circle extruded 8 mm"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "polar (circular) hole pattern on a bolt circle": {
+    "count": 1,
+    "example": "8 x Ø6.6 through holes (M6 clearance), equally spaced on a Ø95 bolt circle in a Ø110 x 8 flange",
+    "examples": [
+      "8 x Ø6.6 through holes (M6 clearance), equally spaced on a Ø95 bolt circle in a Ø110 x 8 flange"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "polar (circular) pattern of holes on a bolt circle": {
+    "count": 1,
+    "example": "8 x Ø6.6 through holes equally spaced on a Ø95 bolt circle in a Ø110 x 8 flange",
+    "examples": [
+      "8 x Ø6.6 through holes equally spaced on a Ø95 bolt circle in a Ø110 x 8 flange"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "polar (circular) pattern of through holes on a bolt circle": {
+    "count": 1,
+    "example": "8 x Ø6.6 mm (M6 clearance) holes on a Ø95 mm circle",
+    "examples": [
+      "8 x Ø6.6 mm (M6 clearance) holes on a Ø95 mm circle"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "sketch on a datum plane tangent to a cylindrical face, with a radial cut-extrude": {
+    "count": 1,
+    "example": "1/2 in wide x 1/4 in deep x 2 in long end-milled keyseat on the side of a 2 in shaft",
+    "examples": [
+      "1/2 in wide x 1/4 in deep x 2 in long end-milled keyseat on the side of a 2 in shaft"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
+    "source": "code part"
+  },
+  "true analytic cylindrical faces for round profiles (no polygon faceting)": {
+    "count": 1,
+    "example": "Ø110 mm flange outer edge and Ø6.6 mm hole walls",
+    "examples": [
+      "Ø110 mm flange outer edge and Ø6.6 mm hole walls"
+    ],
+    "last_seen": "2026-12-08",
+    "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  }
+}

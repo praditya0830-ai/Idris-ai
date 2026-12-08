@@ -1,6 +1,6 @@
 {
- "brief": "Design a flange \u00d8110 mm, 8 mm thick, 8 x M6 holes on a \u00d895 mm circle, stainless steel, CNC",
- "brief_file": "tests/fixtures/briefs/bughunt-6des-k6.txt",
+ "brief": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless steel, CNC",
+ "brief_file": "",
  "read_answer": {
   "language": "en",
   "items": [
@@ -16,7 +16,7 @@
    {
     "id": "d1",
     "kind": "dimension",
-    "quote": "\u00d8110 mm",
+    "quote": "Ø110 mm",
     "value": 110,
     "unit": "mm",
     "target": "flange outer diameter",
@@ -52,7 +52,7 @@
    {
     "id": "f1",
     "kind": "feature",
-    "quote": "8 x M6 holes on a \u00d895 mm circle",
+    "quote": "8 x M6 holes on a Ø95 mm circle",
     "value": "bolt hole circle pattern",
     "unit": null,
     "target": "flange",
@@ -61,7 +61,7 @@
    {
     "id": "d3",
     "kind": "dimension",
-    "quote": "\u00d895 mm",
+    "quote": "Ø95 mm",
     "value": 95,
     "unit": "mm",
     "target": "bolt circle diameter",
@@ -91,7 +91,9 @@
  "read_calls_replayed": 1,
  "recipes": [
   {
-   "approach": "Flange disc: a \u00d8110 circle sketched on XY and extruded 8 mm, then 8 clearance holes of \u00d86.6 (the contract's M6 value) on a \u00d895 mm bolt circle, centred on the disc.",
+   "approach": "A flat circular disc, Ø110 x 8 mm, made by sketching a circle and extruding it. Eight Ø6.6 mm ISO 273 clearance holes for M6 bolts are then drilled on a Ø95 mm pitch circle.",
+   "material": "not stated in the contract",
+   "process": "not stated in the contract",
    "steps": [
     {
      "id": "s1",
@@ -101,7 +103,75 @@
       "d1"
      ],
      "p": {
-      "plane": "XY",
+      "shape": "circle",
+      "d": 110
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "satisfies": [
+      "d2"
+     ],
+     "p": {
+      "depth": 8
+     }
+    },
+    {
+     "id": "s3",
+     "type": "pattern",
+     "satisfies": [
+      "c1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "kind": "circle",
+      "count": 8,
+      "d": 6.6,
+      "pcd": 95,
+      "at": [
+       0,
+       0
+      ],
+      "start_deg": 0,
+      "axis": "z",
+      "thru": true
+     }
+    }
+   ],
+   "assumed": [
+    {
+     "field": "hole_diameter_mm",
+     "value": 6.6,
+     "why": "The brief names a bolt (M6), not a hole diameter. A bolt passes through an ISO 273 medium clearance hole, Ø6.6 mm. This is not the bolt's own Ø6 and not a tap drill.",
+     "label": "assumed",
+     "source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M6])"
+    },
+    {
+     "id": "start_deg",
+     "field": "start_deg",
+     "value": 0,
+     "why": "The contract gives no angular position for the first hole, so the pattern starts at 0 degrees. The 8 holes are evenly spaced on the pitch circle.",
+     "label": "assumed",
+     "source": "default for an evenly spaced bolt circle"
+    }
+   ],
+   "notes": "The contract states no material or process, so those items are left empty and will be not_checked. No capability was missing."
+  },
+  {
+   "approach": "Ø110 x 8 mm disc extruded from a circle sketch, then eight Ø6.6 clearance holes drilled one by one at explicit coordinates on a Ø95 bolt circle (radius 47.5), first hole at 0 degrees, 45 degrees apart.",
+   "material": "stainless steel",
+   "process": "CNC",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "s1",
+      "d1"
+     ],
+     "p": {
       "shape": "circle",
       "d": 110,
       "at": [
@@ -112,23 +182,55 @@
     },
     {
      "id": "s2",
-     "type": "extrude",
+     "type": "push",
      "satisfies": [
-      "s1",
       "d2"
      ],
      "p": {
-      "sketch": "s1",
-      "depth": 8,
-      "op": "add"
+      "depth": 8
      }
     },
     {
-     "id": "s3",
+     "id": "h1",
      "type": "hole",
      "satisfies": [
       "c1",
-      "b1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "d": 6.6,
+      "at": [
+       47.5,
+       0
+      ],
+      "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "h2",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "d": 6.6,
+      "at": [
+       33.58757,
+       33.58757
+      ],
+      "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "h3",
+     "type": "hole",
+     "satisfies": [
+      "c1",
       "f1",
       "d3"
      ],
@@ -136,1176 +238,114 @@
       "d": 6.6,
       "at": [
        0,
+       47.5
+      ],
+      "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "h4",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "d": 6.6,
+      "at": [
+       -33.58757,
+       33.58757
+      ],
+      "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "h5",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "d": 6.6,
+      "at": [
+       -47.5,
        0
       ],
-      "count": 8,
-      "radius": 47.5,
-      "through": true
+      "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "h6",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "d": 6.6,
+      "at": [
+       -33.58757,
+       -33.58757
+      ],
+      "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "h7",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "d": 6.6,
+      "at": [
+       0,
+       -47.5
+      ],
+      "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "h8",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f1",
+      "d3"
+     ],
+     "p": {
+      "d": 6.6,
+      "at": [
+       33.58757,
+       -33.58757
+      ],
+      "axis": "z",
+      "thru": true
      }
     }
    ],
    "assumed": [],
-   "notes": "No new assumptions. The hole diameter 6.6 mm is the contract's value_mm for M6, and the bolt circle radius 47.5 is half of the stated \u00d895. The brief does not ask for a centre bore, so none is added."
-  },
-  {
-   "approach": "Flange: a \u00d8110 circle sketched on XY and extruded 8 mm, then 8 through holes of \u00d86.6 (M6 clearance) on a \u00d895 bolt circle (radius 47.5) centred on the axis. The earlier centre hole is dropped because the contract does not ask for it.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "s1",
-      "d1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 110,
-      "at": [
-       0,
-       0
-      ]
-     }
-    },
-    {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "s1",
-      "d2"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 8,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s3",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "d": 6.6,
-      "count": 8,
-      "radius": 47.5,
-      "at": [
-       0,
-       0
-      ],
-      "through": true
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "bolt_hole_diameter_mm",
-     "value": 6.6,
-     "why": "the brief names M6, not a hole diameter; a bolt passes through an ISO 273 medium clearance hole",
-     "label": "assumed",
-     "source": "ISO 273:1979 medium clearance hole for M6"
-    }
-   ],
-   "notes": "The first recipe produced only a single centre hole (count 0 on the bolt circle). This one patterns 8 holes on the \u00d895 circle, evenly spaced. The contract states no material or process, so the recipe states none."
-  },
-  {
-   "approach": "\u00d8110 disc extruded 8 mm, then eight \u00d86.6 through-holes cut one at a time at explicit positions on a \u00d895 circle. The previous round's single hole landed at the centre, so this recipe avoids the hole pattern and places each hole by hand.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "s1",
-      "d1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 110,
-      "at": [
-       0,
-       0
-      ]
-     }
-    },
-    {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "s1",
-      "d1",
-      "d2"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 8,
-      "op": "add"
-     }
-    },
-    {
-     "id": "h1s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       47.5,
-       0
-      ]
-     }
-    },
-    {
-     "id": "h1",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h1s",
-      "depth": 10,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "h2s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       33.588,
-       33.588
-      ]
-     }
-    },
-    {
-     "id": "h2",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h2s",
-      "depth": 10,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "h3s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       0,
-       47.5
-      ]
-     }
-    },
-    {
-     "id": "h3",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h3s",
-      "depth": 10,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "h4s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       -33.588,
-       33.588
-      ]
-     }
-    },
-    {
-     "id": "h4",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h4s",
-      "depth": 10,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "h5s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       -47.5,
-       0
-      ]
-     }
-    },
-    {
-     "id": "h5",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h5s",
-      "depth": 10,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "h6s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       -33.588,
-       -33.588
-      ]
-     }
-    },
-    {
-     "id": "h6",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h6s",
-      "depth": 10,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "h7s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       0,
-       -47.5
-      ]
-     }
-    },
-    {
-     "id": "h7",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h7s",
-      "depth": 10,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "h8s",
-     "type": "sketch",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 6.6,
-      "at": [
-       33.588,
-       -33.588
-      ]
-     }
-    },
-    {
-     "id": "h8",
-     "type": "extrude",
-     "satisfies": [
-      "c1",
-      "b1",
-      "f1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "h8s",
-      "depth": 10,
-      "op": "cut"
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "bolt_hole_diameter_mm",
-     "value": 6.6,
-     "why": "the brief names M6, not a hole diameter; a bolt passes through an ISO 273 medium clearance hole",
-     "label": "assumed",
-     "source": "ISO 273:1979 medium clearance hole for M6"
-    },
-    {
-     "field": "bolt_circle_start_angle_deg",
-     "value": 0,
-     "why": "the brief gives no angular orientation for the 8 equally spaced holes, so the first hole sits on +X",
-     "label": "assumed",
-     "source": "convention"
-    }
-   ],
-   "notes": "The measured volume of the previous round matches a single \u00d86.6 hole at the centre. The central hole is not in the contract and is not in this recipe. Eight holes at 45\u00b0 spacing on a \u00d895 circle (radius 47.5) replace it."
-  },
-  {
-   "approach": "A \u00d8110 circle is extruded 8 mm to make the flange disc. Eight \u00d86.6 through holes are then placed one per step at explicit coordinates on a \u00d895 bolt circle, 45\u00b0 apart.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "s1",
-      "d1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 110,
-      "at": [
-       0,
-       0
-      ]
-     }
-    },
-    {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "s1",
-      "d1",
-      "d2"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 8,
-      "op": "add"
-     }
-    },
-    {
-     "id": "h1",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       47.5,
-       0
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "h2",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       33.588,
-       33.588
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "h3",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       0,
-       47.5
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "h4",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       -33.588,
-       33.588
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "h5",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       -47.5,
-       0
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "h6",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       -33.588,
-       -33.588
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "h7",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       0,
-       -47.5
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "h8",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "f1"
-     ],
-     "p": {
-      "d": 6.6,
-      "at": [
-       33.588,
-       -33.588
-      ],
-      "through": true
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "bolt_hole_diameter_mm",
-     "value": 6.6,
-     "why": "the brief names M6, not a hole diameter; an M6 bolt passes through an ISO 273 medium clearance hole of \u00d86.6",
-     "label": "assumed",
-     "source": "ISO 273:1979 medium clearance hole (METRIC[M6])"
-    }
-   ],
-   "notes": "The previous recipe measured 0 holes, so this one drops the circular hole pattern and uses 8 separate hole steps. Holes are evenly spaced on the \u00d895 circle (radius 47.5), one on the +X axis. The brief states no material or process, so none is set."
+   "notes": "Material (stainless steel) and process (CNC) are stated in the recipe's material and process fields; no grade was chosen. The hole diameter 6.6 is the contract's ISO 273 clearance value for M6."
   }
  ],
  "expect": {
-  "state": "not_finished",
-  "label": "Not validated",
-  "rounds": 4,
+  "state": "done",
+  "label": "Validated",
+  "rounds": 1,
   "built": 1,
-  "job_status": "not_finished",
-  "measured": {
-   "ok": true,
-   "commit": "dev",
-   "volume": 73836.97780102707,
-   "area": 22550.854722292122,
-   "bounds": [
-    [
-     -55,
-     -55,
-     0
-    ],
-    [
-     55.00000000000001,
-     55,
-     8
-    ]
-   ],
-   "mass_g": null,
-   "sections": {},
-   "holes": [
-    {
-     "d": 6.6,
-     "at": [
-      47.5,
-      0
-     ],
-     "thru": true,
-     "depth": 10
-    },
-    {
-     "d": 6.6,
-     "at": [
-      33.588,
-      33.588
-     ],
-     "thru": true,
-     "depth": 10
-    },
-    {
-     "d": 6.6,
-     "at": [
-      0,
-      47.5
-     ],
-     "thru": true,
-     "depth": 10
-    },
-    {
-     "d": 6.6,
-     "at": [
-      -33.588,
-      33.588
-     ],
-     "thru": true,
-     "depth": 10
-    },
-    {
-     "d": 6.6,
-     "at": [
-      -47.5,
-      0
-     ],
-     "thru": true,
-     "depth": 10
-    },
-    {
-     "d": 6.6,
-     "at": [
-      -33.588,
-      -33.588
-     ],
-     "thru": true,
-     "depth": 10
-    },
-    {
-     "d": 6.6,
-     "at": [
-      0,
-      -47.5
-     ],
-     "thru": true,
-     "depth": 10
-    },
-    {
-     "d": 6.6,
-     "at": [
-      33.588,
-      -33.588
-     ],
-     "thru": true,
-     "depth": 10
-    }
-   ],
-   "faces": {
-    "cylinders": [
-     {
-      "axis": "z",
-      "center": [
-       0,
-       0,
-       4
-      ],
-      "diameter": 110,
-      "radius": 55,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 110,
-      "diameter_from_area": 8,
-      "length": 110,
-      "kind": "convex",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 2764.602
-     },
-     {
-      "axis": "z",
-      "center": [
-       33.588,
-       -33.588,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     },
-     {
-      "axis": "z",
-      "center": [
-       0,
-       -47.5,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     },
-     {
-      "axis": "z",
-      "center": [
-       47.5,
-       0,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     },
-     {
-      "axis": "z",
-      "center": [
-       -33.588,
-       -33.588,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     },
-     {
-      "axis": "z",
-      "center": [
-       -47.5,
-       0,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     },
-     {
-      "axis": "z",
-      "center": [
-       33.588,
-       33.588,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     },
-     {
-      "axis": "z",
-      "center": [
-       0,
-       47.5,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     },
-     {
-      "axis": "z",
-      "center": [
-       -33.588,
-       33.588,
-       4
-      ],
-      "diameter": 6.6,
-      "radius": 3.3,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 6.6,
-      "diameter_from_area": 6.6,
-      "length": 8,
-      "kind": "hole",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 165.876
-     }
-    ],
-    "planes": [
-     {
-      "center": [
-       0,
-       0,
-       8
-      ],
-      "normal": [
-       0,
-       0,
-       1
-      ],
-      "area": 9229.622
-     },
-     {
-      "center": [
-       0,
-       0,
-       0
-      ],
-      "normal": [
-       0,
-       0,
-       -1
-      ],
-      "area": 9229.622
-     }
-    ],
-    "angles": [
-     {
-      "a": 0,
-      "b": 1,
-      "angle_deg": 180,
-      "area_a": 9229.622,
-      "area_b": 9229.622
-     }
-    ],
-    "hole_counts": [
-     {
-      "diameter": 6.6,
-      "count": 8
-     }
-    ],
-    "bolt_circles": [
-     {
-      "count": 8,
-      "diameter": 6.6,
-      "pcd": 95.001,
-      "center": [
-       0,
-       0
-      ],
-      "spacing_deg": 45,
-      "even": true,
-      "gaps": [
-       45,
-       45,
-       45,
-       45,
-       45,
-       45,
-       45,
-       45
-      ],
-      "method": "centroid of the equal holes, then their radii and angles"
-     }
-    ],
-    "removed": [
-     {
-      "bbox": [
-       [
-        -55,
-        -55,
-        0
-       ],
-       [
-        55.767,
-        55.767,
-        8.521
-       ]
-      ],
-      "size": [
-       110.767,
-       110.767,
-       8.521
-      ],
-      "volume": 18179.758,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -55,
-        -55,
-        0
-       ],
-       [
-        -8.137,
-        -8.137,
-        8.521
-       ]
-      ],
-      "size": [
-       46.863,
-       46.863,
-       8.521
-      ],
-      "volume": 5550.153,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        30.206,
-        30.206,
-        0
-       ],
-       [
-        37.306,
-        37.306,
-        8.521
-       ]
-      ],
-      "size": [
-       7.1,
-       7.1,
-       8.521
-      ],
-      "volume": 326.48,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -50.74,
-        -3.877,
-        0
-       ],
-       [
-        -43.639,
-        3.224,
-        8.521
-       ]
-      ],
-      "size": [
-       7.1,
-       7.1,
-       8.521
-      ],
-      "volume": 292.113,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -3.877,
-        -50.74,
-        0
-       ],
-       [
-        3.224,
-        -43.639,
-        8.521
-       ]
-      ],
-      "size": [
-       7.1,
-       7.1,
-       8.521
-      ],
-      "volume": 292.113,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -36.539,
-        -36.539,
-        0
-       ],
-       [
-        -30.858,
-        -30.858,
-        8.521
-       ]
-      ],
-      "size": [
-       5.68,
-       5.68,
-       8.521
-      ],
-      "volume": 274.93,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -36.539,
-        30.206,
-        0
-       ],
-       [
-        -30.858,
-        37.306,
-        8.521
-       ]
-      ],
-      "size": [
-       5.68,
-       7.1,
-       8.521
-      ],
-      "volume": 274.93,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -3.877,
-        44.407,
-        0
-       ],
-       [
-        3.224,
-        50.087,
-        8.521
-       ]
-      ],
-      "size": [
-       7.1,
-       5.68,
-       8.521
-      ],
-      "volume": 274.93,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        30.206,
-        -36.539,
-        0
-       ],
-       [
-        37.306,
-        -30.858,
-        8.521
-       ]
-      ],
-      "size": [
-       7.1,
-       5.68,
-       8.521
-      ],
-      "volume": 274.93,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        44.407,
-        -3.877,
-        0
-       ],
-       [
-        50.087,
-        3.224,
-        8.521
-       ]
-      ],
-      "size": [
-       5.68,
-       7.1,
-       8.521
-      ],
-      "volume": 274.93,
-      "open": true,
-      "enclosed": false,
-      "step": 1.42,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     }
-    ],
-    "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
-   },
-   "probes": [],
-   "dfm": null,
-   "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
-   "png": {
-    "iso": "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",
-    "top": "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",
-    "front": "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gBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAgBj1AgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAYtQLAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAUnoGpHYyF4lYEKsAAAAASUVORK5CYII=",
-    "right": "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AACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAEKNWAABAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQBAjFoBAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgDAnD4ArHbk+CRLMRIAAAAASUVORK5CYII="
-   },
-   "ms": 324,
-   "state": "ok"
-  },
+  "job_status": "done",
+  "measured": {},
   "items": [
    {
     "id": "s1",
@@ -1316,16 +356,19 @@
     "unit": null,
     "label": "given",
     "target": "part",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "the check failed to run (TypeError: unsupported format string passed to NoneType.__format__)",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "diameter": 110,
+     "from": "largest bbox side"
+    },
+    "reason": null,
+    "check": "shape flange",
+    "how": "a cylindrical face as wide as the part's own box"
    },
    {
     "id": "d1",
     "kind": "dimension",
-    "quote": "\u00d8110 mm",
+    "quote": "Ø110 mm",
     "value": 110,
     "value_mm": 110.0,
     "unit": "mm",
@@ -1367,12 +410,12 @@
     "unit": null,
     "label": "given",
     "target": "holes",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "count": 0,
+     "count": 8,
      "diameter": 6.6
     },
-    "reason": "the brief states 8 hole(s) of \u00d86.6; the kernel found 0",
+    "reason": null,
     "check": "count",
     "how": "holes of that bolt clearance"
    },
@@ -1385,71 +428,52 @@
     "unit": null,
     "label": "assumed",
     "target": "bolt holes",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "nearest": [
-      {
-       "from": "bbox z",
-       "value": 8.0
-      },
-      {
-       "from": "bbox y",
-       "value": 110.0
-      },
-      {
-       "from": "bbox x",
-       "value": 110.0
-      }
-     ]
+     "value": 6.6,
+     "from": "cylinder Ø6.6 (hole)"
     },
-    "reason": "no measured size is 6.6 mm (tolerance 0.3 mm)",
+    "reason": null,
     "check": "dimension",
-    "how": "closest measured size"
+    "how": "cylinder Ø6.6 (hole)"
    },
    {
     "id": "f1",
     "kind": "feature",
-    "quote": "8 x M6 holes on a \u00d895 mm circle",
+    "quote": "8 x M6 holes on a Ø95 mm circle",
     "value": "bolt hole circle pattern",
     "value_mm": null,
     "unit": null,
     "label": "given",
     "target": "flange",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "the feature states no size the kernel can measure",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "count": 8,
+     "diameters": [
+      6.6
+     ]
+    },
+    "reason": null,
+    "check": "feature holes",
+    "how": "holes measured on the built part"
    },
    {
     "id": "d3",
     "kind": "dimension",
-    "quote": "\u00d895 mm",
+    "quote": "Ø95 mm",
     "value": 95,
     "value_mm": 95.0,
     "unit": "mm",
     "label": "given",
     "target": "bolt circle diameter",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "nearest": [
-      {
-       "from": "bbox z",
-       "value": 8.0
-      },
-      {
-       "from": "bbox y",
-       "value": 110.0
-      },
-      {
-       "from": "bbox x",
-       "value": 110.0
-      }
-     ]
+     "value": 95.0,
+     "from": "bolt circle PCD 95 (8 holes)"
     },
-    "reason": "no measured size is 95 mm (tolerance 0.3 mm)",
+    "reason": null,
     "check": "dimension",
-    "how": "closest measured size"
+    "how": "bolt circle PCD 95 (8 holes)"
    },
    {
     "id": "m1",
@@ -1460,11 +484,13 @@
     "unit": null,
     "label": "given",
     "target": "part",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "the recipe states no material, so there is nothing to compare with the brief",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "recipe": "stainless"
+    },
+    "reason": null,
+    "check": "material",
+    "how": "the recipe's material"
    },
    {
     "id": "p1",
@@ -1475,16 +501,18 @@
     "unit": null,
     "label": "given",
     "target": "part",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "the recipe states no process",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "recipe": "cnc"
+    },
+    "reason": null,
+    "check": "process",
+    "how": "the recipe's process"
    },
    {
     "id": "language-code",
     "kind": "language",
-    "quote": "Design a flange \u00d8110 mm, 8 mm thick, 8 x M6 holes on a \u00d895 mm circle, stainless ",
+    "quote": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
     "value": "en",
     "value_mm": null,
     "unit": null,
@@ -1499,16 +527,13 @@
     "how": "the solver's reply language"
    }
   ],
-  "not_checked": [
-   "s1",
-   "f1",
-   "m1",
-   "p1"
-  ],
-  "answer": "Built and judged: 3 of 10 contract items pass after 4 round(s).\nNot passing:\n- s1 (shape): not_checked - the check failed to run (TypeError: unsupported format string passed to NoneType.__format__)\n- c1 (count): fail - the brief states 8 hole(s) of \u00d86.6; the kernel found 0\n- b1 (dimension): fail - no measured size is 6.6 mm (tolerance 0.3 mm)\n- f1 (feature): not_checked - the feature states no size the kernel can measure\n- d3 (dimension): fail - no measured size is 95 mm (tolerance 0.3 mm)\n- m1 (material): not_checked - the recipe states no material, so there is nothing to compare with the brief\n- p1 (process): not_checked - the recipe states no process"
+  "path": "design_gate",
+  "code_reason": null
  },
- "recorded_at": "2026-12-07T06:11:12Z",
- "seconds": 40.0,
+ "recorded_at": "2026-12-08T02:01:52Z",
+ "seconds": 0.7,
  "previews": 1,
- "rounds_budget": 4
+ "rounds_budget": 4,
+ "recorded_from": "live-k6d.json",
+ "recorded_mode": "replay of a live run"
 }

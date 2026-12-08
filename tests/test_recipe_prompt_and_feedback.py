@@ -1,0 +1,162 @@
+"""Part 2 of 7 Dec 2026: the prompt is the worker's schema, and a red round is told what went wrong.
+
+The order, in its own words: the recipe prompt carries the exact schema from `/capabilities` (not prose), plus three
+recipes that have been proven on the worker; the per-round feedback carries the failed contract items with expected
+against measured, what each step really built, the kernel's error as it was written, and the four views; and a recipe
+identical to an earlier round is refused before a build is spent, but still counts as a round.
+"""
+from __future__ import annotations
+
+import json
+
+import design_pipeline
+import recipe_from_claude as rfc
+
+ANSWER = {"items": [
+    {"id": "d1", "kind": "dimension", "quote": "80 mm", "value": 80, "unit": "mm", "target": "plate width"},
+    {"id": "d2", "kind": "dimension", "quote": "50 mm", "value": 50, "unit": "mm", "target": "plate height"},
+], "ignored": []}
+
+
+BRIEF = "plate 80 mm x 50 mm"
+
+
+def locked(*a, **k):
+    """The read's answer, in the shape `read_contract` expects: the model's JSON, checked by code."""
+    return json.dumps(ANSWER)
+
+
+def test_the_prompt_carries_the_worker_schema_verbatim():
+    schema = {"sketch": {"takes": {"plane": "XY | XZ | YZ", "origin": "the plane's own place"},
+                         "aliases": {"pts": "points"}},
+              "hole": {"takes": {"d": "diameter, mm", "axis": "x | y | z"}}}
+    prompt = rfc.system_prompt(schema)
+    assert "FEATURE SCHEMA" in prompt
+    assert '"axis" = x | y | z' in prompt
+    assert '"origin" = the plane\'s own place' in prompt
+    # the schema is what is shown: a step the schema does not list is not described as if it existed
+    assert "pattern:" not in prompt
+
+
+def test_the_prompt_carries_three_recipes_proven_on_the_worker():
+    prompt = rfc.system_prompt()
+    proven = rfc.examples()
+    assert len(proven) == 3, [e.get("name") for e in proven]
+    for row in proven:
+        assert row.get("brief") and row.get("steps")
+        # the steps the prompt shows are the steps the worker test builds
+        assert '"steps"' in prompt
+    assert "L bracket" in prompt or "legs 60 and 40" in prompt
+
+
+def test_every_example_uses_only_parameters_the_schema_lists():
+    schema = rfc.schema_snapshot()
+    assert schema, "cad_worker/schema.json could not be read"
+    for row in rfc.examples():
+        for step in row["steps"]:
+            kind = str(step.get("type") or "")
+            takes = (schema.get(kind) or {}).get("takes") or {}
+            aliases = (schema.get(kind) or {}).get("aliases") or {}
+            assert takes, f"{row.get('name')}: step type {kind!r} is not in the schema"
+            for key in (step.get("p") or {}):
+                assert key in takes or key in aliases, (
+                    f"{row.get('name')}: {kind} has no {key!r}; schema says {sorted(takes)}")
+
+
+def test_the_capability_list_is_the_schema_and_includes_pattern():
+    caps = rfc.capabilities_from(rfc.schema_snapshot())
+    assert "pattern" in caps and "hole" in caps
+    # the old hand-written list had no `pattern`, so a recipe the worker builds was rejected before a build
+    assert set(caps) == set(rfc.schema_snapshot())
+
+
+def test_the_feedback_gives_expected_measured_built_and_the_kernel_error():
+    result = {"failed": [{"id": "h1", "kind": "feature", "quote": "two Ø9 holes", "value": 9, "value_mm": 9,
+                          "unit": "mm", "target": "hole", "observed": {"holes": 0},
+                          "reason": "0 holes of Ø9 measured"}],
+              "unchecked": [], "items": []}
+    measured = {"state": "ok", "volume": 12000.0, "built_summary": "3 pattern: pattern circle: 8 × Ø6.6 on PCD 95",
+                "hole_counts": [], "bolt_circles": []}
+    text = design_pipeline.feedback_block(1, result, measured)
+    assert "0 holes of Ø9 measured" in text and '"value_mm": 9' in text
+    assert "What the worker built" in text and "8 × Ø6.6" in text
+    assert '"volume": 12000.0' in text
+
+
+def test_the_feedback_passes_the_kernels_own_error_through():
+    result = {"failed": [], "unchecked": [],
+              "items": [{"kind": "build", "quote": "step 3 (hole): hole has no 'count'", "reason": "the kernel refused"}]}
+    text = design_pipeline.feedback_block(1, result, {"state": "failed", "error": "step 3 (hole): hole has no 'count'"})
+    assert "hole has no 'count'" in text
+    assert "the kernel refused" in text
+
+
+def _recipe(at):
+    return {"approach": "a plate", "assumed": [], "steps": [
+        {"id": "s1", "type": "sketch", "satisfies": ["d1", "d2"],
+         "p": {"shape": "rect", "w": 80, "h": 50}},
+        {"id": "s2", "type": "push", "satisfies": ["d1"], "p": {"depth": 3}},
+        {"id": "s3", "type": "hole", "satisfies": ["d1"], "p": {"d": 9, "at": [at, 25], "thru": True}},
+    ]}
+
+
+def test_an_identical_recipe_is_refused_before_a_build_and_still_counts_as_a_round():
+    built = []
+
+    class Build:
+        def __call__(self, steps, sections=None, render=None):
+            built.append(steps)
+            # a part that is not the brief's plate, so every round stays red and the loop has to keep going
+            return {"state": "ok", "volume": 7200.0, "bounds": [[0, 0, 0], [60, 40, 3]],
+                    "faces": {"planes": [], "cylinders": [], "hole_counts": [], "bolt_circles": []},
+                    "png": {}}
+
+    seen = []
+
+    def ask(payload):
+        seen.append(payload)
+        return _recipe(20)              # the same recipe every round
+
+    out = design_pipeline.run(BRIEF, ask_read=locked,
+                              ask_recipe=ask, build=Build(), rounds=3)
+    assert out["state"] == "not_finished"
+    assert len(built) == 1, built       # rounds 2 and 3 spent no build
+    same = [e for e in out["feed"] if "same recipe" in str(e.get("why") or "")]
+    assert same and "round 2 is the same recipe as round 1" in same[0]["why"]
+    assert "as round 1" in (seen[2].get("feedback") or "")   # told to round 3, after the repeat was refused
+
+
+def test_a_recipe_the_kernel_refuses_is_told_to_the_next_round_as_it_happened():
+    class Build:
+        def __init__(self):
+            self.calls = 0
+
+        def __call__(self, steps, sections=None, render=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise ValueError("step 3 (hole): hole has no 'count'")
+            return {"state": "ok", "volume": 12000.0, "bounds": [[0, 0, 0], [80, 50, 3]],
+                    "faces": {"planes": [], "cylinders": [], "hole_counts": [], "bolt_circles": []}, "png": {}}
+
+    seen = []
+
+    def ask(payload):
+        seen.append(payload)
+        return _recipe(10 + (payload.get("round") or 0))
+
+    design_pipeline.run(BRIEF, ask_read=locked, ask_recipe=ask, build=Build(), rounds=2)
+    assert "hole has no 'count'" in (seen[1].get("feedback") or "")
+
+
+def test_the_prompt_writer_is_handed_the_worker_schema(monkeypatch):
+    asked = {}
+
+    def ask(payload):
+        asked["schema"] = payload.get("schema")
+        return _recipe(15)
+
+    monkeypatch.setattr(design_pipeline, "capabilities_schema", lambda: {"hole": {"takes": {"d": "diameter"}}})
+    design_pipeline.run(BRIEF, ask_read=locked, ask_recipe=ask,
+                        build=lambda *a, **k: {"state": "ok", "png": {}}, rounds=1)
+    assert asked["schema"] == {"hole": {"takes": {"d": "diameter"}}}
+    assert json.dumps(asked["schema"])

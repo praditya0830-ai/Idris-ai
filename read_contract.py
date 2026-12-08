@@ -648,6 +648,9 @@ def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 3, model:
     ask = safe_ask(provider, ask)
     user = "BRIEF (exact text; quote from it, do not rewrite it):\n<<<\n" + brief_text + "\n>>>"
     last = None
+    # every answer that was not even a JSON object leaves no contract behind; the failure below still has to
+    # report one field, so it starts as None rather than raising UnboundLocalError on the last iteration.
+    contract = None
     for call in range(1, max(1, int(max_calls)) + 1):
         try:
             answer = ask(SYSTEM, user if call == 1 else user + "\n\n" + str(last))
@@ -679,6 +682,7 @@ def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 3, model:
             return {"state": "locked", "contract": contract, "calls": call, "error": None,
                     "unread_shapes": unread}
         last = _complaint(contract.get("errors") or {}, contract.get("unread_shapes"))
-    return {"state": "failed", "contract": contract, "calls": max(1, int(max_calls)),
+    return {"state": "failed", "contract": contract,
+            "calls": max(1, int(max_calls)),
             "error": f"the read did not produce a contract after {max_calls} calls",
-            "detail": contract.get("errors")}
+            "detail": (contract or {}).get("errors")}

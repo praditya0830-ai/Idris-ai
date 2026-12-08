@@ -60,6 +60,9 @@ def test_an_item_no_step_satisfies_rejects_the_recipe(contract):
     recipe = a_recipe(contract)
     for step in recipe["steps"]:
         step["satisfies"] = [i for i in step["satisfies"] if i != "d2"]
+    # d2 is M8, which the contract resolves to Ø9; the hole step must not carry that number either, or the size
+    # would be answered by the parameter (which is what `by_param` accepts) and nothing would be missing.
+    recipe["steps"][2]["p"]["d"] = 8.5
     got = rfc.validate(recipe, contract)
     assert got["state"] == "rejected"
     assert got["unsatisfied"] == ["d2"]

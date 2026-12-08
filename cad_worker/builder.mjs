@@ -278,7 +278,10 @@ function planeShift(plane, origin) {
   }
   const v = pt3(origin);
   if (!v) throw new Error("the sketch's origin must be a number (plane offset) or [x, y, z]");
-  if (plane === "XZ") return { offset: v[1], shift: [v[0], v[2]] };
+  // A 3D origin is the point the plane passes through, and replicad's XZ plane faces -Y (its normal is -Y), so a
+  // sketch at y = 40 is an offset of -40 along that plane's own normal. Getting this backwards put a whole L
+  // bracket at y = -80..-40 with its holes in the air.
+  if (plane === "XZ") return { offset: -v[1], shift: [v[0], v[2]] };
   if (plane === "YZ") return { offset: v[0], shift: [v[1], v[2]] };
   return { offset: v[2], shift: [v[0], v[1]] };
 }
