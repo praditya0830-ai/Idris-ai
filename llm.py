@@ -199,13 +199,24 @@ DESIGN_MODEL_ENV = "IDRIS_DESIGN_MODEL"
 DEFAULT_DESIGN_MODEL = "claude-sonnet-5-5"
 
 
-def design_model(provider: str = "claude") -> str:
-    """The model for a design call: IDRIS_DESIGN_MODEL, else claude-sonnet-5-5 for Claude (other providers unchanged)."""
+DESIGN_MODEL_HARD_ENV = "IDRIS_DESIGN_MODEL_HARD"
+DEFAULT_DESIGN_MODEL_HARD = "claude-opus-5-5"
+
+
+def design_model(provider: str = "claude", hard: bool = False) -> str:
+    """The model for a design call (K6): IDRIS_DESIGN_MODEL, else claude-sonnet-5-5 for Claude.
+
+    `hard=True` is the escalation: IDRIS_DESIGN_MODEL_HARD, else claude-opus-5-5, and it is only used after the judge
+    has rejected the same part twice (`design_pipeline`). Haiku is not a design model at all - nothing in the design
+    path may call it, which `tests/test_hard_model_after_two_rejections.py` holds. Every other provider is unchanged.
+    """
     if provider != "claude":
         return model_for(provider)
-    raw = (os.environ.get(DESIGN_MODEL_ENV) or "").strip()
+    raw = (os.environ.get(DESIGN_MODEL_HARD_ENV if hard else DESIGN_MODEL_ENV) or "").strip()
     ok = [m.strip() for m in raw.replace("\n", ",").split(",") if re.fullmatch(r"[A-Za-z0-9._/-]+", m.strip())]
-    return ok[0] if ok else DEFAULT_DESIGN_MODEL
+    if ok:
+        return ok[0]
+    return DEFAULT_DESIGN_MODEL_HARD if hard else DEFAULT_DESIGN_MODEL
 
 
 def model_for(provider: str) -> str:

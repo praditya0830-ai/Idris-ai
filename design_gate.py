@@ -121,12 +121,15 @@ def _variant(out: dict, brief: str) -> dict:
     result = out.get("result") or {}
     recipe = out.get("recipe") or {}
     measured = out.get("measured") or {}
+    # A measurement the worker refused is not a build: the seven-brief run of 7 Dec 2026 showed `built: 1` next to
+    # `{"state": "failed", "http": 400}`, which reads as a part that exists when nothing does.
+    built = bool(measured) and measured.get("state") != "failed"
     steps = recipe.get("steps") or []
     return {
         "name": str(recipe.get("approach") or "the judged design")[:120],
         "idea": "read by Claude, built by the worker, judged item by item",
-        "built": bool(measured),
-        "ok": bool(measured),
+        "built": built,
+        "ok": built,
         "rung": "contract pipeline",
         "steps": steps,
         "cad": {"title": str(recipe.get("approach") or "design")[:80], "material": recipe.get("material"),
@@ -137,7 +140,7 @@ def _variant(out: dict, brief: str) -> dict:
                     "reason": None if (measured.get("png") or {}).get("iso") else "the worker supplied no view"},
         "checks": result.get("items") or [],
         "status_why": {}, "recipe_validated": bool(steps) and not out.get("code_path"),
-        "geometry_built": bool(measured), "geometry_measured": bool(measured.get("volume") is not None),
+        "geometry_built": built, "geometry_measured": built and measured.get("volume") is not None,
         "dfm_status": "not_checked", "fea_status": "not_checked",
         "label": "judged by the contract" if result.get("done") else "not finished",
     }

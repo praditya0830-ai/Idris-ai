@@ -1,0 +1,2454 @@
+{
+ "brief": "Create an editable 3-axis CNC mechanical enclosure, 80 x 50 x 30 mm, with R5 outer corners, a \u00d815 mm through hole centered 20 mm from the short edge and 25 mm from the other datum, an internal pocket, and four corner fastener holes. Use AlMgSi 1 F31. Report which dimensions were modeled and whether DFM or FEA ran.",
+ "brief_file": "tests/fixtures/briefs/bughunt-6des-enclosure.txt",
+ "read_answer": {
+  "language": "en",
+  "items": [
+   {
+    "id": "d1",
+    "kind": "dimension",
+    "quote": "80",
+    "value": 80,
+    "unit": "mm",
+    "target": "enclosure length",
+    "note": "first of 80 x 50 x 30 mm; unit mm from the brief"
+   },
+   {
+    "id": "d2",
+    "kind": "dimension",
+    "quote": "50",
+    "value": 50,
+    "unit": "mm",
+    "target": "enclosure width",
+    "note": "second of 80 x 50 x 30 mm"
+   },
+   {
+    "id": "d3",
+    "kind": "dimension",
+    "quote": "30 mm",
+    "value": 30,
+    "unit": "mm",
+    "target": "enclosure height",
+    "note": "third of 80 x 50 x 30 mm"
+   },
+   {
+    "id": "d4",
+    "kind": "dimension",
+    "quote": "R5",
+    "value": "R5",
+    "unit": null,
+    "target": "outer corners",
+    "note": "fillet radius"
+   },
+   {
+    "id": "d5",
+    "kind": "dimension",
+    "quote": "\u00d815 mm",
+    "value": 15,
+    "unit": "mm",
+    "target": "through hole diameter",
+    "note": ""
+   },
+   {
+    "id": "p1",
+    "kind": "position",
+    "quote": "20 mm from the short edge",
+    "value": 20,
+    "unit": "mm",
+    "target": "through hole center, from the short edge datum",
+    "note": ""
+   },
+   {
+    "id": "p2",
+    "kind": "position",
+    "quote": "25 mm from the other datum",
+    "value": 25,
+    "unit": "mm",
+    "target": "through hole center, from the other datum",
+    "note": ""
+   },
+   {
+    "id": "c1",
+    "kind": "count",
+    "quote": "four corner fastener holes",
+    "value": 4,
+    "unit": null,
+    "target": "corner fastener holes",
+    "note": "the brief writes the count in words"
+   },
+   {
+    "id": "s1",
+    "kind": "shape",
+    "quote": "mechanical enclosure",
+    "value": "enclosure",
+    "unit": null,
+    "target": "part",
+    "note": ""
+   },
+   {
+    "id": "f1",
+    "kind": "feature",
+    "quote": "R5 outer corners",
+    "value": "R5 outer corners",
+    "unit": null,
+    "target": "outer corners",
+    "note": ""
+   },
+   {
+    "id": "f2",
+    "kind": "feature",
+    "quote": "through hole",
+    "value": "through hole",
+    "unit": null,
+    "target": "enclosure",
+    "note": ""
+   },
+   {
+    "id": "f3",
+    "kind": "feature",
+    "quote": "internal pocket",
+    "value": "internal pocket",
+    "unit": null,
+    "target": "enclosure",
+    "note": ""
+   },
+   {
+    "id": "f4",
+    "kind": "feature",
+    "quote": "corner fastener holes",
+    "value": "corner fastener holes",
+    "unit": null,
+    "target": "corners",
+    "note": ""
+   },
+   {
+    "id": "m1",
+    "kind": "material",
+    "quote": "AlMgSi 1 F31",
+    "value": "AlMgSi 1 F31",
+    "unit": null,
+    "target": "part",
+    "note": ""
+   },
+   {
+    "id": "pr1",
+    "kind": "process",
+    "quote": "3-axis CNC",
+    "value": "3-axis CNC",
+    "unit": null,
+    "target": "part",
+    "note": ""
+   }
+  ],
+  "ignored": [
+   {
+    "text": "3",
+    "reason": "the 3 in '3-axis CNC' is part of the process name, not a size"
+   },
+   {
+    "text": "1",
+    "reason": "the 1 in 'AlMgSi 1' is part of the material designation"
+   },
+   {
+    "text": "31",
+    "reason": "the 31 in 'F31' is part of the material temper designation"
+   }
+  ]
+ },
+ "read_calls_replayed": 1,
+ "recipes": [
+  {
+   "approach": "80x50x30 box extruded from a closed XY rectangle with R5 outer corner fillets, an internal pocket (open at the z=0 face) cut with corner bosses left standing, one \u00d815 through hole at (20,25), and four fastener holes through the corner bosses",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "s1",
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        80,
+        0
+       ],
+       [
+        80,
+        50
+       ],
+       [
+        0,
+        50
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s2",
+     "type": "extrude",
+     "satisfies": [
+      "s1",
+      "d3"
+     ],
+     "p": {
+      "sketch": "s1",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s3",
+     "type": "fillet",
+     "satisfies": [
+      "f1",
+      "d4"
+     ],
+     "p": {
+      "r": 5
+     }
+    },
+    {
+     "id": "s4",
+     "type": "sketch",
+     "satisfies": [
+      "f3",
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        10,
+        3
+       ],
+       [
+        70,
+        3
+       ],
+       [
+        70,
+        10
+       ],
+       [
+        77,
+        10
+       ],
+       [
+        77,
+        40
+       ],
+       [
+        70,
+        40
+       ],
+       [
+        70,
+        47
+       ],
+       [
+        10,
+        47
+       ],
+       [
+        10,
+        40
+       ],
+       [
+        3,
+        40
+       ],
+       [
+        3,
+        10
+       ],
+       [
+        10,
+        10
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s5",
+     "type": "extrude",
+     "satisfies": [
+      "f3"
+     ],
+     "p": {
+      "sketch": "s4",
+      "depth": 27,
+      "op": "cut"
+     }
+    },
+    {
+     "id": "s6",
+     "type": "hole",
+     "satisfies": [
+      "f2",
+      "d5",
+      "p1",
+      "p2"
+     ],
+     "p": {
+      "d": 15,
+      "at": [
+       20,
+       25
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s7",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s8",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s9",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       43
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s10",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       43
+      ],
+      "through": true
+     }
+    }
+   ],
+   "assumed": [
+    {
+     "field": "wall_thickness_mm",
+     "value": 3,
+     "why": "The contract asks for an internal pocket but gives no wall thickness.",
+     "label": "assumed",
+     "source": "typical wall for a machined or moulded small enclosure"
+    },
+    {
+     "field": "floor_thickness_mm",
+     "value": 3,
+     "why": "The pocket depth is not stated, so the pocket is 27 mm deep, leaving a 3 mm floor.",
+     "label": "assumed",
+     "source": "matches the wall thickness"
+    },
+    {
+     "field": "corner_hole_diameter_mm",
+     "value": 3.4,
+     "why": "The contract gives a count of four corner holes but no diameter.",
+     "label": "assumed",
+     "source": "M3 clearance hole"
+    },
+    {
+     "field": "corner_hole_position_mm",
+     "value": 7,
+     "why": "The contract gives no position for the corner holes, so they sit 7 mm in from both edges, at (7,7), (73,7), (7,43) and (73,43).",
+     "label": "assumed",
+     "source": "keeps at least 5 mm of material around each hole"
+    },
+    {
+     "field": "corner_boss_size_mm",
+     "value": 10,
+     "why": "The pocket outline leaves a 10x10 mm solid boss at each corner so the fastener holes have material around them.",
+     "label": "assumed",
+     "source": "sized to the corner hole position and the R5 corner"
+    }
+   ],
+   "notes": "The pocket is cut from the z=0 face, so the enclosure is open on that face and the 3 mm floor is at z=27 to 30. The fillet step is a plain {r:5} because the worker takes no edge selector. If it rounds every edge instead of only the four vertical outer corners, that needs to be corrected. The contract gives no cover, lid or screw-boss features, so none are added. The \u00d815 through hole at (20,25) measures from the short edge at x=0 and the other datum at y=0. It lies inside the pocket and goes through the floor, clear of the corner bosses."
+  },
+  {
+   "approach": "80x50x30 block extruded from an 80x50 rectangle, R5 fillet on the outer corners, a 27 mm deep pocket cut from the open underside to leave a 3 mm top wall, then a \u00d815 through hole at (20,25) and four corner fastener holes through the top wall.",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        80,
+        0
+       ],
+       [
+        80,
+        50
+       ],
+       [
+        0,
+        50
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s2",
+     "type": "extrude",
+     "satisfies": [
+      "d1",
+      "d2",
+      "d3",
+      "s1"
+     ],
+     "p": {
+      "sketch": "s1",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s3",
+     "type": "fillet",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "r": 5
+     }
+    },
+    {
+     "id": "s4",
+     "type": "sketch",
+     "satisfies": [
+      "f3",
+      "s1"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        3,
+        3
+       ],
+       [
+        77,
+        3
+       ],
+       [
+        77,
+        47
+       ],
+       [
+        3,
+        47
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s5",
+     "type": "cut",
+     "satisfies": [
+      "f3",
+      "s1"
+     ],
+     "p": {
+      "sketch": "s4",
+      "depth": 27,
+      "op": "cut"
+     }
+    },
+    {
+     "id": "s6",
+     "type": "hole",
+     "satisfies": [
+      "d5",
+      "f2",
+      "p1",
+      "p2"
+     ],
+     "p": {
+      "d": 15,
+      "at": [
+       20,
+       25
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s7",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s8",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s9",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       43
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s10",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       43
+      ],
+      "through": true
+     }
+    }
+   ],
+   "assumed": [
+    {
+     "field": "wall_thickness_mm",
+     "value": 3,
+     "why": "the contract gives no wall or top thickness; the pocket is inset 3 mm on all sides and leaves a 3 mm top wall (pocket depth 27)",
+     "label": "assumed",
+     "source": "typical enclosure wall for a 80x50x30 part"
+    },
+    {
+     "field": "corner_hole_diameter_mm",
+     "value": 3.4,
+     "why": "the contract gives no fastener hole size; measured from the top view as about 3.4 mm, which is an M3 clearance hole",
+     "label": "assumed",
+     "source": "top view scale: 80 mm = 774 px"
+    },
+    {
+     "field": "corner_hole_inset_mm",
+     "value": 7,
+     "why": "the contract gives no inset; measured from the top view as about 7 mm from each edge",
+     "label": "assumed",
+     "source": "top view"
+    }
+   ],
+   "notes": "The pocket opens at the underside (z=0), so the enclosure has a closed top and an open bottom. The fillet step is run right after the base extrude, before the pocket, so it rounds the outer edges; if the worker rounds more than the vertical corner edges, the R5 corners still exist but the top and bottom edges would be rounded too."
+  },
+  {
+   "approach": "80x50x30 block built as a rounded-corner plate (two overlapping rectangles plus four R5 corner cylinders, all extruded 30), then an internal pocket cut up from the bottom face leaving a 4 mm top wall. A \u00d815 through hole at (20,25) and four corner fastener holes go through the top wall.",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "s1",
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        5,
+        0
+       ],
+       [
+        75,
+        0
+       ],
+       [
+        75,
+        50
+       ],
+       [
+        5,
+        50
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s2",
+     "type": "extrude",
+     "satisfies": [
+      "s1",
+      "d1",
+      "d2",
+      "d3"
+     ],
+     "p": {
+      "sketch": "s1",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s3",
+     "type": "sketch",
+     "satisfies": [
+      "s1",
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        0,
+        5
+       ],
+       [
+        80,
+        5
+       ],
+       [
+        80,
+        45
+       ],
+       [
+        0,
+        45
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s4",
+     "type": "extrude",
+     "satisfies": [
+      "s1",
+      "d3"
+     ],
+     "p": {
+      "sketch": "s3",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s5",
+     "type": "sketch",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "plane": "XY",
+      "shape": "circle",
+      "d": 10,
+      "at": [
+       5,
+       5
+      ]
+     }
+    },
+    {
+     "id": "s6",
+     "type": "extrude",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "sketch": "s5",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s7",
+     "type": "sketch",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "plane": "XY",
+      "shape": "circle",
+      "d": 10,
+      "at": [
+       75,
+       5
+      ]
+     }
+    },
+    {
+     "id": "s8",
+     "type": "extrude",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "sketch": "s7",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s9",
+     "type": "sketch",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "plane": "XY",
+      "shape": "circle",
+      "d": 10,
+      "at": [
+       5,
+       45
+      ]
+     }
+    },
+    {
+     "id": "s10",
+     "type": "extrude",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "sketch": "s9",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s11",
+     "type": "sketch",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "plane": "XY",
+      "shape": "circle",
+      "d": 10,
+      "at": [
+       75,
+       45
+      ]
+     }
+    },
+    {
+     "id": "s12",
+     "type": "extrude",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "sketch": "s11",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s13",
+     "type": "sketch",
+     "satisfies": [
+      "f3",
+      "s1"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        4,
+        4
+       ],
+       [
+        76,
+        4
+       ],
+       [
+        76,
+        46
+       ],
+       [
+        4,
+        46
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s14",
+     "type": "extrude",
+     "satisfies": [
+      "f3",
+      "s1"
+     ],
+     "p": {
+      "sketch": "s13",
+      "depth": 26,
+      "op": "cut"
+     }
+    },
+    {
+     "id": "s15",
+     "type": "hole",
+     "satisfies": [
+      "d5",
+      "f2",
+      "p1",
+      "p2"
+     ],
+     "p": {
+      "d": 15,
+      "at": [
+       20,
+       25
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s16",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s17",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s18",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       43
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s19",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       43
+      ],
+      "through": true
+     }
+    }
+   ],
+   "assumed": [
+    {
+     "field": "fastener_hole_d_mm",
+     "value": 3.4,
+     "why": "the brief gives no fastener hole size; the top view shows small holes about 3.4 mm across (M3 clearance)",
+     "label": "assumed",
+     "source": "measured from the top view scale (80 mm = 774 px)"
+    },
+    {
+     "field": "fastener_hole_inset_mm",
+     "value": 7,
+     "why": "the brief gives no position; the top view shows the hole centres about 7 mm from both edges",
+     "label": "assumed",
+     "source": "top view"
+    },
+    {
+     "field": "side_wall_mm",
+     "value": 4,
+     "why": "the brief gives no wall thickness; 4 mm keeps about 3.6 mm of wall at the R5 corners",
+     "label": "assumed",
+     "source": "standard enclosure practice"
+    },
+    {
+     "field": "top_wall_mm",
+     "value": 4,
+     "why": "the pocket is cut 26 mm deep from the bottom of the 30 mm part, which leaves a 4 mm top wall for the holes",
+     "label": "assumed",
+     "source": "standard enclosure practice"
+    }
+   ],
+   "notes": "The R5 corners are built as four R5 cylinders fused to two overlapping rectangles, so the vertical edges are rounded and the top edges stay sharp, as in the views. The pocket opens at the bottom face (z=0). The \u00d815 hole is at x=20 from the short edge and y=25 from the long edge."
+  },
+  {
+   "approach": "80x50x30 box extruded from an XY rectangle, R5 fillet on its corners, a pocket cut up from the open bottom (4 mm walls, 4 mm top plate), then a \u00d815 through hole at (20,25) and four small corner holes through the top plate.",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        80,
+        0
+       ],
+       [
+        80,
+        50
+       ],
+       [
+        0,
+        50
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s2",
+     "type": "extrude",
+     "satisfies": [
+      "d1",
+      "d2",
+      "d3",
+      "s1"
+     ],
+     "p": {
+      "sketch": "s1",
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s3",
+     "type": "fillet",
+     "satisfies": [
+      "d4",
+      "f1"
+     ],
+     "p": {
+      "r": 5
+     }
+    },
+    {
+     "id": "s4",
+     "type": "sketch",
+     "satisfies": [
+      "f3"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        4,
+        4
+       ],
+       [
+        76,
+        4
+       ],
+       [
+        76,
+        46
+       ],
+       [
+        4,
+        46
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s5",
+     "type": "cut",
+     "satisfies": [
+      "f3",
+      "s1"
+     ],
+     "p": {
+      "sketch": "s4",
+      "depth": 26,
+      "op": "cut"
+     }
+    },
+    {
+     "id": "s6",
+     "type": "hole",
+     "satisfies": [
+      "d5",
+      "f2",
+      "p1",
+      "p2"
+     ],
+     "p": {
+      "d": 15,
+      "at": [
+       20,
+       25
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s7",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s8",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       7
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s9",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       7,
+       43
+      ],
+      "through": true
+     }
+    },
+    {
+     "id": "s10",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "d": 3.4,
+      "at": [
+       73,
+       43
+      ],
+      "through": true
+     }
+    }
+   ],
+   "assumed": [
+    {
+     "field": "wall_thickness_mm",
+     "value": 4,
+     "why": "contract gives no wall; 4 mm keeps the wall at the R5 corners above any process minimum",
+     "label": "assumed",
+     "source": "reading of the reference views and general enclosure practice"
+    },
+    {
+     "field": "top_plate_thickness_mm",
+     "value": 4,
+     "why": "pocket depth 26 of 30 leaves a 4 mm top plate",
+     "label": "assumed",
+     "source": "general enclosure practice"
+    },
+    {
+     "field": "fastener_hole_diameter_mm",
+     "value": 3.4,
+     "why": "contract gives no diameter; the top view shows small holes of about 3.4 mm",
+     "label": "assumed",
+     "source": "top view scaled against the 80 mm length"
+    },
+    {
+     "field": "fastener_hole_inset_mm",
+     "value": 7,
+     "why": "holes sit about 7 mm from each outer edge in the top view",
+     "label": "assumed",
+     "source": "top view scaled against the 80 mm length"
+    }
+   ],
+   "notes": "The fillet step takes only r, so the R5 may also round the top and bottom edges. The reference shows sharp top edges. The pocket is open at the bottom and the \u00d815 hole runs through the top plate along Z."
+  }
+ ],
+ "expect": {
+  "state": "not_finished",
+  "label": "Not validated",
+  "rounds": 4,
+  "built": 1,
+  "job_status": "not_finished",
+  "measured": {
+   "ok": true,
+   "commit": "dev",
+   "volume": 39880.068898832644,
+   "area": 21360.892832647252,
+   "bounds": [
+    [
+     -8.881784197001252e-16,
+     -8.881784197001252e-16,
+     0
+    ],
+    [
+     80,
+     50,
+     30
+    ]
+   ],
+   "mass_g": null,
+   "sections": {},
+   "holes": [
+    {
+     "d": 15,
+     "at": [
+      20,
+      25
+     ],
+     "thru": true,
+     "depth": 32
+    },
+    {
+     "d": 3.4,
+     "at": [
+      7,
+      7
+     ],
+     "thru": true,
+     "depth": 32
+    },
+    {
+     "d": 3.4,
+     "at": [
+      73,
+      7
+     ],
+     "thru": true,
+     "depth": 32
+    },
+    {
+     "d": 3.4,
+     "at": [
+      7,
+      43
+     ],
+     "thru": true,
+     "depth": 32
+    },
+    {
+     "d": 3.4,
+     "at": [
+      73,
+      43
+     ],
+     "thru": true,
+     "depth": 32
+    }
+   ],
+   "faces": {
+    "cylinders": [
+     {
+      "axis": "z",
+      "center": [
+       2.5,
+       2.5,
+       15
+      ],
+      "diameter": 10,
+      "radius": 5,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 5,
+      "diameter_from_area": 2.5,
+      "length": 30,
+      "kind": "convex",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 235.619
+     },
+     {
+      "axis": "z",
+      "center": [
+       77.5,
+       2.5,
+       15
+      ],
+      "diameter": 10,
+      "radius": 5,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 5,
+      "diameter_from_area": 2.5,
+      "length": 30,
+      "kind": "convex",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 235.619
+     },
+     {
+      "axis": "z",
+      "center": [
+       2.5,
+       47.5,
+       15
+      ],
+      "diameter": 10,
+      "radius": 5,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 5,
+      "diameter_from_area": 2.5,
+      "length": 30,
+      "kind": "convex",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 235.619
+     },
+     {
+      "axis": "z",
+      "center": [
+       77.5,
+       47.5,
+       15
+      ],
+      "diameter": 10,
+      "radius": 5,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 5,
+      "diameter_from_area": 2.5,
+      "length": 30,
+      "kind": "convex",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 235.619
+     },
+     {
+      "axis": "z",
+      "center": [
+       7,
+       7,
+       28
+      ],
+      "diameter": 3.4,
+      "radius": 1.7,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 3.4,
+      "diameter_from_area": 3.4,
+      "length": 4,
+      "kind": "hole",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 42.726
+     },
+     {
+      "axis": "z",
+      "center": [
+       73,
+       7,
+       28
+      ],
+      "diameter": 3.4,
+      "radius": 1.7,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 3.4,
+      "diameter_from_area": 3.4,
+      "length": 4,
+      "kind": "hole",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 42.726
+     },
+     {
+      "axis": "z",
+      "center": [
+       20,
+       25,
+       28
+      ],
+      "diameter": 15,
+      "radius": 7.5,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 15,
+      "diameter_from_area": 4,
+      "length": 15,
+      "kind": "hole",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 188.496
+     },
+     {
+      "axis": "z",
+      "center": [
+       7,
+       43,
+       28
+      ],
+      "diameter": 3.4,
+      "radius": 1.7,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 3.4,
+      "diameter_from_area": 3.4,
+      "length": 4,
+      "kind": "hole",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 42.726
+     },
+     {
+      "axis": "z",
+      "center": [
+       73,
+       43,
+       28
+      ],
+      "diameter": 3.4,
+      "radius": 1.7,
+      "radius_method": "circle through three points on the face's circular edge",
+      "diameter_from_bbox": 3.4,
+      "diameter_from_area": 3.4,
+      "length": 4,
+      "kind": "hole",
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "area": 42.726
+     }
+    ],
+    "planes": [
+     {
+      "center": [
+       40,
+       0,
+       15
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "area": 2100
+     },
+     {
+      "center": [
+       40,
+       25,
+       0
+      ],
+      "normal": [
+       0,
+       0,
+       -1
+      ],
+      "area": 954.54
+     },
+     {
+      "center": [
+       40.939,
+       25,
+       30
+      ],
+      "normal": [
+       0,
+       0,
+       1
+      ],
+      "area": 3765.508
+     },
+     {
+      "center": [
+       0,
+       25,
+       15
+      ],
+      "normal": [
+       -1,
+       0,
+       0
+      ],
+      "area": 1200
+     },
+     {
+      "center": [
+       80,
+       25,
+       15
+      ],
+      "normal": [
+       1,
+       0,
+       0
+      ],
+      "area": 1200
+     },
+     {
+      "center": [
+       40,
+       50,
+       15
+      ],
+      "normal": [
+       0,
+       1,
+       0
+      ],
+      "area": 2100
+     },
+     {
+      "center": [
+       40,
+       4,
+       13
+      ],
+      "normal": [
+       0,
+       1,
+       0
+      ],
+      "area": 1872
+     },
+     {
+      "center": [
+       76,
+       25,
+       13
+      ],
+      "normal": [
+       -1,
+       0,
+       0
+      ],
+      "area": 1092
+     },
+     {
+      "center": [
+       40,
+       46,
+       13
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "area": 1872
+     },
+     {
+      "center": [
+       4,
+       25,
+       13
+      ],
+      "normal": [
+       1,
+       0,
+       0
+      ],
+      "area": 1092
+     },
+     {
+      "center": [
+       41.257,
+       25,
+       26
+      ],
+      "normal": [
+       0,
+       0,
+       -1
+      ],
+      "area": 2810.969
+     }
+    ],
+    "angles": [
+     {
+      "a": 0,
+      "b": 1,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 954.54
+     },
+     {
+      "a": 0,
+      "b": 2,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 3765.508
+     },
+     {
+      "a": 0,
+      "b": 3,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 1200
+     },
+     {
+      "a": 0,
+      "b": 4,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 1200
+     },
+     {
+      "a": 0,
+      "b": 5,
+      "angle_deg": 180,
+      "area_a": 2100,
+      "area_b": 2100
+     },
+     {
+      "a": 0,
+      "b": 6,
+      "angle_deg": 180,
+      "area_a": 2100,
+      "area_b": 1872
+     },
+     {
+      "a": 0,
+      "b": 7,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 1092
+     },
+     {
+      "a": 0,
+      "b": 8,
+      "angle_deg": 0,
+      "area_a": 2100,
+      "area_b": 1872
+     },
+     {
+      "a": 0,
+      "b": 9,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 1092
+     },
+     {
+      "a": 0,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 2810.969
+     },
+     {
+      "a": 1,
+      "b": 2,
+      "angle_deg": 180,
+      "area_a": 954.54,
+      "area_b": 3765.508
+     },
+     {
+      "a": 1,
+      "b": 3,
+      "angle_deg": 90,
+      "area_a": 954.54,
+      "area_b": 1200
+     },
+     {
+      "a": 1,
+      "b": 4,
+      "angle_deg": 90,
+      "area_a": 954.54,
+      "area_b": 1200
+     },
+     {
+      "a": 1,
+      "b": 5,
+      "angle_deg": 90,
+      "area_a": 954.54,
+      "area_b": 2100
+     },
+     {
+      "a": 1,
+      "b": 6,
+      "angle_deg": 90,
+      "area_a": 954.54,
+      "area_b": 1872
+     },
+     {
+      "a": 1,
+      "b": 7,
+      "angle_deg": 90,
+      "area_a": 954.54,
+      "area_b": 1092
+     },
+     {
+      "a": 1,
+      "b": 8,
+      "angle_deg": 90,
+      "area_a": 954.54,
+      "area_b": 1872
+     },
+     {
+      "a": 1,
+      "b": 9,
+      "angle_deg": 90,
+      "area_a": 954.54,
+      "area_b": 1092
+     },
+     {
+      "a": 1,
+      "b": 10,
+      "angle_deg": 0,
+      "area_a": 954.54,
+      "area_b": 2810.969
+     },
+     {
+      "a": 2,
+      "b": 3,
+      "angle_deg": 90,
+      "area_a": 3765.508,
+      "area_b": 1200
+     },
+     {
+      "a": 2,
+      "b": 4,
+      "angle_deg": 90,
+      "area_a": 3765.508,
+      "area_b": 1200
+     },
+     {
+      "a": 2,
+      "b": 5,
+      "angle_deg": 90,
+      "area_a": 3765.508,
+      "area_b": 2100
+     },
+     {
+      "a": 2,
+      "b": 6,
+      "angle_deg": 90,
+      "area_a": 3765.508,
+      "area_b": 1872
+     },
+     {
+      "a": 2,
+      "b": 7,
+      "angle_deg": 90,
+      "area_a": 3765.508,
+      "area_b": 1092
+     },
+     {
+      "a": 2,
+      "b": 8,
+      "angle_deg": 90,
+      "area_a": 3765.508,
+      "area_b": 1872
+     },
+     {
+      "a": 2,
+      "b": 9,
+      "angle_deg": 90,
+      "area_a": 3765.508,
+      "area_b": 1092
+     },
+     {
+      "a": 2,
+      "b": 10,
+      "angle_deg": 180,
+      "area_a": 3765.508,
+      "area_b": 2810.969
+     },
+     {
+      "a": 3,
+      "b": 4,
+      "angle_deg": 180,
+      "area_a": 1200,
+      "area_b": 1200
+     },
+     {
+      "a": 3,
+      "b": 5,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 2100
+     },
+     {
+      "a": 3,
+      "b": 6,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 1872
+     },
+     {
+      "a": 3,
+      "b": 7,
+      "angle_deg": 0,
+      "area_a": 1200,
+      "area_b": 1092
+     },
+     {
+      "a": 3,
+      "b": 8,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 1872
+     },
+     {
+      "a": 3,
+      "b": 9,
+      "angle_deg": 180,
+      "area_a": 1200,
+      "area_b": 1092
+     },
+     {
+      "a": 3,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 2810.969
+     },
+     {
+      "a": 4,
+      "b": 5,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 2100
+     },
+     {
+      "a": 4,
+      "b": 6,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 1872
+     },
+     {
+      "a": 4,
+      "b": 7,
+      "angle_deg": 180,
+      "area_a": 1200,
+      "area_b": 1092
+     },
+     {
+      "a": 4,
+      "b": 8,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 1872
+     },
+     {
+      "a": 4,
+      "b": 9,
+      "angle_deg": 0,
+      "area_a": 1200,
+      "area_b": 1092
+     },
+     {
+      "a": 4,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 1200,
+      "area_b": 2810.969
+     },
+     {
+      "a": 5,
+      "b": 6,
+      "angle_deg": 0,
+      "area_a": 2100,
+      "area_b": 1872
+     },
+     {
+      "a": 5,
+      "b": 7,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 1092
+     },
+     {
+      "a": 5,
+      "b": 8,
+      "angle_deg": 180,
+      "area_a": 2100,
+      "area_b": 1872
+     },
+     {
+      "a": 5,
+      "b": 9,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 1092
+     },
+     {
+      "a": 5,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 2100,
+      "area_b": 2810.969
+     },
+     {
+      "a": 6,
+      "b": 7,
+      "angle_deg": 90,
+      "area_a": 1872,
+      "area_b": 1092
+     },
+     {
+      "a": 6,
+      "b": 8,
+      "angle_deg": 180,
+      "area_a": 1872,
+      "area_b": 1872
+     },
+     {
+      "a": 6,
+      "b": 9,
+      "angle_deg": 90,
+      "area_a": 1872,
+      "area_b": 1092
+     },
+     {
+      "a": 6,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 1872,
+      "area_b": 2810.969
+     },
+     {
+      "a": 7,
+      "b": 8,
+      "angle_deg": 90,
+      "area_a": 1092,
+      "area_b": 1872
+     },
+     {
+      "a": 7,
+      "b": 9,
+      "angle_deg": 180,
+      "area_a": 1092,
+      "area_b": 1092
+     },
+     {
+      "a": 7,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 1092,
+      "area_b": 2810.969
+     },
+     {
+      "a": 8,
+      "b": 9,
+      "angle_deg": 90,
+      "area_a": 1872,
+      "area_b": 1092
+     },
+     {
+      "a": 8,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 1872,
+      "area_b": 2810.969
+     },
+     {
+      "a": 9,
+      "b": 10,
+      "angle_deg": 90,
+      "area_a": 1092,
+      "area_b": 2810.969
+     }
+    ],
+    "hole_counts": [
+     {
+      "diameter": 3.4,
+      "count": 4
+     },
+     {
+      "diameter": 15,
+      "count": 1
+     }
+    ],
+    "bolt_circles": [
+     {
+      "count": 4,
+      "diameter": 3.4,
+      "pcd": 75.18,
+      "center": [
+       40,
+       25
+      ],
+      "spacing_deg": 90,
+      "even": false,
+      "gaps": [
+       122.78,
+       57.22,
+       122.78,
+       57.22
+      ],
+      "method": "centroid of the equal holes, then their radii and angles"
+     }
+    ],
+    "removed": [
+     {
+      "bbox": [
+       [
+        4,
+        4,
+        0
+       ],
+       [
+        76,
+        46,
+        30
+       ]
+      ],
+      "size": [
+       72,
+       42,
+       30
+      ],
+      "volume": 79504,
+      "open": true,
+      "enclosed": false,
+      "step": 1,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z"
+     },
+     {
+      "bbox": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        3,
+        3,
+        30
+       ]
+      ],
+      "size": [
+       3,
+       3,
+       30
+      ],
+      "volume": 150,
+      "open": true,
+      "enclosed": false,
+      "step": 1,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z"
+     },
+     {
+      "bbox": [
+       [
+        0,
+        47,
+        0
+       ],
+       [
+        3,
+        50,
+        30
+       ]
+      ],
+      "size": [
+       3,
+       3,
+       30
+      ],
+      "volume": 150,
+      "open": true,
+      "enclosed": false,
+      "step": 1,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z"
+     },
+     {
+      "bbox": [
+       [
+        77,
+        0,
+        0
+       ],
+       [
+        80,
+        3,
+        30
+       ]
+      ],
+      "size": [
+       3,
+       3,
+       30
+      ],
+      "volume": 150,
+      "open": true,
+      "enclosed": false,
+      "step": 1,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z"
+     },
+     {
+      "bbox": [
+       [
+        77,
+        47,
+        0
+       ],
+       [
+        80,
+        50,
+        30
+       ]
+      ],
+      "size": [
+       3,
+       3,
+       30
+      ],
+      "volume": 150,
+      "open": true,
+      "enclosed": false,
+      "step": 1,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z"
+     }
+    ],
+    "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
+   },
+   "probes": [],
+   "dfm": null,
+   "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
+   "png": {
+    "iso": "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",
+    "top": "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",
+    "front": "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o2JUjAIAYlSMilExCgBiVIyKUTEKAIhRMSpGAQAxKkbFqBgFAMSoGBWjAIAYFaNiVIwCAGJUjIpRAECMilExKkYBADEqRsUoACBGxagYFaMAgBgVo2IUABCjYlSMilEAQIyKUTEKAIhRMSpGxSgAIEbFqBgFAMSoGBWjYhQAxKgYFaNiFAAQo2JUjNonAIhRMSpGxSgAIEbFqBgFAMSoGBWjYhQAEKNiVIwCAGJUjIpRMQoAiFExKkYBADEqRsWoGAUAxKgYFaMAgBgVo2JUjAIAYlSMilEAQIyKUTEqRgEAMSpGxSgAIEbFqBgVowAgRsWoGBWjAIAYFaNiVIwCgBgVo2JUjAIAYlSMilEAQIyKUTEqRgEAMSpGxSgAIEbFqBgVowCAGBWjYhQAEKNiVIyKUQBAjIpRMQoAiFExKkbFKAAgRsWoGAUAxKgYFaNiFAAQo2JUjAIAYlSMilExCgCIUTEqRgEAMSpGxagYBQAxKkbFqBgFAMSoGBWjYhQAxKgYFaNiFAAQo2JUjAIAYlSMilExCgCIUTEqRgEAMSpGxagYBQDEqBgVowCAGBWjYlSMAgBiVIyKUQBAjIpRMSpGAQAxKkbFKAAgRsWoGBWjAIAYFaNiFAAQo2JUjIpRABCjYlSMilEAQIyKUTEqRgFAjIpRMSpGAQAxKkbFKAAgRsWoGBWjAIAYFaNiFAAQo2JUjIpRAECMilExCgCIUTEqRsUoACBGxagYBQDEqBgVo2IUABCjYlSMAgBiVIyKUTEKAIhRMSpGAQAxKkbFqBgFAMSoGBWjAIAYFaNiVIwCgBgVo2JUjAIAYlSMilExCgBiVIyKUTEKAIhRMSpGAQAxKkbFqBgFAMSoGBWjAIAYFaNiVIwCAGJUjIpRAECMilExKkYBADEqRsUoACBGxagYFaMAgBgVo2IUABCjYlSMilEAQIyKUTEKAIhRMSpGxSgAiFExKkbFKAAgRsWoGBWjACBGxagYFaMAgBgVo2IUABCjYlSMilEAQIyKUTEKAIhRMSpGxSgAIEbFqBgFAMSoGBWjYhQAEKNiVIwCAGJUjIpRMQoAiFExKkYBADEqRsWoGAUAxKgYFaMAgBgVo2JUjAIAYlSMilEAQIyKUTEqRgFAjIpRMSpGAQAxKkbFqBgFADEqRsWoGAUAxKgYFaMAgBgVo2JUjAIAYlSMilEAQIyKUTEqRgEAMSpGxSgAIEbFqBgVowCAGBWjYhQAEKNiVIyKUQBAjIpRMQoAiFExKkbFKAAgRsWoGAUAxKgYFaNiFAAQo2JUjAIAYlSMilExCgBiVIyKUTEKAIhRMSpG7RMAxKgYFaNiFAAQo2JUjAIAYlSMilExCgCIUTEqRgEAMSpGxagYBQDEqBgVowCAGBWjYlSMAgBiVIyKUQBAjIpRMSpGAQAxKkbFKAAgRsWoGBWjAIAYFaNiFAAQo2JUjIpRABCjYlSMilEAQIyKUTEqRgFAjIpRMSpGAQAxKkbFKAAgRsWoGBWjAIAYFaNiFAAQo2JUjIpRAECMilExCgCIUTEqRsUoACBGxagYBQDEqBgVo2IUABCjYlSMAgBiVIyKUTEKAIhRMSpGAQAxKkbFqBgFAMSoGBWjAIAYFaNiVIwCgBgVo2JUjAIAYlSMilHjBAAxKkbFqBgFAMSoGBWjAIAYFaNiVIwCAGJUjIpRAECMilExKkYBADEqRsUoACBGxagYFaMAgBgVo2IUABCjYlSMilEAQIyKUTEKAIhRMSpGxSgAIEbFqBgFAMSoGBWjYhQAxKgYFaNiFAAQo2IUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAgBj1AgAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAxKgvAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAAAQowAAiFEAABCjAACIUQAAEKMAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABn5BsLGWccroDGAwAAAABJRU5ErkJggg==",
+    "right": "iVBORw0KGgoAAAANSUhEUgAAA4QAAAKjCAIAAADK8lZWAAATTUlEQVR42u3WwUoCYRiGUa+wDEOSTISMIiVxqLSSVPrJUSYkrzSoC3AhDAPj36JNIgfO8lt9i5en8vP9BQAA/6LiBQAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAIhRAADEKAAAiFEAAMQoAACIUQAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAxCgAAGIUAADEKAAAYhQAAMQoAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKN7YBrSMM/el6utNPvMLT7Wvyhe5ubLVVlIs51mYREznoaY4cskJnl4iuknjwDAH/T6SczVTTem1e7E1BvNmOOT052OqrWy+tl52UX7sqhzfVvUvRvkBvejreHz63jyJkbFqBgFADEqRsWoGAUAxKgYFaNiFADEqBgVo2IUAMSoGBWjYlSMAoAYFaNiVIwCgBgVo2JUjIpRABCjYlSMilEAEKNiVIyKUTEKAGJUjIpRMQoAYlSMilExKkYBQIyKUTEqRgFAjIpRMSpGrQkAiFExKkbFKACIUTEqRsUoACBGxagYFaMAIEbFqBgVowCAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgBiVIyKUTEqRgFAjIpRMSpGAUCMilExKkbFKACIUTEqRsUoAIhRMSpGxagYBQAxKkbFqBgFADEqRsWoGBWjACBGxagYFaMAIEbFqBgVowCAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgCIUTEqRsUoAIhRMSpGxSgAiFExKkbFqBgFADEqRsWoGAUAMSpGxagYFaMAIEbFqBgVowAgRsWoGBWjYhQAxKgYFaNiFADEqBgVo2JUjAKAGBWjYlSMAoAYFaNiVIyaEgAQo2JUjIpRABCjYlSMilEAQIyKUTEqRgFAjIpRMSpGAQAxKkbFqBgFADEqRsWoGAUAxKgYFaNiFADEqBgVo2IUAMSoGBWjYlSMAoAYFaNiVIwCgBgVo2JUjIpRABCjYlSMilEAEKNiVIyKUTEKAGJUjIpRMQoAYlSMilExKkYBQIyKUTEqRgFAjIpRMSpGAQAxKkbFqBgFADEqRsWoGAUAxKgYFaNiFADEqBgVo2IUABCjYlSMilEAEKNiVIyKUQAQo2JUjIpRMQoAYlSMilExCgBiVIyKUTEqRgFAjIpRMSpGAUCMilExKkbFKACIUTEqRsUoAIhRMSpGxagYBQAxKkbFqBgFADEqRsWoGBWjACBGxagYFaMAIEbFqBgVowCAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgCIUTEqRsUoAIhRMSpGxSgAiFExKkbFqBgFADEqRsWoGAUAMSpGxagYFaMAIEbFqBgVowAgRsWoGBWjYhQAxKgYFaNiFADEqBgVo2JUjAKAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgCIUTEqRsUoAIhRMSpGxSgAIEbFqBgVowAgRsWoGBWjAIAYFaNiVIwCgBgVo2JUjAKAGBWjYlSMilEAEKNiVIyKUQAQo2JUjIpRMQoAYlSMilExCgBiVIyKUTEqRgFAjIpRMSpGAUCMilExKkbFKACIUTEqRsUoAIhRMSpGxSgAIEbFqBgVowAgRsWoGBWjAIAYFaNiVIwCgBgVo2JUjAIAYlSMilExCgBiVIyKUTEKAGJUjIpRMSpGAUCMilExKkYBQIyKUTEqRsUoAIhRMSpGxSgAiFExKkbFqBgFADEqRsWoGAUAMSpGxagYFaMAIEbFqBgVowAgRsWoGBWjAIAYFaNiVIwCgBgVo2JUjAIAYlSMilExCgBiVIyKUTEKAIhRMSpGxSgAiFExKkbFKAAgRsWoGBWjACBGxagYFaMAIEbFqBgVo2IUAMSoGBWjYhQAxKgYFaNiVIwCgBgVo2JUjAKAGBWjYlSMilEAEKNiVIyKUQAQo2JUjIpRMQoAYlSMilExCgBiVIyKUTEKAIhRMSpGxSgAiFExKkbFKAAgRsWoGBWjACBGxagYFaMAgBgVo2JUjAKAGBWjYlSMAoAYFaNiVIyKUQAQo2JUjIpRABCjYlSMilExCgBiVIyKUTEKAGJUjIpRMSpGAUCMilExKkYBQIyKUTEqRsUoAIhRMSpGxSgAiFExKkbFqDUBADEqRsWoGAUAMSpGxagYBQDEqBgVo2IUAMSoGBWjYhQAEKNiVIyKUQAQo2JUjIpRAECMilExKkYBQIyKUTEqRgFAjIpRMSpGxSgAiFExKkbFKACIUTEqRsWoGAUAMSpGxagYBQAxKkbFqBgVowAgRsWoGBWjACBGxagYFaNiFADEqBgVo2IUAMSoGBWjYhQAEKNiVIyKUQAQo2JUjIpRAECMilExKkYBQIyKUTEqRgEAMSpGxagYBQAxKkbFqBgFADEqRsWoGBWjACBGxagYFaMAIEbFqBgVo2IUAMSoGBWjYhQAxKgYFaNiVIwCgBgVo2JUjAKAGBWjYlSMilEAEKNiVIyKUQAQo2JUjIpRMQoAYlSMilExCgBiVIyKUTEKAIhRMSpGxSgAiFExKkbFKAAgRsWoGBWjACBGxagYFaMAgBgVo2JUjAKAGBWjYlSMAoAYFaNiVIyKUQAQo2JUjIpRABCjYlSMilExCgBiVIyKUTEKAGJUjIpRMSpGAUCMilExKkYBQIyKUTEqRsUoAIhRMSpGxSgAiFExKkbFKAAgRsWoGBWjACBGxagYFaMAgBgVo2JUjAKAGBWjYlSMAgBiVIyKUTEKAGJUjIpRMQoAiFExKkbFKACIUTEqRsUoAIhRMSpGxagYBQAxKkbFqBgFADEqRsWoGBWjACBGxagYFaMAIEbFqBgVo2IUAMSoGBWjYhQAxKgYFaNiVIwCgBgVo2JUjAKAGBWjYlSMAgBiVIyKUTEKAGJUjIpRMQoAiFExKkbFKACIUTEqRsUoACBGxagYFaMAIEbFqBgVowAgRsWoGBWjYhQAxKgYFaNiFADEqBgVo2JUjAKAGBWjYlSMAoAYFaNiVIyKUQAQo2JUjIpRABCjYlSMilExCgBiVIyKUTEKAGJUjIpRMQoAiFExKkbFKACIUTEqRsUoACBGxagYFaMAIEbFqBgVowCAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgBiVIyKUTEqRgFAjIpRMSpGAUCMilExKkbFKACIUTEqRsUoAIhRMSpGxagYBQAxKkbFqBgFADEqRsWoGBWjACBGxagYFaMAIEbFqBgVowCAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgCIUTEqRsUoAIhRMSpGxSgAiFExKkbFqBgFADEqRsWoGAUAMSpGxagYFaMAIEbFqBgVowAgRsWoGBWjYhQAxKgYFaNiFADEqBgVo2JUjAKAGBWjYlSMAoAYFaNiVIxaEwAQo2JUjIpRABCjYlSMilEAQIyKUTEqRgFAjIpRMSpGAQAxKkbFqBgFADEqRsWoGAUAxKgYFaNiFADEqBgVo2IUAMSoGBWjYlSMAoAYFaNiVIwCgBgVo2JUjIpRABCjYlSMilEAEKNiVIyKUTEKAGJUjIpRMQoAYlSMilExKkYBQIyKUTEqRgFAjIpRMSpGAQAxKkbFqBgFADEqRsWoGAUAxKgYFaNiFADEqBgVo2IUABCjYlSMilEAEKNiVIyKUQAQo2JUjIpRMQoAYlSMilExCgBiVIyKUTEqRgFAjIpRMSpGAUCMilExKkbFKACIUTEqRsUoAIhRMSpGxagYBQAxKkbFqBgFADEqRsWoGDUlACBGxagYFaMAIEbFqBgVowCAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgCIUTEqRsUoAIhRMSpGxSgAiFExKkbFqBgFADEqRsWoGAUAMSpGxagYFaMAIEbFqBgVowAgRsWoGBWjYhQAxKgYFaNiFADEqBgVo2JUjAKAGBWjYlSMAoAYFaNiVIwCAGJUjIpRMQoAYlSMilExCgCIUTEqRsUoAIhRMSpGxSgAIEbFqBgVowAgRsWoGBWjACBGxagYFaNiFADEqBgVo2IUAMSoGBWjYlSMAoAYFaNiVIwCgBgVo2JUjIpRABCjYlSMilEAEKNiVIyKUTEKAGJUjIpRMQoAYlSMilExKkYBQIyKUTEqRgFAjIpRMSpGAQAxKkbFqBgFADEqRsWoGAUAxKgYFaNiFADEqBgVo2IUABCjYlSMilEAEKNiVIyKUQAQo2JUjIpRMQoAYlSMilExCgBiVIyKUTEqRgFAjIpRMSpGAUCMilExKkbFKACIUTEqRsUoAIhRMSpGxagYBQAxKkbFqBgFADEqRsWoGAUAxKgYFaNiFADEqBgVo2IUABCjYlSMilEAEKNiVIyKUQBAjIpRMSpGAUCMilExKkYBADEqRsWoGAUAMSpGxagYBQAxKkbFqBgVowAgRsWoGBWjACBGxagYFaNiFADEqBgVo2IUAMSoGBWjYlSMAoAYFaNiVIwCgBgVo2JUjIpRABCjYlSMilEAEKNiVIyKUQBAjIpRMSpGAUCMilExKkYBADEqRsWoGAUAMSpGxagYBQDEqBgVo2IUAMSoGBWjYhQAxKgYFaNiVIwCgBgVo2JUjAKAGBWjYlSMilEAEKNiVIyKUQAQo2JUjIpRMQoAYlSMilExCgBiVIyKUTEqRgFAjIpRMSpGAUCMilExKkYBADEqRsWoGAUAMSpGxagYBQDEqBgVo2IUAMSoGBWjYhQAEKNiVIyKUQAQo2JUjIpRAECMilExKkYBQIyKUTEqRgFAjIpRMSpGxSgAiFExKkbFKACIUTEqRsWoGAUAMSpGxagYBQAxKkbFqBgVowAgRsWoGBWjACBGxagYFaNiFADEqBgVo2IUAMSoGBWjYhQAEKNiVIyKUQAQo2JUjIpRAECMilExKkYBQIyKUTEqRgEAMSpGxagYBQAxKkbFqBgFADEqRsWoGBWjACBGxagYFaMAIEbFqBgVo2IUAMSoGBWjYhQAxKgYFaNiVIwCgBgVo2JUjAKAGBWjYlSMilEAEKNiVIyKUQAQo2JUjIpRawIAYlSMilExCgBiVIyKUTEKAIhRMSpGxSgAiFExKkbFKAAgRsWoGBWjACBGxagYFaMAgBgVo2JUjAKAGBWjYlSMAoAYFaNiVIyKUQAQo2JUjIpRABCjYlSMilExCgBiVIyKUTEKAGJUjIpRMSpGAUCMilExKkYBQIyKUTEqRsUoAIhRMSpGxSgAiFExKkbFKAAgRsWoGBWjACBGxagYFaMAgBgVo2JUjAKAGBWjYlSMAgBiVIyKUTEKAGJUjIpRMQoAYlSMilExKkYBQIyKUTEqRgFAjIpRMSpGxSgAiFExKkbFKACIUTEqRsWoGAUAMSpGxagYBQAxKkbFqBgVowAgRsWoGBWjACBGxagYFaNiFADEqBgVo2IUAMSoGBWjYhQAEKNiVIyKUQAQo2JUjIpRAECMilExKkYBQIyKUTEqRgEAMSpGxagYBQAxKkbFqBgFADEqRsWoGBWjACBGxagYFaMAIEbFqBgVo2IUAMSoGBWjYhQAxKgYFaNiVIwCgBgVo2JUjAKAGBWjYlSMilEAEKNiVIyKUQAQo2JUjAIAcHjEKAAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAAGIUAAAxCgAAYhQAADEKAABiFAAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQAAMQoAgBgFAAAxCgCAGAUAADEKAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgCAGAUAQIwCAIAYBQBAjAIAgBgFAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBABCjAAAgRgEAEKMAAIhRXwAAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBAECMAgAgRgEAQIwCACBGAQBAjAIAIEYBABCjAAAgRgEAEKMAACBGAQAQowAAIEYBADgUGzqIzmJVOJrEAAAAAElFTkSuQmCC"
+   },
+   "ms": 541,
+   "state": "ok"
+  },
+  "items": [
+   {
+    "id": "d1",
+    "kind": "dimension",
+    "quote": "80",
+    "value": 80,
+    "value_mm": 80.0,
+    "unit": "mm",
+    "label": "given",
+    "target": "enclosure length",
+    "state": "pass",
+    "observed": {
+     "value": 80.0,
+     "from": "bbox x"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox x"
+   },
+   {
+    "id": "d2",
+    "kind": "dimension",
+    "quote": "50",
+    "value": 50,
+    "value_mm": 50.0,
+    "unit": "mm",
+    "label": "given",
+    "target": "enclosure width",
+    "state": "pass",
+    "observed": {
+     "value": 50.0,
+     "from": "bbox y"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox y"
+   },
+   {
+    "id": "d3",
+    "kind": "dimension",
+    "quote": "30 mm",
+    "value": 30,
+    "value_mm": 30.0,
+    "unit": "mm",
+    "label": "given",
+    "target": "enclosure height",
+    "state": "pass",
+    "observed": {
+     "value": 30.0,
+     "from": "bbox z"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox z"
+   },
+   {
+    "id": "d4",
+    "kind": "dimension",
+    "quote": "R5",
+    "value": "R5",
+    "value_mm": 5.0,
+    "unit": null,
+    "label": "given",
+    "target": "outer corners",
+    "state": "fail",
+    "observed": {
+     "measured": []
+    },
+    "reason": "no cylindrical face has R5",
+    "check": "dimension radius",
+    "how": "a cylindrical face of that radius"
+   },
+   {
+    "id": "d5",
+    "kind": "dimension",
+    "quote": "\u00d815 mm",
+    "value": 15,
+    "value_mm": 15.0,
+    "unit": "mm",
+    "label": "given",
+    "target": "through hole diameter",
+    "state": "fail",
+    "observed": {
+     "nearest": [
+      {
+       "from": "bbox z",
+       "value": 30.0
+      },
+      {
+       "from": "bbox y",
+       "value": 50.0
+      },
+      {
+       "from": "bbox x",
+       "value": 80.0
+      }
+     ]
+    },
+    "reason": "no measured size is 15 mm (tolerance 0.3 mm)",
+    "check": "dimension",
+    "how": "closest measured size"
+   },
+   {
+    "id": "p1",
+    "kind": "position",
+    "quote": "20 mm from the short edge",
+    "value": 20,
+    "value_mm": 20.0,
+    "unit": "mm",
+    "label": "given",
+    "target": "through hole center, from the short edge datum",
+    "state": "not_checked",
+    "observed": null,
+    "reason": "no hole was measured, so a position has nothing to be checked against",
+    "check": null,
+    "how": null
+   },
+   {
+    "id": "p2",
+    "kind": "position",
+    "quote": "25 mm from the other datum",
+    "value": 25,
+    "value_mm": 25.0,
+    "unit": "mm",
+    "label": "given",
+    "target": "through hole center, from the other datum",
+    "state": "not_checked",
+    "observed": null,
+    "reason": "no hole was measured, so a position has nothing to be checked against",
+    "check": null,
+    "how": null
+   },
+   {
+    "id": "c1",
+    "kind": "count",
+    "quote": "four corner fastener holes",
+    "value": 4,
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "corner fastener holes",
+    "state": "fail",
+    "observed": {
+     "holes": 0,
+     "circles": []
+    },
+    "reason": "the brief states 4; no measured group has that count",
+    "check": "count",
+    "how": "hole count"
+   },
+   {
+    "id": "s1",
+    "kind": "shape",
+    "quote": "mechanical enclosure",
+    "value": "enclosure",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "part",
+    "state": "fail",
+    "observed": {
+     "bbox": [
+      [
+       -8.881784197001252e-16,
+       -8.881784197001252e-16,
+       0
+      ],
+      [
+       80,
+       50,
+       30
+      ]
+     ],
+     "cavities": 0,
+     "volume": 39880.068898832644
+    },
+    "reason": "the part is not an enclosure: nothing was cut out inside it",
+    "check": "shape enclosure",
+    "how": "a closed body holding less than its solid envelope, with a cavity inside"
+   },
+   {
+    "id": "f1",
+    "kind": "feature",
+    "quote": "R5 outer corners",
+    "value": "R5 outer corners",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "outer corners",
+    "state": "fail",
+    "observed": {
+     "radius": 5.0,
+     "measured": []
+    },
+    "reason": "no cylindrical face has R5",
+    "check": "feature fillet",
+    "how": "a cylindrical face of that radius"
+   },
+   {
+    "id": "f2",
+    "kind": "feature",
+    "quote": "through hole",
+    "value": "through hole",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "enclosure",
+    "state": "fail",
+    "observed": {
+     "holes": [],
+     "extents": [
+      80.0,
+      50.0,
+      30.0
+     ]
+    },
+    "reason": "no measured hole runs through the part on the axis the brief states",
+    "check": "feature through hole",
+    "how": "a hole whose length is the part's own extent along its axis"
+   },
+   {
+    "id": "f3",
+    "kind": "feature",
+    "quote": "internal pocket",
+    "value": "internal pocket",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "enclosure",
+    "state": "fail",
+    "observed": {
+     "removed": []
+    },
+    "reason": "no cut was measured inside the part: there is no pocket",
+    "check": "feature pocket",
+    "how": "a cavity cut out of the body, on a part below its solid envelope"
+   },
+   {
+    "id": "f4",
+    "kind": "feature",
+    "quote": "corner fastener holes",
+    "value": "corner fastener holes",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "corners",
+    "state": "fail",
+    "observed": {
+     "count": 0,
+     "diameters": []
+    },
+    "reason": "the brief states 4 corner hole(s); the kernel found 0",
+    "check": "feature corner holes",
+    "how": "holes within 15% of a side's length of two sides"
+   },
+   {
+    "id": "m1",
+    "kind": "material",
+    "quote": "AlMgSi 1 F31",
+    "value": "AlMgSi 1 F31",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "part",
+    "state": "not_checked",
+    "observed": null,
+    "reason": "the recipe states no material, so there is nothing to compare with the brief",
+    "check": null,
+    "how": null
+   },
+   {
+    "id": "pr1",
+    "kind": "process",
+    "quote": "3-axis CNC",
+    "value": "3-axis CNC",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "part",
+    "state": "not_checked",
+    "observed": null,
+    "reason": "the recipe states no process",
+    "check": null,
+    "how": null
+   },
+   {
+    "id": "language-code",
+    "kind": "language",
+    "quote": "Create an editable 3-axis CNC mechanical enclosure, 80 x 50 x 30 mm, with R5 out",
+    "value": "en",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "reply",
+    "state": "pass",
+    "observed": {
+     "value": "en"
+    },
+    "reason": null,
+    "check": "language",
+    "how": "the solver's reply language"
+   }
+  ],
+  "not_checked": [
+   "p1",
+   "p2",
+   "m1",
+   "pr1"
+  ],
+  "answer": "Built and judged: 4 of 16 contract items pass after 4 round(s).\nNot passing:\n- d4 (dimension): fail - no cylindrical face has R5\n- d5 (dimension): fail - no measured size is 15 mm (tolerance 0.3 mm)\n- p1 (position): not_checked - no hole was measured, so a position has nothing to be checked against\n- p2 (position): not_checked - no hole was measured, so a position has nothing to be checked against\n- c1 (count): fail - the brief states 4; no measured group has that count\n- s1 (shape): fail - the part is not an enclosure: nothing was cut out inside it\n- f1 (feature): fail - no cylindrical face has R5\n- f2 (feature): fail - no measured hole runs through the part on the axis the brief states\n- f3 (feature): fail - no cut was measured inside the part: there is no pocket\n- f4 (feature): fail - the brief states 4 corner hole(s); the kernel found 0\n- m1 (material): not_checked - the recipe states no material, so there is nothing to compare with the brief\n- pr1 (process): not_checked - the recipe states no process"
+ },
+ "recorded_at": "2026-12-07T06:14:02Z",
+ "seconds": 93.0,
+ "previews": 1,
+ "rounds_budget": 4
+}

@@ -1,0 +1,841 @@
+{
+ "brief": "Make a gear wheel and also a matching housing box 120x80x60",
+ "brief_file": "tests/fixtures/briefs/bughunt-6des-s1.txt",
+ "read_answer": {
+  "language": "en",
+  "items": [
+   {
+    "id": "s1",
+    "kind": "shape",
+    "quote": "gear wheel",
+    "value": "gear wheel",
+    "unit": null,
+    "target": "gear",
+    "note": ""
+   },
+   {
+    "id": "s2",
+    "kind": "shape",
+    "quote": "housing box",
+    "value": "housing box",
+    "unit": null,
+    "target": "housing",
+    "note": ""
+   },
+   {
+    "id": "d1",
+    "kind": "dimension",
+    "quote": "120x80x60",
+    "value": 120,
+    "unit": null,
+    "target": "housing box length",
+    "note": "unit not stated in the brief"
+   },
+   {
+    "id": "d2",
+    "kind": "dimension",
+    "quote": "120x80x60",
+    "value": 80,
+    "unit": null,
+    "target": "housing box width",
+    "note": "unit not stated in the brief"
+   },
+   {
+    "id": "d3",
+    "kind": "dimension",
+    "quote": "120x80x60",
+    "value": 60,
+    "unit": null,
+    "target": "housing box height",
+    "note": "unit not stated in the brief"
+   }
+  ],
+  "ignored": []
+ },
+ "read_calls_replayed": 1,
+ "recipes": [
+  {
+   "approach": "Spur gear wheel: a 12-tooth outline (trapezoidal teeth, outer radius 26, root radius 21) sketched as one closed polygon on XY, extruded 10 mm, with a central through bore.",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "s1"
+     ],
+     "p": {
+      "plane": "XY",
+      "closed": true,
+      "points": [
+       [
+        20.614,
+        -4.007
+       ],
+       [
+        25.901,
+        -2.266
+       ],
+       [
+        25.901,
+        2.266
+       ],
+       [
+        20.614,
+        4.007
+       ],
+       [
+        19.856,
+        6.837
+       ],
+       [
+        23.564,
+        10.988
+       ],
+       [
+        21.298,
+        14.913
+       ],
+       [
+        15.849,
+        13.777
+       ],
+       [
+        13.777,
+        15.849
+       ],
+       [
+        14.913,
+        21.298
+       ],
+       [
+        10.988,
+        23.564
+       ],
+       [
+        6.837,
+        19.856
+       ],
+       [
+        4.007,
+        20.614
+       ],
+       [
+        2.266,
+        25.901
+       ],
+       [
+        -2.266,
+        25.901
+       ],
+       [
+        -4.007,
+        20.614
+       ],
+       [
+        -6.837,
+        19.856
+       ],
+       [
+        -10.988,
+        23.564
+       ],
+       [
+        -14.913,
+        21.298
+       ],
+       [
+        -13.777,
+        15.849
+       ],
+       [
+        -15.849,
+        13.777
+       ],
+       [
+        -21.298,
+        14.913
+       ],
+       [
+        -23.564,
+        10.988
+       ],
+       [
+        -19.856,
+        6.837
+       ],
+       [
+        -20.614,
+        4.007
+       ],
+       [
+        -25.901,
+        2.266
+       ],
+       [
+        -25.901,
+        -2.266
+       ],
+       [
+        -20.614,
+        -4.007
+       ],
+       [
+        -19.856,
+        -6.837
+       ],
+       [
+        -23.564,
+        -10.988
+       ],
+       [
+        -21.298,
+        -14.913
+       ],
+       [
+        -15.849,
+        -13.777
+       ],
+       [
+        -13.777,
+        -15.849
+       ],
+       [
+        -14.913,
+        -21.298
+       ],
+       [
+        -10.988,
+        -23.564
+       ],
+       [
+        -6.837,
+        -19.856
+       ],
+       [
+        -4.007,
+        -20.614
+       ],
+       [
+        -2.266,
+        -25.901
+       ],
+       [
+        2.266,
+        -25.901
+       ],
+       [
+        4.007,
+        -20.614
+       ],
+       [
+        6.837,
+        -19.856
+       ],
+       [
+        10.988,
+        -23.564
+       ],
+       [
+        14.913,
+        -21.298
+       ],
+       [
+        13.777,
+        -15.849
+       ],
+       [
+        15.849,
+        -13.777
+       ],
+       [
+        21.298,
+        -14.913
+       ],
+       [
+        23.564,
+        -10.988
+       ],
+       [
+        19.856,
+        -6.837
+       ]
+      ]
+     }
+    },
+    {
+     "id": "s2",
+     "type": "extrude",
+     "satisfies": [
+      "s1"
+     ],
+     "p": {
+      "sketch": "s1",
+      "depth": 10,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s3",
+     "type": "hole",
+     "satisfies": [
+      "s1"
+     ],
+     "p": {
+      "d": 10,
+      "at": [
+       0,
+       0
+      ],
+      "through": true
+     }
+    }
+   ],
+   "assumed": [
+    {
+     "field": "tooth_count",
+     "value": 12,
+     "why": "the contract gives no tooth count; 12 is a modest count that gives clearly readable teeth",
+     "label": "assumed",
+     "source": "typical small spur gear"
+    },
+    {
+     "field": "module_mm",
+     "value": 4,
+     "why": "no size given; module 4 gives a 48 mm pitch diameter",
+     "label": "assumed",
+     "source": "standard module series"
+    },
+    {
+     "field": "tip_radius_mm",
+     "value": 26,
+     "why": "addendum of 1 module over the 24 mm pitch radius",
+     "label": "assumed",
+     "source": "standard spur gear proportions"
+    },
+    {
+     "field": "root_radius_mm",
+     "value": 21,
+     "why": "dedendum of about 1.25 module under the 24 mm pitch radius",
+     "label": "assumed",
+     "source": "standard spur gear proportions"
+    },
+    {
+     "field": "thickness_mm",
+     "value": 10,
+     "why": "no face width given; about 2.5 module",
+     "label": "assumed",
+     "source": "typical face width of 2 to 3 module"
+    },
+    {
+     "field": "bore_diameter_mm",
+     "value": 10,
+     "why": "no bore given; a central through bore is needed for a wheel to be mounted on a shaft",
+     "label": "assumed",
+     "source": "typical small shaft size"
+    }
+   ],
+   "notes": "The contract states only 'gear wheel', so every dimension is assumed. Teeth are trapezoidal approximations, not true involute profiles, because the capabilities have no involute generator. No keyway, hub or chamfer was added, as the contract does not ask for them."
+  },
+  {
+   "approach": "A solid rectangular box 120 x 80 x 60 mm: a 120 x 80 rectangle sketched on XY and extruded 60 mm.",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "s2",
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "shape": "rect",
+      "w": 120,
+      "h": 80
+     }
+    },
+    {
+     "id": "s2",
+     "type": "extrude",
+     "satisfies": [
+      "s2",
+      "d3"
+     ],
+     "p": {
+      "sketch": "s1",
+      "depth": 60,
+      "op": "add"
+     }
+    }
+   ],
+   "assumed": [],
+   "notes": "The brief gives 120x80x60 with no unit. The contract already marks these as assumed mm, so I use them unchanged. The contract gives no wall thickness, opening, holes or fillets, so the housing is a plain solid box. I did not invent a hollow interior. If a hollow housing is wanted, the wall thickness has to come from the brief."
+  },
+  {
+   "approach": "Spur gear wheel: one closed 20-tooth trapezoidal-tooth outline sketched on XY, extruded 10 mm, then a central bore drilled through.",
+   "steps": [
+    {
+     "id": "st1",
+     "type": "sketch",
+     "satisfies": [
+      "s1"
+     ],
+     "p": {
+      "plane": "XY",
+      "closed": true,
+      "points": [
+       [
+        17.392,
+        -1.981
+       ],
+       [
+        21.97,
+        -1.151
+       ],
+       [
+        21.97,
+        1.151
+       ],
+       [
+        17.392,
+        1.981
+       ],
+       [
+        17.149,
+        3.489
+       ],
+       [
+        21.25,
+        5.694
+       ],
+       [
+        20.539,
+        7.884
+       ],
+       [
+        15.924,
+        7.257
+       ],
+       [
+        15.231,
+        8.617
+       ],
+       [
+        18.451,
+        11.982
+       ],
+       [
+        17.097,
+        13.845
+       ],
+       [
+        12.902,
+        11.823
+       ],
+       [
+        11.823,
+        12.902
+       ],
+       [
+        13.845,
+        17.097
+       ],
+       [
+        11.982,
+        18.451
+       ],
+       [
+        8.617,
+        15.231
+       ],
+       [
+        7.257,
+        15.924
+       ],
+       [
+        7.884,
+        20.539
+       ],
+       [
+        5.694,
+        21.25
+       ],
+       [
+        3.489,
+        17.149
+       ],
+       [
+        1.981,
+        17.392
+       ],
+       [
+        1.151,
+        21.97
+       ],
+       [
+        -1.151,
+        21.97
+       ],
+       [
+        -1.981,
+        17.392
+       ],
+       [
+        -3.489,
+        17.149
+       ],
+       [
+        -5.694,
+        21.25
+       ],
+       [
+        -7.884,
+        20.539
+       ],
+       [
+        -7.257,
+        15.924
+       ],
+       [
+        -8.617,
+        15.231
+       ],
+       [
+        -11.982,
+        18.451
+       ],
+       [
+        -13.845,
+        17.097
+       ],
+       [
+        -11.823,
+        12.902
+       ],
+       [
+        -12.902,
+        11.823
+       ],
+       [
+        -17.097,
+        13.845
+       ],
+       [
+        -18.451,
+        11.982
+       ],
+       [
+        -15.231,
+        8.617
+       ],
+       [
+        -15.924,
+        7.257
+       ],
+       [
+        -20.539,
+        7.884
+       ],
+       [
+        -21.25,
+        5.694
+       ],
+       [
+        -17.149,
+        3.489
+       ],
+       [
+        -17.392,
+        1.981
+       ],
+       [
+        -21.97,
+        1.151
+       ],
+       [
+        -21.97,
+        -1.151
+       ],
+       [
+        -17.392,
+        -1.981
+       ],
+       [
+        -17.149,
+        -3.489
+       ],
+       [
+        -21.25,
+        -5.694
+       ],
+       [
+        -20.539,
+        -7.884
+       ],
+       [
+        -15.924,
+        -7.257
+       ],
+       [
+        -15.231,
+        -8.617
+       ],
+       [
+        -18.451,
+        -11.982
+       ],
+       [
+        -17.097,
+        -13.845
+       ],
+       [
+        -12.902,
+        -11.823
+       ],
+       [
+        -11.823,
+        -12.902
+       ],
+       [
+        -13.845,
+        -17.097
+       ],
+       [
+        -11.982,
+        -18.451
+       ],
+       [
+        -8.617,
+        -15.231
+       ],
+       [
+        -7.257,
+        -15.924
+       ],
+       [
+        -7.884,
+        -20.539
+       ],
+       [
+        -5.694,
+        -21.25
+       ],
+       [
+        -3.489,
+        -17.149
+       ],
+       [
+        -1.981,
+        -17.392
+       ],
+       [
+        -1.151,
+        -21.97
+       ],
+       [
+        1.151,
+        -21.97
+       ],
+       [
+        1.981,
+        -17.392
+       ],
+       [
+        3.489,
+        -17.149
+       ],
+       [
+        5.694,
+        -21.25
+       ],
+       [
+        7.884,
+        -20.539
+       ],
+       [
+        7.257,
+        -15.924
+       ],
+       [
+        8.617,
+        -15.231
+       ],
+       [
+        11.982,
+        -18.451
+       ],
+       [
+        13.845,
+        -17.097
+       ],
+       [
+        11.823,
+        -12.902
+       ],
+       [
+        12.902,
+        -11.823
+       ],
+       [
+        17.097,
+        -13.845
+       ],
+       [
+        18.451,
+        -11.982
+       ],
+       [
+        15.231,
+        -8.617
+       ],
+       [
+        15.924,
+        -7.257
+       ],
+       [
+        20.539,
+        -7.884
+       ],
+       [
+        21.25,
+        -5.694
+       ],
+       [
+        17.149,
+        -3.489
+       ]
+      ]
+     }
+    },
+    {
+     "id": "st2",
+     "type": "extrude",
+     "satisfies": [
+      "s1"
+     ],
+     "p": {
+      "sketch": "st1",
+      "depth": 10,
+      "op": "add"
+     }
+    },
+    {
+     "id": "st3",
+     "type": "hole",
+     "satisfies": [
+      "s1"
+     ],
+     "p": {
+      "d": 10,
+      "at": [
+       0,
+       0
+      ],
+      "through": true
+     }
+    }
+   ],
+   "assumed": [
+    {
+     "field": "tooth_count",
+     "value": 20,
+     "why": "contract gives no tooth count; 20 avoids undercut and is a common size",
+     "label": "assumed",
+     "source": "typical spur gear practice"
+    },
+    {
+     "field": "module_mm",
+     "value": 2,
+     "why": "no size given; module 2 gives a 40 mm pitch diameter, a handy hand-sized gear",
+     "label": "assumed",
+     "source": "standard module series"
+    },
+    {
+     "field": "outer_diameter_mm",
+     "value": 44,
+     "why": "addendum = 1 module, so OD = pitch dia + 2 m",
+     "label": "assumed",
+     "source": "standard gear geometry"
+    },
+    {
+     "field": "root_diameter_mm",
+     "value": 35,
+     "why": "dedendum = 1.25 module, so root dia = 40 - 2.5 m",
+     "label": "assumed",
+     "source": "standard gear geometry"
+    },
+    {
+     "field": "face_width_mm",
+     "value": 10,
+     "why": "no thickness given; about 5 x module",
+     "label": "assumed",
+     "source": "typical face width 3-5 m or more"
+    },
+    {
+     "field": "bore_diameter_mm",
+     "value": 10,
+     "why": "a central bore is needed for a wheel; size not given",
+     "label": "assumed",
+     "source": "typical shaft size for this gear size"
+    },
+    {
+     "field": "tooth_profile",
+     "value": "trapezoidal, tip half-angle 3 deg, root half-angle 6.5 deg",
+     "why": "no involute or gear-tooth feature is available, so the teeth are straight-sided",
+     "label": "assumed",
+     "source": "polygon approximation of a tooth"
+    }
+   ],
+   "notes": "The capability list has no gear or involute feature, so the teeth are a straight-sided trapezoidal approximation drawn as a polygon, not true involute profiles. All dimensions are assumed because the contract only says 'gear wheel'. Confirm the module, tooth count, thickness and bore."
+  },
+  {
+   "approach": "Housing box 120x80x60 mm: a 120x80 rectangle sketched on XY and extruded 60 mm as a solid block.",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "shape": "rect",
+      "w": 120,
+      "h": 80
+     }
+    },
+    {
+     "id": "e1",
+     "type": "extrude",
+     "satisfies": [
+      "s2",
+      "d3"
+     ],
+     "p": {
+      "sketch": "s1",
+      "depth": 60,
+      "op": "add"
+     }
+    }
+   ],
+   "assumed": [],
+   "notes": "The contract gives no wall thickness, opening or lid, so the housing is modelled as a solid 120x80x60 box and nothing is hollowed. The contract already records that the sizes are unitless and read as mm."
+  }
+ ],
+ "expect": {
+  "state": "not_finished",
+  "label": "Not validated",
+  "rounds": 1,
+  "built": 0,
+  "job_status": "not_finished",
+  "measured": null,
+  "items": [],
+  "not_checked": [],
+  "answer": "Built and judged: 0 of 0 contract items pass after 1 round(s). Every item the brief states is measured on the part."
+ },
+ "recorded_at": "2026-12-07T06:12:14Z",
+ "seconds": 61.6,
+ "previews": 1,
+ "rounds_budget": 4
+}

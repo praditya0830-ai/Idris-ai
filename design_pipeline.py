@@ -58,8 +58,12 @@ def _images(payload: dict) -> list:
     return [{"mime": "image/png", "data": b64} for b64 in (payload.get("views") or {}).values() if b64]
 
 
-def default_ask_recipe(provider=None):
-    """Claude writes the recipe, with the four views attached when the last round had them (rule 9, rule 11)."""
+def default_ask_recipe(provider=None, hard: bool = False):
+    """Claude writes the recipe, with the four views attached when the last round had them (rule 9, rule 11).
+
+    `hard=True` writes with the escalated design model (K6): the same face and the same rules, a stronger model, and
+    only after the judge has rejected this part twice.
+    """
     import llm
 
     def ask(payload: dict):
@@ -69,14 +73,18 @@ def default_ask_recipe(provider=None):
                 + "\n\n" + (payload.get("feedback") or "This is the first round."))
         images = _images(payload)
         prov = provider or (llm.provider_order() or ["claude"])[0]
-        model = llm.design_model(prov)      # K6: the recipe is design work, not a label
+        model = llm.design_model(prov, hard=hard)      # K6: the recipe is design work, not a label
         if images:
             text, _ = llm.call_vision(prov, rfc.RECIPE_SYSTEM, user, images, max_tokens=16000, timeout=0,
                                       thinking="high", model=model)
         else:
-            text, _ = llm.call_provider(prov, rfc.RECIPE_SYSTEM, user, max_tokens=16000, thinking="high",
-                                        model=model)
+            # Rule 8 holds here too: a 16k-token recipe does not fit in the 25 s a plain call gets by default, and
+            # a design has no total time limit (the streaming path is what the vision call above already uses).
+            text, _ = llm.call_provider(prov, rfc.RECIPE_SYSTEM, user, max_tokens=16000, timeout=0,
+                                        thinking="high", model=model)
         return llm.extract_json(text)
+    ask.default = True                  # this is the pipeline's own writer, not one a test injected
+    ask.hard = bool(hard)
     return ask
 
 
@@ -170,11 +178,13 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
                             ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
                             process=process, material=material, rounds=rounds, feed=feed)
     return _run_part(contract, ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
+                     provider=provider,
                      process=process, material=material, rounds=rounds, feed=feed)
 
 
 def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, capabilities=None,
-              process=None, material=None, rounds: int = MAX_ROUNDS, feed: list | None = None) -> dict:
+              process=None, material=None, rounds: int = MAX_ROUNDS, feed: list | None = None,
+              provider=None) -> dict:
     """One locked contract: recipe (or code) -> the worker -> the judge, for at most `rounds` rounds."""
     caps = list(capabilities or default_capabilities())
     feed = feed if isinstance(feed, list) else []
@@ -182,6 +192,15 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     last = None
     measured = None
     for round_no in range(1, max(1, int(rounds)) + 1):
+        if round_no == 3 and getattr(ask_recipe, "default", False) and not getattr(ask_recipe, "hard", False):
+            # K6 (7 Dec 2026): two rounds on the same part have now been rejected by the judge, so the next recipe is
+            # written by the hard design model. A writer a test injected is never swapped, and the feed says so.
+            import llm
+            prov = provider or (llm.provider_order() or ["claude"])[0]
+            ask_recipe = default_ask_recipe(provider, hard=True)
+            _say(feed, stage="recipe", round=round_no, state="escalated",
+                 model=llm.design_model(prov, hard=True),
+                 why="the judge rejected this part twice; the hard design model writes the next recipe")
         payload = {"round": round_no, "contract": contract, "capabilities": caps,
                    "measured": measured, "feedback": (feedback_block(round_no - 1, last, measured)
                                                      if last else None),
@@ -240,7 +259,9 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                 continue
             tried.add(h)
             try:
-                measured = build(recipe["steps"], {}, list(VIEWS))
+                # the worker's own spelling (see `recipe_from_claude.worker_steps`): a name difference is not a
+                # failed design
+                measured = build(rfc.worker_steps(recipe["steps"]), {}, list(VIEWS))
             except Exception as e:
                 _say(feed, stage="round", round=round_no, state="build_failed", error=str(e)[:300])
                 last = {"verdict": "build_failed", "failed": [], "unchecked": [], "items": [
@@ -405,6 +426,7 @@ def run_assembly(contract: dict, *, parts: list[dict], assembly_check=None, prov
         _say(feed, stage="part", part=part.get("name"), attempt=attempt, items=len(sub.get("items") or []),
              why=feedback)
         out = _run_part(sub, ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
+                        provider=provider,
                         process=process, material=material, rounds=rounds, feed=feed)
         per_part[part.get("name")] = out
         return {"state": out.get("state"), "measured": out.get("measured"),
