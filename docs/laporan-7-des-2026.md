@@ -66,7 +66,7 @@ Tes baru: `tests/test_recipe_prompt_and_feedback.py`, `tests/test_judge_measurem
 | k1 braket L | `done` | **done** (live, 16.6 s) | 1 | Sonnet | $0.0062 |
 | k2 poros keyway | `done` | akses kredit habis di putaran 3 | 3 (2 fitur + 1 kode) | Sonnet → Opus | $0.0362 |
 | k4 pelat Ø200 di pelat 100×60 | `conflict` | **conflict** (dijaga, tidak dibuat `done`) | 0 | Sonnet | — |
-| k6 flange Ø110 / 8×M6 PCD 95 | `done` | **done** (live; pattern PCD 95, 8 lubang terukur) | 1 | Sonnet | $0.1294 (run 12 putaran sebelumnya) |
+| k6 flange Ø110 / 8×M6 PCD 95 | `done` | **done** (replay resep live setelah perbaikan penilai: pattern PCD 95, 8 lubang terukur) | 1 | Sonnet | $0.1294 + $0.1347 (dua run 12 putaran sebelum perbaikan) |
 | s2 braket | `done` | **done** (replay; bentuk profil 60×40×40, bukan balok penuh) | 1 | Sonnet | — |
 | enclosure 80×50×30 R5 | `done` | `not_finished`: 4 putaran build, tetapi tidak ada R5, tidak ada saku, 0 dari 4 lubang sudut | 4 | Sonnet | — |
 | s1 gear + housing | `done`/`needs_feature` | `not_finished`: rumah 120×80×60 terukur dan `done`, tetapi kontur gear belum punya pemeriksaan dan cek assembly melaporkan dua bagian bersinggungan | 1 | Sonnet | — |
