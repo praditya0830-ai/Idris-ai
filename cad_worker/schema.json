@@ -1,0 +1,190 @@
+{
+  "sketch": {
+    "takes": {
+      "plane": "XY | XZ | YZ (default XY)",
+      "points": "[[x, y], ...]: one closed profile",
+      "shape": "\"circle\" (with d) or \"rect\" (with w and h)",
+      "d": "circle diameter, mm",
+      "w": "rect width, mm",
+      "h": "rect height, mm",
+      "at": "[u, v]: where the circle/rect sits in the plane (default [0, 0])",
+      "origin": "number = the plane's offset along its normal; [x, y, z] = that offset plus a shift in the plane",
+      "closed": "true (default) closes the profile back to its first point"
+    },
+    "aliases": {
+      "pts": "points",
+      "diameter": "d",
+      "center": "at",
+      "centre": "at",
+      "kind": "shape",
+      "offset": "origin"
+    }
+  },
+  "push": {
+    "takes": {
+      "depth": "how far the sketch is extruded, mm",
+      "op": "\"add\" (default) or \"cut\"",
+      "z": "the height the extrude starts at; \"top\" starts at the top face (a cut goes down from it)",
+      "sketch": "optional: the id of the sketch step (the step before is what is extruded)"
+    },
+    "aliases": {
+      "d": "depth",
+      "dist": "depth",
+      "distance": "depth",
+      "length": "depth",
+      "operation": "op",
+      "at_z": "z"
+    }
+  },
+  "extrude": {
+    "takes": {
+      "depth": "how far the sketch is extruded, mm",
+      "op": "\"add\" (default) or \"cut\"",
+      "z": "the height the extrude starts at; \"top\" starts at the top face",
+      "sketch": "optional: the id of the sketch step"
+    },
+    "aliases": {
+      "d": "depth",
+      "dist": "depth",
+      "distance": "depth",
+      "length": "depth",
+      "operation": "op",
+      "at_z": "z"
+    }
+  },
+  "revolve": {
+    "takes": {
+      "axis": "[x, y, z] the profile is revolved about (default [0, 0, 1])",
+      "angle": "degrees of revolution (default 360)",
+      "config": "replicad's own revolve options (advanced)",
+      "sketch": "optional: the id of the sketch step"
+    },
+    "aliases": {}
+  },
+  "hole": {
+    "takes": {
+      "d": "hole diameter, mm",
+      "at": "[u, v] in the plane across the axis: x,y for axis z, y,z for axis x, x,z for axis y",
+      "x": "axis z only: the hole's x (same as at[0])",
+      "y": "axis z only: the hole's y (same as at[1])",
+      "origin": "[x, y, z] the hole's start point (overrides at, and gives the blind depth's start)",
+      "axis": "\"z\" (default), \"x\" or \"y\": which way the hole is drilled",
+      "thru": "true (default) cuts through the whole body; false makes a blind hole of depth mm",
+      "depth": "blind hole depth, mm",
+      "z": "the z a blind hole starts at (axis z only)",
+      "sketch": "optional: the id of the sketch step"
+    },
+    "aliases": {
+      "diameter": "d",
+      "dia": "d",
+      "through": "thru",
+      "through_hole": "thru",
+      "depth_mode": "depthMode"
+    }
+  },
+  "pattern": {
+    "takes": {
+      "kind": "\"circle\" (default), \"linear\" or \"corner\"",
+      "count": "how many holes",
+      "d": "hole diameter, mm",
+      "pcd": "circle: the pitch circle diameter the holes sit on",
+      "at": "circle: [u, v] the pitch circle's centre; linear: [u, v] the first hole",
+      "center": "circle: the pitch circle's centre",
+      "start_deg": "circle: the angle of the first hole, degrees",
+      "dx": "linear: spacing between holes along u",
+      "dy": "linear: spacing along v",
+      "inset": "corner: how far in from the body's corner the holes sit",
+      "axis": "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
+      "origin": "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
+      "thru": "true (default) cuts through; false makes blind holes of depth mm",
+      "depth": "blind hole depth, mm",
+      "z": "the z blind holes start at (axis z only)"
+    },
+    "aliases": {
+      "n": "count",
+      "pattern": "kind",
+      "pcd_mm": "pcd",
+      "bolt_circle_d": "pcd",
+      "diameter": "d",
+      "spacing": "dx",
+      "spacing_mm": "dx",
+      "pitch": "dx",
+      "margin": "inset",
+      "angle_deg": "start_deg",
+      "through": "thru"
+    }
+  },
+  "wall": {
+    "takes": {
+      "t": "wall thickness, mm",
+      "open": "which face is open: \"top\" (default) or \"bottom\""
+    },
+    "aliases": {
+      "thickness": "t",
+      "wall_t": "t"
+    }
+  },
+  "fillet": {
+    "takes": {
+      "r": "fillet radius, mm",
+      "edges": "\"vertical\" (a prism's corners, default), \"top\", \"bottom\" or \"all\"",
+      "near": "[x, y, z]: fillet the edge nearest this point instead of a class of edges",
+      "near_tol": "how near a point counts as \"near\", mm (default 1)"
+    },
+    "aliases": {
+      "radius": "r",
+      "which": "edges"
+    }
+  },
+  "chamfer": {
+    "takes": {
+      "d": "chamfer size, mm",
+      "edges": "\"vertical\" (default), \"top\", \"bottom\" or \"all\"",
+      "near": "[x, y, z]: chamfer the edge nearest this point",
+      "near_tol": "how near a point counts as \"near\", mm (default 1)"
+    },
+    "aliases": {
+      "size": "d",
+      "distance": "d",
+      "which": "edges",
+      "radius": "d"
+    }
+  },
+  "cut": {
+    "takes": {
+      "depth": "how deep the sketch is cut, mm",
+      "from": "\"top\" cuts down from the top face (a pocket); without it the sketch's own plane is the start",
+      "z": "the height the cut starts at",
+      "other": "a shape to subtract, when the cut is not from a sketch",
+      "sketch": "optional: the id of the sketch step"
+    },
+    "aliases": {
+      "d": "depth",
+      "dist": "depth",
+      "distance": "depth"
+    }
+  },
+  "fuse": {
+    "takes": {
+      "depth": "how far the sketch is added, mm",
+      "from": "\"top\" starts at the top face",
+      "z": "the height the fuse starts at",
+      "other": "a shape to add",
+      "sketch": "optional: the id of the sketch step"
+    },
+    "aliases": {
+      "d": "depth",
+      "dist": "depth",
+      "distance": "depth"
+    }
+  },
+  "translate": {
+    "takes": {
+      "by": "[x, y, z] how far to move the body"
+    },
+    "aliases": {
+      "d": "by",
+      "to": "by"
+    }
+  }
+}
