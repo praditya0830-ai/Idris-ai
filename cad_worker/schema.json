@@ -153,6 +153,7 @@
   "cut": {
     "takes": {
       "depth": "how deep the sketch is cut, mm",
+      "op": "\"cut\" (default): a cut step always removes material; any other op is an error",
       "from": "\"top\" cuts down from the top face (a pocket); without it the sketch's own plane is the start",
       "z": "the height the cut starts at",
       "other": "a shape to subtract, when the cut is not from a sketch",
@@ -161,12 +162,14 @@
     "aliases": {
       "d": "depth",
       "dist": "depth",
-      "distance": "depth"
+      "distance": "depth",
+      "operation": "op"
     }
   },
   "fuse": {
     "takes": {
       "depth": "how far the sketch is added, mm",
+      "op": "\"add\" (default): a fuse step always adds material; any other op is an error",
       "from": "\"top\" starts at the top face",
       "z": "the height the fuse starts at",
       "other": "a shape to add",
@@ -175,7 +178,8 @@
     "aliases": {
       "d": "depth",
       "dist": "depth",
-      "distance": "depth"
+      "distance": "depth",
+      "operation": "op"
     }
   },
   "translate": {

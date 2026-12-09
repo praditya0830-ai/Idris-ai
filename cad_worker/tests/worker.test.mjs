@@ -434,6 +434,22 @@ test("a build that does not ask for DFM runs no rule", async () => {
   assert.equal(got.body.dfm, null);
 });
 
+test("a cut step accepts op 'cut' — the word a real recipe wrote — and refuses the opposite one", async () => {
+  // The 7 Dec 2026 recording wrote `{type:"cut", p:{depth:27, op:"cut"}}`; the strict schema refused it, two of
+  // the four enclosure recipes never built, and the gate went red. The word is redundant, not wrong.
+  const ok = await post("/build", { steps: [...PLATE, { id: 3, type: "sketch", p: { shape: "rect", w: 20, h: 10, at: [40, 25] } },
+    { id: 4, type: "cut", p: { depth: 2, from: "top", op: "cut" } }] });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body).slice(0, 300));
+  assert.match(ok.body.built_summary, /cut 2 mm from the top face/);
+  assert.ok(ok.body.volume < 80 * 50 * 30, `the cut removed nothing: ${ok.body.volume}`);
+  // and the word cannot turn a cut into an add
+  const bad = await post("/build", { steps: [...PLATE,
+    { id: 3, type: "sketch", p: { shape: "rect", w: 20, h: 10, at: [40, 25] } },
+    { id: 4, type: "cut", p: { depth: 2, op: "add" } }] });
+  assert.equal(bad.status, 400);
+  assert.match(String(bad.body.error), /removes material/);
+});
+
 test("a section through nothing is empty, not a zero", () => {
   const loops = sectionLoops({ vertices: [], triangles: [] }, "z", 5);
   assert.deepEqual(loops, []);
