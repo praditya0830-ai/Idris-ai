@@ -394,6 +394,79 @@ export function removedBlocks(mesh, bounds, opts = {}) {
   return out.slice(0, 30);
 }
 
+/* ---------------------------------------------------------------- a gear's teeth
+ *
+ * Bagian 3.2 of 8 Dec 2026: a gear's tooth count is a size the kernel can read, not a word the recipe claims. The
+ * section through the middle of the gear's thickness is a closed outline; the teeth are the parts of that outline
+ * that stand further out than the gap between the root circle and the tip circle. Count those runs and you have the
+ * count, and the furthest point of each run gives the tip diameter. A plain cylinder or a polygon plate has no such
+ * runs and is reported as no gear, never as a gear with zero teeth.
+ */
+const GEAR_SAMPLES = 1440;
+
+function radiusAt(angle, loop, cx, cy) {
+  // the furthest point where the ray from the centre leaves the closed outline, at this angle
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  let far = null;
+  for (let i = 0; i < loop.length - 1; i++) {
+    const [x1, y1] = loop[i], [x2, y2] = loop[i + 1];
+    const ex = x2 - x1, ey = y2 - y1;
+    const den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const t = ((x1 - cx) * ey - (y1 - cy) * ex) / den;          // along the ray
+    const u = ((x1 - cx) * dy - (y1 - cy) * dx) / den;          // 0..1 along the edge
+    if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9 && (far == null || t > far)) far = t;
+  }
+  return far;
+}
+
+function quantile(sorted, q) {
+  if (!sorted.length) return null;
+  const at = (sorted.length - 1) * q;
+  const lo = Math.floor(at), hi = Math.ceil(at);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo);
+}
+
+/** Teeth on the gear's mid-thickness section, and the tip diameter the section shows. */
+export function gearProfile(mesh, bounds) {
+  if (!mesh || !mesh.triangles || !mesh.triangles.length || !bounds) return null;
+  const [lo, hi] = bounds;
+  const z = (lo[2] + hi[2]) / 2;
+  const loops = sectionLoops(mesh, "z", z);
+  if (!loops.length) return null;
+  const outer = loops.reduce((a, b) => (Math.abs(b.area) > Math.abs(a.area) ? b : a));
+  const xs = outer.points.map((p) => p[0]), ys = outer.points.map((p) => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const r = [];
+  for (let i = 0; i < GEAR_SAMPLES; i++) {
+    const got = radiusAt((i / GEAR_SAMPLES) * TAU, outer.points, cx, cy);
+    if (got != null) r.push(got);
+  }
+  if (r.length < GEAR_SAMPLES * 0.9) return null;
+  r.sort((a, b) => a - b);
+  const r_min = quantile(r, 0.01), r_max = quantile(r, 0.99);
+  // a circle, a rectangle with rounded corners or a plain polygon is not a gear: its outline does not step in and out
+  if (!(r_max > 0) || (r_max - r_min) < 0.02 * r_max) return null;
+  const threshold = (r_min + r_max) / 2;
+  // the samples above are sorted to read the percentiles, so the outline is read again in angular order here
+  const run = [];
+  for (let i = 0; i < GEAR_SAMPLES; i++) {
+    const got = radiusAt((i / GEAR_SAMPLES) * TAU, outer.points, cx, cy);
+    run.push(got != null && got > threshold);
+  }
+  let teeth = 0;
+  for (let i = 0; i < GEAR_SAMPLES; i++) if (run[i] && !run[(i - 1 + GEAR_SAMPLES) % GEAR_SAMPLES]) teeth += 1;
+  if (teeth < 4) return null;                     // fewer than four is a boss or a keyway, not a gear
+  return {
+    teeth,
+    tip_diameter: round(2 * r_max, 3),
+    root_diameter: round(2 * r_min, 3),
+    at: round(z, 3),
+    method: "protrusions of the outline between the root and tip radius, on the section at the middle of the "
+      + "gear's thickness; tip diameter from the furthest point of that outline",
+  };
+}
+
 /** The whole face read, in one call: what the contract check and the render use. */
 export function measureFaces(shape, mesh, opts = {}) {
   const cylinders = cylinderFaces(shape);
@@ -406,6 +479,8 @@ export function measureFaces(shape, mesh, opts = {}) {
     hole_counts: patterns.counts,
     bolt_circles: patterns.circles,
     removed: removedBlocks(mesh, shape.boundingBox.bounds, opts.removed || {}),
+    // Bagian 3.2: a gear's tooth count and tip diameter, read from the outline at the middle of its thickness
+    gear: gearProfile(mesh, shape.boundingBox.bounds),
     source: "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker",
   };
 }

@@ -189,7 +189,8 @@ def _expect(job: dict) -> dict:
             "path": job.get("path"), "code_reason": job.get("code_reason") or res.get("code_reason")}
 
 
-def replay_run(run_path: pathlib.Path, *, rounds: int = 4, write_fixture: bool = True) -> dict:
+def replay_run(run_path: pathlib.Path, *, rounds: int = 4, write_fixture: bool = True,
+               recorded_mode: str = "replay of a live run") -> dict:
     """Run a recorded brief again through the current pipeline, with no model call at all.
 
     The read and every recipe come from a run that was recorded live; the pipeline, the worker and the judge are
@@ -211,6 +212,7 @@ def replay_run(run_path: pathlib.Path, *, rounds: int = 4, write_fixture: bool =
     recipes = row.get("recipes") or []
     if not read_answer:
         raise SystemExit(f"{run_path}: no recorded read")    # k4 is a conflict: it has a read and no recipe
+
     t0 = time.time()
     out = design_gate.run_job(row["brief"], ask_read=lambda *a, **k: read_answer,
                               ask_recipe=_replay_recipes(recipes), previews=1, rounds=rounds)
@@ -226,7 +228,7 @@ def replay_run(run_path: pathlib.Path, *, rounds: int = 4, write_fixture: bool =
                    "read_answer": read_answer, "read_calls_replayed": 1, "recipes": recipes,
                    "expect": got["expect"], "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                    "seconds": got["seconds"], "previews": 1, "rounds_budget": rounds,
-                   "recorded_from": str(run_path.name), "recorded_mode": "replay of a live run"}
+                   "recorded_from": str(run_path.name), "recorded_mode": recorded_mode}
         target = HERE / "tests" / "fixtures" / "gate_recipes" / f"{got['id']}.json"
         target.write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         got["fixture"] = str(target.relative_to(HERE))
@@ -272,6 +274,36 @@ def run_one(brief_id: str, brief: str, *, rounds: int = 4, write_fixture: bool =
     return doc
 
 
+INTI30_DOC = HERE / "qa" / "30-brief-inti-target-23des.md"
+INTI30_FIXTURES = HERE / "tests" / "fixtures" / "briefs"
+
+
+def _inti30() -> list[tuple[str, str, str]]:
+    """The thirty core briefs, with the result each one must reach (Bagian 2 of 8 Dec 2026).
+
+    The brief text and the expectation are the two columns of `qa/30-brief-inti-target-23des.md`; the brief text
+    must also be the one-line fixture under `tests/fixtures/briefs/inti30-NN.txt`, so a run and a file cannot drift.
+    -> [(id, brief, expected)]
+    """
+    out = []
+    for line in INTI30_DOC.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line.startswith("|") or not line[1:3].strip().isdigit():
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) < 3:
+            continue
+        no, brief, expected = cells[0], cells[1], cells[2]
+        path = INTI30_FIXTURES / f"inti30-{int(no):02d}.txt"
+        text = path.read_text(encoding="utf-8").strip()
+        if text != brief:
+            raise SystemExit(f"{path.name} is not the brief in the target file: {text!r}")
+        out.append((f"inti30-{int(no):02d}", brief, expected))
+    if len(out) != 30:
+        raise SystemExit(f"the target file lists {len(out)} briefs, not 30")
+    return out
+
+
 def _briefs_from(path: pathlib.Path, rows: tuple[int, int] | None) -> list[tuple[str, str]]:
     out = []
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -290,17 +322,21 @@ def _briefs_from(path: pathlib.Path, rows: tuple[int, int] | None) -> list[tuple
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--brief", help="a brief id under tests/fixtures/briefs (bughunt-6des-<id>.txt)")
+    ap.add_argument("--briefs", help="a named set: `inti30` is the thirty core briefs of 23 Dec 2026")
     ap.add_argument("--briefs-file", help="a `id | text` file, e.g. qa/briefs-100.md")
     ap.add_argument("--rows", help="1-based inclusive row range in that file, e.g. 8-30")
     ap.add_argument("--rounds", type=int, default=4)
     ap.add_argument("--previews", type=int, default=1)
     ap.add_argument("--write-fixture", action="store_true")
     ap.add_argument("--replay-run", help="a JSON written by this tool: replay its read and recipes, no model call")
+    ap.add_argument("--recorded-mode", default="replay of a live run",
+                    help="what the fixture's own record says its recipes are (a live run, or a hand-written one)")
     ap.add_argument("--out", default="rounds_data/gate-live.json")
     args = ap.parse_args()
 
     if args.replay_run:
-        doc = replay_run(HERE / args.replay_run, rounds=args.rounds, write_fixture=args.write_fixture)
+        doc = replay_run(HERE / args.replay_run, rounds=args.rounds, write_fixture=args.write_fixture,
+                         recorded_mode=args.recorded_mode)
         print(f"{doc['id']}: {doc['state']} after {doc['rounds']} round(s) -> {doc.get('fixture')}")
         for item in (doc.get("expect") or {}).get("items") or []:
             if item.get("state") != "pass":
@@ -312,13 +348,20 @@ def main() -> int:
         a, _, b = args.rows.partition("-")
         rows = (int(a), int(b or a))
     jobs: list[tuple[str, str]] = []
+    expected: dict[str, str] = {}
+    if args.briefs:
+        if args.briefs != "inti30":
+            ap.error("unknown --briefs set; only `inti30` is defined")
+        for brief_id, brief, want in _inti30():
+            jobs.append((brief_id, brief))
+            expected[brief_id] = want
     if args.brief:
         path = HERE / "tests" / "fixtures" / "briefs" / f"bughunt-6des-{args.brief}.txt"
         jobs.append((args.brief, path.read_text(encoding="utf-8").strip()))
     if args.briefs_file:
         jobs += _briefs_from(HERE / args.briefs_file, rows)
     if not jobs:
-        ap.error("give --brief or --briefs-file")
+        ap.error("give --brief, --briefs inti30 or --briefs-file")
 
     results = []
     for brief_id, brief in jobs:
@@ -328,6 +371,9 @@ def main() -> int:
                           previews=args.previews)
         except Exception as e:                      # a crashed brief is a result, not a lost brief
             doc = {"id": brief_id, "brief": brief, "state": "crashed", "error": f"{type(e).__name__}: {e}"}
+        if brief_id in expected:
+            doc["expected"] = expected[brief_id]
+            print(f"   expected: {doc['expected'][:160]}", flush=True)
         results.append(doc)
         print(f"   {doc.get('state')} after {doc.get('rounds')} round(s), cost {doc.get('cost_usd')} USD, "
               f"{doc.get('seconds')} s", flush=True)

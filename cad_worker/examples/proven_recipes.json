@@ -1,5 +1,5 @@
 {
-  "note": "Recipes that have been built on the real kernel, with the volume worked out by hand. They are the examples the recipe prompt shows (Part 2 of 7 Dec 2026) and the shapes `cad_worker/tests/examples.test.mjs` builds on every run, so an example can never describe something the kernel has stopped doing.",
+  "note": "Recipes that have been built on the real kernel, with the volume worked out by hand. They are the examples the recipe prompt shows (Part 2 of 7 Dec 2026) and the shapes `cad_worker/tests/examples.test.mjs` builds on every run, so an example can never describe something the kernel has stopped doing. The enclosure example (Bagian 3.1 of 8 Dec 2026) is the one that shows a vertical fillet, a pocket cut from the top and four corner holes in one recipe.",
   "recipes": [
     {
       "name": "L bracket: legs 60 and 40, 3 mm, holes in both legs",
@@ -237,6 +237,135 @@
         "summaries": [
           "cut 20 mm",
           "offset"
+        ]
+      }
+    },
+    {
+      "name": "Enclosure: 80 x 50 x 30, R5 vertical corners, a pocket from the top, a Ø15 hole and 4 corner holes",
+      "brief": "mechanical enclosure 80 x 50 x 30 mm, R5 outer corners, a Ø15 through hole 20 mm from the short edge and 25 mm from the other datum, an internal pocket, four corner fastener holes",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "satisfies": [
+            "s1",
+            "d1",
+            "d2"
+          ],
+          "p": {
+            "plane": "XY",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                80,
+                0
+              ],
+              [
+                80,
+                50
+              ],
+              [
+                0,
+                50
+              ]
+            ],
+            "closed": true
+          }
+        },
+        {
+          "id": "s2",
+          "type": "extrude",
+          "satisfies": [
+            "d3"
+          ],
+          "p": {
+            "depth": 30,
+            "op": "add"
+          }
+        },
+        {
+          "id": "s3",
+          "type": "fillet",
+          "satisfies": [
+            "f1",
+            "d4"
+          ],
+          "p": {
+            "r": 5,
+            "edges": "vertical"
+          }
+        },
+        {
+          "id": "s4",
+          "type": "sketch",
+          "satisfies": [
+            "f3"
+          ],
+          "p": {
+            "plane": "XY",
+            "shape": "rect",
+            "w": 40,
+            "h": 26,
+            "at": [
+              37,
+              12
+            ]
+          }
+        },
+        {
+          "id": "s5",
+          "type": "cut",
+          "satisfies": [
+            "f3"
+          ],
+          "p": {
+            "depth": 24,
+            "from": "top"
+          }
+        },
+        {
+          "id": "s6",
+          "type": "hole",
+          "satisfies": [
+            "f2",
+            "d5",
+            "p1",
+            "p2"
+          ],
+          "p": {
+            "d": 15,
+            "at": [
+              20,
+              25
+            ],
+            "thru": true
+          }
+        },
+        {
+          "id": "s7",
+          "type": "pattern",
+          "satisfies": [
+            "c1",
+            "f4"
+          ],
+          "p": {
+            "kind": "corner",
+            "count": 4,
+            "d": 3.4,
+            "inset": 7
+          }
+        }
+      ],
+      "expect": {
+        "volume": 88005.253,
+        "tolerance": 0.005,
+        "summaries": [
+          "fillet R5 on 4 edge(s) (vertical)",
+          "cut 24 mm from the top face",
+          "pattern corner: 4 × Ø3.4"
         ]
       }
     }
