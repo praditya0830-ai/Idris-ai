@@ -185,7 +185,8 @@ def _expect(job: dict) -> dict:
     # built, label, checks and path live at its top level, not inside the pipeline's result.
     return {"state": job.get("design_state") or res.get("state") or job.get("state"), "label": job.get("label"),
             "rounds": job.get("rounds"), "built": job.get("built"), "job_status": job.get("job_status"),
-            "measured": keep, "items": job.get("checks") or res.get("items") or [],
+            "measured": keep, "items": (res.get("checks") or job.get("checks") or res.get("items")
+                                        or job.get("items") or []),
             "path": job.get("path"), "code_reason": job.get("code_reason") or res.get("code_reason")}
 
 
