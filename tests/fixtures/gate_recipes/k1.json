@@ -137,7 +137,7 @@
      "type": "pattern",
      "satisfies": [
       "c1",
-      "f1"
+      "c1"
      ],
      "p": {
       "kind": "linear",
@@ -173,27 +173,172 @@
   }
  ],
  "expect": {
-  "state": "not_finished",
-  "label": "Not validated",
-  "rounds": 4,
-  "built": 0,
-  "job_status": "not_finished",
+  "state": "done",
+  "label": "Validated",
+  "rounds": 1,
+  "built": 1,
+  "job_status": "done",
   "measured": {},
   "items": [
    {
-    "id": "-",
-    "kind": "recipe",
-    "quote": "satisfies ids that are not in the contract: f1",
-    "reason": "the recipe was rejected before a build"
+    "id": "s1",
+    "kind": "shape",
+    "quote": "braket L",
+    "value": "L bracket",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "bracket",
+    "state": "pass",
+    "observed": {
+     "faces": 4,
+     "angles": [
+      90,
+      90,
+      90
+     ],
+     "bbox": [
+      40.0,
+      40.0,
+      60.0
+     ]
+    },
+    "reason": null,
+    "check": "shape L",
+    "how": "two large flat faces at 90 degrees"
+   },
+   {
+    "id": "m1",
+    "kind": "material",
+    "quote": "pelat baja",
+    "value": "steel plate",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "bracket",
+    "state": "pass",
+    "observed": {
+     "recipe": "steel"
+    },
+    "reason": null,
+    "check": "material",
+    "how": "the recipe's material"
+   },
+   {
+    "id": "d1",
+    "kind": "dimension",
+    "quote": "3 mm",
+    "value": 3,
+    "value_mm": 3.0,
+    "unit": "mm",
+    "label": "given",
+    "target": "plate thickness",
+    "state": "pass",
+    "observed": {
+     "value": 3.0,
+     "from": "gap between parallel faces"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "gap between parallel faces"
+   },
+   {
+    "id": "c1",
+    "kind": "count",
+    "quote": "dua lubang",
+    "value": 2,
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "holes",
+    "state": "pass",
+    "observed": {
+     "count": 2,
+     "diameter": 9.0
+    },
+    "reason": null,
+    "check": "count",
+    "how": "holes of that bolt clearance"
+   },
+   {
+    "id": "d2",
+    "kind": "dimension",
+    "quote": "M8",
+    "value": "M8",
+    "value_mm": 9.0,
+    "unit": null,
+    "label": "assumed",
+    "target": "hole bolt size",
+    "state": "pass",
+    "observed": {
+     "value": 9.0,
+     "from": "cylinder Ø9 (hole)"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "cylinder Ø9 (hole)"
+   },
+   {
+    "id": "d3",
+    "kind": "dimension",
+    "quote": "tinggi 60",
+    "value": 60,
+    "value_mm": 60.0,
+    "unit": "mm",
+    "label": "assumed",
+    "target": "height",
+    "state": "pass",
+    "observed": {
+     "value": 60.0,
+     "from": "bbox z"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox z"
+   },
+   {
+    "id": "d4",
+    "kind": "dimension",
+    "quote": "lebar 40",
+    "value": 40,
+    "value_mm": 40.0,
+    "unit": "mm",
+    "label": "assumed",
+    "target": "width",
+    "state": "pass",
+    "observed": {
+     "value": 40.0,
+     "from": "bbox x"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox x"
+   },
+   {
+    "id": "language-code",
+    "kind": "language",
+    "quote": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+    "value": "id",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "reply",
+    "state": "pass",
+    "observed": {
+     "value": "id"
+    },
+    "reason": null,
+    "check": "language",
+    "how": "the solver's reply language"
    }
   ],
   "path": "design_gate",
   "code_reason": null
  },
- "recorded_at": "2026-12-08T02:12:56Z",
- "seconds": 0.0,
+ "recorded_at": "2026-12-09T03:59:07Z",
+ "seconds": 0.5,
  "previews": 1,
  "rounds_budget": 4,
- "recorded_from": "live-k1.json",
- "recorded_mode": "replay of a live run"
+ "recorded_from": "k1-ids.json",
+ "recorded_mode": "replay of a live run; the step's id f1 (not in the contract) was renamed to c1"
 }

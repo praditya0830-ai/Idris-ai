@@ -193,3 +193,40 @@ def test_the_prompt_writer_is_handed_the_worker_schema(monkeypatch):
                         build=lambda *a, **k: {"state": "ok", "png": {}}, rounds=1)
     assert asked["schema"] == {"hole": {"takes": {"d": "diameter"}}}
     assert json.dumps(asked["schema"])
+
+
+def test_every_recorded_recipe_is_accepted_by_todays_validator():
+    """A fixture whose recipe the validator refuses never builds, so the run it records cannot be replayed.
+
+    k1 did exactly that on 8 Dec 2026: its step said `satisfies: [c1, f1]` and the contract had no `f1`, so the
+    whole brief stopped at round 1 with "the recipe was rejected before a build". The strict rule stays; the
+    recording is what is checked here.
+    """
+    import pathlib
+    import read_contract
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    for path in sorted((root / "tests" / "fixtures" / "gate_recipes").glob("*.json")):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        answer = doc.get("read_answer")
+        if not answer:
+            continue
+        try:
+            got = json.loads(answer) if isinstance(answer, str) else answer
+        except ValueError:
+            continue
+        contract = read_contract.build(doc["brief"], got.get("items") or [], got.get("ignored") or [])
+        assert contract.get("state") == "locked", (path.name, contract.get("errors"))
+        if doc["expect"]["state"] == "conflict":
+            continue          # a conflict has no recipe, and that is the result
+        parts = [i for i in contract.get("items") or [] if i.get("kind") == "shape"]
+        for i, recipe in enumerate(doc.get("recipes") or []):
+            verdict = rfc.validate(recipe, contract)
+            if verdict["state"] == "ok":
+                continue
+            # An assembly (two or more shape items) has one contract for the whole job, so a single part's recipe
+            # cannot label the other part's items. The run says so and builds nothing; the gap is written here, not
+            # hidden by skipping the file.
+            assert len(parts) >= 2 and str(verdict.get("why", "")).startswith("no step satisfies"), \
+                f"{path.name} recipe {i}: {verdict.get('why')}"
+            assert doc["expect"]["built"] == 0, f"{path.name}: a rejected recipe was recorded as built"
