@@ -326,6 +326,87 @@ function columnIntervals(mesh, ox, oy, z0) {
   return spans;
 }
 
+/** The round stock a turned part was cut from: the outer cylinder's own diameter and length.
+ *
+ * The plain bbox complement below cannot read a keyway on a round shaft: the four empty corners of the box are
+ * outside the shaft from the start, so the keyway joins them and both lose their size. The stock is the shape the
+ * machinist starts from (a cylinder), and what the cut took away is the stock minus the built part.
+ */
+function stockCylinder(cylinders, bounds) {
+  if (!Array.isArray(bounds) || bounds.length !== 2) return null;
+  const [lo, hi] = bounds;
+  const ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]];
+  const i = ext.indexOf(Math.max(...ext));
+  const across = [0, 1, 2].filter((k) => k !== i);
+  const want = Math.max(ext[across[0]], ext[across[1]]);
+  const axis = ["x", "y", "z"][i];
+  const face = (cylinders || []).find((c) => c.kind === "convex" && c.axis === axis
+    && Math.abs(Number(c.diameter) - want) <= Math.max(0.5, 0.02 * want)
+    && Math.abs(Number(c.length) - ext[i]) <= Math.max(0.5, 0.02 * ext[i]));
+  if (!face || !Array.isArray(face.center)) return null;
+  const start = [face.center[0], face.center[1], face.center[2]];
+  start[i] -= ext[i] / 2;
+  const dir = [0, 0, 0];
+  dir[i] = 1;
+  return R.makeCylinder(want / 2, ext[i], start, dir);
+}
+
+/** The separate solids of one mesh, each with the box its own vertices give and its own volume.
+ *
+ * A boolean result's `boundingBox` can come back shifted by half a box (seen on a keyway on a O50.8 shaft),
+ * while the mesh vertices are in the part's own coordinates. The mesh is also already needed for the volume.
+ */
+export function meshSolids(mesh) {
+  const v = mesh.vertices, t = mesh.triangles;
+  if (!v || !t || !t.length) return [];
+  const keyOf = (i) => `${v[3 * i].toFixed(3)},${v[3 * i + 1].toFixed(3)},${v[3 * i + 2].toFixed(3)}`;
+  const parent = new Map();
+  const find = (x) => {
+    let p = x;
+    while (parent.get(p) !== p) p = parent.get(p);
+    return p;
+  };
+  const union = (a, b) => {
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  };
+  for (let k = 0; k < t.length; k += 3) {
+    const keys = [keyOf(t[k]), keyOf(t[k + 1]), keyOf(t[k + 2])];
+    for (const key of keys) if (!parent.has(key)) parent.set(key, key);
+    union(keys[0], keys[1]);
+    union(keys[1], keys[2]);
+  }
+  const groups = new Map();
+  for (let k = 0; k < t.length; k += 3) {
+    const root = find(keyOf(t[k]));
+    if (!groups.has(root)) groups.set(root, { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], volume: 0 });
+    const g = groups.get(root);
+    const a = [v[3 * t[k]], v[3 * t[k] + 1], v[3 * t[k] + 2]];
+    const b = [v[3 * t[k + 1]], v[3 * t[k + 1] + 1], v[3 * t[k + 1] + 2]];
+    const c = [v[3 * t[k + 2]], v[3 * t[k + 2] + 1], v[3 * t[k + 2] + 2]];
+    for (const p of [a, b, c]) for (let i = 0; i < 3; i++) { g.lo[i] = Math.min(g.lo[i], p[i]); g.hi[i] = Math.max(g.hi[i], p[i]); }
+    // signed volume of the tetrahedron (origin, a, b, c), summed by the divergence theorem
+    g.volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+      + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+  }
+  return [...groups.values()].map((g) => ({ bbox: [g.lo.map((x) => round(x, 3)), g.hi.map((x) => round(x, 3))],
+    size: [round(g.hi[0] - g.lo[0], 3), round(g.hi[1] - g.lo[1], 3), round(g.hi[2] - g.lo[2], 3)],
+    volume: round(Math.abs(g.volume), 3) })).filter((b) => b.volume > 1e-3).sort((a, b) => b.volume - a.volume);
+}
+
+/** What a cut removed from the round stock, as boxes. A block here is open by construction. */
+export function stockRemoved(shape, cylinders, bounds, opts = {}) {
+  const stock = stockCylinder(cylinders, bounds);
+  if (!stock || !shape) return [];
+  let left = null;
+  try { left = stock.cut(shape); } catch (e) { return []; }
+  if (!(R.measureVolume(left) > 1e-6)) return [];
+  const mesh = meshOf(left, opts.tolerance ?? 0.1);
+  return meshSolids(mesh).map((b) => ({ ...b, open: true, enclosed: false, stock: true,
+    step: null, method: "the round stock minus the built part: the material the cut removed from the outside "
+      + "surface, sized by the mesh vertices of the leftover solid" }));
+}
+
 /** The material a cut removed, inside the part's own bounding box, as connected boxes. */
 export function removedBlocks(mesh, bounds, opts = {}) {
   if (!mesh || !mesh.triangles || !mesh.triangles.length) return [];
@@ -478,7 +559,12 @@ export function measureFaces(shape, mesh, opts = {}) {
     angles: planes.angles,
     hole_counts: patterns.counts,
     bolt_circles: patterns.circles,
-    removed: removedBlocks(mesh, shape.boundingBox.bounds, opts.removed || {}),
+    // A turned part's stock is a cylinder, so the bbox complement's corner slabs are not cuts at all: when the
+    // stock can be read, its leftover is the only removed material reported.
+    removed: (() => {
+      const stock = stockRemoved(shape, cylinders, shape.boundingBox.bounds, opts.removed || {});
+      return stock.length ? stock : removedBlocks(mesh, shape.boundingBox.bounds, opts.removed || {});
+    })(),
     // Bagian 3.2: a gear's tooth count and tip diameter, read from the outline at the middle of its thickness
     gear: gearProfile(mesh, shape.boundingBox.bounds),
     source: "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker",

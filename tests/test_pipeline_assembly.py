@@ -39,10 +39,12 @@ HOUSING = {
     "cylinders": [], "removed": [], "png": {"iso": "x", "top": "x"},
 }
 GEAR = {
-    "bounds": [[140, 0, 0], [190, 50, 10]], "volume": 19635,
-    "planes": [tdp.plane((0, 0, -1), 1963), tdp.plane((0, 0, 1), 1963)],
+    "bounds": [[140, 0, 0], [204, 64, 20]], "volume": 19635,
+    "planes": [tdp.plane((0, 0, -1), 4096), tdp.plane((0, 0, 1), 4096)],
     "angles": [{"a": 0, "b": 1, "angle_deg": 180}],
-    "cylinders": [{"diameter": 50, "kind": "convex", "center": [165, 25, 5], "axis": "z", "length": 10}],
+    "cylinders": [{"diameter": 64, "kind": "convex", "center": [172, 32, 10], "axis": "z", "length": 20}],
+    # Bagian 2 of 9 Dec 2026: the kernel counts the teeth, so the assumed 30-tooth gear is measured, not described
+    "gear": {"teeth": 30, "tip_diameter": 64.0, "root_diameter": 55.0},
     "removed": [], "png": {"iso": "x", "top": "x"},
 }
 
@@ -99,7 +101,7 @@ def test_s1_is_two_parts_and_the_housing_is_measured_at_120x80x60():
     got = design_pipeline.run(BRIEF, ask_read=tdp.fake_read(READ), ask_recipe=a_recipe, build=build,
                               assembly_check=assembly_check, material="steel", process="cnc")
     assert got["assembly"] is True
-    assert got["state"] != "done" or got["result"], got.get("error")
+    assert got["state"] == "done", got.get("error")
     names = [p["name"] for p in got["part_list"]]
     assert names == ["gear", "housing"], names
     housing = got["parts"]["housing"]
@@ -120,12 +122,14 @@ def test_s1_is_two_parts_and_the_housing_is_measured_at_120x80x60():
     assert housing_items["d1"]["state"] == "pass" and housing_items["d3"]["state"] == "pass"
     assert housing_items["s2"]["state"] == "pass", housing_items["s2"]
     assert got["parts"]["housing"]["state"] == "done"
-    # The gear's own outline is still not measurable by any check in the chapter, so that item is `not_checked`
-    # and the assembly is `not_finished` with the part that is not done named - never a borrowed `done`.
+    # The gear is now measured too: the kernel's tooth count (assumed 30) and the tip circle (assumed O64), so the
+    # assembly is `done` on its own items - each part judged only against its own contract.
     gear_items = {i["id"]: i for i in got["parts"]["gear"]["result"]["items"]}
-    assert gear_items["s1"]["state"] == "not_checked"
-    assert got["state"] == "not_finished"
-    assert "not_checked" in str(got["parts"]["gear"]["result"].get("unchecked"))
+    assert gear_items["s1"]["state"] == "pass", gear_items["s1"]
+    assert gear_items["gear-teeth"]["state"] == "pass", gear_items["gear-teeth"]
+    assert gear_items["gear-teeth"]["observed"]["teeth"] == 30
+    assert got["parts"]["gear"]["state"] == "done"
+    assert got["state"] == "done", got.get("error")
 
 
 def test_a_clashing_assembly_is_reported_and_never_done():

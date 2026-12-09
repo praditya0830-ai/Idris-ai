@@ -119,6 +119,23 @@ test("a pocket is an enclosed block of removed material, and a keyway is not enc
   assert.ok(open.length >= 1, JSON.stringify(kblocks.map((b) => b.size)));
 });
 
+test("a keyway in a round shaft is sized from the round stock, not from the box corners", async () => {
+  // Bagian 3 of 9 Dec 2026: a 1/2 in key (12.7 x 6.35) in a 2 in shaft, 3 in long. The bbox complement of a round
+  // shaft is four corner slabs and the keyway is lost in them; the stock minus the part is the keyway.
+  const shaft = R.makeCylinder(25.4, 254);
+  const key = R.makeBaseBox(12.7, 6.35, 76.2).translate([-6.35, 25.4 - 6.35, (254 - 76.2) / 2]);
+  const cut = shaft.cut(key);
+  const got = measureFaces(cut, meshOf(cut, 0.6), { removed: { tolerance: 0.1 } });
+  const block = (got.removed || []).find((r) => r.stock && r.open);
+  assert.ok(block, JSON.stringify(got.removed.map((r) => r.size)));
+  const near1 = (g, want) => Math.abs(g - want) <= 0.01 * Math.abs(want) + 1e-6;
+  assert.ok(near1(block.size[0], 12.7), `width ${block.size[0]} is not 12.7`);
+  assert.ok(near1(block.size[1], 6.35), `depth ${block.size[1]} is not 6.35`);
+  assert.ok(near1(block.size[2], 76.2), `length ${block.size[2]} is not 76.2`);
+  // the four corner slabs of the bbox are gone: only the cut is reported
+  assert.equal((got.removed || []).length, 1, JSON.stringify(got.removed.map((r) => r.size)));
+});
+
 test("measureFaces returns every read in one object the check can consume", async () => {
   const { body } = build(PLATE_WITH_HOLE);
   const got = measureFaces(body, meshOf(body, 0.6));

@@ -180,11 +180,14 @@ def _expect(job: dict) -> dict:
     res = job.get("result") or {}
     measured = res.get("measured") or {}
     keep = {k: measured.get(k) for k in ("state", "volume", "area", "bounds", "mass_g", "sections", "holes",
-                                         "hole_counts", "bolt_circles", "faces", "error") if measured.get(k) is not None}
+                                         "hole_counts", "bolt_circles", "faces", "removed", "gear", "error")
+            if measured.get(k) is not None}
     # The shape the e2e test compares is `design_job.status()`'s `result`, which is this gate job itself: rounds,
     # built, label, checks and path live at its top level, not inside the pipeline's result.
     return {"state": job.get("design_state") or res.get("state") or job.get("state"), "label": job.get("label"),
-            "rounds": job.get("rounds"), "built": job.get("built"), "job_status": job.get("job_status"),
+            "rounds": job.get("rounds"),
+            "built": job.get("built") if job.get("built") is not None else res.get("built"),
+            "job_status": job.get("job_status"),
             "measured": keep, "items": (res.get("checks") or job.get("checks") or res.get("items")
                                         or job.get("items") or []),
             "path": job.get("path"), "code_reason": job.get("code_reason") or res.get("code_reason")}
@@ -254,7 +257,11 @@ def run_one(brief_id: str, brief: str, *, rounds: int = 4, write_fixture: bool =
         code, answer, job = _post_chat(brief, previews=previews)
     after = _usage()
     res = job.get("result") or {}
+    # The read that produced the locked contract is kept in the row itself: a later replay of this run then uses the
+    # same contract the live recipe was written against, and a fixture made from it is consistent by construction.
+    read_answer, read_calls = _accepted_read(rec, brief)
     doc = {"id": brief_id, "brief": brief, "http": code, "answer": answer.get("answer"),
+           "read_answer": read_answer, "read_calls": read_calls,
            "state": res.get("state"), "rounds": res.get("rounds"), "built": res.get("built"),
            "models": rec.models, "recipes_returned": len(rec.recipes), "recipes": rec.recipes,
            "read_calls": len(rec.read_answers), "seconds": round(time.time() - t0, 1),
@@ -263,11 +270,12 @@ def run_one(brief_id: str, brief: str, *, rounds: int = 4, write_fixture: bool =
                                                          "features", "error", "failed", "unchecked")}
                     for e in job.get("events") or []][:40]}
     if write_fixture:
-        read_answer, calls = _accepted_read(rec, brief)
+        read_answer, calls = (read_answer or "", read_calls or 0)
         fixture = {"brief": brief, "brief_file": f"tests/fixtures/briefs/bughunt-6des-{brief_id}.txt",
                    "read_answer": read_answer, "read_calls_replayed": max(1, calls),
                    "recipes": rec.recipes or [], "expect": doc["expect"],
                    "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   "recorded_mode": "live Sonnet run (run_gate_live, this working tree)",
                    "seconds": doc["seconds"], "previews": previews, "rounds_budget": rounds}
         out = HERE / "tests" / "fixtures" / "gate_recipes" / f"{brief_id}.json"
         out.write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -280,21 +288,24 @@ INTI30_FIXTURES = HERE / "tests" / "fixtures" / "briefs"
 
 
 def _inti30() -> list[tuple[str, str, str]]:
-    """The thirty core briefs, with the result each one must reach (Bagian 2 of 8 Dec 2026).
+    """The thirty core briefs, with the result each one must reach (Bagian 1 of 9 Dec 2026).
 
-    The brief text and the expectation are the two columns of `qa/30-brief-inti-target-23des.md`; the brief text
-    must also be the one-line fixture under `tests/fixtures/briefs/inti30-NN.txt`, so a run and a file cannot drift.
+    The table has four columns: number, origin, the brief exactly as Arya's list gives it, and the expected result.
+    The brief text must also be the one-line fixture under `tests/fixtures/briefs/inti30-NN.txt`, so a run and a
+    file cannot drift; the backticks around the brief in the table are markup and are not part of the text.
     -> [(id, brief, expected)]
     """
     out = []
     for line in INTI30_DOC.read_text(encoding="utf-8").splitlines():
         line = line.strip()
-        if not line.startswith("|") or not line[1:3].strip().isdigit():
+        if not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip("|").split("|")]
-        if len(cells) < 3:
+        if len(cells) != 4 or not cells[0].isdigit():
             continue
-        no, brief, expected = cells[0], cells[1], cells[2]
+        no, _origin, brief, expected = cells
+        if len(brief) >= 2 and brief.startswith("`") and brief.endswith("`"):
+            brief = brief[1:-1]
         path = INTI30_FIXTURES / f"inti30-{int(no):02d}.txt"
         text = path.read_text(encoding="utf-8").strip()
         if text != brief:

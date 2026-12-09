@@ -276,7 +276,18 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         variants = [variant] if variant else []
     if state == "needs_feature" and out.get("needs_feature"):
         events.append(_event("variants", "not_checked", "needs feature: " + str(out["needs_feature"])))
-    done = bool((out.get("result") or {}).get("done"))
+    # An assembly's verdict lives in its parts, not in one `result`: lift each part's judged items so the door's
+    # answer shows the numbers that decided it (Bagian 2 of 9 Dec 2026), and count the parts that are done.
+    checks = (out.get("result") or {}).get("items") or []
+    built_parts = []
+    if out.get("assembly"):
+        checks = []
+        for name, row in (out.get("parts") or {}).items():
+            for item in ((row or {}).get("result") or {}).get("items") or []:
+                checks.append({**item, "id": f"{name}.{item.get('id')}", "part": name})
+            if (row or {}).get("state") == "done":
+                built_parts.append(name)
+    done = bool((out.get("result") or {}).get("done")) or bool(out.get("assembly") and state == "done")
     import variant_status
     root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
     job = {
@@ -288,10 +299,11 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         "steps": (out.get("recipe") or {}).get("steps") or [],
         "events": events, "stages": rows, "stage": next((r["stage"] for r in rows if r["state"] not in ("done", "not_run")), None),
         "feed": out.get("feed") or [], "answer": _answer(out, brief),
-        "checks": (out.get("result") or {}).get("items") or [],
+        "checks": checks,
         "not_checked": [r.get("id") for r in (out.get("result") or {}).get("unchecked") or []],
         "label": "Validated" if done else "Not validated",
-        "built": sum(1 for v in variants if v.get("built")), "one_status": root,
+        "built": len(built_parts) if out.get("assembly") else sum(1 for v in variants if v.get("built")),
+        "assembly": out.get("checks_assembly") if out.get("assembly") else None, "one_status": root,
         # A job that ran and did not pass is `not_finished`, not `failed`: it has a contract, its variants and the
         # items that are red, and the Studio draws them. `failed` is kept for a job that could not design at all.
         "job_status": ("done" if done else ("needs_input" if state == "conflict" else

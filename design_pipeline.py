@@ -503,11 +503,42 @@ def is_assembly(contract: dict) -> bool:
     return len(parts) >= 2
 
 
+# Bagian 2 of 9 Dec 2026: a gear in an assembly arrives with no size of its own (S1: "a gear wheel and a
+# matching housing box 120x80x60"). Every size is then an IDRIS assumption with a source, and the sizes are chosen
+# so the gear fits inside the 120 x 80 x 60 housing with more than the 3 mm clearance (module 2, 30 teeth -> tip 64).
+GEAR_ASSUMED = (
+    {"suffix": "teeth", "kind": "count", "value": 30, "value_mm": None, "target": "gear teeth",
+     "quote": "assumed", "label": "assumed",
+     "source": "ISO 54: module 2 with 30 teeth gives a tip diameter of 2 x (30 + 2) = 64 mm; chosen so a O64 gear "
+               "fits inside the 120 x 80 x 60 housing with more than the 3 mm assembly clearance"},
+    {"suffix": "tip", "kind": "dimension", "value": 64, "value_mm": 64, "target": "gear tip diameter",
+     "quote": "assumed", "label": "assumed", "source": "ISO 54: tip diameter = module x (teeth + 2) = 2 x 32"},
+    {"suffix": "face", "kind": "dimension", "value": 20, "value_mm": 20, "target": "gear face width",
+     "quote": "assumed", "label": "assumed",
+     "source": "IDRIS's own choice: a 20 mm face keeps the gear's box 64 x 64 x 20 inside the housing with "
+               "clearance on every side"},
+)
+
+
+def assumed_part_items(part: dict) -> list[dict]:
+    """The labelled assumptions a part needs when the brief gives none of its sizes."""
+    name = str((part or {}).get("name") or "")
+    items = list((part or {}).get("items") or [])
+    if "gear" not in name.lower():
+        return []
+    words = " ".join(str(i) for i in items).lower()
+    sizes = [v for v in (part.get("sizes") or []) if v is not None]
+    if "teeth" in words or sizes:
+        return []
+    return [dict(row, id=f"{name}-{row['suffix']}", assumed=True) for row in GEAR_ASSUMED]
+
+
 def part_contract(contract: dict, part: dict) -> dict:
     """The contract's items that belong to one part, with everything else about the contract kept."""
     ids = {str(i) for i in part.get("items") or []}
     out = {k: v for k, v in (contract or {}).items() if k not in ("items", "conflicts")}
     out["items"] = [i for i in (contract or {}).get("items") or [] if str(i.get("id")) in ids]
+    out["items"] += assumed_part_items(part)
     out["conflicts"] = [c for c in (contract or {}).get("conflicts") or []
                         if ids & {str(x) for x in c.get("items") or []}]
     return out

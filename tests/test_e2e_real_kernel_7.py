@@ -236,14 +236,26 @@ def test_the_enclosure_recording_builds_the_features_the_brief_asked_for():
 
 
 def test_the_recorded_s1_parts_are_put_together_with_a_3_mm_gap():
-    """Bagian 3.3 of 8 Dec 2026: two parts, no shared material, and at least 3 mm between them."""
+    """Bagian 2 of 9 Dec 2026: two parts, the housing at 120 x 80 x 60, 30 gear teeth measured, gap 3 mm."""
     import cad_worker_client
 
     doc = fixture("s1")
     recipes = doc.get("recipes") or []
-    gear = next(r for r in recipes if "gear" in str(r.get("approach") or "").lower())
-    housing = next(r for r in recipes if any(w in str(r.get("approach") or "").lower()
-                                             for w in ("housing", "box")))
+    gear = next(r for r in recipes if (r.get("steps") or [{}])[0].get("type") == "sketch"
+                and "points" in ((r["steps"][0].get("p") or {})))
+    housing = next(r for r in recipes if any((s.get("p") or {}).get("w") == 120 for s in r.get("steps") or []))
+    # the gear is measured, not described: 30 teeth and the tip circle from the outline at mid-thickness
+    built = cad_worker_client.build(gear["steps"])
+    assert built.get("state") == "ok", built.get("error")
+    teeth = (built.get("faces") or {}).get("gear") or {}
+    assert int(teeth.get("teeth") or 0) == 30, teeth
+    assert abs(float(teeth.get("tip_diameter") or 0) - 64) <= 0.64, teeth
+    # the housing is the box the brief states
+    box = cad_worker_client.build(housing["steps"])
+    assert box.get("state") == "ok", box.get("error")
+    (x0, y0, z0), (x1, y1, z1) = box["bounds"]
+    assert [round(x1 - x0, 1), round(y1 - y0, 1), round(z1 - z0, 1)] == [120.0, 80.0, 60.0], box["bounds"]
+
     got = cad_worker_client.assembly([{"name": "gear", "steps": gear["steps"]},
                                      {"name": "housing", "steps": housing["steps"]}], gap_min=3)
     assert len(got.get("parts") or []) == 2, got
@@ -252,6 +264,8 @@ def test_the_recorded_s1_parts_are_put_together_with_a_3_mm_gap():
     # a gear inside the housing was moved clear, and the move says so
     assert got.get("placements"), "the gear and the housing were left at the same place"
     assert all(p.get("moved_mm", 0) > 0 and p.get("why") for p in got["placements"]), got["placements"]
+    # and the run's own verdict is the done the fixture records
+    assert doc["expect"]["state"] == "done" and doc["expect"]["built"] == 2, doc["expect"]["state"]
 
 
 def test_the_recordings_are_complete_before_a_run_is_believed():

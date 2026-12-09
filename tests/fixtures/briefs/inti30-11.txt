@@ -1,1 +1,1 @@
-A stiffener rib, 100 mm long, 30 mm tall, 5 mm thick, one 45° chamfer.
+A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from the right-angle corner.
