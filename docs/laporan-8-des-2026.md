@@ -55,6 +55,9 @@ ketat menolak kata `op` pada langkah `cut`. Dua dari empat resep enclosure tidak
 | #122 | `solver/code-path-fallback` | `5e90db6` | https://github.com/praditya0830-ai/Idris-ai/actions/runs/48225424525 |
 | #121 | `tests/e2e-7-brief-rekaman-7des` | `1389d08` | https://github.com/praditya0830-ai/Idris-ai/actions/runs/48225430060 |
 
+Commit laporan ini hanya berkas dokumen; pemeriksaan pada head PR sesudahnya menjalankan gate yang sama dan hijau
+(lihat tab Checks tiap PR).
+
 Catatan: PR #120 ditutup (bukan di-merge) sebelum perbaikan ini. Branch-nya sama, jadi PR **#122** dibuka dengan
 base `solver/recipe-prompt-and-feedback` supaya rantai tetap empat PR dan CI-nya bisa hijau.
 
