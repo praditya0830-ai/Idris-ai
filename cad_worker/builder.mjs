@@ -1,15 +1,25 @@
 /* The recipe builder: the feature vocabulary of the Studio's feature tree, built with the same kernel.
  *
  * A recipe is `{steps: [{id, type, p}]}`. The builder keeps one body, runs each step against it, and records what
- * the step was, so a measurement can be explained (which feature set the wall, where the holes are) instead of
- * only being a number. A step the builder does not know is reported by name, never skipped silently: a partly built
- * part that looks finished is the one failure this must not have.
+ * the step was and what it really built, so a measurement can be explained (which feature set the wall, where the
+ * holes are) and the recipe writer can be told what its recipe did instead of guessing.
  *
- * Part 2a of 5 Dec 2026 (kernel cut and hole): a `push`/`extrude` with `op: "cut"` removes material, a `cut` step
- * takes the sketch before it, `hole` cuts through or to a depth, and a `pattern` step repeats holes on a circle
- * ("8 x M6 on a PCD 95") or along a line ("4 holes in a row"), or at the corners of what is built so far. An
- * operation outside the list is refused with its name - "operation X not supported by the server kernel" - so a
- * recipe the server cannot build says so instead of coming back half built.
+ * A step the builder does not know is reported by name, never skipped silently: a partly built part that looks
+ * finished is the one failure this must not have. Since 7 Dec 2026 that holds for a step's parameters too: a key the
+ * step does not take is an error with a hint, because `hole {d: 6.6, count: 8, radius: 47.5}` used to build one
+ * hole at the centre and look like a part ("builder.mjs quietly ignored count and radius").
+ *
+ * The words a recipe can say (Part 2a of 5 Dec 2026, extended 7 Dec 2026):
+ *
+ *   sketch   a profile on XY / XZ / YZ, with `origin` as the plane's offset along its normal and the shift in it
+ *   push     an extrude that adds, or with `op: "cut"` removes; `z: "top"` starts at the top face
+ *   cut      the sketch before it, removed to `depth`, optionally `from: "top"` (a pocket in from the top face)
+ *   hole     a cylinder cut on `axis` x / y / z at `at` (in the plane across the axis) or at a 3D `origin`
+ *   pattern  the same hole repeated on a circle, a line or the body's corners, on any axis
+ *   fillet   R on the edges `edges` names (vertical / top / bottom / all) or the one `near` a point
+ *   chamfer  the same selection, sized `d`
+ *   wall     a shell with one face open
+ *   revolve  a closed profile revolved about an axis
  */
 import * as R from "replicad";
 
@@ -18,29 +28,304 @@ export const STEP_TYPES = [
   "translate",
 ];
 
+/* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
+ * `build()` refuses a parameter that is not in it - so a word a recipe can say and a word the kernel reads are the
+ * same list, from one place. `aliases` are spellings the pipeline already sends (`diameter`, `through`, `_mm`); they
+ * are renamed to the key in `takes` before anything is checked. */
+export const STEP_SCHEMA = {
+  sketch: {
+    takes: {
+      plane: "XY | XZ | YZ (default XY)",
+      points: "[[x, y], ...]: one closed profile",
+      shape: "\"circle\" (with d) or \"rect\" (with w and h)",
+      d: "circle diameter, mm",
+      w: "rect width, mm",
+      h: "rect height, mm",
+      at: "[u, v]: where the circle/rect sits in the plane (default [0, 0])",
+      origin: "number = the plane's offset along its normal; [x, y, z] = that offset plus a shift in the plane",
+      closed: "true (default) closes the profile back to its first point",
+    },
+    aliases: { pts: "points", diameter: "d", center: "at", centre: "at", kind: "shape", offset: "origin" },
+  },
+  push: {
+    takes: {
+      depth: "how far the sketch is extruded, mm",
+      op: "\"add\" (default) or \"cut\"",
+      z: "the height the extrude starts at; \"top\" starts at the top face (a cut goes down from it)",
+      sketch: "optional: the id of the sketch step (the step before is what is extruded)",
+    },
+    aliases: { d: "depth", dist: "depth", distance: "depth", length: "depth", operation: "op", at_z: "z" },
+  },
+  extrude: {
+    takes: {
+      depth: "how far the sketch is extruded, mm",
+      op: "\"add\" (default) or \"cut\"",
+      z: "the height the extrude starts at; \"top\" starts at the top face",
+      sketch: "optional: the id of the sketch step",
+    },
+    aliases: { d: "depth", dist: "depth", distance: "depth", length: "depth", operation: "op", at_z: "z" },
+  },
+  revolve: {
+    takes: {
+      axis: "[x, y, z] the profile is revolved about (default [0, 0, 1])",
+      angle: "degrees of revolution (default 360)",
+      config: "replicad's own revolve options (advanced)",
+      sketch: "optional: the id of the sketch step",
+    },
+    aliases: {},
+  },
+  hole: {
+    takes: {
+      d: "hole diameter, mm",
+      at: "[u, v] in the plane across the axis: x,y for axis z, y,z for axis x, x,z for axis y",
+      x: "axis z only: the hole's x (same as at[0])",
+      y: "axis z only: the hole's y (same as at[1])",
+      origin: "[x, y, z] the hole's start point (overrides at, and gives the blind depth's start)",
+      axis: "\"z\" (default), \"x\" or \"y\": which way the hole is drilled",
+      thru: "true (default) cuts through the whole body; false makes a blind hole of depth mm",
+      depth: "blind hole depth, mm",
+      z: "the z a blind hole starts at (axis z only)",
+      sketch: "optional: the id of the sketch step",
+    },
+    aliases: { diameter: "d", dia: "d", through: "thru", through_hole: "thru", depth_mode: "depthMode" },
+  },
+  pattern: {
+    takes: {
+      kind: "\"circle\" (default), \"linear\" or \"corner\"",
+      count: "how many holes",
+      d: "hole diameter, mm",
+      pcd: "circle: the pitch circle diameter the holes sit on",
+      at: "circle: [u, v] the pitch circle's centre; linear: [u, v] the first hole",
+      center: "circle: the pitch circle's centre",
+      start_deg: "circle: the angle of the first hole, degrees",
+      dx: "linear: spacing between holes along u",
+      dy: "linear: spacing along v",
+      inset: "corner: how far in from the body's corner the holes sit",
+      axis: "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
+      origin: "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
+      thru: "true (default) cuts through; false makes blind holes of depth mm",
+      depth: "blind hole depth, mm",
+      z: "the z blind holes start at (axis z only)",
+    },
+    aliases: { n: "count", pattern: "kind", pcd_mm: "pcd", bolt_circle_d: "pcd", diameter: "d",
+      spacing: "dx", spacing_mm: "dx", pitch: "dx", margin: "inset", angle_deg: "start_deg",
+      through: "thru" },
+  },
+  wall: {
+    takes: {
+      t: "wall thickness, mm",
+      open: "which face is open: \"top\" (default) or \"bottom\"",
+    },
+    aliases: { thickness: "t", wall_t: "t" },
+  },
+  fillet: {
+    takes: {
+      r: "fillet radius, mm",
+      edges: "\"vertical\" (a prism's corners, default), \"top\", \"bottom\" or \"all\"",
+      near: "[x, y, z]: fillet the edge nearest this point instead of a class of edges",
+      near_tol: "how near a point counts as \"near\", mm (default 1)",
+    },
+    aliases: { radius: "r", which: "edges" },
+  },
+  chamfer: {
+    takes: {
+      d: "chamfer size, mm",
+      edges: "\"vertical\" (default), \"top\", \"bottom\" or \"all\"",
+      near: "[x, y, z]: chamfer the edge nearest this point",
+      near_tol: "how near a point counts as \"near\", mm (default 1)",
+    },
+    aliases: { size: "d", distance: "d", which: "edges", radius: "d" },
+  },
+  cut: {
+    takes: {
+      depth: "how deep the sketch is cut, mm",
+      op: "\"cut\" (default): a cut step always removes material; any other op is an error",
+      from: "\"top\" cuts down from the top face (a pocket); without it the sketch's own plane is the start",
+      z: "the height the cut starts at",
+      other: "a shape to subtract, when the cut is not from a sketch",
+      sketch: "optional: the id of the sketch step",
+    },
+    aliases: { d: "depth", dist: "depth", distance: "depth", operation: "op" },
+  },
+  fuse: {
+    takes: {
+      depth: "how far the sketch is added, mm",
+      op: "\"add\" (default): a fuse step always adds material; any other op is an error",
+      from: "\"top\" starts at the top face",
+      z: "the height the fuse starts at",
+      other: "a shape to add",
+      sketch: "optional: the id of the sketch step",
+    },
+    aliases: { d: "depth", dist: "depth", distance: "depth", operation: "op" },
+  },
+  translate: {
+    takes: { by: "[x, y, z] how far to move the body" },
+    aliases: { d: "by", to: "by" },
+  },
+};
+
 const PATTERN_KINDS = ["circle", "linear", "corner"];
+const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+const AXIS_INDEX = { x: 0, y: 1, z: 2 };
 // A pattern's holes are cut at the numbers the recipe states, so its centres come back exactly: no accumulated
 // floating point, which would make "8 holes 45 degrees apart" fail its own test.
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
-
 const num = (v) => (typeof v === "number" ? v : Number(v));
 const pts = (list) => (Array.isArray(list) ? list.map((p) => [num(p[0]), num(p[1])]) : []);
 const PLANES = { XY: "XY", XZ: "XZ", YZ: "YZ" };
 
+function pt3(v) {
+  if (!v) return null;
+  if (Array.isArray(v)) return [num(v[0]), num(v[1]), num(v[2] ?? 0)];
+  return null;
+}
+
+/* ---------------------------------------------------------------- the parameters a step may say
+ *
+ * One list, used three ways: `/capabilities` serves it, `build()` checks against it, and a wrong key gets a hint
+ * that names the step that does take it. Nothing is quietly dropped: the recipe writer is told what it wrote wrong
+ * instead of getting a part that is missing a feature.
+ */
+const EXAMPLE_OF_WRONG_HOME = {
+  hole: {
+    count: "for N holes use {type:\"pattern\", p:{kind:\"circle\", pcd:<pitch circle diameter>, count:N, d:<diameter>}}",
+    radius: "for N holes on a circle use {type:\"pattern\", p:{kind:\"circle\", pcd:2*radius, count:N, d:<diameter>}}",
+    pcd: "for N holes on a circle use {type:\"pattern\", p:{kind:\"circle\", pcd:<pcd>, count:N, d:<diameter>}}",
+    inset: "for holes at the corners use {type:\"pattern\", p:{kind:\"corner\", count:4, d:<diameter>, inset:<inset>}}",
+    start_deg: "put start_deg on a {type:\"pattern\", p:{kind:\"circle\", ...}} step",
+    dx: "put dx/dy on a {type:\"pattern\", p:{kind:\"linear\", ...}} step",
+    dy: "put dx/dy on a {type:\"pattern\", p:{kind:\"linear\", ...}} step",
+    spacing: "put the spacing on a {type:\"pattern\", p:{kind:\"linear\", ...}} step",
+  },
+  pattern: {
+    r: "a pattern takes the hole diameter d; the ring it sits on is the pitch circle diameter pcd",
+    radius: "a pattern's ring is its pitch circle diameter pcd (a radius of R means pcd = 2R)",
+    w: "a pattern has no width: its holes come from count, pcd/dx/dy or inset",
+    h: "a pattern has no height: its holes come from count, pcd/dx/dy or inset",
+  },
+  sketch: {
+    count: "a sketch draws one profile: a second outline is another sketch step",
+    points_3d: "a sketch's points are 2D in its plane; the plane's place is `origin`",
+    depth: "a sketch has no depth: the push/extrude after it sets the depth",
+  },
+  push: {
+    holes: "an extrude adds one solid: cut holes with a hole/pattern step after it",
+    count: "an extrude adds one solid: cut holes with a hole/pattern step after it",
+  },
+  fillet: { d: "a fillet is sized by its radius r", size: "a fillet is sized by its radius r" },
+  chamfer: { r: "a chamfer is sized by its distance d" },
+};
+
+/** A hole written as if it were a pattern is the one mistake this must catch with the right words. */
+function patternFromHole(p) {
+  const count = num(p.count ?? p.n);
+  const radius = num(p.radius);
+  const pcd = num(p.pcd ?? p.pcd_mm ?? p.bolt_circle_d) || (Number.isFinite(radius) ? 2 * radius : null);
+  const d = num(p.d ?? p.diameter);
+  const bits = ["kind:\"circle\"", pcd != null ? `pcd:${round6(pcd)}` : null,
+    Number.isFinite(count) ? `count:${Math.round(count)}` : null, Number.isFinite(d) ? `d:${d}` : null];
+  return `{type:"pattern", p:{${bits.filter(Boolean).join(", ")}}}`;
+}
+
+function hintFor(type, unknown, p) {
+  const hints = [];
+  if (type === "hole" && unknown.some((k) => ["count", "radius", "pcd", "n", "start_deg"].includes(k))) {
+    // the whole hint, once: "for 8 holes on a circle use {type:\"pattern\", ...}" is what the writer has to read
+    return `for the holes you meant, write ${patternFromHole(p)}`;
+  }
+  for (const key of unknown) {
+    const own = (EXAMPLE_OF_WRONG_HOME[type] || {})[key];
+    if (own) hints.push(own);
+  }
+  if (!hints.length) {
+    hints.push(`${type} takes: ${Object.keys((STEP_SCHEMA[type] || { takes: {} }).takes).join(", ")}`);
+  }
+  return hints;
+}
+
+/** The step's `p`, in the spelling the builder reads: aliases renamed, `_mm` dropped, nothing invented. */
+export function canonicalParams(type, p) {
+  const schema = STEP_SCHEMA[type] || { takes: {}, aliases: {} };
+  const out = {};
+  for (const [k, v] of Object.entries(p || {})) {
+    const lower = String(k).toLowerCase();
+    const base = lower.length > 3 && lower.endsWith("_mm") ? lower.slice(0, -3) : lower;
+    const key = schema.aliases[lower] || schema.aliases[base] || base;
+    if (!(key in out)) out[key] = v;
+  }
+  return out;
+}
+
+/** The keys in `p` this step does not take. Never a silent drop: `build()` throws with the hint. */
+export function unknownParams(type, p) {
+  const takes = (STEP_SCHEMA[type] || { takes: {} }).takes;
+  const seen = canonicalParams(type, p);
+  return Object.keys(seen).filter((k) => !(k in takes)).map((k) => [k, seen[k]]);
+}
+
+function checkParams(type, p, id) {
+  const bad = unknownParams(type, p);
+  if (!bad.length) return;
+  const unknown = bad.map(([k]) => k);
+  const why = hintFor(type, unknown, { ...canonicalParams(type, p), ...p });
+  throw new Error(`${type} has no '${unknown.join("'/'")}'; ${why}`);
+}
+
+/* ---------------------------------------------------------------- sketches */
+
+function planeShift(plane, origin) {
+  if (origin == null || origin === "") return { offset: 0, shift: [0, 0] };
+  if (typeof origin === "number" || (typeof origin === "string" && Number.isFinite(num(origin)))) {
+    return { offset: num(origin), shift: [0, 0] };
+  }
+  const v = pt3(origin);
+  if (!v) throw new Error("the sketch's origin must be a number (plane offset) or [x, y, z]");
+  if (plane === "XZ") return { offset: v[1], shift: [v[0], v[2]] };
+  if (plane === "YZ") return { offset: v[0], shift: [v[1], v[2]] };
+  return { offset: v[2], shift: [v[0], v[1]] };
+}
+
 function sketchOf(p) {
-  let s = new R.Sketcher(PLANES[String(p.plane || "XY").toUpperCase()] || "XY");
+  const plane = PLANES[String(p.plane || "XY").toUpperCase()];
+  if (!plane) throw new Error(`plane '${p.plane}' is not one this worker draws on (XY, XZ, YZ)`);
+  const { offset, shift } = planeShift(plane, p.origin);
+  const shape = String(p.shape || p.kind || "").toLowerCase();
+  const at0 = pts([p.at || [0, 0]])[0] || [0, 0];
+  const at = [round6(at0[0] + shift[0]), round6(at0[1] + shift[1])];
   const points = pts(p.points || p.pts);
+  let made;
   if (!points.length) {
     // a rectangle/circle sketch can also be given as parameters
-    if (p.shape === "circle") return { circle: num(p.d ?? p.diameter), at: pts([p.at || [0, 0]])[0] };
-    if (p.shape === "rect" || p.w != null) return { rect: [num(p.w), num(p.h)], at: pts([p.at || [0, 0]])[0] };
-    throw new Error(`sketch ${p.id || ""} has no points`);
+    if (shape === "circle") {
+      const d = num(p.d ?? p.diameter);
+      if (!Number.isFinite(d) || d <= 0) throw new Error("a circle sketch needs its diameter d");
+      // drawCircle's second argument is not its centre; a drawing is moved to the hole's place, then put on the
+      // plane. (A circle drawn at the origin and cut at (40, 25) once removed a quarter of its volume.)
+      made = R.drawCircle(d / 2).translate(at).sketchOnPlane(plane, offset);
+      return { made, circle: d, at, plane, offset, shift, points: [] };
+    }
+    if (shape === "rect" || p.w != null) {
+      const w = num(p.w), h = num(p.h);
+      if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+        throw new Error("a rect sketch needs its width w and height h");
+      }
+      let s = new R.Sketcher(plane, offset).movePointerTo(at).hLineTo(at[0] + w).vLineTo(at[1] + h)
+        .hLineTo(at[0]).close();
+      made = s;
+      return { made, rect: [w, h], at, plane, offset, shift, points: [] };
+    }
+    if (shape && shape !== "polygon") throw new Error(`sketch shape '${p.shape}' is not one this worker draws (circle, rect, polygon)`);
+    throw new Error("sketch has no points, and no shape (circle with d, or rect with w and h)");
   }
-  s = s.movePointerTo(points[0]).lineTo(points[1]);
-  for (const q of points.slice(2)) s = s.lineTo(q);
+  // `new Sketcher(plane, offset)` puts the profile on a plane moved along its normal: the top face of a 30 mm
+  // plate, or a keyway's own floor.
+  let s = new R.Sketcher(plane, offset).movePointerTo([points[0][0] + shift[0], points[0][1] + shift[1]]);
+  for (const q of points.slice(1)) s = s.lineTo([q[0] + shift[0], q[1] + shift[1]]);
   if (p.closed !== false) s = s.close();
-  return { sketch: s };
+  return { made: s, sketch: s, at, plane, offset, shift, points };
 }
+
+/* ---------------------------------------------------------------- hole patterns and axis holes */
 
 /** The centres of a hole pattern, at the numbers the recipe states. Throws for a kind this worker cannot cut. */
 function patternCentres(p, body) {
@@ -56,14 +341,14 @@ function patternCentres(p, body) {
       const a = start + (2 * Math.PI * i) / count;
       out.push([round6(c[0] + (pcd / 2) * Math.cos(a)), round6(c[1] + (pcd / 2) * Math.sin(a))]);
     }
-    return out;
+    return { kind, centres: out, pcd };
   }
   if (["linear", "row", "line", "baris"].includes(kind)) {
     const at = pts([p.at || p.start || [0, 0]])[0];
     const dx = num(p.dx ?? p.spacing ?? p.spacing_mm ?? p.pitch) || 0;
     const dy = num(p.dy) || 0;
     for (let i = 0; i < count; i++) out.push([round6(at[0] + i * dx), round6(at[1] + i * dy)]);
-    return out;
+    return { kind, centres: out };
   }
   if (["corner", "corners", "rect", "rectangle", "sudut"].includes(kind)) {
     const bb = body.boundingBox.bounds;
@@ -71,18 +356,49 @@ function patternCentres(p, body) {
     const xs = [bb[0][0] + inset, bb[1][0] - inset];
     const ys = [bb[0][1] + inset, bb[1][1] - inset];
     for (const x of xs) for (const y of ys) out.push([round6(x), round6(y)]);
-    return out;
+    return { kind: "corner", centres: out };
   }
   throw new Error(`pattern '${kind}' is not one this worker builds (${PATTERN_KINDS.join(", ")})`);
 }
 
-/** Build a recipe -> {body, record, warnings}. Throws with the step id and its type when the kernel refuses. */
+function axisOf(p) {
+  const axis = String(p.axis || "z").toLowerCase();
+  if (!(axis in AXES)) throw new Error(`axis '${p.axis}' is not one this worker drills (x, y, z)`);
+  return axis;
+}
+
+/** A cylinder of diameter `d` cut along `axis` at the 2D place (u, v), through the body or `depth` deep. */
+function axisCylinder(body, d, axis, uv, { thru, depth, along }) {
+  const i = AXIS_INDEX[axis];
+  const across = [0, 1, 2].filter((k) => k !== i);
+  const bb = body.boundingBox.bounds;
+  const lo = bb[0][i], hi = bb[1][i];
+  const start = [0, 0, 0];
+  start[across[0]] = uv[0];
+  start[across[1]] = uv[1];
+  let length;
+  if (thru) {
+    start[i] = lo - 1;
+    length = (hi - lo) + 2;
+  } else {
+    if (!Number.isFinite(depth) || depth <= 0) throw new Error("a blind hole needs its depth");
+    start[i] = Number.isFinite(along) ? along : hi - depth;
+    length = depth;
+  }
+  return { solid: R.makeCylinder(d / 2, length, start, AXES[axis]), start, length };
+}
+
+const vec = (v) => (Array.isArray(v) ? `(${v.map((n) => round6(n)).join(", ")})` : String(v));
+
+/* ---------------------------------------------------------------- the build */
+
+/** Build a recipe -> {body, record, built, summary, warnings}. Throws with the step id and type when the kernel refuses. */
 export function build(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error("the recipe has no steps");
   let body = null;
   let pending = null;                      // the sketch waiting for push / revolve / cut
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
-    outer_d: null };
+    outer_d: null, built: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -90,169 +406,248 @@ export function build(steps) {
   for (const raw of steps) {
     const step = raw && typeof raw === "object" ? raw : {};
     const type = String(step.type || step.name || "").toLowerCase();
-    const p = step.p || step.params || step.args || {};
     const id = String(step.id != null ? step.id : record.steps.length + 1);
     if (!STEP_TYPES.includes(type)) {
       throw new Error(`step ${id}: operation '${type}' not supported by the server kernel `
         + `(it builds ${STEP_TYPES.join(", ")})`);
     }
+    const rawP = step.p || step.params || step.args || {};
+    checkParams(type, rawP, id);
+    const p = canonicalParams(type, rawP);
+    let built = "";
     try {
       if (type === "sketch") {
-        const got = sketchOf({ ...p, id });
-        if (got.circle || got.rect) {
-          const at = got.at || [0, 0];
-          const plane = String(p.plane || "XY").toUpperCase();
-          // A circle is a drawing on its plane (replicad's Sketcher pen has no circle arc here), and a Sketch
-          // extrudes and revolves exactly like a Sketcher does.
-          // drawCircle's second argument is not its centre; a drawing is moved to the hole's place, then put on the
-          // plane. (A circle drawn at the origin and cut at (40, 25) once removed a quarter of its volume.)
-          const make = got.circle
-            ? R.drawCircle(got.circle / 2).translate([at[0], at[1]]).sketchOnPlane(plane)
-            : new R.Sketcher(plane).movePointerTo(at).hLineTo(at[0] + got.rect[0])
-              .vLineTo(at[1] + got.rect[1]).hLineTo(at[0]).close();
-          pending = make;
-        } else {
-          pending = got.sketch;
-        }
-        record.plane = String(p.plane || "XY").toUpperCase();
-        record.profile = { points: pts(p.points || p.pts), plane: record.plane, closed: p.closed !== false };
+        const got = sketchOf(p);
+        pending = got.made;
+        record.plane = got.plane;
+        const where = got.offset ? ` on ${got.plane} offset ${round6(got.offset)}` : ` on ${got.plane}`;
+        record.profile = { points: got.points, plane: got.plane, closed: p.closed !== false, offset: got.offset };
+        built = got.circle != null ? `sketch Ø${round6(got.circle)} at ${vec(got.at)}${where}`
+          : got.rect ? `sketch ${round6(got.rect[0])} x ${round6(got.rect[1])} at ${vec(got.at)}${where}`
+            : `sketch ${got.points.length} points${where}`;
       } else if (type === "push" || type === "extrude") {
         if (!pending) throw new Error("no sketch to extrude");
-        const depth = Math.abs(num(p.depth ?? p.d ?? p.dist) || 0);
+        const depth = Math.abs(num(p.depth) || 0);
         if (!depth) throw new Error("an extrude needs a depth");
-        const op = String(p.op ?? p.operation ?? "add").toLowerCase();
+        const op = String(p.op || "add").toLowerCase();
         const how = OPS[op];
-        if (!how) throw new Error(`operation '${op}' not supported by the server kernel `
-          + "(a push adds or cuts)");
+        if (!how) throw new Error(`operation '${op}' not supported by the server kernel (a push adds or cuts)`);
         let tool = pending.extrude(depth);
         // `z: "top"` starts the cut at the top face, the way a Studio pocket goes in from the top; a number is an
         // absolute height, so a cut can also stop short of a floor the recipe states.
-        const zRaw = p.z ?? p.at_z;
+        const zRaw = p.z;
         const z = zRaw === "top" ? (body ? topOf(body) - depth : 0) : num(zRaw);
         if (Number.isFinite(z) && z !== 0) tool = tool.translate([0, 0, z]);
         body = body ? (how === "cut" ? body.cut(tool) : body.fuse(tool)) : tool;
         record.depth = depth;
         record.cuts.push({ depth, op: how, z: Number.isFinite(z) ? z : 0 });
         pending = null;
+        built = `${how === "cut" ? "cut" : "add"} extrude ${round6(depth)} mm`
+          + (Number.isFinite(z) && z !== 0 ? ` from z=${round6(z)}` : "");
       } else if (type === "revolve") {
         if (!pending) throw new Error("no sketch to revolve");
-        body = pending.revolve(pt3(p.axis) || [0, 0, 1], p.config || {});
+        const angle = num(p.angle);
+        const config = { ...(p.config || {}) };
+        if (Number.isFinite(angle) && angle > 0 && angle < 360) config.angle = angle;
+        body = pending.revolve(pt3(p.axis) || [0, 0, 1], config);
         record.profile = { ...(record.profile || {}), revolved: true };
         pending = null;
+        built = `revolve the ${record.plane || "XY"} profile about ${vec(pt3(p.axis) || [0, 0, 1])}`;
       } else if (type === "hole") {
         if (!body) throw new Error("no body to cut the hole in");
-        const d = num(p.d ?? p.diameter);
-        if (!Number.isFinite(d) || d <= 0) throw new Error("a hole needs its diameter");
+        const d = num(p.d);
+        if (!Number.isFinite(d) || d <= 0) throw new Error("a hole needs its diameter d");
+        const axis = axisOf(p);
+        const origin = pt3(p.origin);
+        const across = [0, 1, 2].filter((k) => k !== AXIS_INDEX[axis]);
         const at = pts([p.at || [p.x ?? 0, p.y ?? 0]])[0];
+        const uv = origin ? [origin[across[0]], origin[across[1]]] : (at || [0, 0]);
         const mode = String(p.depthMode || "").toLowerCase();
         const thru = p.thru !== false && mode !== "blind" && mode !== "buta";
-        const top = topOf(body);
-        const depth = thru ? top + 2 : num(p.depth);
-        if (!thru && (!Number.isFinite(depth) || depth <= 0)) throw new Error("a blind hole needs its depth");
-        const z = thru ? -1 : (Number.isFinite(num(p.z)) ? num(p.z) : top - depth);
-        body = body.cut(R.makeCylinder(d / 2, depth, [at[0], at[1], z]));
-        record.holes.push({ d, at, thru, depth });
+        const depth = num(p.depth);
+        const along = origin ? origin[AXIS_INDEX[axis]] : num(p.z);
+        const cut = axisCylinder(body, d, axis, uv, { thru, depth, along });
+        body = body.cut(cut.solid);
+        record.holes.push({ d, at: uv, axis, thru, depth: cut.length });
+        built = `hole Ø${round6(d)} at ${vec(uv)} axis ${axis}, 1 hole`
+          + (thru ? " through" : ` ${round6(depth)} mm deep`);
       } else if (type === "pattern") {
         if (!body) throw new Error("no body to cut the pattern in");
-        const d = num(p.d ?? p.diameter);
-        if (!Number.isFinite(d) || d <= 0) throw new Error("a pattern needs the hole diameter");
+        const d = num(p.d);
+        if (!Number.isFinite(d) || d <= 0) throw new Error("a pattern needs the hole diameter d");
+        const axis = axisOf(p);
+        const got = patternCentres(p, body);
+        if (got.kind === "corner" && axis !== "z") {
+          throw new Error("a corner pattern reads the body's x/y corners, so it is cut along z only");
+        }
+        const origin = pt3(p.origin);
+        const across = [0, 1, 2].filter((k) => k !== AXIS_INDEX[axis]);
+        const shift = origin ? [origin[across[0]], origin[across[1]]] : [0, 0];
+        const centres = got.centres.map(([u, v]) => [round6(u + shift[0]), round6(v + shift[1])]);
+        if (!centres.length) throw new Error("the pattern has no hole");
         const mode = String(p.depthMode || "").toLowerCase();
         const thru = p.thru !== false && mode !== "blind" && mode !== "buta";
-        const top = topOf(body);
-        const depth = thru ? top + 2 : num(p.depth);
-        if (!thru && (!Number.isFinite(depth) || depth <= 0)) throw new Error("a blind pattern needs its depth");
-        const z = thru ? -1 : (Number.isFinite(num(p.z)) ? num(p.z) : top - depth);
-        const centres = patternCentres(p, body);
-        if (!centres.length) throw new Error("the pattern has no hole");
+        const depth = num(p.depth);
+        const along = origin ? origin[AXIS_INDEX[axis]] : num(p.z);
         let tool = null;
-        for (const at of centres) {
-          const cyl = R.makeCylinder(d / 2, depth, [at[0], at[1], z]);
-          tool = tool ? tool.fuse(cyl) : cyl;
+        for (const uv of centres) {
+          const cut = axisCylinder(body, d, axis, uv, { thru, depth, along });
+          tool = tool ? tool.fuse(cut.solid) : cut.solid;
         }
         body = body.cut(tool);
-        for (const at of centres) record.holes.push({ d, at, thru, depth });
-        record.cuts.push({ depth, op: "pattern", count: centres.length,
-          kind: String(p.kind || p.pattern || "circle").toLowerCase() });
+        for (const uv of centres) record.holes.push({ d, at: uv, axis, thru, depth: thru ? null : depth });
+        record.cuts.push({ depth: thru ? null : depth, op: "pattern", count: centres.length, kind: got.kind });
+        const on = got.kind === "circle" ? ` on PCD ${round6(got.pcd)}` : got.kind === "corner" ? " at the corners" : "";
+        built = `pattern ${got.kind}: ${centres.length} × Ø${round6(d)}${on} axis ${axis}, ${centres.length} holes`
+          + (thru ? " through" : ` ${round6(depth)} mm deep`);
       } else if (type === "wall") {
         if (!body) throw new Error("no body to shell");
-        const t = num(p.t ?? p.thickness ?? p.wall_t);
-        if (!Number.isFinite(t) || t <= 0) throw new Error("a wall needs its thickness");
+        const t = num(p.t);
+        if (!Number.isFinite(t) || t <= 0) throw new Error("a wall needs its thickness t");
         const open = String(p.open ?? "top").toLowerCase();
-        const face = {
-          top: "XY", atas: "XY", "z+": "XY", bottom: "XY", bawah: "XY", "z-": "XY",
-        }[open];
         if (open === "none" || open === "closed") {
           throw new Error("a closed shell has no open face, so there is no cavity to make (say which face is open: "
             + "top, bottom)");
         }
-        if (!face) throw new Error(`open face '${open}' is not one this worker shells (top, bottom)`);
+        if (!["top", "atas", "z+", "bottom", "bawah", "z-"].includes(open)) {
+          throw new Error(`open face '${open}' is not one this worker shells (top, bottom)`);
+        }
         const at = ["bottom", "bawah", "z-"].includes(open) ? 0 : topOf(body);
         // A wall is a shell with one face removed: the top of an enclosure, or the bottom of a tray.
         body = body.shell(t, (finder) => finder.inPlane("XY", at));
         record.wall = t;
         record.cuts.push({ depth: null, op: "shell", t, open });
-      } else if (type === "fillet") {
-        if (!body) throw new Error("no body to fillet");
-        const r = num(p.r ?? p.radius);
-        if (!Number.isFinite(r) || r <= 0) throw new Error("a fillet needs its radius");
-        body = body.fillet(r, edgeFilter(p.edges || p.which));
-      } else if (type === "chamfer") {
-        if (!body) throw new Error("no body to chamfer");
-        body = body.chamfer(num(p.d ?? p.size), edgeFilter(p.edges || p.which));
+        built = `shell ${round6(t)} mm, ${open} open`;
+      } else if (type === "fillet" || type === "chamfer") {
+        if (!body) throw new Error(`no body to ${type}`);
+        const r = type === "fillet" ? num(p.r) : num(p.d);
+        if (!Number.isFinite(r) || r <= 0) throw new Error(`a ${type} needs its ${type === "fillet" ? "radius r" : "size d"}`);
+        const sel = edgeSelection(body, p, type);
+        if (!sel.count) {
+          throw new Error(`no edge matches ${sel.describe}; the body's edges are ${sel.available === 0 ? "none" : "elsewhere"}`);
+        }
+        body = type === "fillet" ? body.fillet(r, sel.finder) : body.chamfer(r, sel.finder);
+        built = `${type} ${type === "fillet" ? "R" : ""}${round6(r)} on ${sel.count} edge(s) (${sel.describe})`;
       } else if (type === "cut" || type === "fuse") {
         if (!body) throw new Error(`no body to ${type}`);
+        // A recipe that says `op: "cut"` on a cut step is saying the same thing twice, and real recipes did exactly
+        // that (the seven-brief recording of 7 Dec 2026). The word is accepted, but it must agree with the step: the
+        // step already fixes whether material is removed or added.
+        const opWord = String(p.op ?? "").toLowerCase();
+        const agrees = type === "cut"
+          ? ["", "cut", "subtract", "remove"].includes(opWord)
+          : ["", "add", "join", "fuse", "union"].includes(opWord);
+        if (!agrees) {
+          throw new Error(`a ${type} step ${type === "cut" ? "removes" : "adds"} material; op '${opWord}' is not `
+            + `what this step does (use a push/extrude with op '${opWord}' if that is what you meant)`);
+        }
         const other = step.other && typeof step.other.mesh === "function" ? step.other : null;
         let tool = other;
+        let from = String(p.from || "").toLowerCase();
         if (!tool) {
           if (!pending) throw new Error(`${type} needs a sketch: send a sketch step before it (or a shape)`);
-          const depth = Math.abs(num(p.depth ?? p.dist ?? p.d) || 0);
+          const depth = Math.abs(num(p.depth) || 0);
           if (!depth) throw new Error(`${type} needs its depth`);
           tool = pending.extrude(depth);
-          const z = num(p.z);
+          let z = num(p.z);
+          if (from === "top") z = body ? topOf(body) - depth : 0;   // a pocket in from the top face
           if (Number.isFinite(z) && z !== 0) tool = tool.translate([0, 0, z]);
-          record.cuts.push({ depth, op: type, z: Number.isFinite(z) ? z : 0 });
+          record.cuts.push({ depth, op: type, z: Number.isFinite(z) ? z : 0, from: from || null });
           pending = null;
+          built = `${type} ${round6(depth)} mm${from === "top" ? " from the top face" : ""}`;
+        } else {
+          built = `${type} a shape (${round6(depthTerm(tool))} mm3)`;
         }
         body = type === "cut" ? body.cut(tool) : body.fuse(tool);
       } else if (type === "translate") {
         if (!body) throw new Error("no body to move");
-        body = body.translate(pt3(p.by || p.d) || [0, 0, 0]);
+        const by = pt3(p.by) || [0, 0, 0];
+        body = body.translate(by);
+        built = `move the body by ${vec(by)}`;
       }
     } catch (e) {
-      const msg = String((e && e.message) || e).slice(0, 300);
+      const msg = String((e && e.message) || e).slice(0, 400);
       throw new Error(`step ${id} (${type}): ${msg}`);
     }
     record.steps.push({ id, type, p });
+    record.built.push({ id, type, summary: built });
   }
   if (!body) throw new Error("the recipe built no solid");
   if (typeof body.mesh !== "function") throw new Error("the recipe built no solid");
-  return { body, record, warnings };
+  const summary = record.built.map((b) => `${b.id} ${b.type}: ${b.summary}`).join("; ");
+  return { body, record, built: record.built, summary, warnings };
 }
 
-function pt3(v) {
-  if (!v) return null;
-  if (Array.isArray(v)) return [num(v[0]), num(v[1]), num(v[2] ?? 0)];
-  return null;
+function depthTerm(shape) {
+  try { return R.measureVolume(shape); } catch (e) { return 0; }
 }
+
+/* ---------------------------------------------------------------- edge selection */
 
 /** The edges a dress-up applies to, as replicad wants them: a finder function, not a list of edges.
  *
  * "vertical" is a prism's four corners - the R5 outer corners of an enclosure - and is found by a bounding box that
- * has no extent in x or y; "all" is every straight edge. (replicad's `parallelTo` filters by plane, not direction,
- * so asking it for "Z" quietly returned all twelve edges and rounded the top and bottom faces too.)
+ * has no extent in x or y; "top"/"bottom" are the edges lying in the body's top/bottom face; "all" is every straight
+ * edge. (replicad's `parallelTo` filters by plane, not direction, so asking it for "Z" quietly returned all twelve
+ * edges and rounded the top and bottom faces too.) `near` picks the edges nearest one point, so a fillet can go on
+ * the one edge that matters instead of every edge of its class.
  */
-function edgeFilter(which) {
-  const kind = String(which || "vertical").toLowerCase();
-  if (["all", "line", "lines", "any", ""].includes(kind)) {
-    return (finder) => finder.ofCurveType("LINE");
+function edgeSelection(body, p, type) {
+  const which = String(p.edges ?? "vertical").toLowerCase();
+  const near = pt3(p.near);
+  const tol = Number.isFinite(num(p.near_tol)) ? num(p.near_tol) : 1;
+  const bb = body.boundingBox.bounds;
+  const edges = body.edges || [];
+  const mid = (element) => {
+    const b = element.boundingBox.bounds;
+    return [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2, (b[0][2] + b[1][2]) / 2];
+  };
+  let pred;
+  let describe;
+  if (near) {
+    const d = (element) => {
+      const m = mid(element);
+      return Math.hypot(m[0] - near[0], m[1] - near[1], m[2] - near[2]);
+    };
+    // within the tolerance is "near"; without one, the single closest edge - the point a recipe names is a place,
+    // and rounding the whole body instead would be the silent wrong feature. The test is geometric, not an identity
+    // on the edge objects: the finder hands back its own wrappers.
+    const closest = edges.length ? Math.min(...edges.map(d)) : Infinity;
+    const limit = closest <= tol ? tol : closest + 1e-6;
+    pred = ({ element }) => d(element) <= limit + 1e-9;
+    describe = `nearest ${near.map((n) => round6(n)).join(", ")}`;
+  } else if (["all", "line", "lines", "any"].includes(which)) {
+    // straight edges only: a cylinder's circular rim is not a corner a chamfer is drawn on
+    pred = ({ element }) => element.geomType == null || element.geomType === "LINE";
+    describe = "all";
+  } else if (["top", "atas", "z+"].includes(which)) {
+    pred = ({ element }) => {
+      const b = element.boundingBox.bounds;
+      return Math.abs(b[0][2] - bb[1][2]) < 1e-6 && Math.abs(b[1][2] - bb[1][2]) < 1e-6;
+    };
+    describe = "top";
+  } else if (["bottom", "bawah", "z-"].includes(which)) {
+    pred = ({ element }) => {
+      const b = element.boundingBox.bounds;
+      return Math.abs(b[0][2] - bb[0][2]) < 1e-6 && Math.abs(b[1][2] - bb[0][2]) < 1e-6;
+    };
+    describe = "bottom";
+  } else if (["vertical", "vertikal", "corner", "corners", "sudut", ""].includes(which)) {
+    pred = ({ element }) => {
+      const b = element.boundingBox.bounds;
+      return Math.abs(b[1][0] - b[0][0]) < 1e-6 && Math.abs(b[1][1] - b[0][1]) < 1e-6;
+    };
+    describe = "vertical";
+  } else {
+    throw new Error(`edge selection '${p.edges}' is not one this worker knows (vertical, top, bottom, all, or near)`);
   }
-  if (!["vertical", "vertikal", "corner", "corners", "sudut"].includes(kind)) {
-    throw new Error(`edge selection '${which}' is not one this worker knows (vertical, all)`);
-  }
-  return (finder) => finder.when(({ element }) => {
-    const bb = element.boundingBox.bounds;
-    return Math.abs(bb[1][0] - bb[0][0]) < 1e-6 && Math.abs(bb[1][1] - bb[0][1]) < 1e-6;
-  });
+  const count = edges.filter((e) => pred({ element: e })).length;
+  return {
+    count,
+    describe,
+    available: edges.length,
+    finder: (finder) => finder.when(pred),
+  };
 }
 
 function topOf(shape) {

@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import * as R from "replicad";
 import opencascade from "replicad-opencascadejs";
-import { build, STEP_TYPES } from "./builder.mjs";
+import { build, STEP_TYPES, STEP_SCHEMA } from "./builder.mjs";
 import { measurePart, clash, measureFaces } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
 import { cloudRunIdentityToken } from "./google_identity.mjs";
@@ -192,6 +192,11 @@ const server = http.createServer(async (req, res) => {
         ok: true,
         build: {
           steps: STEP_TYPES,
+          // Part 1 of 7 Dec 2026: one schema, from `builder.mjs`, served here so the recipe prompt is written from
+          // the same list the builder checks against - a step's parameters, their meaning and their aliases. A
+          // parameter outside `schema[type].takes` is refused with a hint, never ignored.
+          schema: STEP_SCHEMA,
+          strict: "a parameter a step does not take is an error with a hint, never silently ignored",
           // Part 2a (5 Dec 2026): what the kernel can cut, at which numbers, and what a recipe says to ask for it.
           operations: {
             cut: "push/extrude with op 'cut' removes material; a 'cut' step takes the sketch before it",
@@ -294,6 +299,9 @@ const server = http.createServer(async (req, res) => {
         volume: out.measured.volume, area: out.measured.area, bounds: out.measured.bounds,
         mass_g: out.measured.mass_g, sections: out.measured.sections, holes: out.measured.holes,
         faces: out.faces, probes: out.probes, dfm: out.dfm, source: out.measured.source, png, ms: out.ms,
+        // Part 1 of 7 Dec 2026: what each step really built, in words, so the next round is told what happened
+        // instead of being asked to guess from a volume.
+        built: out.built.built, built_summary: out.built.summary,
       });
     }
     if (url.pathname === "/render") {

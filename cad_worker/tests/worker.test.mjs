@@ -3,7 +3,8 @@
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { build } from "../builder.mjs";
+import { build, STEP_SCHEMA } from "../builder.mjs";
+import { readFileSync } from "node:fs";
 import { measurePart, sectionLoops } from "../measure.mjs";
 import { renderPNG } from "../render.mjs";
 import { encodePNG } from "../png.mjs";
@@ -77,7 +78,7 @@ test("a hole of the given diameter is in the built geometry, not only in the rec
   assert.equal(got.status, 200);
   const r = 5, h = 50;
   assert.ok(Math.abs(got.body.volume - (125000 - Math.PI * r * r * h)) < 200, `volume ${got.body.volume}`);
-  assert.deepEqual(got.body.holes, [{ d: 10, at: [25, 25], thru: true, depth: 52 }]);
+  assert.deepEqual(got.body.holes, [{ d: 10, at: [25, 25], axis: "z", thru: true, depth: 52 }]);
   const mid = got.body.sections.mid;
   assert.equal(mid.loops, 2);
   assert.ok(Math.abs(mid.inner_diameter.value - 10) < 0.3, `inner ${mid.inner_diameter.value}`);
@@ -241,6 +242,92 @@ test("STEP export returns a real STEP file", async () => {
   assert.match(text.slice(0, 40), /ISO-10303-21/);
 });
 
+/* Part 1 of 7 Dec 2026: the words a recipe was missing, each with a shape whose numbers are known by hand. The
+ * brief that made them necessary: an L bracket with holes in both legs (a hole on the x axis), a flange with 8 holes
+ * on a PCD (a pattern), a pocket in from the top face (a cut `from: "top"`), and an R5 that belongs on one edge.
+ * The plate here is 80 x 50 x 30: 120000 mm3. */
+const UPRIGHT_HOLE = [...PLATE, { id: 3, type: "hole", p: { d: 10, at: [25, 15], axis: "x", thru: true } }];
+test("a hole on the x axis is drilled through the upright leg", async () => {
+  const got = await post("/build", { steps: UPRIGHT_HOLE });
+  assert.equal(got.status, 200, JSON.stringify(got.body).slice(0, 300));
+  const want = 120000 - Math.PI * 25 * 80;            // 113716.81 mm3: Ø10 through the 80 mm width
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+  assert.equal(got.body.holes.length, 1);
+  assert.equal(got.body.holes[0].axis, "x");
+  assert.deepEqual(got.body.holes[0].at, [25, 15]);   // (y, z) across an x-axis hole
+});
+
+test("a 3D origin puts the hole on its axis, not at the body's centre", async () => {
+  const got = await post("/build", { steps: [...PLATE,
+    { id: 3, type: "hole", p: { d: 10, origin: [-5, 25, 15], axis: "x" } }] });
+  assert.equal(got.status, 200, JSON.stringify(got.body).slice(0, 300));
+  const want = 120000 - Math.PI * 25 * 80;
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+  assert.deepEqual(got.body.holes[0].at, [25, 15]);
+});
+
+test("a pattern on the y axis cuts a ring of holes through the plate's face", async () => {
+  const got = await post("/build", { steps: [...PLATE,
+    { id: 3, type: "pattern", p: { kind: "circle", count: 4, d: 6, pcd: 20, axis: "y", origin: [40, -5, 15] } }] });
+  assert.equal(got.status, 200, JSON.stringify(got.body).slice(0, 300));
+  const want = 120000 - 4 * Math.PI * 9 * 50;         // 114345.13 mm3
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+  assert.equal(got.body.holes.length, 4);
+  const centres = got.body.holes.map((h) => h.at.join(",")).sort();
+  assert.deepEqual(centres, ["30,15", "40,25", "40,5", "50,15"]);   // (x, z) across a y-axis hole
+});
+
+test("a sketch on an offset plane cuts a pocket 6 mm into the top face", async () => {
+  const offset = await post("/build", { steps: [...PLATE,
+    { id: 3, type: "sketch", p: { plane: "XY", shape: "rect", w: 20, h: 20, at: [30, 15], origin: [0, 0, 24] } },
+    { id: 4, type: "cut", p: { depth: 6 } }] });
+  assert.equal(offset.status, 200, JSON.stringify(offset.body).slice(0, 300));
+  const want = 120000 - 20 * 20 * 6;                  // 117600 mm3
+  assert.ok(Math.abs(offset.body.volume - want) / want < 0.001, `volume ${offset.body.volume}`);
+  const from_top = await post("/build", { steps: [...PLATE,
+    { id: 3, type: "sketch", p: { plane: "XY", shape: "rect", w: 20, h: 20, at: [30, 15] } },
+    { id: 4, type: "cut", p: { depth: 6, from: "top" } }] });
+  assert.equal(from_top.status, 200, JSON.stringify(from_top.body).slice(0, 300));
+  // the same pocket by the shorter road: `from:"top"` starts at the top face (z = 30 - 6)
+  assert.ok(Math.abs(from_top.body.volume - want) / want < 0.001, `volume ${from_top.body.volume}`);
+  assert.match(from_top.body.built_summary, /cut 6 mm from the top face/);
+});
+
+test("a fillet near one point rounds that one edge, and no other", async () => {
+  const got = await post("/build", { steps: [...PLATE, { id: 3, type: "fillet", p: { r: 5, near: [40, 0, 30] } }] });
+  assert.equal(got.status, 200, JSON.stringify(got.body).slice(0, 300));
+  // one 80 mm top edge, R5: the corner square less its quarter circle, times the edge length
+  const want = 120000 - 80 * 25 * (1 - Math.PI / 4);  // 119570.80 mm3
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.002, `volume ${got.body.volume}, want ${want}`);
+  assert.match(got.body.built_summary, /fillet R5 on 1 edge/);
+});
+
+test("a chamfer near one point cuts that one edge", async () => {
+  const got = await post("/build", { steps: [...PLATE, { id: 3, type: "chamfer", p: { d: 2, near: [40, 0, 0] } }] });
+  assert.equal(got.status, 200, JSON.stringify(got.body).slice(0, 300));
+  const want = 120000 - 2 * 2 * 80 / 2;               // 119840 mm3: a 2 x 2 chamfer over 80 mm
+  assert.ok(Math.abs(got.body.volume - want) / want < 0.001, `volume ${got.body.volume}, want ${want}`);
+});
+
+test("a parameter a step does not take is an error with the step that does, never ignored", async () => {
+  // The recipe Sonnet wrote for k6: `hole {d: 6.6, count: 8, radius: 47.5}`. It used to build one hole in the
+  // middle and look finished; now it says what to write instead.
+  const got = await post("/build", { steps: [...PLATE,
+    { id: 3, type: "hole", p: { d: 6.6, count: 8, radius: 47.5 } }] });
+  assert.equal(got.status, 400);
+  assert.match(got.body.error, /hole has no 'count'\/'radius'/);
+  assert.match(got.body.error, /\{type:"pattern", p:\{kind:"circle", pcd:95, count:8, d:6\.6\}\}/);
+  assert.equal("volume" in got.body, false);
+});
+
+test("every step reports what it really built", async () => {
+  const got = await post("/build", { steps: FLANGE_PCD95 });
+  assert.equal(got.status, 200);
+  assert.equal(got.body.built.length, 3);
+  assert.match(got.body.built[2].summary, /pattern circle: 8 × Ø6\.6 on PCD 95 axis z, 8 holes/);
+  assert.match(got.body.built_summary, /2 push: add extrude 8 mm/);
+});
+
 test("health and capabilities describe the same kernel the build uses", async () => {
   const h = await fetch(base + "/health").then((r) => r.json());
   assert.equal(h.ok, true);
@@ -260,6 +347,19 @@ test("health and capabilities describe the same kernel the build uses", async ()
   assert.ok(c.build.dfm.checks.closed_internal_cavity.no_tool_access.includes("cnc"));
   assert.ok(c.build.dfm.checks.closed_internal_cavity.powder_bed.includes("lpbf"));
   assert.equal(c.units, "mm");
+  // Part 1 of 7 Dec 2026: the schema is served from the builder's own table, so the prompt and the check agree.
+  assert.deepEqual(c.build.schema, STEP_SCHEMA);
+  for (const word of ["axis", "origin"]) assert.ok(c.build.schema.hole.takes[word], `hole takes ${word}`);
+  assert.ok(c.build.schema.sketch.takes.origin);
+  for (const word of ["edges", "near"]) assert.ok(c.build.schema.fillet.takes[word], `fillet takes ${word}`);
+  assert.ok(c.build.schema.cut.takes.from);
+});
+
+test("the schema snapshot the Python side reads is the schema the kernel serves", () => {
+  // `cad_worker/schema.json` is what `recipe_from_claude` puts in its prompt when no worker is configured; this
+  // test is why it can never go stale. Regenerate with `node cad_worker/tests/schema_snapshot.mjs`.
+  const snapshot = JSON.parse(readFileSync(new URL("../schema.json", import.meta.url), "utf8"));
+  assert.deepEqual(snapshot, STEP_SCHEMA);
 });
 
 /* Part 3a of 5 Dec 2026: a closed internal cavity. The pocket below is shut inside the plate - 6 mm of floor under
@@ -332,6 +432,22 @@ test("a build that does not ask for DFM runs no rule", async () => {
   const got = await post("/build", { steps: POCKET_FROM_THE_TOP });
   assert.equal(got.status, 200);
   assert.equal(got.body.dfm, null);
+});
+
+test("a cut step accepts op 'cut' — the word a real recipe wrote — and refuses the opposite one", async () => {
+  // The 7 Dec 2026 recording wrote `{type:"cut", p:{depth:27, op:"cut"}}`; the strict schema refused it, two of
+  // the four enclosure recipes never built, and the gate went red. The word is redundant, not wrong.
+  const ok = await post("/build", { steps: [...PLATE, { id: 3, type: "sketch", p: { shape: "rect", w: 20, h: 10, at: [40, 25] } },
+    { id: 4, type: "cut", p: { depth: 2, from: "top", op: "cut" } }] });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body).slice(0, 300));
+  assert.match(ok.body.built_summary, /cut 2 mm from the top face/);
+  assert.ok(ok.body.volume < 80 * 50 * 30, `the cut removed nothing: ${ok.body.volume}`);
+  // and the word cannot turn a cut into an add
+  const bad = await post("/build", { steps: [...PLATE,
+    { id: 3, type: "sketch", p: { shape: "rect", w: 20, h: 10, at: [40, 25] } },
+    { id: 4, type: "cut", p: { depth: 2, op: "add" } }] });
+  assert.equal(bad.status, 400);
+  assert.match(String(bad.body.error), /removes material/);
 });
 
 test("a section through nothing is empty, not a zero", () => {
