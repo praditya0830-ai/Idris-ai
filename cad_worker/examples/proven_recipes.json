@@ -1,0 +1,373 @@
+{
+  "note": "Recipes that have been built on the real kernel, with the volume worked out by hand. They are the examples the recipe prompt shows (Part 2 of 7 Dec 2026) and the shapes `cad_worker/tests/examples.test.mjs` builds on every run, so an example can never describe something the kernel has stopped doing. The enclosure example (Bagian 3.1 of 8 Dec 2026) is the one that shows a vertical fillet, a pocket cut from the top and four corner holes in one recipe.",
+  "recipes": [
+    {
+      "name": "L bracket: legs 60 and 40, 3 mm, holes in both legs",
+      "brief": "L bracket, long leg 60, short leg 40, 3 mm thick, 40 mm wide, two Ø9 holes in the long leg and one Ø9 hole in the short leg",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "satisfies": [
+            "leg1",
+            "leg2"
+          ],
+          "p": {
+            "plane": "XZ",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                60,
+                0
+              ],
+              [
+                60,
+                3
+              ],
+              [
+                3,
+                3
+              ],
+              [
+                3,
+                40
+              ],
+              [
+                0,
+                40
+              ]
+            ],
+            "closed": true,
+            "origin": [
+              0,
+              40,
+              0
+            ]
+          }
+        },
+        {
+          "id": "s2",
+          "type": "push",
+          "satisfies": [
+            "width",
+            "thick"
+          ],
+          "p": {
+            "depth": 40
+          }
+        },
+        {
+          "id": "s3",
+          "type": "pattern",
+          "satisfies": [
+            "hole1",
+            "hole2"
+          ],
+          "p": {
+            "kind": "linear",
+            "count": 2,
+            "d": 9,
+            "at": [
+              30,
+              15
+            ],
+            "dx": 15,
+            "axis": "z",
+            "thru": true
+          }
+        },
+        {
+          "id": "s4",
+          "type": "hole",
+          "satisfies": [
+            "hole3"
+          ],
+          "p": {
+            "d": 9,
+            "at": [
+              20,
+              25
+            ],
+            "axis": "x",
+            "thru": true
+          }
+        }
+      ],
+      "expect": {
+        "volume": 11067.45,
+        "tolerance": 0.02,
+        "summaries": [
+          "pattern linear: 2 × Ø9",
+          "axis x"
+        ]
+      }
+    },
+    {
+      "name": "Flange: Ø120 x 20, Ø30 bore, 8 x Ø9 on a Ø95 PCD",
+      "brief": "flange coupling, Ø120 outer, Ø30 bore, 20 mm thick, 8 x M8 holes on a Ø95 PCD",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "satisfies": [
+            "outer"
+          ],
+          "p": {
+            "shape": "circle",
+            "d": 120
+          }
+        },
+        {
+          "id": "s2",
+          "type": "push",
+          "satisfies": [
+            "thick"
+          ],
+          "p": {
+            "depth": 20
+          }
+        },
+        {
+          "id": "s3",
+          "type": "hole",
+          "satisfies": [
+            "bore"
+          ],
+          "p": {
+            "d": 30,
+            "at": [
+              0,
+              0
+            ],
+            "thru": true
+          }
+        },
+        {
+          "id": "s4",
+          "type": "pattern",
+          "satisfies": [
+            "holes"
+          ],
+          "p": {
+            "kind": "circle",
+            "count": 8,
+            "d": 9,
+            "pcd": 95,
+            "at": [
+              0,
+              0
+            ],
+            "start_deg": 22.5,
+            "axis": "z"
+          }
+        }
+      ],
+      "expect": {
+        "volume": 201878.76,
+        "tolerance": 0.005,
+        "summaries": [
+          "pattern circle: 8 × Ø9 on PCD 95 axis z, 8 holes"
+        ]
+      }
+    },
+    {
+      "name": "Shaft: Ø20 x 200 with a 6 x 6 keyway 40 mm long",
+      "brief": "shaft Ø20 x 200 mm, 45 steel, one 6 x 6 mm keyway 40 mm long at the end",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "satisfies": [
+            "d"
+          ],
+          "p": {
+            "shape": "circle",
+            "d": 20
+          }
+        },
+        {
+          "id": "s2",
+          "type": "push",
+          "satisfies": [
+            "l"
+          ],
+          "p": {
+            "depth": 200
+          }
+        },
+        {
+          "id": "s3",
+          "type": "sketch",
+          "satisfies": [
+            "keyway"
+          ],
+          "p": {
+            "plane": "XZ",
+            "origin": [
+              0,
+              10,
+              0
+            ],
+            "shape": "rect",
+            "w": 6,
+            "h": 40,
+            "at": [
+              4,
+              0
+            ]
+          }
+        },
+        {
+          "id": "s4",
+          "type": "cut",
+          "satisfies": [
+            "keyway"
+          ],
+          "p": {
+            "depth": 20
+          }
+        }
+      ],
+      "expect": {
+        "volume": 59661.16,
+        "tolerance": 0.005,
+        "summaries": [
+          "cut 20 mm",
+          "offset"
+        ]
+      }
+    },
+    {
+      "name": "Enclosure: 80 x 50 x 30, R5 vertical corners, a pocket from the top, a Ø15 hole and 4 corner holes",
+      "brief": "mechanical enclosure 80 x 50 x 30 mm, R5 outer corners, a Ø15 through hole 20 mm from the short edge and 25 mm from the other datum, an internal pocket, four corner fastener holes",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "satisfies": [
+            "s1",
+            "d1",
+            "d2"
+          ],
+          "p": {
+            "plane": "XY",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                80,
+                0
+              ],
+              [
+                80,
+                50
+              ],
+              [
+                0,
+                50
+              ]
+            ],
+            "closed": true
+          }
+        },
+        {
+          "id": "s2",
+          "type": "extrude",
+          "satisfies": [
+            "d3"
+          ],
+          "p": {
+            "depth": 30,
+            "op": "add"
+          }
+        },
+        {
+          "id": "s3",
+          "type": "fillet",
+          "satisfies": [
+            "f1",
+            "d4"
+          ],
+          "p": {
+            "r": 5,
+            "edges": "vertical"
+          }
+        },
+        {
+          "id": "s4",
+          "type": "sketch",
+          "satisfies": [
+            "f3"
+          ],
+          "p": {
+            "plane": "XY",
+            "shape": "rect",
+            "w": 40,
+            "h": 26,
+            "at": [
+              37,
+              12
+            ]
+          }
+        },
+        {
+          "id": "s5",
+          "type": "cut",
+          "satisfies": [
+            "f3"
+          ],
+          "p": {
+            "depth": 24,
+            "from": "top"
+          }
+        },
+        {
+          "id": "s6",
+          "type": "hole",
+          "satisfies": [
+            "f2",
+            "d5",
+            "p1",
+            "p2"
+          ],
+          "p": {
+            "d": 15,
+            "at": [
+              20,
+              25
+            ],
+            "thru": true
+          }
+        },
+        {
+          "id": "s7",
+          "type": "pattern",
+          "satisfies": [
+            "c1",
+            "f4"
+          ],
+          "p": {
+            "kind": "corner",
+            "count": 4,
+            "d": 3.4,
+            "inset": 7
+          }
+        }
+      ],
+      "expect": {
+        "volume": 88005.253,
+        "tolerance": 0.005,
+        "summaries": [
+          "fillet R5 on 4 edge(s) (vertical)",
+          "cut 24 mm from the top face",
+          "pattern corner: 4 × Ø3.4"
+        ]
+      }
+    }
+  ]
+}

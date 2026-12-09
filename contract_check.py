@@ -296,8 +296,10 @@ def _dimension(row, item, measured, recipe):
                          "a cylindrical face of that radius")
         return _fail(row, {"measured": radii[:8]}, "dimension radius", "a cylindrical face of that radius",
                      f"no cylindrical face has R{want:g}")
-    if any(w in target for w in ("module", "teeth", "tooth", "pitch")):
-        return _skip(row, "a gear's module and tooth count are not a length the kernel measures here")
+    if any(w in target for w in ("teeth", "tooth", "gigi")):
+        return _teeth(row, item, measured, want)
+    if any(w in target for w in ("module", "pitch")):
+        return _skip(row, "a gear's module is a design size, not a length the kernel reads off the part")
     ext = extents(measured)
     cands = []
     # A dimension is a size the part really has: any bounding-box side, any cylinder's diameter, any plane gap, any
@@ -320,6 +322,12 @@ def _dimension(row, item, measured, recipe):
         for c in holes(measured) + bolts(measured):
             if _close(c.get("diameter"), want):
                 cands.append((f"cylinder Ø{c.get('diameter')} ({c.get('kind')})", c.get("diameter")))
+        # A bolt circle is a size the part really has: the brief's "Ø95 circle" is the holes' own PCD, and the
+        # worker measures it from the holes (k6 read that item and no bbox side could ever answer it).
+        for b in (measured or {}).get("bolt_circles") or []:
+            if isinstance(b, dict) and _num(b.get("pcd")) is not None:
+                cands.append((f"bolt circle PCD {b.get('pcd')} ({b.get('count')} holes)",
+                              _num(b.get("pcd"))))
         for s in ((measured or {}).get("sections") or {}).values():
             for key in ("diameter", "outer_diameter", "inner_diameter", "wall"):
                 v = (s.get(key) or {}).get("value") if isinstance(s.get(key), dict) else None
@@ -337,6 +345,24 @@ def _dimension(row, item, measured, recipe):
         return _skip(row, "nothing was measured that could carry this size")
     return _fail(row, {"nearest": [{"from": n, "value": round(float(v), 3)} for n, v in cands[:6]]},
                  "dimension", "closest measured size", f"no measured size is {want:g} mm (tolerance {TOL_MM} mm)")
+
+
+def _teeth(row, item, measured, want):
+    """A gear's tooth count, read from the outline at the middle of its thickness (Bagian 3.2 of 8 Dec 2026).
+
+    The kernel counts the protrusions between the root and tip radius, so the count is a measurement of the built
+    part, not a word the recipe claims. A part with no tooth profile is `not_checked` with that reason, never a pass
+    and never a zero-tooth gear.
+    """
+    gear = (measured or {}).get("gear")
+    if not isinstance(gear, dict) or gear.get("teeth") is None:
+        return _skip(row, "the kernel read no tooth profile on this part, so a tooth count has nothing to compare")
+    got = int(gear.get("teeth"))
+    obs = {"teeth": got, "tip_diameter": gear.get("tip_diameter"), "root_diameter": gear.get("root_diameter")}
+    if want is not None and got == int(want):
+        return _pass(row, obs, "gear teeth", "protrusions of the mid-thickness outline")
+    return _fail(row, obs, "gear teeth", "protrusions of the mid-thickness outline",
+                 f"the brief states {int(want) if want is not None else '?'} teeth; the kernel counted {got}")
 
 
 def _count(row, item, contract, measured):
@@ -359,8 +385,8 @@ def _count(row, item, contract, measured):
                     if len(got) == int(want) else
                     _fail(row, {"count": len(got), "diameter": d}, "count", "holes of that bolt clearance",
                           f"the brief states {int(want)} hole(s) of Ø{d:g}; the kernel found {len(got)}"))
-    if "teeth" in words:
-        return _skip(row, "a gear's tooth count is not measured by the kernel; the gear is checked by its profile")
+    if any(w in words for w in ("teeth", "tooth", "gigi")):
+        return _teeth(row, item, measured, want)
     circles = (measured or {}).get("bolt_circles") or []
     for c in circles:
         if int(c.get("count") or 0) == int(want):
@@ -464,6 +490,14 @@ def _feature(row, item, contract, measured):
         return _fail(row, {"radius": want_r, "measured": radii[:8]}, "feature fillet",
                      "a cylindrical face of that radius", f"no cylindrical face has R{want_r:g}")
     if d is None:
+        # A feature row that names holes but carries no size of its own (k6's `f1`, "8 x M6 holes": the Ø6.6 is a
+        # dimension item, the count is a count item). Its own measurement is that the holes are there; their size
+        # and their number are judged by the items that state them, so this row cannot hide a wrong hole.
+        if any(w in words for w in ("hole", "holes", "lubang", "bolt", "fastener", "baut")) and holes(measured):
+            got = holes(measured)
+            return _pass(row, {"count": len(got), "diameters": sorted({round(float(h.get("diameter") or 0), 3)
+                                                                      for h in got})},
+                         "feature holes", "holes measured on the built part")
         return _skip(row, "the feature states no size the kernel can measure")
     if "pocket" in words or "saku" in words:
         enclosed = [r for r in removed(measured) if r.get("enclosed")]
@@ -591,11 +625,25 @@ def _shape(row, item, contract, measured):
         t = None
         for other in (item.get("flange_t"),):
             t = _num(other) or t
-        discs = [c for c in cylinders(measured) if d is not None and _close(c.get("diameter"), d, 1.0)]
+        cyl = cylinders(measured)
+        discs = [c for c in cyl if d is not None and _close(c.get("diameter"), d, 1.0)]
         if discs:
             return _pass(row, {"diameter": discs[0].get("diameter"), "length": discs[0].get("length")},
                          "shape flange", "a cylindrical face of the flange diameter")
-        return _fail(row, {"diameters": [c.get("diameter") for c in cylinders(measured)][:8]}, "shape flange",
+        if d is None:
+            # The shape says "flange" and the Ø is a dimension item of its own (k6's `s1`), so there is no diameter
+            # on this row to look for. A flange is a disc, and a disc's outside diameter is the largest side of its
+            # own box: pass only when a cylindrical face really is that big, and say the number it used. (Formatting
+            # `None` with `:g` here raised TypeError, which is how this row became permanently `not_checked`.)
+            side = max([float(x) for x in ext or [] if x is not None] or [0])
+            same = [c for c in cyl if _close(c.get("diameter"), side, max(0.5, side * 0.02))]
+            if same:
+                return _pass(row, {"diameter": same[0].get("diameter"), "from": "largest bbox side"},
+                             "shape flange", "a cylindrical face as wide as the part's own box")
+            return _fail(row, {"diameters": [c.get("diameter") for c in cyl][:8], "bbox": ext}, "shape flange",
+                         "a cylindrical face as wide as the part's own box",
+                         f"the part's largest side is {side:g} mm and no cylindrical face is that wide")
+        return _fail(row, {"diameters": [c.get("diameter") for c in cyl][:8]}, "shape flange",
                      "a cylindrical face of the flange diameter", f"no Ø{d:g} flange was measured")
     if "enclosure" in words or "behuizing" in words:
         # An enclosure is a closed body with something cut out of it: the bounding box proves the body, and a cavity
@@ -609,6 +657,23 @@ def _shape(row, item, contract, measured):
         return _fail(row, {"bbox": b, "cavities": len(cav), "volume": vol}, "shape enclosure",
                      "a closed body holding less than its solid envelope, with a cavity inside",
                      "the part is not an enclosure: nothing was cut out inside it")
+    if any(w in words for w in ("braket", "bracket", "pelat", "plate", "sudut", "angle")):
+        # A bracket or a plate with no profile of its own to recognise: what makes it one is being thin against its
+        # own largest side, which the kernel does measure. Any size the brief states is a dimension row of its own.
+        thin, wide = min(ext), max(ext)
+        vol = _num(measured.get("volume")) or 0
+        env = envelope_volume(measured)
+        if vol > 0 and wide > 0 and thin <= wide * 0.5:
+            return _pass(row, {"bbox": ext, "volume": vol}, "shape plate",
+                         "a solid plate: its thinnest side is at most half its largest")
+        # An angle or a folded bracket is not a plate but it is not a block either: it fills well under its own box
+        # (an L of two legs leaves the corner empty). A plain block fills the whole box, so it cannot pass here.
+        if vol > 0 and env and vol <= env * 0.8:
+            return _pass(row, {"bbox": ext, "volume": vol, "envelope": round(env, 3), "filled": round(vol / env, 3)},
+                         "shape profile", "a profile part: it fills well under its own box, so it is not a block")
+        return _fail(row, {"bbox": ext, "volume": vol}, "shape plate",
+                     "a solid plate: its thinnest side is at most half its largest",
+                     f"the part's box is {ext}: it is not a plate")
     if "box" in words or "housing" in words or "kotak" in words:
         # A box is measurable by its own box: the sizes the contract states for this part must be the sides of the
         # measured bounding box. (The enclosure branch above asks for more, because an enclosure is more.)
@@ -641,7 +706,9 @@ def _material(row, item, recipe):
     used = (recipe or {}).get("material")
     if not used:
         return _skip(row, "the recipe states no material, so there is nothing to compare with the brief")
-    if fam and str(used).lower() != str(fam).lower():
+    # "stainless steel" answers a brief that says "stainless": the family is honoured, and the grade the brief names
+    # (304) is in the contract table the engineer reads. Only a different family is a fail.
+    if fam and not (str(fam).lower() in str(used).lower() or str(used).lower() in str(fam).lower()):
         return _fail(row, {"recipe": used, "brief": fam}, "material", "the recipe's material",
                      f"the brief asks for {resolved.get('grade') or fam}; the recipe used {used}")
     return _pass(row, {"recipe": used}, "material", "the recipe's material")

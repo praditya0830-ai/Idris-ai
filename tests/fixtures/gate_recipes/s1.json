@@ -829,13 +829,15 @@
   "rounds": 1,
   "built": 0,
   "job_status": "not_finished",
-  "measured": null,
+  "measured": {},
   "items": [],
-  "not_checked": [],
-  "answer": "Built and judged: 0 of 0 contract items pass after 1 round(s). Every item the brief states is measured on the part."
+  "path": "design_gate",
+  "code_reason": null
  },
- "recorded_at": "2026-12-07T06:12:14Z",
- "seconds": 61.6,
+ "recorded_at": "2026-12-08T02:01:57Z",
+ "seconds": 1.1,
  "previews": 1,
- "rounds_budget": 4
+ "rounds_budget": 4,
+ "recorded_from": "s1.json",
+ "recorded_mode": "replay of a live run"
 }

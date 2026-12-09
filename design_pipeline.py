@@ -36,13 +36,43 @@ def _say(feed, **row) -> None:
 
 
 def default_build(steps, sections=None, render=None) -> dict:
-    """The real worker, through the solver's own client."""
+    """The real worker, through the solver's own client.
+
+    A dict payload is a code part (`{"code": ..., "params": {...}}`): it goes to `POST /code`, where the isolated
+    runner executes it and the worker measures the STEP it returns, so the same judge sees both paths.
+    """
     import cad_worker_client
+    if isinstance(steps, dict) and steps.get("code"):
+        return cad_worker_client.code(steps.get("code"), steps.get("params"), render=render)
     return cad_worker_client.build(steps, sections=sections, render=render)
 
 
-def default_capabilities() -> list[str]:
-    return list(rfc.DEFAULT_CAPABILITIES)
+def capabilities_schema() -> dict:
+    """The step schema the worker serves (`GET /capabilities` -> `build.schema`).
+
+    Part 2 of 7 Dec 2026: the recipe prompt is written from this object, never from a list written by hand. With no
+    worker configured (or one that cannot answer) it is the snapshot the builder keeps, `cad_worker/schema.json`;
+    a worker test fails while that snapshot and `builder.mjs` disagree, so neither copy can drift.
+    """
+    try:
+        import cad_worker_client
+        got = cad_worker_client.capabilities()
+        schema = ((got.get("build") or {}).get("schema")) if got.get("state") == "ok" else None
+        if isinstance(schema, dict) and schema:
+            return schema
+    except Exception:
+        pass
+    return rfc.schema_snapshot()
+
+
+def default_capabilities(schema: dict | None = None) -> list[str]:
+    return list(rfc.capabilities_from(schema or capabilities_schema()) or rfc.DEFAULT_CAPABILITIES)
+
+
+def code_runner_configured() -> bool:
+    """The code path is only offered when its runner is configured: without one, `needs_feature` is the truth."""
+    import os
+    return bool((os.environ.get("IDRIS_CODE_RUNNER_URL") or "").strip())
 
 
 def _ai_budget_spent():
@@ -62,25 +92,26 @@ def default_ask_recipe(provider=None, hard: bool = False):
     """Claude writes the recipe, with the four views attached when the last round had them (rule 9, rule 11).
 
     `hard=True` writes with the escalated design model (K6): the same face and the same rules, a stronger model, and
-    only after the judge has rejected this part twice.
+    only after the judge has rejected this part twice. The system prompt is `recipe_from_claude.system_prompt`,
+    which carries the worker's own schema and the proven recipes (Part 2 of 7 Dec 2026).
     """
     import llm
 
     def ask(payload: dict):
         contract = payload.get("contract") or {}
-        user = ("CAPABILITIES: " + ", ".join(payload.get("capabilities") or []) + "\n\n"
-                + "CONTRACT: " + json.dumps(rfc.geometric_items(contract), ensure_ascii=False)[:14000]
+        system = rfc.system_prompt(payload.get("schema"))
+        user = ("CONTRACT: " + json.dumps(rfc.geometric_items(contract), ensure_ascii=False)[:14000]
                 + "\n\n" + (payload.get("feedback") or "This is the first round."))
         images = _images(payload)
         prov = provider or (llm.provider_order() or ["claude"])[0]
         model = llm.design_model(prov, hard=hard)      # K6: the recipe is design work, not a label
         if images:
-            text, _ = llm.call_vision(prov, rfc.RECIPE_SYSTEM, user, images, max_tokens=16000, timeout=0,
+            text, _ = llm.call_vision(prov, system, user, images, max_tokens=16000, timeout=0,
                                       thinking="high", model=model)
         else:
             # Rule 8 holds here too: a 16k-token recipe does not fit in the 25 s a plain call gets by default, and
             # a design has no total time limit (the streaming path is what the vision call above already uses).
-            text, _ = llm.call_provider(prov, rfc.RECIPE_SYSTEM, user, max_tokens=16000, timeout=0,
+            text, _ = llm.call_provider(prov, system, user, max_tokens=16000, timeout=0,
                                         thinking="high", model=model)
         return llm.extract_json(text)
     ask.default = True                  # this is the pipeline's own writer, not one a test injected
@@ -88,8 +119,12 @@ def default_ask_recipe(provider=None, hard: bool = False):
     return ask
 
 
-def default_ask_code(provider=None):
-    """Claude writes replicad code for the one part the feature tree cannot make (Part 2b)."""
+def default_ask_code(provider=None, hard: bool = False):
+    """Claude writes replicad code for the one part the feature tree cannot make (Part 2b).
+
+    `hard=True` uses the escalated design model (K6): a code round reached after two failed recipe rounds is exactly
+    the moment the order asks for the stronger model.
+    """
     import llm
 
     def ask(payload: dict):
@@ -98,7 +133,7 @@ def default_ask_code(provider=None):
                 + "\n\n" + (payload.get("feedback") or "This is the first code round."))
         images = _images(payload)
         prov = provider or (llm.provider_order() or ["claude"])[0]
-        model = llm.design_model(prov)
+        model = llm.design_model(prov, hard=hard)
         if images:
             text, _ = llm.call_vision(prov, rfc.CODE_SYSTEM, user, images, max_tokens=16000, timeout=0,
                                       thinking="high", model=model)
@@ -110,14 +145,28 @@ def default_ask_code(provider=None):
 
 
 def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
-    """What Claude is told after a red round: the failed items with their numbers, and what was measured."""
+    """What Claude is told after a red round (Part 2 of 7 Dec 2026).
+
+    Four things, and nothing it has to guess: the contract items that failed with the brief's own words against
+    what the part measured, what each step really built, the kernel's error as the kernel wrote it, and the four
+    views (attached beside this text).
+    """
     lines = [f"Round {round_no} failed the contract. Fix exactly these, as a different recipe: "]
     for row in (result or {}).get("failed") or []:
-        lines.append(f"- {row.get('id')} ({row.get('kind')}): the brief says {row.get('quote')!r}. "
+        want = {k: row.get(k) for k in ("value", "value_mm", "unit", "target") if row.get(k) is not None}
+        lines.append(f"- {row.get('id')} ({row.get('kind')}): the brief says {row.get('quote')!r} "
+                     f"{json.dumps(want, ensure_ascii=False) if want else ''}. "
                      f"The part measured {json.dumps(row.get('observed'), ensure_ascii=False)[:300]}. "
                      f"Why it is red: {row.get('reason')}")
     for row in (result or {}).get("unchecked") or []:
         lines.append(f"- {row.get('id')} ({row.get('kind')}): not checked yet - {row.get('reason')}")
+    for row in (result or {}).get("items") or []:
+        if row.get("kind") in ("build", "recipe", "code"):
+            lines.append(f"- {row.get('kind')}: {row.get('quote')} ({row.get('reason')})")
+    if measured and measured.get("built_summary"):
+        lines.append("What the worker built, step by step: " + str(measured.get("built_summary"))[:1500])
+    if measured and measured.get("state") == "failed":
+        lines.append("The kernel refused the recipe as written: " + str(measured.get("error") or "")[:400])
     if measured:
         m = {k: measured.get(k) for k in ("bounds", "volume", "hole_counts", "bolt_circles") if measured.get(k) is not None}
         lines.append("Measured: " + json.dumps(m, ensure_ascii=False)[:800])
@@ -128,8 +177,8 @@ def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
 
 
 def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_code=None,
-        build=None, capabilities=None, process=None, material=None, rounds: int = MAX_ROUNDS,
-        feed: list | None = None, assembly_check=None) -> dict:
+        build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
+        rounds: int = MAX_ROUNDS, feed: list | None = None, assembly_check=None) -> dict:
     """One part, from the brief to a judged result. -> {state, contract, rounds, result, measured, views, ...}.
 
     `state` is `done` only when every contract item passed. It is `not_finished` with the remaining items after
@@ -139,8 +188,13 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
     A brief that names two parts or more is an assembly (Bagian 2a, 6 Dec 2026): the same judge runs on each part,
     the sizes the parts share are interfaces, and the worker's `POST /assembly` says whether the parts interfere.
     """
+    real_build = build is None
+    real_writer = ask_recipe is None      # a recorded recipe means a replay (the e2e gate), not a live design
     build = build or default_build
-    caps = list(capabilities or default_capabilities())
+    # The prompt's schema and the capability list come from the worker itself (Part 2, 7 Dec 2026), not from a list
+    # kept beside it: a word the model is shown is a word the kernel reads.
+    schema = schema if isinstance(schema, dict) and schema else capabilities_schema()
+    caps = list(capabilities or default_capabilities(schema))
     feed = feed if isinstance(feed, list) else []
     # The recipe writer defaults to the design model (K6). Without this a real run had no writer at all: `_run_part`
     # saw `ask_recipe is None`, wrote no recipe and reported "the recipe has no steps" for three rounds, so the one
@@ -148,6 +202,10 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
     # the tree has not got stays `needs_feature` until an operator wires the code path, and is never quietly
     # replaced by a different kind of part.
     ask_recipe = ask_recipe or default_ask_recipe(provider)
+    # Part 3 of 7 Dec 2026: the code path is a writer the pipeline owns, and only when its runner is configured. A
+    # caller that injects a build (a test) brings its own code writer or none, so the loop stays as the test set it.
+    if ask_code is None and real_build and real_writer and code_runner_configured():
+        ask_code = default_ask_code(provider)
 
     # The daily AI budget is checked before anything is asked: a spent budget is `ai_budget_reached`, which is not
     # the same answer as "Claude is not configured", and it is never a reason to design from a regex.
@@ -176,23 +234,42 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
     if len(parts) >= 2:
         return run_assembly(contract, parts=parts, assembly_check=assembly_check, provider=provider,
                             ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
-                            process=process, material=material, rounds=rounds, feed=feed)
+                            schema=schema, process=process, material=material, rounds=rounds, feed=feed,
+                            record_gaps=real_build and real_writer)
     return _run_part(contract, ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
-                     provider=provider,
+                     schema=schema, provider=provider, record_gaps=real_build and real_writer,
                      process=process, material=material, rounds=rounds, feed=feed)
 
 
 def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, capabilities=None,
-              process=None, material=None, rounds: int = MAX_ROUNDS, feed: list | None = None,
-              provider=None) -> dict:
-    """One locked contract: recipe (or code) -> the worker -> the judge, for at most `rounds` rounds."""
-    caps = list(capabilities or default_capabilities())
+              schema: dict | None = None, process=None, material=None, rounds: int = MAX_ROUNDS,
+              feed: list | None = None, provider=None, record_gaps: bool = False) -> dict:
+    """One locked contract: recipe (or code) -> the worker -> the judge, for at most `rounds` rounds.
+
+    Round 3 is the escalation (K6): two rounds on this part have been rejected, so the next one is written with the
+    hard design model. When a code writer is configured (Part 3 of 7 Dec 2026), round 3 is also the round that takes
+    the code path - two feature rounds failed, so the next attempt is replicad code, still measured and judged here.
+    """
+    caps = list(capabilities or default_capabilities(schema))
     feed = feed if isinstance(feed, list) else []
-    tried, used_code, code_reason = set(), False, None
+    tried, used_code, code_reason = {}, False, None
     last = None
     measured = None
+    code_rejects = 0
     for round_no in range(1, max(1, int(rounds)) + 1):
-        if round_no == 3 and getattr(ask_recipe, "default", False) and not getattr(ask_recipe, "hard", False):
+        if ask_code is not None and not used_code and round_no >= 3:
+            # Part 3: the feature tree has had two rounds on this part and the judge rejected both, so this round is
+            # a code part. The reason is recorded and shown; the code is measured and judged by the same contract.
+            import llm
+            prov = provider or (llm.provider_order() or ["claude"])[0]
+            used_code = True
+            code_reason = (f"two feature recipe rounds on this part failed the contract, so round {round_no} is "
+                           "written as replicad code (Part 3, 7 Dec 2026)")
+            if getattr(ask_code, "default", False):
+                ask_code = default_ask_code(provider, hard=True)
+            _say(feed, stage="recipe", round=round_no, state="escalated", path="code",
+                 model=llm.design_model(prov, hard=True), why=code_reason)
+        elif round_no == 3 and getattr(ask_recipe, "default", False) and not getattr(ask_recipe, "hard", False):
             # K6 (7 Dec 2026): two rounds on the same part have now been rejected by the judge, so the next recipe is
             # written by the hard design model. A writer a test injected is never swapped, and the feed says so.
             import llm
@@ -201,7 +278,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             _say(feed, stage="recipe", round=round_no, state="escalated",
                  model=llm.design_model(prov, hard=True),
                  why="the judge rejected this part twice; the hard design model writes the next recipe")
-        payload = {"round": round_no, "contract": contract, "capabilities": caps,
+        payload = {"round": round_no, "contract": contract, "capabilities": caps, "schema": schema,
                    "measured": measured, "feedback": (feedback_block(round_no - 1, last, measured)
                                                      if last else None),
                    "tried": sorted(tried), "views": (measured or {}).get("png") or {}}
@@ -209,26 +286,49 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             answer = ask_code(payload) if ask_code else None
             verdict = rfc.validate_code(answer or {}, contract)
             if verdict["state"] != "ok":
-                _say(feed, stage="round", round=round_no, state="rejected", why=verdict.get("errors"))
+                code_rejects += 1
+                why = "; ".join(str(e) for e in verdict.get("errors") or [])[:400]
+                _say(feed, stage="round", round=round_no, state="rejected", why=why)
                 last = {"verdict": "rejected", "failed": [], "unchecked": [],
-                        "items": [{"id": "-", "kind": "code", "quote": verdict.get("errors"),
+                        "items": [{"id": "-", "kind": "code", "quote": why,
                                    "reason": "the code answer was rejected"}]}
+                if code_rejects >= 2:
+                    # Two code answers the checker refused will not become one it accepts by asking again: say what
+                    # was wrong and stop, instead of burning ten more rounds (and the budget) on the same refusal.
+                    return {"state": "needs_feature", "contract": contract, "rounds": round_no, "feed": feed,
+                            "result": None, "measured": None, "views": None, "recipe": None,
+                            "code_path": True, "code_reason": code_reason, "needs_feature": "code path",
+                            "error": f"the code answer was rejected twice: {why}"}
                 continue
             try:
                 measured = build({"code": (answer or {}).get("code"),
                                   "params": {k: v["value"] for k, v in (answer or {}).get("params", {}).items()
-                                             if isinstance(v, dict)}},
-                                 sections={}, render=list(VIEWS), code=True)
-            except TypeError:
-                measured = build({"code": (answer or {}).get("code"),
-                                  "params": {k: v["value"] for k, v in (answer or {}).get("params", {}).items()
                                              if isinstance(v, dict)}}, {}, list(VIEWS))
+            except Exception as e:
+                measured = {"state": "failed", "error": f"the code part could not be built ({str(e)[:200]})"}
+            if str((measured or {}).get("state")) == "failed":
+                # No runner, or a code part that did not run, is said plainly: `needs_feature` with the reason, never
+                # a silent fall back to the feature tree and never a design that was not built.
+                why = str((measured or {}).get("error") or "the code path could not run")[:400]
+                _say(feed, stage="round", round=round_no, state="needs_feature", why=why)
+                return {"state": "needs_feature", "contract": contract, "rounds": round_no, "feed": feed,
+                        "result": None, "measured": None, "views": None, "recipe": None,
+                        "code_path": True, "code_reason": code_reason, "needs_feature": "code path",
+                        "error": why}
             recipe = {"steps": [], "material": material, "process": process, "code": True,
                       "why": (answer or {}).get("why")}
             _say(feed, stage="round", round=round_no, state="built", path="code",
                  why=recipe.get("why"))
+            if record_gaps:
+                # A live run names the feature that made code necessary, in the one document that chooses the next
+                # Studio feature (Part 3 of 7 Dec 2026). A test's injected answer never writes the repo.
+                try:
+                    import feature_gaps
+                    feature_gaps.record_answer(answer or {}, part=str(contract.get("brief_text") or "")[:80])
+                except Exception:
+                    pass
         else:
-            recipe = ask_recipe(payload) if ask_recipe else None
+            recipe = rfc.with_contract_words(ask_recipe(payload) if ask_recipe else None, contract)
             verdict = rfc.validate(recipe or {}, contract, caps)
             if verdict["state"] == "unsupported":
                 need = sorted({str(r.get("type")) for r in verdict.get("unsupported") or [] if r.get("type")})
@@ -252,12 +352,15 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                 continue
             h = _hash(recipe.get("steps"))
             if h in tried:
-                _say(feed, stage="round", round=round_no, state="rejected", why="the same recipe again")
+                # Part 2 of 7 Dec 2026: an identical recipe is refused before a build is spent, and still counts as
+                # a round. The writer is told which round it is copying, so "try again" is not the only feedback.
+                why = f"round {round_no} is the same recipe as round {tried[h]}; use another way"
+                _say(feed, stage="round", round=round_no, state="rejected", why=why, same_as=tried[h])
                 last = {"verdict": "rejected", "failed": [], "unchecked": [], "items": [
-                    {"id": "-", "kind": "recipe", "quote": "the same recipe again",
-                     "reason": "round 11 says a different way each round"}]}
+                    {"id": "-", "kind": "recipe", "quote": why,
+                     "reason": "every round has to be a different way of making the part (rule 11)"}]}
                 continue
-            tried.add(h)
+            tried[h] = round_no
             try:
                 # the worker's own spelling (see `recipe_from_claude.worker_steps`): a name difference is not a
                 # failed design
@@ -299,7 +402,8 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
 
 
 def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=None, ask_recipe=None,
-                 build=None, capabilities=None, process=None, material=None, feed=None) -> dict:
+                 build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
+                 feed=None) -> dict:
     """Rule 10's previews on the new path: `count` different designs of one brief, each built, previewed and judged.
 
     The read happens once, so every design answers the same locked contract. A repeated recipe is refused, each
@@ -308,7 +412,8 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
     pictures; none of them is called done unless its own measurement says so.
     """
     build = build or default_build
-    caps = list(capabilities or default_capabilities())
+    schema = schema if isinstance(schema, dict) and schema else capabilities_schema()
+    caps = list(capabilities or default_capabilities(schema))
     feed = feed if isinstance(feed, list) else []
     ask_recipe = ask_recipe or default_ask_recipe(provider)     # the five designs are written by the design model
     spent = _ai_budget_spent() if (ask_read is None and provider is None) else None
@@ -329,11 +434,12 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
 
     rows, tried, selected = [], set(), None
     for i in range(1, max(1, int(count)) + 1):
-        payload = {"round": 1, "variant": i, "contract": contract, "capabilities": caps, "measured": None,
+        payload = {"round": 1, "variant": i, "contract": contract, "capabilities": caps, "schema": schema,
+                   "measured": None,
                    "feedback": (None if i == 1 else
                                 f"This is design {i} of {count}: a different approach from the earlier ones."),
                    "tried": sorted(tried), "views": {}}
-        recipe = ask_recipe(payload) if ask_recipe else None
+        recipe = rfc.with_contract_words(ask_recipe(payload) if ask_recipe else None, contract)
         verdict = rfc.validate(recipe or {}, contract, caps)
         if verdict["state"] != "ok":
             _say(feed, stage="variant", variant=i, state="rejected", why=verdict.get("why"))
@@ -408,8 +514,9 @@ def part_contract(contract: dict, part: dict) -> dict:
 
 
 def run_assembly(contract: dict, *, parts: list[dict], assembly_check=None, provider=None, ask_recipe=None,
-                 ask_code=None, build=None, capabilities=None, process=None, material=None,
-                 rounds: int = MAX_ROUNDS, feed: list | None = None) -> dict:
+                 ask_code=None, build=None, capabilities=None, schema: dict | None = None, process=None,
+                 material=None, rounds: int = MAX_ROUNDS, feed: list | None = None,
+                 record_gaps: bool = False) -> dict:
     """An assembly, through the same judge: each part is designed and judged, then the parts are checked together.
 
     `assembly_contract.run` owns what is an assembly's own work: the interfaces (a size two parts must share), and
@@ -418,7 +525,8 @@ def run_assembly(contract: dict, *, parts: list[dict], assembly_check=None, prov
     """
     feed = feed if isinstance(feed, list) else []
     build = build or default_build
-    caps = list(capabilities or default_capabilities())
+    schema = schema if isinstance(schema, dict) and schema else capabilities_schema()
+    caps = list(capabilities or default_capabilities(schema))
     per_part: dict = {}
 
     def run_part(part: dict, feedback=None, attempt: int = 1) -> dict:
@@ -426,7 +534,7 @@ def run_assembly(contract: dict, *, parts: list[dict], assembly_check=None, prov
         _say(feed, stage="part", part=part.get("name"), attempt=attempt, items=len(sub.get("items") or []),
              why=feedback)
         out = _run_part(sub, ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
-                        provider=provider,
+                        schema=schema, provider=provider, record_gaps=record_gaps,
                         process=process, material=material, rounds=rounds, feed=feed)
         per_part[part.get("name")] = out
         return {"state": out.get("state"), "measured": out.get("measured"),

@@ -34,15 +34,50 @@ test("two plates that meet at z = 10 do not interfere and their Ø10 holes line 
   assert.ok(axis && axis.collinear, JSON.stringify(got.axes));
 });
 
-test("two plates at the same height interfere, and the volume says by how much", () => {
+test("two plates that overlap are placed 3 mm apart before the interference is judged", () => {
+  // Bagian 3.3 of 8 Dec 2026: a part that sits inside another is moved, and the move is reported. It is not"
+  // "stopped as an interference while a placement could fix it.
   const got = assemblyCheck([
     { name: "base", steps: plate([20, 20]) },
     { name: "cover", steps: plate([20, 20]), at: [0, 0, 5] },
   ]);
-  assert.equal(got.ok, false);
-  assert.equal(got.clashes.length, 1);
-  // 40 x 40 x 5 mm of shared material, less the Ø10 hole through both: 8000 - 392.7
-  assert.ok(Math.abs(got.clashes[0].volume - (8000 - Math.PI * 25 * 5)) < 5, String(got.clashes[0].volume));
+  assert.equal(got.ok, true, got.reason);
+  assert.equal(got.clashes.length, 0, JSON.stringify(got.clashes));
+  assert.equal(got.placements.length, 1, JSON.stringify(got.placements));
+  assert.equal(got.placements[0].axis, "z");
+  assert.ok(Math.abs(got.placements[0].moved_mm - 8) < 0.01, JSON.stringify(got.placements[0]));  // 5 overlap + 3
+  assert.ok(got.gaps.every((g) => g.gap >= 3 - 1e-9), JSON.stringify(got.gaps));
+});
+
+test("a gear touching the housing wall is moved clear, with the distance and the reason", () => {
+  // the S1 shape: a 40 mm gear inside a 60 mm wide housing, put against the wall on purpose
+  const gear = [{ id: 1, type: "sketch", p: { shape: "circle", d: 40 } },
+    { id: 2, type: "push", p: { depth: 10 } },
+    { id: 3, type: "hole", p: { d: 10, at: [0, 0], thru: true } }];
+  const wall = [{ id: 1, type: "sketch", p: { shape: "rect", w: 60, h: 60 } },
+    { id: 2, type: "push", p: { depth: 40 } },
+    { id: 3, type: "sketch", p: { shape: "rect", w: 50, h: 50, at: [5, 5] } },
+    { id: 4, type: "cut", p: { depth: 30, from: "top" } }];
+  const got = assemblyCheck([
+    { name: "housing", steps: wall },
+    { name: "gear", steps: gear, at: [10, 10, 0] },
+  ]);
+  assert.equal(got.parts.length, 2, JSON.stringify(got.parts));
+  assert.equal(got.clashes.length, 0, JSON.stringify({ clashes: got.clashes, placements: got.placements }));
+  assert.ok(got.placements.length >= 1, JSON.stringify(got.placements));
+  assert.ok(got.gaps.every((g) => g.gap >= 3 - 1e-9), JSON.stringify(got.gaps));
+  assert.equal(got.ok, true, got.reason);
+  assert.equal(got.gap_min.value, 3);
+  assert.match(String(got.gap_min.source), /assum/i);
+});
+
+test("a pair that is already 3 mm apart is not moved", () => {
+  const got = assemblyCheck([
+    { name: "base", steps: plate([20, 20]) },
+    { name: "cover", steps: plate([20, 20]), at: [0, 0, 13] },
+  ]);
+  assert.equal(got.placements.length, 0, JSON.stringify(got.placements));
+  assert.ok(got.gaps.every((g) => g.gap >= 3 - 1e-9));
 });
 
 test("a hole 5 mm off the other part's hole is not collinear", () => {

@@ -105,3 +105,28 @@ def test_status_is_one_short_answer(monkeypatch):
                         lambda req, timeout=None: _Resp({"ok": True, "kernel": "ready", "commit": "abc1234", "uptime_s": 12}))
     got = c.status()
     assert got == {"state": "ok", "kernel": "ready", "commit": "abc1234", "url": "https://cad.example", "uptime_s": 12}
+
+
+def test_the_judges_faces_are_lifted_out_of_the_workers_faces_block(monkeypatch):
+    """`/build` answers `faces: {cylinders, ...}`; the judge reads `measured["cylinders"]`.
+
+    Nothing joined the two, so every shape and count check read an empty part: the live k6 run reported "the kernel
+    found 0" holes on a part whose `holes` list held all eight. The adapter is the one place to fix it.
+    """
+    import contract_check
+
+    monkeypatch.setenv(c.URL_ENV, "https://cad.example")
+    monkeypatch.setenv(c.TOKEN_ENV, "tok")
+    cylinders = [{"diameter": 6.6, "kind": "hole", "center": [47.5, 0, 4], "axis": "z", "length": 8}]
+    payload = {"ok": True, "volume": 73836.98, "bounds": [[-55, -55, 0], [55, 55, 8]],
+               "holes": [{"d": 6.6, "at": [47.5, 0], "axis": "z", "thru": True, "depth": 10}],
+               "faces": {"cylinders": cylinders, "planes": [{"normal": [0, 0, 1], "area": 9500}],
+                         "angles": [], "hole_counts": [{"diameter": 6.6, "count": 8}],
+                         "bolt_circles": [{"count": 8, "diameter": 6.6, "pcd": 95}], "removed": []}}
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout=None: _Resp(payload))
+    got = c.build([{"id": 1, "type": "push", "p": {"depth": 8}}])
+    assert got["cylinders"] == cylinders
+    assert got["bolt_circles"][0]["pcd"] == 95
+    assert contract_check.holes(got) and contract_check.holes(got)[0]["diameter"] == 6.6
+    # the nested block is kept: the Studio's own panel reads it
+    assert got["faces"]["cylinders"] == cylinders

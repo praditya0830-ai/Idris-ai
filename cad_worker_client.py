@@ -63,12 +63,44 @@ def _call(path: str, body: dict | None = None, raw: bool = False, timeout: float
         return {"state": "failed", "error": f"the CAD worker could not be reached ({type(e).__name__}: {str(e)[:180]})"}
 
 
+def _flat(got: dict) -> dict:
+    """The worker's `faces` block, lifted to the top level where the judge reads it.
+
+    `contract_check.cylinders()` reads `measured["cylinders"]`, `planes()` reads `measured["planes"]` and the rest,
+    while `/build` answers `faces: {cylinders, planes, hole_counts, bolt_circles, removed}`. Nothing joined the two,
+    so through this client every shape and count check saw no face at all: the seven-brief run of 7 Dec 2026
+    reported "the kernel found 0" holes on parts whose `holes` list held all eight. The fix is here, once, at the
+    adapter, and the nested block is kept for the UI.
+    """
+    if not isinstance(got, dict):
+        return got
+    faces = got.get("faces")
+    if isinstance(faces, dict):
+        for key in ("cylinders", "planes", "angles", "hole_counts", "bolt_circles", "removed"):
+            if key in faces and key not in got:
+                got[key] = faces[key]
+    return got
+
+
 def health(timeout: float | None = None) -> dict:
     return _call("/health", timeout=timeout)
 
 
-def capabilities() -> dict:
-    return _call("/capabilities")
+def capabilities(timeout: float | None = None) -> dict:
+    """`GET /capabilities`: the steps the worker builds and the schema of every step's parameters."""
+    return _call("/capabilities", timeout=timeout)
+
+
+def code(source: str, params: dict | None = None, render=None, timeout: float | None = None) -> dict:
+    """`POST /code`: one replicad part run in the isolated runner, then measured and rendered by the worker.
+
+    The worker measures the STEP the runner returns, so this answer carries the same `volume`, `bounds`, `faces` and
+    `sections` a feature recipe's build does - the contract is judged on the numbers, whichever path built them.
+    """
+    body = {"code": str(source or ""), "params": {k: v for k, v in (params or {}).items()}}
+    if render:
+        body["render"] = list(render)
+    return _flat(_call("/code", body, timeout=timeout))
 
 
 def build(steps, sections=None, probes=None, density=None, render=None, dfm=None) -> dict:
@@ -92,7 +124,7 @@ def build(steps, sections=None, probes=None, density=None, render=None, dfm=None
         body["render"] = list(render)
     if dfm:
         body["dfm"] = dict(dfm)
-    return _call("/build", body)
+    return _flat(_call("/build", body))
 
 
 def measure(steps, sections=None, probes=None, density=None, dfm=None) -> dict:
@@ -105,7 +137,7 @@ def measure(steps, sections=None, probes=None, density=None, dfm=None) -> dict:
         body["measure"]["density"] = density
     if dfm:
         body["dfm"] = dict(dfm)
-    return _call("/measure", body)
+    return _flat(_call("/measure", body))
 
 
 def render(steps, view="iso") -> dict:

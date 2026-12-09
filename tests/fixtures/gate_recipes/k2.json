@@ -1,6 +1,6 @@
 {
  "brief": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
- "brief_file": "tests/fixtures/briefs/bughunt-6des-k2.txt",
+ "brief_file": "",
  "read_answer": {
   "language": "en",
   "items": [
@@ -46,36 +46,31 @@
  "read_calls_replayed": 1,
  "recipes": [
   {
-   "approach": "Cylindrical shaft: a 50.8 mm circle extruded 254 mm along Z. The keyway is a rectangular slot cut along the top surface from the z=0 end, using a second sketch and a cut extrude.",
+   "approach": "A Ø50.8 mm circle is extruded 254 mm along Z to make the shaft. A rectangular slot is then cut radially from the top of the shaft, at the +Y side of the Z end, to form the keyway.",
+   "material": "",
+   "process": "",
    "steps": [
     {
      "id": "s1",
      "type": "sketch",
      "satisfies": [
-      "d1",
-      "s1"
+      "s1",
+      "d1"
      ],
      "p": {
-      "plane": "XY",
       "shape": "circle",
-      "d": 50.8,
-      "at": [
-       0,
-       0
-      ]
+      "d": 50.8
      }
     },
     {
      "id": "s2",
-     "type": "extrude",
+     "type": "push",
      "satisfies": [
-      "d2",
-      "s1"
+      "s1",
+      "d2"
      ],
      "p": {
-      "sketch": "s1",
-      "depth": 254.0,
-      "op": "add"
+      "depth": 254
      }
     },
     {
@@ -85,139 +80,29 @@
       "f1"
      ],
      "p": {
-      "plane": "XY",
-      "points": [
-       [
-        -6.35,
-        19.05
-       ],
-       [
-        6.35,
-        19.05
-       ],
-       [
-        6.35,
-        30
-       ],
-       [
-        -6.35,
-        30
-       ]
+      "plane": "XZ",
+      "origin": [
+       0,
+       25.4,
+       0
       ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s4",
-     "type": "extrude",
-     "satisfies": [
-      "f1"
-     ],
-     "p": {
-      "sketch": "s3",
-      "depth": 76.2,
-      "op": "cut"
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "keyway_width_mm",
-     "value": 6.35,
-     "why": "The contract gives no keyway width. I used 1/2 in (12.7 mm), the standard square key for a 2 in shaft. The sketch spans x = \u00b16.35.",
-     "label": "assumed",
-     "source": "ANSI B17.1 standard square key for a 2 in shaft"
-    },
-    {
-     "field": "keyway_depth_mm",
-     "value": 6.35,
-     "why": "The contract gives no keyway depth. I used 1/4 in, half the key height. The slot floor is at y = 25.4 - 6.35 = 19.05.",
-     "label": "assumed",
-     "source": "ANSI B17.1 keyseat depth of about half the key height"
-    },
-    {
-     "field": "keyway_length_mm",
-     "value": 76.2,
-     "why": "The contract gives no keyway length. I used 3 in, run from the z=0 end of the shaft, which makes it an open-ended slot.",
-     "label": "assumed",
-     "source": "Typical hub length of about 1.5 times the shaft diameter"
-    }
-   ],
-   "notes": "Keyway dimensions are not in the contract, so width, depth and length are assumed from standard key sizes and need confirming. The keyway width is 12.7 mm, written as \u00b16.35 in the sketch. The slot is open at the z=0 end; say so if a closed, end-milled slot is needed. The sketch extends above the shaft surface (y=30) so the cut clears the cylinder. No unsupported features were needed."
-  },
-  {
-   "approach": "A 50.8 mm diameter, 254 mm long cylindrical shaft extruded along Z. A rectangular keyway slot is cut into the +X side, open at the z=0 end, 12.7 mm wide, 6.35 mm deep and 76.2 mm long.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "d1",
-      "s1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 50.8,
+      "shape": "rect",
+      "w": 12.7,
+      "h": 50.8,
       "at": [
        0,
-       0
+       228.6
       ]
      }
     },
     {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "d1",
-      "d2",
-      "s1"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 254,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s3",
-     "type": "sketch",
-     "satisfies": [
-      "f1"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        19.05,
-        -6.35
-       ],
-       [
-        30,
-        -6.35
-       ],
-       [
-        30,
-        6.35
-       ],
-       [
-        19.05,
-        6.35
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
      "id": "s4",
-     "type": "extrude",
+     "type": "cut",
      "satisfies": [
       "f1"
      ],
      "p": {
-      "sketch": "s3",
-      "depth": 76.2,
-      "op": "cut"
+      "depth": 6.35
      }
     }
    ],
@@ -225,59 +110,53 @@
     {
      "field": "keyway_width_mm",
      "value": 12.7,
-     "why": "The contract gives no keyway width. A 1/2 in key is the standard size for a 2 in shaft.",
+     "why": "The contract gives no keyway size. A 1/2 in key is the usual size for a 2 in shaft.",
      "label": "assumed",
-     "source": "ANSI B17.1 standard key for a 2 in shaft"
+     "source": "ANSI B17.1 standard square key for a 1.75 to 2.25 in shaft"
     },
     {
      "field": "keyway_depth_mm",
      "value": 6.35,
-     "why": "The contract gives no keyway depth. The slot floor sits at x=19.05, which is 6.35 mm below the shaft surface at x=25.4.",
+     "why": "The contract gives no keyway depth. A 1/4 in seat depth is the usual size for a 1/2 in square key.",
      "label": "assumed",
-     "source": "Typical keyseat depth for a 1/2 in key, about 1/4 in"
+     "source": "ANSI B17.1 shaft keyseat depth is about half the key height"
     },
     {
      "field": "keyway_length_mm",
-     "value": 76.2,
-     "why": "The contract gives no keyway length. The slot starts at the z=0 end and runs 3 in along the shaft, which matches the step visible in the side view.",
+     "value": 50.8,
+     "why": "The contract gives no keyway length or position. I put a 2 in slot at the +Z end, flush with the end face so it runs out of the shaft.",
      "label": "assumed",
-     "source": "Step location read from the reference views"
+     "source": "Common practice: keyway length of about 1 shaft diameter at the shaft end"
     }
    ],
-   "notes": "The keyway is a rectangular slot, open at the z=0 end and narrow in both width and depth. The sketch extends past the shaft surface (x=30) so the cut clears the cylinder wall cleanly."
+   "notes": "The contract states no material or process, so those fields are empty and not_checked. The keyway is an open-ended slot at the end of the shaft, with the rectangle position taken as its centre. The keyway size is assumed and should be confirmed."
   },
   {
-   "approach": "A 50.8 mm x 254 mm round shaft along Z, with a 12.7 mm wide, 6.35 mm deep keyway cut into the +X side, open at the z=0 end and 76.2 mm long, as in the views.",
+   "approach": "Solid Ø50.8 x 254 shaft made by extruding a circle, then a rectangular keyway groove cut along the shaft axis from the top end. The groove is narrow in width and in depth and open at the end face and on the outside surface.",
+   "material": "not stated by the contract",
+   "process": "not stated by the contract",
    "steps": [
     {
      "id": "s1",
      "type": "sketch",
      "satisfies": [
-      "d1",
-      "s1"
+      "s1",
+      "d1"
      ],
      "p": {
-      "plane": "XY",
       "shape": "circle",
-      "d": 50.8,
-      "at": [
-       0,
-       0
-      ]
+      "d": 50.8
      }
     },
     {
      "id": "s2",
-     "type": "extrude",
+     "type": "push",
      "satisfies": [
-      "d1",
-      "d2",
-      "s1"
+      "s1",
+      "d2"
      ],
      "p": {
-      "sketch": "s1",
-      "depth": 254,
-      "op": "add"
+      "depth": 254
      }
     },
     {
@@ -287,138 +166,24 @@
       "f1"
      ],
      "p": {
-      "plane": "XY",
-      "points": [
-       [
-        19.05,
-        -6.35
-       ],
-       [
-        28,
-        -6.35
-       ],
-       [
-        28,
-        6.35
-       ],
-       [
-        19.05,
-        6.35
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s4",
-     "type": "extrude",
-     "satisfies": [
-      "f1"
-     ],
-     "p": {
-      "sketch": "s3",
-      "depth": 76.2,
-      "op": "cut"
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "keyway_width_mm",
-     "value": 12.7,
-     "why": "The contract gives no width. The views show a slot about 30 px wide against a 116 px shaft, which is about 13 mm, so 1/2 in.",
-     "label": "assumed",
-     "source": "Measured from the supplied views and the standard 1/2 in key for a 2 in shaft"
-    },
-    {
-     "field": "keyway_depth_mm",
-     "value": 6.35,
-     "why": "The contract gives no depth. The slot floor sits 6.35 mm below the shaft surface, the usual 1/4 in seat depth for a 1/2 in key.",
-     "label": "assumed",
-     "source": "Standard keyseat depth for a 2 in shaft"
-    },
-    {
-     "field": "keyway_length_mm",
-     "value": 76.2,
-     "why": "The contract gives no length. The views show the slot running from the bottom end up about 30% of the shaft, which is about 3 in.",
-     "label": "assumed",
-     "source": "Measured from the supplied views"
-    }
-   ],
-   "notes": "The keyway is a rectangular slot open at the z=0 end, cut from outside the shaft surface at x=28 inward to x=19.05. The slot is therefore narrow in width and in depth."
-  },
-  {
-   "approach": "A 50.8 mm x 254 mm round shaft along Z, extruded from a circle. A keyway is cut into the +X side at the z=0 end: a flat-bottomed slot 12.7 mm wide, 6.35 mm deep and 76.2 mm long, open at the end face.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "d1",
-      "s1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 50.8,
+      "shape": "rect",
+      "w": 12.7,
+      "h": 7.35,
       "at": [
        0,
-       0
+       22.725
       ]
      }
     },
     {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "d2",
-      "s1"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 254,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s3",
-     "type": "sketch",
-     "satisfies": [
-      "f1"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        19.05,
-        -6.35
-       ],
-       [
-        30,
-        -6.35
-       ],
-       [
-        30,
-        6.35
-       ],
-       [
-        19.05,
-        6.35
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
      "id": "s4",
-     "type": "extrude",
+     "type": "cut",
      "satisfies": [
       "f1"
      ],
      "p": {
-      "sketch": "s3",
-      "depth": 76.2,
-      "op": "cut"
+      "depth": 50.8,
+      "from": "top"
      }
     }
    ],
@@ -426,26 +191,26 @@
     {
      "field": "keyway_width_mm",
      "value": 12.7,
-     "why": "The contract gives no keyway width. The views show a slot about 13 mm wide, and 1/2 inch is the standard key for a 2 inch shaft.",
+     "why": "The contract gives no keyway width. A 1/2 in key is the usual size for a 2 in shaft.",
      "label": "assumed",
-     "source": "Estimated from the supplied views; standard 1/2 in key for a 2 in shaft"
+     "source": "standard square key for a 2 in shaft"
     },
     {
      "field": "keyway_depth_mm",
      "value": 6.35,
-     "why": "The contract gives no keyway depth. 1/4 inch is the standard shaft-side depth for a 1/2 in key, so the slot floor sits at x=19.05.",
+     "why": "The contract gives no keyway depth. 1/4 in is half the 1/2 in key height. The rectangle runs from y=19.05 to y=26.4, so it overshoots the surface by about 1 mm to leave a clean open cut.",
      "label": "assumed",
-     "source": "Standard keyseat depth, half the key height"
+     "source": "standard keyseat depth, half the key height"
     },
     {
      "field": "keyway_length_mm",
-     "value": 76.2,
-     "why": "The contract gives no keyway length. The views show the slot running about 76 mm up from the bottom end, open at that end.",
+     "value": 50.8,
+     "why": "The contract gives no keyway length. 2 in, one shaft diameter, cut from the end face.",
      "label": "assumed",
-     "source": "Estimated from the supplied views, about 3 in"
+     "source": "common practice, key length about one shaft diameter"
     }
    ],
-   "notes": "The keyway is at the z=0 end on the +X side, as seen in the views. The cut box extends past the shaft surface (x to 30) so the slot opens cleanly to the outside."
+   "notes": "The contract names no material or process, so those two items stay not_checked and the job cannot be done. The previous recipe's keyway sketch sat on the XZ plane and removed only about 1.7 cm³ in odd places. This recipe sketches the keyway cross-section in XY and cuts it along the shaft axis."
   }
  ],
  "expect": {
@@ -454,417 +219,22 @@
   "rounds": 4,
   "built": 1,
   "job_status": "not_finished",
-  "measured": {
-   "ok": true,
-   "commit": "dev",
-   "volume": 508928.1533569271,
-   "area": 45424.703903593785,
-   "bounds": [
-    [
-     -25.399999999999995,
-     -25.399999999999995,
-     0
-    ],
-    [
-     25.4,
-     25.399999999999995,
-     254
-    ]
-   ],
-   "mass_g": null,
-   "sections": {},
-   "holes": [],
-   "faces": {
-    "cylinders": [
-     {
-      "axis": "z",
-      "center": [
-       0,
-       0,
-       127
-      ],
-      "diameter": 50.8,
-      "radius": 25.4,
-      "radius_method": "circle through three points on the face's circular edge",
-      "diameter_from_bbox": 50.8,
-      "diameter_from_area": 49.574,
-      "length": 254,
-      "kind": "convex",
-      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
-      "area": 39558.483
-     }
-    ],
-    "planes": [
-     {
-      "center": [
-       21.822,
-       6.35,
-       38.1
-      ],
-      "normal": [
-       0,
-       -1,
-       0
-      ],
-      "area": 422.41
-     },
-     {
-      "center": [
-       19.05,
-       0,
-       38.1
-      ],
-      "normal": [
-       1,
-       0,
-       0
-      ],
-      "area": 967.74
-     },
-     {
-      "center": [
-       22.096,
-       0,
-       76.2
-      ],
-      "normal": [
-       0,
-       0,
-       -1
-      ],
-      "area": 77.253
-     },
-     {
-      "center": [
-       21.822,
-       -6.35,
-       38.1
-      ],
-      "normal": [
-       0,
-       1,
-       0
-      ],
-      "area": 422.41
-     },
-     {
-      "center": [
-       0,
-       0,
-       254
-      ],
-      "normal": [
-       0,
-       0,
-       1
-      ],
-      "area": 2026.83
-     },
-     {
-      "center": [
-       -0.876,
-       0,
-       0
-      ],
-      "normal": [
-       0,
-       0,
-       -1
-      ],
-      "area": 1949.577
-     }
-    ],
-    "angles": [
-     {
-      "a": 0,
-      "b": 1,
-      "angle_deg": 90,
-      "area_a": 422.41,
-      "area_b": 967.74
-     },
-     {
-      "a": 0,
-      "b": 2,
-      "angle_deg": 90,
-      "area_a": 422.41,
-      "area_b": 77.253
-     },
-     {
-      "a": 0,
-      "b": 3,
-      "angle_deg": 180,
-      "area_a": 422.41,
-      "area_b": 422.41
-     },
-     {
-      "a": 0,
-      "b": 4,
-      "angle_deg": 90,
-      "area_a": 422.41,
-      "area_b": 2026.83
-     },
-     {
-      "a": 0,
-      "b": 5,
-      "angle_deg": 90,
-      "area_a": 422.41,
-      "area_b": 1949.577
-     },
-     {
-      "a": 1,
-      "b": 2,
-      "angle_deg": 90,
-      "area_a": 967.74,
-      "area_b": 77.253
-     },
-     {
-      "a": 1,
-      "b": 3,
-      "angle_deg": 90,
-      "area_a": 967.74,
-      "area_b": 422.41
-     },
-     {
-      "a": 1,
-      "b": 4,
-      "angle_deg": 90,
-      "area_a": 967.74,
-      "area_b": 2026.83
-     },
-     {
-      "a": 1,
-      "b": 5,
-      "angle_deg": 90,
-      "area_a": 967.74,
-      "area_b": 1949.577
-     },
-     {
-      "a": 2,
-      "b": 3,
-      "angle_deg": 90,
-      "area_a": 77.253,
-      "area_b": 422.41
-     },
-     {
-      "a": 2,
-      "b": 4,
-      "angle_deg": 180,
-      "area_a": 77.253,
-      "area_b": 2026.83
-     },
-     {
-      "a": 2,
-      "b": 5,
-      "angle_deg": 0,
-      "area_a": 77.253,
-      "area_b": 1949.577
-     },
-     {
-      "a": 3,
-      "b": 4,
-      "angle_deg": 90,
-      "area_a": 422.41,
-      "area_b": 2026.83
-     },
-     {
-      "a": 3,
-      "b": 5,
-      "angle_deg": 90,
-      "area_a": 422.41,
-      "area_b": 1949.577
-     },
-     {
-      "a": 4,
-      "b": 5,
-      "angle_deg": 180,
-      "area_a": 2026.83,
-      "area_b": 1949.577
-     }
-    ],
-    "hole_counts": [],
-    "bolt_circles": [],
-    "removed": [
-     {
-      "bbox": [
-       [
-        3.6,
-        -25.4,
-        0
-       ],
-       [
-        25.6,
-        25.6,
-        254
-       ]
-      ],
-      "size": [
-       22,
-       51,
-       254
-      ],
-      "volume": 81234,
-      "open": true,
-      "enclosed": false,
-      "step": 1,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -25.4,
-        4.6,
-        0
-       ],
-       [
-        -3.4,
-        25.6,
-        254
-       ]
-      ],
-      "size": [
-       22,
-       21,
-       254
-      ],
-      "volume": 36830,
-      "open": true,
-      "enclosed": false,
-      "step": 1,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     },
-     {
-      "bbox": [
-       [
-        -25.4,
-        -25.4,
-        0
-       ],
-       [
-        -4.4,
-        -4.4,
-        254
-       ]
-      ],
-      "size": [
-       21,
-       21,
-       254
-      ],
-      "volume": 35306,
-      "open": true,
-      "enclosed": false,
-      "step": 1,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z"
-     }
-    ],
-    "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
-   },
-   "probes": [],
-   "dfm": null,
-   "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
-   "png": {
-    "iso": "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",
-    "top": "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",
-    "front": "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",
-    "right": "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"
-   },
-   "ms": 477,
-   "state": "ok"
-  },
+  "measured": {},
   "items": [
    {
-    "id": "d1",
-    "kind": "dimension",
-    "quote": "2 inch diameter",
-    "value": 2,
-    "value_mm": 50.8,
-    "unit": "in",
-    "label": "given",
-    "target": "shaft diameter",
-    "state": "pass",
-    "observed": {
-     "value": 50.8,
-     "from": "bbox y"
-    },
-    "reason": null,
-    "check": "dimension",
-    "how": "bbox y"
-   },
-   {
-    "id": "d2",
-    "kind": "dimension",
-    "quote": "10 inch long",
-    "value": 10,
-    "value_mm": 254.0,
-    "unit": "in",
-    "label": "given",
-    "target": "shaft length",
-    "state": "pass",
-    "observed": {
-     "value": 254.0,
-     "from": "bbox z"
-    },
-    "reason": null,
-    "check": "dimension",
-    "how": "bbox z"
-   },
-   {
-    "id": "s1",
-    "kind": "shape",
-    "quote": "shaft",
-    "value": "shaft",
-    "value_mm": null,
-    "unit": null,
-    "label": "given",
-    "target": "part",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "no measured check is defined for this shape yet",
-    "check": null,
-    "how": null
-   },
-   {
-    "id": "f1",
-    "kind": "feature",
-    "quote": "a keyway",
-    "value": "keyway",
-    "value_mm": null,
-    "unit": null,
-    "label": "given",
-    "target": "shaft",
-    "state": "fail",
-    "observed": {
-     "removed": []
-    },
-    "reason": "no open cut is narrow in two directions: there is no keyway",
-    "check": "feature keyway",
-    "how": "an open cut, narrow in two directions and long in one"
-   },
-   {
-    "id": "language-code",
-    "kind": "language",
-    "quote": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
-    "value": "en",
-    "value_mm": null,
-    "unit": null,
-    "label": "given",
-    "target": "reply",
-    "state": "pass",
-    "observed": {
-     "value": "en"
-    },
-    "reason": null,
-    "check": "language",
-    "how": "the solver's reply language"
+    "id": "-",
+    "kind": "recipe",
+    "quote": "round 4 is the same recipe as round 2; use another way",
+    "reason": "every round has to be a different way of making the part (rule 11)"
    }
   ],
-  "not_checked": [
-   "s1"
-  ],
-  "answer": "Built and judged: 3 of 5 contract items pass after 4 round(s).\nNot passing:\n- s1 (shape): not_checked - no measured check is defined for this shape yet\n- f1 (feature): fail - no open cut is narrow in two directions: there is no keyway"
+  "path": "design_gate",
+  "code_reason": null
  },
- "recorded_at": "2026-12-07T06:10:32Z",
- "seconds": 57.6,
+ "recorded_at": "2026-12-08T02:01:51Z",
+ "seconds": 2.2,
  "previews": 1,
- "rounds_budget": 4
+ "rounds_budget": 4,
+ "recorded_from": "live-k2.json",
+ "recorded_mode": "replay of a live run"
 }

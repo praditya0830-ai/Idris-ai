@@ -142,7 +142,11 @@ def _variant(out: dict, brief: str) -> dict:
         "status_why": {}, "recipe_validated": bool(steps) and not out.get("code_path"),
         "geometry_built": built, "geometry_measured": built and measured.get("volume") is not None,
         "dfm_status": "not_checked", "fea_status": "not_checked",
-        "label": "judged by the contract" if result.get("done") else "not finished",
+        # Part 3 of 7 Dec 2026: a code part says so, with the reason it was made that way.
+        "path": "code" if out.get("code_path") else "features",
+        "code_reason": out.get("code_reason"),
+        "label": ("part kode" if out.get("code_path") else
+                  ("judged by the contract" if result.get("done") else "not finished")),
     }
 
 
