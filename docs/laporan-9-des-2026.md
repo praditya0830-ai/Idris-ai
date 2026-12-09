@@ -12,10 +12,16 @@ Basis: `main` setelah keempat PR lama di-merge — `9b17d55` (merge #121), `9315
 |---|---|---|---|
 | 1 | `solver/30-briefs-s1-k2` | `main` | Bagian 1–4 di bawah, satu PR |
 
-CI yang harus hijau: workflow "Seven briefs on the real kernel" (`.github/workflows/e2e-real-kernel.yml`), yang
-menjalankan `tests/test_e2e_real_kernel_7.py`, `tests/test_code_path_after_two_rounds.py`, dan
-`tests/test_briefs_30.py`. Hasil run: lihat komentar/cek PR (angka run diisi setelah Actions selesai). Secara lokal
-ketiga berkas itu hijau: 10 + 1 + 7 tes.
+PR: **#123** (https://github.com/praditya0830-ai/Idris-ai/pull/123), base `main`, satu-satunya PR di urutan merge.
+
+CI: workflow "Seven briefs on the real kernel" (`.github/workflows/e2e-real-kernel.yml`) **hijau** —
+run `48416071067`, job `148704372001`, commit `92a2063`. Workflow itu menjalankan
+`tests/test_e2e_real_kernel_7.py`, `tests/test_code_path_after_two_rounds.py`, dan `tests/test_briefs_30.py`.
+Cek lain pada commit yang sama juga hijau: `unit`, `container`, `Design flow acceptance (Uji 01-05)`,
+`FEA worker container`, `Fast solver + API tests`.
+
+Suite lokal: **1772 passed, 21 skipped, 0 failed** (499 s; 21 skip karena CalculiX/gmsh tidak terpasang). Worker:
+`node --test tests/*.test.mjs` **87 pass, 0 fail**.
 
 ## 2. Bukti `qa/30-brief-inti-target-23des.md` = teks perintah
 
