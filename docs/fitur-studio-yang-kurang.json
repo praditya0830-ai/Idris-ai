@@ -60,6 +60,67 @@
     "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
     "source": "code part"
   },
+  "closed polygon (polyline) sketch extrude": {
+    "count": 1,
+    "example": "right-triangle profile with legs 100 mm and 100 mm, extruded 5 mm",
+    "examples": [
+      "right-triangle profile with legs 100 mm and 100 mm, extruded 5 mm"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
+  "closed polyline (polygon) sketch extrude": {
+    "count": 1,
+    "example": "right triangle with 100 mm legs, extruded 5 mm",
+    "examples": [
+      "right triangle with 100 mm legs, extruded 5 mm"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
+  "closed polyline (polygon) sketch profile": {
+    "count": 2,
+    "example": "right triangle with two 100 mm legs, extruded 5 mm",
+    "examples": [
+      "right triangle with 100 mm legs, extruded 5 mm",
+      "right triangle with two 100 mm legs, extruded 5 mm"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
+  "closed polyline (polygon) sketch profile for extrude": {
+    "count": 1,
+    "example": "right triangle with legs 100 mm and 100 mm, extruded 5 mm, with a Ø12 hole 20 mm from the right-angle corner",
+    "examples": [
+      "right triangle with legs 100 mm and 100 mm, extruded 5 mm, with a Ø12 hole 20 mm from the right-angle corner"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
+  "closed polyline (triangle) sketch profile for extrude": {
+    "count": 1,
+    "example": "right triangle with 100 mm x 100 mm legs, extruded 5 mm",
+    "examples": [
+      "right triangle with 100 mm x 100 mm legs, extruded 5 mm"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
+  "closed polyline (triangle) sketch profile for extrusion": {
+    "count": 1,
+    "example": "right triangle with 100 mm legs, extruded 5 mm",
+    "examples": [
+      "right triangle with 100 mm legs, extruded 5 mm"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
   "exact circular edges in sketch extrude (analytic cylindrical faces instead of faceted polygons)": {
     "count": 1,
     "example": "Ø110 mm disc, 8 mm thick, rim measured as a true cylinder",
@@ -88,6 +149,26 @@
     ],
     "last_seen": "2026-12-08",
     "part": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless ",
+    "source": "code part"
+  },
+  "free polygon sketch profile (right-triangle outline)": {
+    "count": 1,
+    "example": "right triangle with 100 mm x 100 mm legs, extruded 5 mm",
+    "examples": [
+      "right triangle with 100 mm x 100 mm legs, extruded 5 mm"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
+  "hole placed by straight-line distance from a sketch vertex": {
+    "count": 1,
+    "example": "Ø12 through hole, centre 20 mm from the right-angle corner along the bisector",
+    "examples": [
+      "Ø12 through hole, centre 20 mm from the right-angle corner along the bisector"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
     "source": "code part"
   },
   "polar (circular) hole pattern on a bolt circle": {
@@ -128,6 +209,26 @@
     ],
     "last_seen": "2026-12-08",
     "part": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
+    "source": "code part"
+  },
+  "through-all hole cut (cut that is guaranteed to pierce both faces of the plate)": {
+    "count": 1,
+    "example": "Ø12 hole through a 5 mm triangular gusset plate, axis Z, 20 mm from the right-angle corner",
+    "examples": [
+      "Ø12 hole through a 5 mm triangular gusset plate, axis Z, 20 mm from the right-angle corner"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
+    "source": "code part"
+  },
+  "triangular (polygon) sketch profile extrude": {
+    "count": 1,
+    "example": "right-triangle gusset plate, legs 100 x 100 mm, 5 mm thick",
+    "examples": [
+      "right-triangle gusset plate, legs 100 x 100 mm, 5 mm thick"
+    ],
+    "last_seen": "2026-12-09",
+    "part": "A gusset plate, right triangle 100 x 100 mm, 5 mm thick, one Ø12 hole 20 mm from",
     "source": "code part"
   },
   "true analytic cylindrical faces for round profiles (no polygon faceting)": {
