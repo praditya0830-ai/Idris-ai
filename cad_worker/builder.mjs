@@ -139,22 +139,24 @@ export const STEP_SCHEMA = {
   cut: {
     takes: {
       depth: "how deep the sketch is cut, mm",
+      op: "\"cut\" (default): a cut step always removes material; any other op is an error",
       from: "\"top\" cuts down from the top face (a pocket); without it the sketch's own plane is the start",
       z: "the height the cut starts at",
       other: "a shape to subtract, when the cut is not from a sketch",
       sketch: "optional: the id of the sketch step",
     },
-    aliases: { d: "depth", dist: "depth", distance: "depth" },
+    aliases: { d: "depth", dist: "depth", distance: "depth", operation: "op" },
   },
   fuse: {
     takes: {
       depth: "how far the sketch is added, mm",
+      op: "\"add\" (default): a fuse step always adds material; any other op is an error",
       from: "\"top\" starts at the top face",
       z: "the height the fuse starts at",
       other: "a shape to add",
       sketch: "optional: the id of the sketch step",
     },
-    aliases: { d: "depth", dist: "depth", distance: "depth" },
+    aliases: { d: "depth", dist: "depth", distance: "depth", operation: "op" },
   },
   translate: {
     takes: { by: "[x, y, z] how far to move the body" },
@@ -531,6 +533,17 @@ export function build(steps) {
         built = `${type} ${type === "fillet" ? "R" : ""}${round6(r)} on ${sel.count} edge(s) (${sel.describe})`;
       } else if (type === "cut" || type === "fuse") {
         if (!body) throw new Error(`no body to ${type}`);
+        // A recipe that says `op: "cut"` on a cut step is saying the same thing twice, and real recipes did exactly
+        // that (the seven-brief recording of 7 Dec 2026). The word is accepted, but it must agree with the step: the
+        // step already fixes whether material is removed or added.
+        const opWord = String(p.op ?? "").toLowerCase();
+        const agrees = type === "cut"
+          ? ["", "cut", "subtract", "remove"].includes(opWord)
+          : ["", "add", "join", "fuse", "union"].includes(opWord);
+        if (!agrees) {
+          throw new Error(`a ${type} step ${type === "cut" ? "removes" : "adds"} material; op '${opWord}' is not `
+            + `what this step does (use a push/extrude with op '${opWord}' if that is what you meant)`);
+        }
         const other = step.other && typeof step.other.mesh === "function" ? step.other : null;
         let tool = other;
         let from = String(p.from || "").toLowerCase();

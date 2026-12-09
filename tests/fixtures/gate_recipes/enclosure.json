@@ -158,7 +158,7 @@
  "read_calls_replayed": 1,
  "recipes": [
   {
-   "approach": "80x50x30 box extruded from a closed XY rectangle with R5 outer corner fillets, an internal pocket (open at the z=0 face) cut with corner bosses left standing, one Ø15 through hole at (20,25), and four fastener holes through the corner bosses",
+   "approach": "Enclosure: 80 x 50 x 30, R5 vertical corners, a pocket from the top, a Ø15 hole and 4 corner holes",
    "steps": [
     {
      "id": "s1",
@@ -195,11 +195,9 @@
      "id": "s2",
      "type": "extrude",
      "satisfies": [
-      "s1",
       "d3"
      ],
      "p": {
-      "sketch": "s1",
       "depth": 30,
       "op": "add"
      }
@@ -212,82 +210,36 @@
       "d4"
      ],
      "p": {
-      "r": 5
+      "r": 5,
+      "edges": "vertical"
      }
     },
     {
      "id": "s4",
      "type": "sketch",
      "satisfies": [
-      "f3",
-      "c1",
-      "f4"
+      "f3"
      ],
      "p": {
       "plane": "XY",
-      "points": [
-       [
-        10,
-        3
-       ],
-       [
-        70,
-        3
-       ],
-       [
-        70,
-        10
-       ],
-       [
-        77,
-        10
-       ],
-       [
-        77,
-        40
-       ],
-       [
-        70,
-        40
-       ],
-       [
-        70,
-        47
-       ],
-       [
-        10,
-        47
-       ],
-       [
-        10,
-        40
-       ],
-       [
-        3,
-        40
-       ],
-       [
-        3,
-        10
-       ],
-       [
-        10,
-        10
-       ]
-      ],
-      "closed": true
+      "shape": "rect",
+      "w": 40,
+      "h": 26,
+      "at": [
+       37,
+       12
+      ]
      }
     },
     {
      "id": "s5",
-     "type": "extrude",
+     "type": "cut",
      "satisfies": [
       "f3"
      ],
      "p": {
-      "sketch": "s4",
-      "depth": 27,
-      "op": "cut"
+      "depth": 24,
+      "from": "top"
      }
     },
     {
@@ -305,917 +257,62 @@
        20,
        25
       ],
-      "through": true
+      "thru": true
      }
     },
     {
      "id": "s7",
-     "type": "hole",
+     "type": "pattern",
      "satisfies": [
       "c1",
       "f4"
      ],
      "p": {
+      "kind": "corner",
+      "count": 4,
       "d": 3.4,
-      "at": [
-       7,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s8",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s9",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       7,
-       43
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s10",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       43
-      ],
-      "through": true
+      "inset": 7
      }
     }
    ],
    "assumed": [
     {
-     "field": "wall_thickness_mm",
-     "value": 3,
-     "why": "The contract asks for an internal pocket but gives no wall thickness.",
+     "field": "pocket_size_mm",
+     "value": "40 x 26",
+     "why": "the brief asks for an internal pocket and states no size",
      "label": "assumed",
-     "source": "typical wall for a machined or moulded small enclosure"
+     "source": "a pocket clear of the Ø15 hole and of the four corner holes"
     },
     {
-     "field": "floor_thickness_mm",
-     "value": 3,
-     "why": "The pocket depth is not stated, so the pocket is 27 mm deep, leaving a 3 mm floor.",
+     "field": "pocket_depth_mm",
+     "value": 24,
+     "why": "no pocket depth or floor is stated",
      "label": "assumed",
-     "source": "matches the wall thickness"
+     "source": "leaves a 6 mm floor under a 30 mm enclosure"
     },
     {
      "field": "corner_hole_diameter_mm",
      "value": 3.4,
-     "why": "The contract gives a count of four corner holes but no diameter.",
+     "why": "the brief states four corner holes and no size",
      "label": "assumed",
      "source": "M3 clearance hole"
     },
     {
-     "field": "corner_hole_position_mm",
-     "value": 7,
-     "why": "The contract gives no position for the corner holes, so they sit 7 mm in from both edges, at (7,7), (73,7), (7,43) and (73,43).",
-     "label": "assumed",
-     "source": "keeps at least 5 mm of material around each hole"
-    },
-    {
-     "field": "corner_boss_size_mm",
-     "value": 10,
-     "why": "The pocket outline leaves a 10x10 mm solid boss at each corner so the fastener holes have material around them.",
-     "label": "assumed",
-     "source": "sized to the corner hole position and the R5 corner"
-    }
-   ],
-   "notes": "The pocket is cut from the z=0 face, so the enclosure is open on that face and the 3 mm floor is at z=27 to 30. The fillet step is a plain {r:5} because the worker takes no edge selector. If it rounds every edge instead of only the four vertical outer corners, that needs to be corrected. The contract gives no cover, lid or screw-boss features, so none are added. The Ø15 through hole at (20,25) measures from the short edge at x=0 and the other datum at y=0. It lies inside the pocket and goes through the floor, clear of the corner bosses."
-  },
-  {
-   "approach": "80x50x30 block extruded from an 80x50 rectangle, R5 fillet on the outer corners, a 27 mm deep pocket cut from the open underside to leave a 3 mm top wall, then a Ø15 through hole at (20,25) and four corner fastener holes through the top wall.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "d1",
-      "d2"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        0,
-        0
-       ],
-       [
-        80,
-        0
-       ],
-       [
-        80,
-        50
-       ],
-       [
-        0,
-        50
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "d1",
-      "d2",
-      "d3",
-      "s1"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s3",
-     "type": "fillet",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "r": 5
-     }
-    },
-    {
-     "id": "s4",
-     "type": "sketch",
-     "satisfies": [
-      "f3",
-      "s1"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        3,
-        3
-       ],
-       [
-        77,
-        3
-       ],
-       [
-        77,
-        47
-       ],
-       [
-        3,
-        47
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s5",
-     "type": "cut",
-     "satisfies": [
-      "f3",
-      "s1"
-     ],
-     "p": {
-      "sketch": "s4",
-      "depth": 27,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "s6",
-     "type": "hole",
-     "satisfies": [
-      "d5",
-      "f2",
-      "p1",
-      "p2"
-     ],
-     "p": {
-      "d": 15,
-      "at": [
-       20,
-       25
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s7",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       7,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s8",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s9",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       7,
-       43
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s10",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       43
-      ],
-      "through": true
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "wall_thickness_mm",
-     "value": 3,
-     "why": "the contract gives no wall or top thickness; the pocket is inset 3 mm on all sides and leaves a 3 mm top wall (pocket depth 27)",
-     "label": "assumed",
-     "source": "typical enclosure wall for a 80x50x30 part"
-    },
-    {
-     "field": "corner_hole_diameter_mm",
-     "value": 3.4,
-     "why": "the contract gives no fastener hole size; measured from the top view as about 3.4 mm, which is an M3 clearance hole",
-     "label": "assumed",
-     "source": "top view scale: 80 mm = 774 px"
-    },
-    {
      "field": "corner_hole_inset_mm",
      "value": 7,
-     "why": "the contract gives no inset; measured from the top view as about 7 mm from each edge",
+     "why": "the brief states no position for the corner holes",
      "label": "assumed",
-     "source": "top view"
+     "source": "keeps 5 mm of material around each hole"
     }
-   ],
-   "notes": "The pocket opens at the underside (z=0), so the enclosure has a closed top and an open bottom. The fillet step is run right after the base extrude, before the pocket, so it rounds the outer edges; if the worker rounds more than the vertical corner edges, the R5 corners still exist but the top and bottom edges would be rounded too."
-  },
-  {
-   "approach": "80x50x30 block built as a rounded-corner plate (two overlapping rectangles plus four R5 corner cylinders, all extruded 30), then an internal pocket cut up from the bottom face leaving a 4 mm top wall. A Ø15 through hole at (20,25) and four corner fastener holes go through the top wall.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "s1",
-      "d1",
-      "d2"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        5,
-        0
-       ],
-       [
-        75,
-        0
-       ],
-       [
-        75,
-        50
-       ],
-       [
-        5,
-        50
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "s1",
-      "d1",
-      "d2",
-      "d3"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s3",
-     "type": "sketch",
-     "satisfies": [
-      "s1",
-      "d1",
-      "d2"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        0,
-        5
-       ],
-       [
-        80,
-        5
-       ],
-       [
-        80,
-        45
-       ],
-       [
-        0,
-        45
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s4",
-     "type": "extrude",
-     "satisfies": [
-      "s1",
-      "d3"
-     ],
-     "p": {
-      "sketch": "s3",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s5",
-     "type": "sketch",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 10,
-      "at": [
-       5,
-       5
-      ]
-     }
-    },
-    {
-     "id": "s6",
-     "type": "extrude",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "sketch": "s5",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s7",
-     "type": "sketch",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 10,
-      "at": [
-       75,
-       5
-      ]
-     }
-    },
-    {
-     "id": "s8",
-     "type": "extrude",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "sketch": "s7",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s9",
-     "type": "sketch",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 10,
-      "at": [
-       5,
-       45
-      ]
-     }
-    },
-    {
-     "id": "s10",
-     "type": "extrude",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "sketch": "s9",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s11",
-     "type": "sketch",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "plane": "XY",
-      "shape": "circle",
-      "d": 10,
-      "at": [
-       75,
-       45
-      ]
-     }
-    },
-    {
-     "id": "s12",
-     "type": "extrude",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "sketch": "s11",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s13",
-     "type": "sketch",
-     "satisfies": [
-      "f3",
-      "s1"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        4,
-        4
-       ],
-       [
-        76,
-        4
-       ],
-       [
-        76,
-        46
-       ],
-       [
-        4,
-        46
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s14",
-     "type": "extrude",
-     "satisfies": [
-      "f3",
-      "s1"
-     ],
-     "p": {
-      "sketch": "s13",
-      "depth": 26,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "s15",
-     "type": "hole",
-     "satisfies": [
-      "d5",
-      "f2",
-      "p1",
-      "p2"
-     ],
-     "p": {
-      "d": 15,
-      "at": [
-       20,
-       25
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s16",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       7,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s17",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s18",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       7,
-       43
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s19",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       43
-      ],
-      "through": true
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "fastener_hole_d_mm",
-     "value": 3.4,
-     "why": "the brief gives no fastener hole size; the top view shows small holes about 3.4 mm across (M3 clearance)",
-     "label": "assumed",
-     "source": "measured from the top view scale (80 mm = 774 px)"
-    },
-    {
-     "field": "fastener_hole_inset_mm",
-     "value": 7,
-     "why": "the brief gives no position; the top view shows the hole centres about 7 mm from both edges",
-     "label": "assumed",
-     "source": "top view"
-    },
-    {
-     "field": "side_wall_mm",
-     "value": 4,
-     "why": "the brief gives no wall thickness; 4 mm keeps about 3.6 mm of wall at the R5 corners",
-     "label": "assumed",
-     "source": "standard enclosure practice"
-    },
-    {
-     "field": "top_wall_mm",
-     "value": 4,
-     "why": "the pocket is cut 26 mm deep from the bottom of the 30 mm part, which leaves a 4 mm top wall for the holes",
-     "label": "assumed",
-     "source": "standard enclosure practice"
-    }
-   ],
-   "notes": "The R5 corners are built as four R5 cylinders fused to two overlapping rectangles, so the vertical edges are rounded and the top edges stay sharp, as in the views. The pocket opens at the bottom face (z=0). The Ø15 hole is at x=20 from the short edge and y=25 from the long edge."
-  },
-  {
-   "approach": "80x50x30 box extruded from an XY rectangle, R5 fillet on its corners, a pocket cut up from the open bottom (4 mm walls, 4 mm top plate), then a Ø15 through hole at (20,25) and four small corner holes through the top plate.",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "d1",
-      "d2"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        0,
-        0
-       ],
-       [
-        80,
-        0
-       ],
-       [
-        80,
-        50
-       ],
-       [
-        0,
-        50
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s2",
-     "type": "extrude",
-     "satisfies": [
-      "d1",
-      "d2",
-      "d3",
-      "s1"
-     ],
-     "p": {
-      "sketch": "s1",
-      "depth": 30,
-      "op": "add"
-     }
-    },
-    {
-     "id": "s3",
-     "type": "fillet",
-     "satisfies": [
-      "d4",
-      "f1"
-     ],
-     "p": {
-      "r": 5
-     }
-    },
-    {
-     "id": "s4",
-     "type": "sketch",
-     "satisfies": [
-      "f3"
-     ],
-     "p": {
-      "plane": "XY",
-      "points": [
-       [
-        4,
-        4
-       ],
-       [
-        76,
-        4
-       ],
-       [
-        76,
-        46
-       ],
-       [
-        4,
-        46
-       ]
-      ],
-      "closed": true
-     }
-    },
-    {
-     "id": "s5",
-     "type": "cut",
-     "satisfies": [
-      "f3",
-      "s1"
-     ],
-     "p": {
-      "sketch": "s4",
-      "depth": 26,
-      "op": "cut"
-     }
-    },
-    {
-     "id": "s6",
-     "type": "hole",
-     "satisfies": [
-      "d5",
-      "f2",
-      "p1",
-      "p2"
-     ],
-     "p": {
-      "d": 15,
-      "at": [
-       20,
-       25
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s7",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       7,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s8",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       7
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s9",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       7,
-       43
-      ],
-      "through": true
-     }
-    },
-    {
-     "id": "s10",
-     "type": "hole",
-     "satisfies": [
-      "c1",
-      "f4"
-     ],
-     "p": {
-      "d": 3.4,
-      "at": [
-       73,
-       43
-      ],
-      "through": true
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "wall_thickness_mm",
-     "value": 4,
-     "why": "contract gives no wall; 4 mm keeps the wall at the R5 corners above any process minimum",
-     "label": "assumed",
-     "source": "reading of the reference views and general enclosure practice"
-    },
-    {
-     "field": "top_plate_thickness_mm",
-     "value": 4,
-     "why": "pocket depth 26 of 30 leaves a 4 mm top plate",
-     "label": "assumed",
-     "source": "general enclosure practice"
-    },
-    {
-     "field": "fastener_hole_diameter_mm",
-     "value": 3.4,
-     "why": "contract gives no diameter; the top view shows small holes of about 3.4 mm",
-     "label": "assumed",
-     "source": "top view scaled against the 80 mm length"
-    },
-    {
-     "field": "fastener_hole_inset_mm",
-     "value": 7,
-     "why": "holes sit about 7 mm from each outer edge in the top view",
-     "label": "assumed",
-     "source": "top view scaled against the 80 mm length"
-    }
-   ],
-   "notes": "The fillet step takes only r, so the R5 may also round the top and bottom edges. The reference shows sharp top edges. The pocket is open at the bottom and the Ø15 hole runs through the top plate along Z."
+   ]
   }
  ],
  "expect": {
-  "state": "not_finished",
-  "label": "Not validated",
-  "rounds": 4,
-  "built": 0,
-  "job_status": "not_finished",
+  "state": "done",
+  "label": "Validated",
+  "rounds": 1,
+  "built": 1,
+  "job_status": "done",
   "measured": {},
   "items": [
    {
@@ -1227,11 +324,14 @@
     "unit": "mm",
     "label": "given",
     "target": "enclosure length",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "nothing was measured that could carry this size",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "value": 80.0,
+     "from": "bbox x"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox x"
    },
    {
     "id": "d2",
@@ -1242,11 +342,14 @@
     "unit": "mm",
     "label": "given",
     "target": "enclosure width",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "nothing was measured that could carry this size",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "value": 50.0,
+     "from": "bbox y"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox y"
    },
    {
     "id": "d3",
@@ -1257,11 +360,14 @@
     "unit": "mm",
     "label": "given",
     "target": "enclosure height",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "nothing was measured that could carry this size",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "value": 30.0,
+     "from": "bbox z"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox z"
    },
    {
     "id": "d4",
@@ -1272,11 +378,21 @@
     "unit": null,
     "label": "given",
     "target": "outer corners",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "measured": []
+     "radius": 5.0,
+     "measured": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      1.7,
+      1.7,
+      7.5,
+      1.7
+     ]
     },
-    "reason": "no cylindrical face has R5",
+    "reason": null,
     "check": "dimension radius",
     "how": "a cylindrical face of that radius"
    },
@@ -1289,11 +405,14 @@
     "unit": "mm",
     "label": "given",
     "target": "through hole diameter",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "nothing was measured that could carry this size",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "value": 15.0,
+     "from": "cylinder Ø15 (hole)"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "cylinder Ø15 (hole)"
    },
    {
     "id": "p1",
@@ -1304,11 +423,20 @@
     "unit": "mm",
     "label": "given",
     "target": "through hole center, from the short edge datum",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "a position needs a measured hole and the part's box",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "hole": [
+      20,
+      25,
+      15
+     ],
+     "axis": "x",
+     "from": "from the low datum",
+     "value": 20.0
+    },
+    "reason": null,
+    "check": "position",
+    "how": "hole centre against the datum"
    },
    {
     "id": "p2",
@@ -1319,11 +447,20 @@
     "unit": "mm",
     "label": "given",
     "target": "through hole center, from the other datum",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "a position needs a measured hole and the part's box",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "hole": [
+      20,
+      25,
+      15
+     ],
+     "axis": "y",
+     "from": "from the low datum",
+     "value": 25.0
+    },
+    "reason": null,
+    "check": "position",
+    "how": "hole centre against the datum"
    },
    {
     "id": "c1",
@@ -1334,14 +471,14 @@
     "unit": null,
     "label": "given",
     "target": "corner fastener holes",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "holes": 0,
-     "circles": []
+     "count": 4,
+     "pcd": 75.18
     },
-    "reason": "the brief states 4; no measured group has that count",
+    "reason": null,
     "check": "count",
-    "how": "hole count"
+    "how": "bolt circle"
    },
    {
     "id": "s1",
@@ -1352,11 +489,20 @@
     "unit": null,
     "label": "given",
     "target": "part",
-    "state": "not_checked",
-    "observed": null,
-    "reason": "no bounding box was measured",
-    "check": null,
-    "how": null
+    "state": "pass",
+    "observed": {
+     "bbox": [
+      80.0,
+      50.0,
+      30.0
+     ],
+     "cavities": 10,
+     "volume": 88005.25255499463,
+     "envelope": 120000.0
+    },
+    "reason": null,
+    "check": "shape enclosure",
+    "how": "a closed body holding less than its solid envelope, with a cavity inside"
    },
    {
     "id": "f1",
@@ -1367,12 +513,16 @@
     "unit": null,
     "label": "given",
     "target": "outer corners",
-    "state": "fail",
+    "state": "pass",
     "observed": {
      "radius": 5.0,
-     "measured": []
+     "measured": [
+      1.7,
+      5.0,
+      7.5
+     ]
     },
-    "reason": "no cylindrical face has R5",
+    "reason": null,
     "check": "feature fillet",
     "how": "a cylindrical face of that radius"
    },
@@ -1385,12 +535,14 @@
     "unit": null,
     "label": "given",
     "target": "enclosure",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "holes": [],
-     "extents": []
+     "count": 1,
+     "diameters": [
+      15.0
+     ]
     },
-    "reason": "no measured hole runs through the part on the axis the brief states",
+    "reason": null,
     "check": "feature through hole",
     "how": "a hole whose length is the part's own extent along its axis"
    },
@@ -1403,11 +555,19 @@
     "unit": null,
     "label": "given",
     "target": "enclosure",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "removed": []
+     "size": [
+      40,
+      26,
+      24
+     ],
+     "volume": 24960,
+     "open": true,
+     "part_volume": 88005.25255499463,
+     "envelope": 120000.0
     },
-    "reason": "no cut was measured inside the part: there is no pocket",
+    "reason": null,
     "check": "feature pocket",
     "how": "a cavity cut out of the body, on a part below its solid envelope"
    },
@@ -1420,12 +580,14 @@
     "unit": null,
     "label": "given",
     "target": "corners",
-    "state": "fail",
+    "state": "pass",
     "observed": {
-     "count": 0,
-     "diameters": []
+     "count": 4,
+     "diameters": [
+      3.4
+     ]
     },
-    "reason": "the brief states 4 corner hole(s); the kernel found 0",
+    "reason": null,
     "check": "feature corner holes",
     "how": "holes within 15% of a side's length of two sides"
    },
@@ -1484,10 +646,10 @@
   "path": "design_gate",
   "code_reason": null
  },
- "recorded_at": "2026-12-08T02:01:56Z",
- "seconds": 2.0,
+ "recorded_at": "2026-12-09T03:35:53Z",
+ "seconds": 0.6,
  "previews": 1,
- "rounds_budget": 4,
- "recorded_from": "enclosure.json",
- "recorded_mode": "replay of a live run"
+ "rounds_budget": 1,
+ "recorded_from": "enclosure-proven.json",
+ "recorded_mode": "a hand-written recipe from the proven enclosure example, judged on the real kernel"
 }

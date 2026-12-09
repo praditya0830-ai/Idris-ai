@@ -79,8 +79,10 @@ def schema_text(schema: dict | None) -> str:
     return "\n".join(lines)
 
 
-def examples_text(limit: int = 3) -> str:
+def examples_text(limit: int = 4) -> str:
     """`limit` whole recipes that the kernel has built, so the model copies working shapes instead of guessing."""
+    # four, so the enclosure example (vertical fillet, pocket from the top, corner holes) is always in front of
+    # the model: the seven-brief enclosure recording of 7 Dec 2026 missed exactly those three words
     rows = examples()[:max(1, int(limit))]
     if not rows:
         return ""

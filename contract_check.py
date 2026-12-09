@@ -296,8 +296,10 @@ def _dimension(row, item, measured, recipe):
                          "a cylindrical face of that radius")
         return _fail(row, {"measured": radii[:8]}, "dimension radius", "a cylindrical face of that radius",
                      f"no cylindrical face has R{want:g}")
-    if any(w in target for w in ("module", "teeth", "tooth", "pitch")):
-        return _skip(row, "a gear's module and tooth count are not a length the kernel measures here")
+    if any(w in target for w in ("teeth", "tooth", "gigi")):
+        return _teeth(row, item, measured, want)
+    if any(w in target for w in ("module", "pitch")):
+        return _skip(row, "a gear's module is a design size, not a length the kernel reads off the part")
     ext = extents(measured)
     cands = []
     # A dimension is a size the part really has: any bounding-box side, any cylinder's diameter, any plane gap, any
@@ -345,6 +347,24 @@ def _dimension(row, item, measured, recipe):
                  "dimension", "closest measured size", f"no measured size is {want:g} mm (tolerance {TOL_MM} mm)")
 
 
+def _teeth(row, item, measured, want):
+    """A gear's tooth count, read from the outline at the middle of its thickness (Bagian 3.2 of 8 Dec 2026).
+
+    The kernel counts the protrusions between the root and tip radius, so the count is a measurement of the built
+    part, not a word the recipe claims. A part with no tooth profile is `not_checked` with that reason, never a pass
+    and never a zero-tooth gear.
+    """
+    gear = (measured or {}).get("gear")
+    if not isinstance(gear, dict) or gear.get("teeth") is None:
+        return _skip(row, "the kernel read no tooth profile on this part, so a tooth count has nothing to compare")
+    got = int(gear.get("teeth"))
+    obs = {"teeth": got, "tip_diameter": gear.get("tip_diameter"), "root_diameter": gear.get("root_diameter")}
+    if want is not None and got == int(want):
+        return _pass(row, obs, "gear teeth", "protrusions of the mid-thickness outline")
+    return _fail(row, obs, "gear teeth", "protrusions of the mid-thickness outline",
+                 f"the brief states {int(want) if want is not None else '?'} teeth; the kernel counted {got}")
+
+
 def _count(row, item, contract, measured):
     want = _num(item.get("value"))
     if want is None:
@@ -365,8 +385,8 @@ def _count(row, item, contract, measured):
                     if len(got) == int(want) else
                     _fail(row, {"count": len(got), "diameter": d}, "count", "holes of that bolt clearance",
                           f"the brief states {int(want)} hole(s) of Ø{d:g}; the kernel found {len(got)}"))
-    if "teeth" in words:
-        return _skip(row, "a gear's tooth count is not measured by the kernel; the gear is checked by its profile")
+    if any(w in words for w in ("teeth", "tooth", "gigi")):
+        return _teeth(row, item, measured, want)
     circles = (measured or {}).get("bolt_circles") or []
     for c in circles:
         if int(c.get("count") or 0) == int(want):

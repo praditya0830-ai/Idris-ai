@@ -3,6 +3,10 @@
 # This is the gate that cannot pass on a stub: the CAD worker runs here, in the same job, and the test asks it to
 # build and measure the recipe. The Claude side is PR A's recorded read plus the recipe Sonnet wrote on 7 Dec 2026,
 # so the job needs no provider key and costs nothing to run.
+#
+# The ports are not a global `PORT`. On 8 Dec 2026 that was one variable for every process in the job, so the second
+# server read `8099` and answered on the worker's port: the worker then failed with EADDRINUSE and the health check
+# was answered by the metadata stand-in with a 403. Each server now gets its own port and its own wait.
 name: e2e-real-kernel-7
 
 on:
@@ -15,16 +19,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      PORT: "8099"
-      IDRIS_CAD_WORKER_TOKEN: dev
+      IDRIS_CAD_WORKER_PORT: "8099"
       IDRIS_CAD_WORKER_URL: http://127.0.0.1:8099
+      IDRIS_CAD_WORKER_TOKEN: dev
       IDRIS_CAD_WORKER_TIMEOUT_S: "300"
       # Part 3 of 7 Dec 2026: the isolated code runner runs in this same job, and a stand-in for the Cloud Run
       # metadata server mints the identity the worker calls it with. The recorded briefs do not need it (they
       # replay recipes), but a live round 3 that falls back to code must be able to run here.
       IDRIS_CODE_RUNNER_URL: http://127.0.0.1:8090
       IDRIS_METADATA_HOST: http://127.0.0.1:8079
-      IDRIS_CODE_RUNNER_PORT: "8090"
     steps:
       - uses: actions/checkout@v4
 
@@ -34,12 +37,15 @@ jobs:
           python3 - <<'PY'
           import pathlib
           import sys
-          need = ["tests/test_e2e_real_kernel_7.py", "cad_worker/server.mjs", "cad_worker/package-lock.json",
+          need = ["tests/test_e2e_real_kernel_7.py", "tests/test_code_path_after_two_rounds.py",
+                  "tests/test_briefs_30.py",
+                  "cad_worker/server.mjs", "cad_worker/package-lock.json",
                   "cad_worker/runner_server.mjs", "cad_worker/tests/metadata_stub.mjs"]
           need += [f"tests/fixtures/gate_recipes/{n}.json" for n in
                    ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure")]
           need += [f"tests/fixtures/briefs/bughunt-6des-{n}.txt" for n in
                    ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure")]
+          need += [f"tests/fixtures/briefs/inti30-{i:02d}.txt" for i in range(1, 31)]
           missing = [p for p in need if not pathlib.Path(p).is_file()]
           if missing:
               print("MISSING: " + ", ".join(missing), file=sys.stderr)
@@ -56,37 +62,61 @@ jobs:
         working-directory: cad_worker
         run: npm ci --no-audit --no-fund
 
-      # Part 3: the code runner is its own service; locally that is a second process, started before the worker.
+      # Nothing may answer on a gate port before the job starts its own server there: a stray listener would make
+      # every later probe read the wrong process, which is what a 403 on /health meant on 8 Dec 2026.
+      - name: The gate ports are free
+        run: |
+          set -e
+          for port in 8099 8090 8079; do
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/health" > /dev/null 2>&1; then
+              echo "something already answers on 127.0.0.1:$port" >&2
+              exit 1
+            fi
+            echo "port $port is free"
+          done
+
+      # Part 3: the code runner is its own service, and the metadata stand-in is another; each one process, on its
+      # own port, started once for the whole job.
       - name: Start the code runner and the metadata stand-in
         working-directory: cad_worker
         run: |
-          nohup node tests/metadata_stub.mjs > /tmp/metadata.log 2>&1 &
+          PORT=8079 nohup node tests/metadata_stub.mjs > /tmp/metadata.log 2>&1 &
           echo $! > /tmp/metadata.pid
-          PORT=$IDRIS_CODE_RUNNER_PORT nohup node runner_server.mjs > /tmp/code_runner.log 2>&1 &
+          PORT=8090 nohup node runner_server.mjs > /tmp/code_runner.log 2>&1 &
           echo $! > /tmp/code_runner.pid
           for i in $(seq 1 30); do
-            if curl -fsS "http://127.0.0.1:$IDRIS_CODE_RUNNER_PORT/health" > /dev/null; then
-              echo "code runner up"; exit 0
+            if curl -fsS --max-time 2 "http://127.0.0.1:8090/health" > /dev/null 2>&1 \
+               && curl -fsS --max-time 2 -H "Metadata-Flavor: Google" \
+                    "http://127.0.0.1:8079/computeMetadata/v1/instance/service-accounts/default/identity?audience=x&format=full" > /dev/null 2>&1; then
+              echo "the code runner and the metadata stand-in are up"
+              exit 0
             fi
             sleep 1
           done
-          echo "the code runner never answered /health" >&2
-          cat /tmp/code_runner.log >&2
+          echo "the code runner or the metadata stand-in never answered" >&2
+          cat /tmp/code_runner.log >&2 || true
+          cat /tmp/metadata.log >&2 || true
           exit 1
 
       # OpenCascade's wasm is loaded once at start; /health answers `kernel: ready` when it is in.
-      - name: Start the CAD worker
+      - name: Start the CAD worker — once, on its own port
         working-directory: cad_worker
         run: |
-          nohup node server.mjs > /tmp/cad_worker.log 2>&1 &
+          PORT="$IDRIS_CAD_WORKER_PORT" nohup node server.mjs > /tmp/cad_worker.log 2>&1 &
           echo $! > /tmp/cad_worker.pid
+          echo "worker pid $(cat /tmp/cad_worker.pid) on port $IDRIS_CAD_WORKER_PORT"
       - name: Wait for the kernel
         run: |
+          token_header="x-idris-token: $IDRIS_CAD_WORKER_TOKEN"
           for i in $(seq 1 90); do
-            if curl -fsS -H "x-idris-token: $IDRIS_CAD_WORKER_TOKEN" "$IDRIS_CAD_WORKER_URL/health" \
-                 | grep -q '"ready"'; then
+            body=$(curl -sS --max-time 3 -H "$token_header" "$IDRIS_CAD_WORKER_URL/health" || true)
+            if printf '%s' "$body" | grep -q '"ready"'; then
               echo "kernel ready after ${i} checks"
               exit 0
+            fi
+            if printf '%s' "$body" | grep -q '"failed"'; then
+              echo "the kernel failed to load: $body" >&2
+              break
             fi
             sleep 2
           done
@@ -101,6 +131,12 @@ jobs:
 
       - name: The seven briefs, through main.py, on the real kernel
         run: pytest -q tests/test_e2e_real_kernel_7.py -s
+
+      - name: The code path after two failed feature rounds
+        run: pytest -q tests/test_code_path_after_two_rounds.py -s
+
+      - name: The thirty core briefs are on disk, one line each, as the target file states
+        run: pytest -q tests/test_briefs_30.py -s
 
       - name: Stop the worker, the runner and the stand-in
         if: always()

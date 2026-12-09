@@ -38,10 +38,10 @@ def test_the_prompt_carries_the_worker_schema_verbatim():
     assert "pattern:" not in prompt
 
 
-def test_the_prompt_carries_three_recipes_proven_on_the_worker():
+def test_the_prompt_carries_the_recipes_proven_on_the_worker():
     prompt = rfc.system_prompt()
     proven = rfc.examples()
-    assert len(proven) == 3, [e.get("name") for e in proven]
+    assert len(proven) >= 4, [e.get("name") for e in proven]
     for row in proven:
         assert row.get("brief") and row.get("steps")
         # the steps the prompt shows are the steps the worker test builds
@@ -81,6 +81,39 @@ def test_the_feedback_gives_expected_measured_built_and_the_kernel_error():
     assert "0 holes of Ø9 measured" in text and '"value_mm": 9' in text
     assert "What the worker built" in text and "8 × Ø6.6" in text
     assert '"volume": 12000.0' in text
+
+
+def test_the_prompt_carries_the_enclosure_words_the_7_dec_run_missed():
+    """Bagian 3.1: vertical fillet, pocket cut from the top, and four corner holes in one shown recipe."""
+    prompt = rfc.system_prompt()
+    assert 'edges": "vertical"' in prompt or "edges\": \"vertical\"" in prompt
+    assert 'from": "top"' in prompt or "from\": \"top\"" in prompt
+    assert 'kind": "corner"' in prompt or "kind\": \"corner\"" in prompt
+    enclosure = [e for e in rfc.examples() if "enclosure" in str(e.get("name")).lower()]
+    assert enclosure, [e.get("name") for e in rfc.examples()]
+    steps = enclosure[0]["steps"]
+    assert any((s.get("p") or {}).get("edges") == "vertical" for s in steps)
+    assert any(s.get("type") == "cut" and (s.get("p") or {}).get("from") == "top" for s in steps)
+    assert any((s.get("p") or {}).get("kind") == "corner" and (s.get("p") or {}).get("count") == 4 for s in steps)
+
+
+def test_every_unanswered_item_is_named_on_its_own_line_in_the_next_round():
+    """The next round must be told each item it did not answer, one by one, not in a summary."""
+    result = {"failed": [],
+              "unchecked": [{"id": "d4", "kind": "dimension", "quote": "R5", "reason": "no cylindrical face has R5"},
+                            {"id": "c1", "kind": "count", "quote": "four corner holes",
+                             "reason": "the kernel found 0 holes"},
+                            {"id": "f3", "kind": "feature", "quote": "internal pocket",
+                             "reason": "no cut was measured inside the part"}],
+              "items": []}
+    text = design_pipeline.feedback_block(1, result, {"state": "ok", "volume": 1.0})
+    lines = [ln for ln in text.splitlines() if ln.startswith("- ")]
+    for wanted in ("d4", "c1", "f3"):
+        mine = [ln for ln in lines if ln.startswith(f"- {wanted} ")]
+        assert mine, f"{wanted} is not named on its own line:\n{text}"
+    # each line carries the item's own reason, so the model is not left to guess
+    assert any("no cylindrical face has R5" in ln for ln in lines)
+    assert any("the kernel found 0 holes" in ln for ln in lines)
 
 
 def test_the_feedback_passes_the_kernels_own_error_through():
