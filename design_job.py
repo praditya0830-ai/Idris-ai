@@ -363,6 +363,14 @@ def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=Non
             return
         with _LOCK:
             _BUILDS[key] = f"round {entry.get('n')} · retrying"
+            # X40 of 10 Dec 2026: the row the Studio polls says what the build is doing, and which round it is on,
+            # instead of showing yesterday's status until the loop ends.
+            box = _STORE.get(job_id) or {}
+            rows = ((box.get("result") or {}).get("variants") if isinstance(box.get("result"), dict) else None)
+            if isinstance(rows, list) and 0 < index <= len(rows) and isinstance(rows[index - 1], dict):
+                rows[index - 1] = {**rows[index - 1], "status": "retrying",
+                                   "round": int(entry.get("n") or 0)}
+                box["result"]["variants"] = rows
 
     # Part 1 (5 Dec 2026): the brief's contract is the reading's own features when the reader named them, so the
     # loop judges the recipe against the part the engineer asked for - and retries it, instead of asking.
@@ -422,6 +430,27 @@ def _variant_index(params: dict, count: int):
     return index, None
 
 
+def pipeline_build_fn(job_id: str):
+    """The `build_fn` a design-gate job uses (Bagian 3, 10 Dec 2026).
+
+    A variant that was not built yet goes through `design_pipeline`: the job's own locked contract, a recipe from
+    Claude, the worker's builder, and `contract_check` as the judge. `design_flow.build_variant` is the old path and
+    is never called for a job the gate produced: two build paths is how a variant's picture and its numbers came
+    apart (audit X21/X36).
+    """
+    def fn(row, basis, read, brief, index):
+        import design_gate
+        import design_pipeline
+        with _LOCK:
+            result = ((_STORE.get(job_id) or {}).get("result") or {})
+        out = design_pipeline.run(str(brief or ""), contract=_locked_contract(result),
+                                  feed=feed_for(job_id))
+        got = design_gate._variant(out, str(brief or ""))
+        got["variant"] = index
+        return got
+    return fn
+
+
 def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
     """POST /design/job/<id>/build: build ONE variant the engineer picked (rule 10).
 
@@ -452,13 +481,21 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
             return 202, {"success": True, "job_id": job_id, "variant": index, "status": "building",
                          "note": "this variant is already being built"}
         _BUILDS[key] = "building"
+        # X40: the row the Studio polls says it is building from the first second.
+        if (isinstance(result.get("variants"), list) and 0 < index <= len(result["variants"])
+                and isinstance(result["variants"][index - 1], dict)):
+            result["variants"][index - 1] = {**result["variants"][index - 1], "status": "building", "round": 0}
 
     def work():
         feed = feed_for(job_id)
         try:
-            if build_fn is not None:
-                got = build_fn(row, result.get("basis") or {}, result.get("read") or {},
-                               str((result.get("read") or {}).get("request") or ""), index)
+            fn = build_fn                     # a local name, so the outer parameter is never shadowed
+            if fn is None and str(result.get("path") or "") == "design_gate":
+                # Bagian 3: a gate job builds through the pipeline, never through the old `design_flow` path.
+                fn = pipeline_build_fn(job_id)
+            if fn is not None:
+                got = fn(row, result.get("basis") or {}, result.get("read") or {},
+                         str((result.get("read") or {}).get("request") or ""), index)
             else:
                 import design_flow
                 got = design_flow.build_variant(
@@ -1247,9 +1284,14 @@ def events_after(job_id: str, after: int = 0) -> tuple:
         after_n = 0
     rows = feed.after(after_n)
     last = feed.last()
+    # X30 of 10 Dec 2026: the event stream carries the SAME status `GET /design/job/<id>` answers, so the feed and
+    # the panel can never disagree about what the job is. It used to read the queue's own word.
+    now = status(job_id) or {}
     return 200, {"success": True, "job_id": job_id, "events": rows, "count": len(rows),
                  "next_after": feed.next_after(), "last": last,
-                 "elapsed_s": feed.elapsed_s(), "status": (jobs.status(job_id) or {}).get("status")}
+                 "elapsed_s": feed.elapsed_s(), "status": now.get("status"),
+                 "one_status": ((now.get("result") or {}).get("one_status") if isinstance(now.get("result"), dict)
+                                else None)}
 
 
 def status(job_id: str) -> dict | None:
@@ -1282,13 +1324,15 @@ def status(job_id: str) -> dict | None:
     body["variants_per_part"] = rules.variants_for(rules.RULE_PART)
     if box.get("chosen"):
         body["chosen"] = box["chosen"]
-    if status_ in ("done", "needs_input", "not_finished", "not_checked", "ai_timeout", "stopped"):
+    if status_ in ("done", "needs_input", "not_finished", "not_checked", "ai_timeout", "stopped", "unverified"):
         # the box wins: a variant built after the job finished lives here, not in the queue's snapshot. A job the
         # gate left `not_finished` still has a contract, its variants and the items that did not pass, and the
         # Studio draws them from this result, so it is returned too.
         body["result"] = box.get("result") or (job or {}).get("result")
-    if status_ in ("failed", "needs_input", "ai_timeout"):
-        # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red
+    if status_ in ("failed", "needs_input", "ai_timeout", "unverified", "not_finished", "not_checked"):
+        # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red.
+        # X34 of 10 Dec 2026: `unverified` needed this too, so the Studio can write "Tidak terverifikasi" with the
+        # server's own reason instead of an empty banner.
         body["error"] = (job or {}).get("error") or (stored or {}).get("job_reason")
         body["job_reason"] = (stored or {}).get("job_reason") or (job or {}).get("error")
         body["finished"] = False

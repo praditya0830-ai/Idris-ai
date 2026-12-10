@@ -100,6 +100,14 @@ def _variant_from(v: dict, contract: dict, brief: str) -> dict:
         row["preview"] = v["preview"]
     if v.get("error"):
         row["error"] = v["error"]
+    # X36: the state the variant writer ended in (`rejected`, `build_failed`) travels with the row, so the card can
+    # say it was rejected, with the reason, instead of inviting the engineer to build it again.
+    if v.get("state"):
+        row["state"] = v.get("state")
+        if v.get("state") in ("build_failed", "rejected") and not row.get("status_reason"):
+            row["status_reason"] = row.get("error")
+        row["status"] = "build_failed" if v.get("state") == "build_failed" else row["status"]
+        row["exportable"] = row.get("status") == "done"
     return row
 
 
@@ -132,11 +140,13 @@ def _variant(out: dict, brief: str) -> dict:
     mesh = measured.get("mesh") if isinstance(measured.get("mesh"), dict) else None
     kernel = {"state": "ok" if built else str(measured.get("state") or "failed"),
               "volume_mm3": vol, "bounds": bounds, "solid": built}
-    return {
+    row = {
         "name": str(recipe.get("approach") or "the judged design")[:120],
         "idea": "read by Claude, built by the worker, judged item by item",
         "built": built,
-        "ok": built,
+        # X35 of 10 Dec 2026: `ok` is the judge's word, never "a solid exists". The Studio used to read `built`
+        # and write `done`, so a variant with four red items said "All checks pass".
+        "ok": bool(result.get("done")),
         "rung": "contract pipeline",
         "steps": steps,
         # The evidence `variant_status` reads, so a row the worker built and measured is counted as built there too.
@@ -167,6 +177,16 @@ def _variant(out: dict, brief: str) -> dict:
         "label": ("part kode" if out.get("code_path") else
                   ("judged by the contract" if result.get("done") else "not finished")),
     }
+    # One word per variant, from the variant's own evidence (Bagian 1, 10 Dec 2026): the row carries `status` and
+    # `exportable`, so the Studio never has to derive them, and `ok` cannot disagree with the contract result.
+    import variant_status
+    one = variant_status.root([row])
+    row["status"] = one.get("state") if result.get("done") else (
+        "not_finished" if built else "build_failed")
+    row["status_reason"] = one.get("reason") or (None if result.get("done") else str(out.get("error") or ""))
+    row["one_status"] = one
+    row["exportable"] = row["status"] == "done"
+    return row
 
 
 def _answer(out: dict, brief: str = "") -> str:
@@ -291,12 +311,15 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         stage = str(f.get("stage") or "read")
         status = str(f.get("state") or f.get("verdict") or "pass")
         message = " ".join(str(f.get(k) or "") for k in ("why", "reason", "error", "path")).strip() or stage
-        events.append(_event(stage, "fail" if status in ("failed", "rejected", "build_failed", "unsupported") else
-                             ("not_checked" if status in ("conflict",) else "pass"),
+        # X39 of 10 Dec 2026: one set of stage words for the events and the bar: done | failed | not_checked |
+        # not_run. A failed round used to arrive as `fail`, which no reader knew, and the bar drew it as done.
+        events.append(_event(stage, "failed" if status in ("failed", "rejected", "build_failed", "unsupported") else
+                             ("not_checked" if status in ("conflict",) else "done"),
                              message[:300], int(f.get("round") or 0)))
     for r in rows:
         if r["state"] != "not_run":
-            events.append(_event(r["stage"], "pass" if r["state"] == "done" else "fail",
+            events.append(_event(r["stage"], r["state"] if r["state"] in ("done", "failed", "not_checked")
+                                 else "failed",
                                  str(r.get("why") or f"stage {r['stage']} {r['state']}")))
     if out.get("variants"):
         variants = [_variant_from(v, out.get("contract") or {}, brief) for v in out["variants"]]
@@ -349,10 +372,40 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                       "needs_input" if job_state == "conflict" else
                       "not_finished" if job_state in ("not_finished", "needs_feature", "not_checked") else
                       "ai_unavailable" if job_state == "ai_unavailable" else "failed")
+    # X42 of 10 Dec 2026: the Studio's contract panel reads `contract.check.items`, and only a recheck ever wrote
+    # it. The gate now writes the check it made, so a job that is done carries the rows the panel draws.
+    contract_out = out.get("contract")
+    if isinstance(contract_out, dict) and isinstance(out.get("result"), dict):
+        import contract_check
+        check_rows = []
+        for r in out["result"].get("items") or []:
+            r = dict(r) if isinstance(r, dict) else r
+            if isinstance(r, dict) and r.get("observed_display") is None and r.get("observed") is not None:
+                r["observed_display"] = contract_check.display(r.get("observed"))
+            check_rows.append(r)
+        contract_out = {**contract_out,
+                        "check": {**out["result"], "items": check_rows,
+                                  "source": "the contract check of this job"}}
+    # X37: a conflict is a question the engineer can answer, with both numbers and the brief's own words.
+    questions = []
+    for c in (contract_out or {}).get("conflicts") or []:
+        ids = [i for i in (c.get("items") or []) if i is not None]
+        nums = [f"{i.get('value') or i.get('value_mm')} {i.get('unit') or 'mm'}"
+                for i in (contract_out.get("items") or [])
+                if isinstance(i, dict) and i.get("id") in ids and i.get("value") is not None]
+        quote = str(c.get("quote") or "").strip()
+        questions.append({"k": c.get("id") or "conflict", "kind": "conflict", "reason_code": "conflict",
+                          "values": nums, "quote": quote,
+                          "question": ("Which number is right: " + " or ".join(nums or ["(the brief's numbers)"])
+                                       + (f" (\u201c{quote}\u201d)?" if quote else "?"))})
     job = {
         "ok": bool(variants), "state": job_state, "design_state": state,
         "rule": "one door: contract -> recipe -> worker -> judge",
-        "contract": out.get("contract"), "result": out.get("result"), "measured": out.get("measured"),
+        "contract": contract_out, "result": out.get("result"), "measured": out.get("measured"),
+        "questions": questions[:3], "job_reason_code": (None if done else (
+            "conflict" if job_state == "conflict" else "not_finished" if job_state in ("not_finished", "needs_feature")
+            else "ai_timeout" if job_state == "ai_timeout" else "ai_unavailable" if job_state == "ai_unavailable"
+            else "failed")),
         "views": out.get("views"), "rounds": out.get("rounds") or 0, "recipe": out.get("recipe"),
         "variants": variants, "concepts": variants, "variants_of": len(variants),
         "steps": (out.get("recipe") or {}).get("steps") or [],

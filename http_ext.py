@@ -70,6 +70,16 @@ def is_design_stop(base: str) -> bool:
     return p.startswith("/design/job/") and p.endswith("/stop")
 
 
+def is_design_recheck(base: str) -> bool:
+    """True for /design/job/<id>/recheck: the edited feature tree, built, measured and judged again.
+
+    Review r23 of 10 Dec 2026: this route had a handler in `design_job` but no entry here, so main.py's gate
+    answered 404 before the handler could run, and the Studio's contract panel never got a recheck row.
+    """
+    p = str(base or "").rstrip("/")
+    return p.startswith("/design/job/") and p.endswith("/recheck")
+
+
 def is_assembly_review(base: str) -> bool:
     """True for /assembly/job/<id>/review: the review gate before a job assembles anything."""
     p = str(base or "").rstrip("/")
@@ -91,7 +101,7 @@ def is_assembly_choice(base: str) -> bool:
 def known_post(base: str) -> bool:
     """True when one of the modules answers this POST path: main.py's route gate asks this first."""
     if (is_design_feedback(base) or is_design_choice(base) or is_design_build(base)
-            or is_design_variants(base) or is_design_stop(base)
+            or is_design_variants(base) or is_design_stop(base) or is_design_recheck(base)
             or is_assembly_review(base) or is_assembly_control(base) or is_assembly_choice(base)):
         return True
     for m in _mods():
@@ -127,6 +137,9 @@ def handle_post(base: str, params: dict):
     if is_design_stop(base):
         import design_job                  # rule 9: stop, and keep what is already made
         return design_job.handle_stop(base, params)
+    if is_design_recheck(base):
+        import design_job                  # Bagian 4: an edited tree, built and judged on the server
+        return design_job.handle_recheck(base, params)
     if is_assembly_review(base) or is_assembly_control(base) or is_assembly_choice(base):
         import assembly_ext                # the assembly job owns its review gate, its pause and its choice
         return assembly_ext.handle_post(base, params)
