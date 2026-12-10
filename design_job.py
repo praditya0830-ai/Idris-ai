@@ -498,7 +498,9 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
                     "visual_note", "build", "spec", "status", "exportable", "work_loop",
                     "recipe_validated", "recipe_status", "contract", "preview_ready",
                     "geometry_built", "geometry_measured", "dfm_status", "fea_status",
-                    "status_why", "status_not_checked")}
+                    "status_why", "status_not_checked",
+                    # Part 1 of 10 Dec 2026: the worker's mesh and its size stay on the row the Studio opens.
+                    "mesh", "bbox", "kernel")}
                 concepts[index - 1] = {**concepts[index - 1], **keep, **built_row}
             result["built"] = len([v for v in result["variants"] if v.get("built")])
             box["result"] = result
@@ -1263,8 +1265,9 @@ def status(job_id: str) -> dict | None:
                or ("done" if box.get("result") else "queued"))
     # Part 1 of 5 Dec 2026: a build that ended in a brief/recipe mismatch changes what the job is waiting for. The
     # worker thread said `done` before that build, so the stored state wins while it is open.
-    if (stored or {}).get("job_status") in ("needs_input", "failed", "not_finished", "unverified") \
-            and status_ == "done":
+    if (stored or {}).get("job_status") in ("needs_input", "failed", "not_finished", "unverified", "not_checked",
+                                           "ai_timeout", "ai_budget_reached", "ai_unavailable", "stopped") \
+            and status_ in ("done", "queued", "running"):
         status_ = stored["job_status"]
     events = box.get("events") or []
     body = {"job_id": job_id, "status": status_, "stage": (job or {}).get("stage"),
@@ -1279,12 +1282,12 @@ def status(job_id: str) -> dict | None:
     body["variants_per_part"] = rules.variants_for(rules.RULE_PART)
     if box.get("chosen"):
         body["chosen"] = box["chosen"]
-    if status_ in ("done", "needs_input", "not_finished"):
+    if status_ in ("done", "needs_input", "not_finished", "not_checked", "ai_timeout", "stopped"):
         # the box wins: a variant built after the job finished lives here, not in the queue's snapshot. A job the
         # gate left `not_finished` still has a contract, its variants and the items that did not pass, and the
         # Studio draws them from this result, so it is returned too.
         body["result"] = box.get("result") or (job or {}).get("result")
-    if status_ in ("failed", "needs_input"):
+    if status_ in ("failed", "needs_input", "ai_timeout"):
         # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red
         body["error"] = (job or {}).get("error") or (stored or {}).get("job_reason")
         body["job_reason"] = (stored or {}).get("job_reason") or (job or {}).get("error")

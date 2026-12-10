@@ -103,12 +103,15 @@ def code(source: str, params: dict | None = None, render=None, timeout: float | 
     return _flat(_call("/code", body, timeout=timeout))
 
 
-def build(steps, sections=None, probes=None, density=None, render=None, dfm=None) -> dict:
-    """Build a recipe and measure it. -> {state, volume, sections, holes, probes, dfm?, png?}
+def build(steps, sections=None, probes=None, density=None, render=None, dfm=None, mesh=False) -> dict:
+    """Build a recipe and measure it. -> {state, volume, sections, holes, probes, dfm?, png?, mesh?}
 
     `dfm` (Part 3a of 5 Dec 2026) is `{"process": ..., "powder_escape_min_mm": ...}` from `physics.dfm_rules`:
     the worker then judges the built solid with the rules that need geometry (a closed internal cavity), and its
     `dfm.checks` come back beside the measurements. Without it no DFM rule runs and nothing is claimed.
+
+    `mesh` (Part 1 of 10 Dec 2026) asks for the built solid as a binary STL (`{format, b64, triangles, bytes}`). The
+    Studio draws that mesh; it never builds the recipe again in the browser.
     """
     if not isinstance(steps, list) or not steps:
         return {"state": "failed", "error": "the recipe has no steps"}
@@ -124,6 +127,8 @@ def build(steps, sections=None, probes=None, density=None, render=None, dfm=None
         body["render"] = list(render)
     if dfm:
         body["dfm"] = dict(dfm)
+    if mesh:
+        body["mesh"] = True
     return _flat(_call("/build", body))
 
 

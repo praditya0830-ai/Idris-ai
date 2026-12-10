@@ -655,6 +655,13 @@ def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 3, model:
         try:
             answer = ask(SYSTEM, user if call == 1 else user + "\n\n" + str(last))
         except Exception as e:
+            import llm
+            if isinstance(e, llm.LLMTimeout):
+                # Part 3 of 10 Dec 2026: a call that passed its total limit is `ai_timeout`, with the stage, not
+                # the same word as "no key". The Studio shows it and stops spinning.
+                return {"state": "ai_timeout", "contract": None, "calls": call - 1, "stage": "read",
+                        "error": f"Claude did not answer within {llm.ai_call_timeout_s():g} s at the read: "
+                                 f"{str(e)[:200]}"}
             return {"state": "ai_unavailable", "contract": None, "calls": call - 1,
                     "error": f"Claude could not be reached ({type(e).__name__}: {str(e)[:200]})"}
         got = parse_answer(answer) if isinstance(answer, str) else (answer if isinstance(answer, dict) else None)

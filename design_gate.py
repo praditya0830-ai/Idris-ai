@@ -66,7 +66,7 @@ def _event(stage: str, status: str, message: str, round_no: int = 0) -> dict:
             "message": message}
 
 
-def _stages(out: dict) -> list[dict]:
+def _stages(out: dict) -> list[dict]:  # noqa: D401 - the six stages, from what ran
     """The six-stage bar, from what the pipeline really did."""
     contract = out.get("contract") or {}
     written = bool(out.get("recipe"))
@@ -75,7 +75,7 @@ def _stages(out: dict) -> list[dict]:
     state = str(out.get("state") or "")
     rows = [
         {"stage": "read", "state": "done" if contract.get("state") == "locked" else
-         ("failed" if state in ("read_failed", "ai_unavailable") else "not_run"),
+         ("failed" if state in ("read_failed", "ai_unavailable", "ai_timeout") else "not_run"),
          "why": None if contract.get("state") == "locked" else out.get("error")},
         {"stage": "research", "state": "not_run",
          "why": "the new path does not research the market for a part; the brief and the material table are the "
@@ -125,6 +125,13 @@ def _variant(out: dict, brief: str) -> dict:
     # `{"state": "failed", "http": 400}`, which reads as a part that exists when nothing does.
     built = bool(measured) and measured.get("state") != "failed"
     steps = recipe.get("steps") or []
+    vol = measured.get("volume")
+    bounds = measured.get("bounds")
+    # Part 1 of 10 Dec 2026: the worker's own mesh travels with the row, so the Studio shows the solid the worker
+    # built and measured instead of building the recipe again in the browser.
+    mesh = measured.get("mesh") if isinstance(measured.get("mesh"), dict) else None
+    kernel = {"state": "ok" if built else str(measured.get("state") or "failed"),
+              "volume_mm3": vol, "bounds": bounds, "solid": built}
     return {
         "name": str(recipe.get("approach") or "the judged design")[:120],
         "idea": "read by Claude, built by the worker, judged item by item",
@@ -132,9 +139,21 @@ def _variant(out: dict, brief: str) -> dict:
         "ok": built,
         "rung": "contract pipeline",
         "steps": steps,
+        # The evidence `variant_status` reads, so a row the worker built and measured is counted as built there too.
+        # Without this the job said `done` while `one_status` said "0 of 1 variants were built and measured"
+        # (Manus session A, 10 Dec 2026).
+        "kernel": kernel,
+        # "Measured" means the worker measured something on the solid: a volume, its bounds, or the faces and the
+        # holes it found. A payload with none of those is an answer, not a measurement.
+        "measure": {"measured": any(measured.get(k) is not None for k in
+                                     ("volume", "bounds", "planes", "cylinders", "angles", "holes")),
+                    "kernel": kernel, "numbers": measured.get("numbers")},
+        "mesh": mesh,
+        "bbox": bounds,
         "cad": {"title": str(recipe.get("approach") or "design")[:80], "material": recipe.get("material"),
                 "steps": steps, "feature_tree": steps, "numbers": [],
-                "contract": contract, "check": result, "measured": measured},
+                "contract": contract, "check": result, "measured": measured,
+                "mesh": mesh, "bbox": bounds},
         "contract": contract, "check": result,
         "preview": {"state": "ok" if (measured.get("png") or {}).get("iso") else "unavailable",
                     "reason": None if (measured.get("png") or {}).get("iso") else "the worker supplied no view"},
@@ -240,6 +259,16 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
     Claude and `cad_worker_client`.
     """
     t0 = time.time()
+    # Part 4 of 10 Dec 2026: the Studio's real-stack test runs this door on recorded Claude answers, so it needs no
+    # key and spends nothing. Only a brief that was recorded takes this path.
+    if ask_read is None and ask_recipe is None:
+        try:
+            import replay_briefs
+            got = replay_briefs.asks(brief)
+        except Exception:
+            got = None
+        if got:
+            ask_read, ask_recipe = got
     gate = classify(brief)
     if gate["kind"] != "brief":
         return {"ok": False, "state": "not_a_design", "design_state": "not_a_design", "error": gate["why"],
@@ -287,11 +316,41 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                 checks.append({**item, "id": f"{name}.{item.get('id')}", "part": name})
             if (row or {}).get("state") == "done":
                 built_parts.append(name)
-    done = bool((out.get("result") or {}).get("done")) or bool(out.get("assembly") and state == "done")
     import variant_status
-    root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
+    # Part 2 of 10 Dec 2026: ONE status, from the variants. `done` is not decided here from one contract result and
+    # then written next to a `one_status` that says otherwise; it is what `variant_status.root` says, and nothing
+    # else. `done` therefore needs every variant built AND measured AND every item passed.
+    if out.get("assembly"):
+        # An assembly is judged part by part, so its one status counts the parts, not the variants (it has none).
+        parts_n = len(out.get("parts") or {})
+        all_done = state == "done" and bool(parts_n) and len(built_parts) == parts_n
+        root = {"state": "done" if all_done else "not_finished", "built": len(built_parts), "variants": parts_n,
+                "assembly": True,
+                "reason": None if all_done else f"{len(built_parts)} of {parts_n} parts were built and judged"}
+    else:
+        root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
+    root_state = str(root.get("state") or "not_finished")
+    done = root_state == "done" and state == "done"
+    if done:
+        job_state, job_status = "done", "done"
+    else:
+        # `done` is the only word the one status can give; every other word comes from it too, so the job can never
+        # be finished while the variants it is made of are not.
+        if out.get("assembly") and state in ("not_finished", "needs_input", "conflict", "failed", "stopped",
+                                             "not_checked", "ai_unavailable", "ai_timeout"):
+            job_state = state
+        elif root_state in ("ai_unavailable", "ai_timeout", "stopped", "not_checked"):
+            job_state = root_state
+        elif state in ("ai_timeout", "ai_budget_reached", "conflict", "needs_feature", "read_failed"):
+            job_state = state
+        else:
+            job_state = "not_finished"
+        job_status = ("ai_timeout" if job_state == "ai_timeout" else
+                      "needs_input" if job_state == "conflict" else
+                      "not_finished" if job_state in ("not_finished", "needs_feature", "not_checked") else
+                      "ai_unavailable" if job_state == "ai_unavailable" else "failed")
     job = {
-        "ok": bool(variants), "state": "done" if done else state, "design_state": state,
+        "ok": bool(variants), "state": job_state, "design_state": state,
         "rule": "one door: contract -> recipe -> worker -> judge",
         "contract": out.get("contract"), "result": out.get("result"), "measured": out.get("measured"),
         "views": out.get("views"), "rounds": out.get("rounds") or 0, "recipe": out.get("recipe"),
@@ -302,14 +361,13 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         "checks": checks,
         "not_checked": [r.get("id") for r in (out.get("result") or {}).get("unchecked") or []],
         "label": "Validated" if done else "Not validated",
-        "built": len(built_parts) if out.get("assembly") else sum(1 for v in variants if v.get("built")),
+        # One source for the count too: a row that says `built` while the one status counted nothing is the old bug.
+        "built": int(root.get("built") or 0),
         "assembly": out.get("checks_assembly") if out.get("assembly") else None, "one_status": root,
         # A job that ran and did not pass is `not_finished`, not `failed`: it has a contract, its variants and the
         # items that are red, and the Studio draws them. `failed` is kept for a job that could not design at all.
-        "job_status": ("done" if done else ("needs_input" if state == "conflict" else
-                                            "not_finished" if state in ("not_finished", "needs_feature") else
-                                            "failed")),
-        "job_reason": None if done else out.get("error"),
+        "job_status": job_status,
+        "job_reason": None if done else (out.get("error") or root.get("reason")),
         "elapsed_s": round(time.time() - t0, 1),
         "path": "design_gate",
     }
