@@ -1,0 +1,290 @@
+{
+ "brief": "Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle\n",
+ "captured": "10 Dec 2026",
+ "case": "k4",
+ "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
+ "job": {
+  "answer": "The brief states two numbers that cannot both hold: the brief states a \u00d8200 hole in a 100x60x5 plate: the hole is wider than the plate's 60 mm side, so both numbers cannot hold at once. IDRIS keeps both numbers and does not design against a conflict; say which one is right and the design runs again.",
+  "assembly": null,
+  "built": 0,
+  "checks": [],
+  "concepts": [],
+  "contract": {
+   "brief_text": "Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle",
+   "conflicts": [
+    {
+     "changed": false,
+     "id": "conflict:d4",
+     "items": [
+      "d4"
+     ],
+     "label": "conflict",
+     "quote": "\u00d8200 mm",
+     "why": "the brief states a \u00d8200 hole in a 100x60x5 plate: the hole is wider than the plate's 60 mm side, so both numbers cannot hold at once"
+    }
+   ],
+   "counts": {
+    "items": 9,
+    "numbers in brief": 2,
+    "rejected": 0,
+    "uncovered": 0
+   },
+   "errors": null,
+   "hash": "91ca6f3360fcbc4dca30f13bc1f7e2fc",
+   "ignored": [],
+   "items": [
+    {
+     "id": "s1",
+     "kind": "shape",
+     "label": "given",
+     "note": "",
+     "quote": "bracket",
+     "source": "claude",
+     "target": "part",
+     "unit": null,
+     "value": "bracket",
+     "value_mm": null
+    },
+    {
+     "id": "s2",
+     "kind": "shape",
+     "label": "given",
+     "note": "",
+     "quote": "plate",
+     "source": "claude",
+     "target": "bracket",
+     "unit": null,
+     "value": "plate",
+     "value_mm": null
+    },
+    {
+     "id": "d1",
+     "kind": "dimension",
+     "label": "given",
+     "note": "first of three plate dimensions 100 x 60 x 5",
+     "quote": "100x60x5 mm",
+     "source": "claude",
+     "target": "plate length",
+     "unit": "mm",
+     "value": 100,
+     "value_mm": 100.0
+    },
+    {
+     "id": "d2",
+     "kind": "dimension",
+     "label": "given",
+     "note": "",
+     "quote": "100x60x5 mm",
+     "source": "claude",
+     "target": "plate width",
+     "unit": "mm",
+     "value": 60,
+     "value_mm": 60.0
+    },
+    {
+     "id": "d3",
+     "kind": "dimension",
+     "label": "given",
+     "note": "",
+     "quote": "100x60x5 mm",
+     "source": "claude",
+     "target": "plate thickness",
+     "unit": "mm",
+     "value": 5,
+     "value_mm": 5.0
+    },
+    {
+     "id": "d4",
+     "kind": "dimension",
+     "label": "given",
+     "note": "",
+     "quote": "\u00d8200 mm",
+     "source": "claude",
+     "target": "hole diameter",
+     "unit": "mm",
+     "value": 200,
+     "value_mm": 200.0
+    },
+    {
+     "id": "f1",
+     "kind": "feature",
+     "label": "given",
+     "note": "",
+     "quote": "hole",
+     "source": "claude",
+     "target": "plate",
+     "unit": null,
+     "value": "hole",
+     "value_mm": null
+    },
+    {
+     "id": "p1",
+     "kind": "position",
+     "label": "given",
+     "note": "",
+     "quote": "in the middle",
+     "source": "claude",
+     "target": "hole centered on plate",
+     "unit": null,
+     "value": "center of plate",
+     "value_mm": null
+    },
+    {
+     "id": "language-code",
+     "kind": "language",
+     "label": "given",
+     "note": "",
+     "quote": "Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle",
+     "source": "code",
+     "target": "reply",
+     "unit": null,
+     "value": "en"
+    }
+   ],
+   "language": "en",
+   "model": null,
+   "read_calls": 1,
+   "source": "claude",
+   "state": "locked",
+   "unread_shapes": []
+  },
+  "design_state": "conflict",
+  "elapsed_s": 0.0,
+  "events": [
+   {
+    "message": "read",
+    "round": 0,
+    "stage": "read",
+    "status": "done",
+    "step": "read",
+    "t": 1796921234.46
+   },
+   {
+    "message": "conflict",
+    "round": 0,
+    "stage": "conflict",
+    "status": "done",
+    "step": "conflict",
+    "t": 1796921234.46
+   },
+   {
+    "message": "stage read done",
+    "round": 0,
+    "stage": "read",
+    "status": "done",
+    "step": "read",
+    "t": 1796921234.46
+   },
+   {
+    "message": "Claude wrote no recipe that the worker could build",
+    "round": 0,
+    "stage": "variants",
+    "status": "failed",
+    "step": "variants",
+    "t": 1796921234.46
+   }
+  ],
+  "feed": [
+   {
+    "calls": 1,
+    "error": null,
+    "stage": "read",
+    "state": "locked"
+   },
+   {
+    "conflicts": [
+     {
+      "changed": false,
+      "id": "conflict:d4",
+      "items": [
+       "d4"
+      ],
+      "label": "conflict",
+      "quote": "\u00d8200 mm",
+      "why": "the brief states a \u00d8200 hole in a 100x60x5 plate: the hole is wider than the plate's 60 mm side, so both numbers cannot hold at once"
+     }
+    ],
+    "stage": "conflict"
+   }
+  ],
+  "job_reason": "the brief states two numbers that cannot both hold; no build can make them both true",
+  "job_reason_code": "conflict",
+  "job_status": "needs_input",
+  "label": "Not validated",
+  "measured": null,
+  "not_checked": [],
+  "ok": false,
+  "one_status": {
+   "built": 0,
+   "dfm_status": "not_checked",
+   "done_variants": 0,
+   "fea_status": "not_checked",
+   "geometry_built": false,
+   "geometry_measured": false,
+   "not_checked": [],
+   "preview_ready": false,
+   "reason": "the job has no variants",
+   "recipe_validated": null,
+   "state": "not_finished",
+   "variants": 0,
+   "why": {
+    "geometry_built": "no variant was built by the CAD kernel",
+    "preview_ready": "the job produced no preview"
+   }
+  },
+  "path": "design_gate",
+  "questions": [
+   {
+    "k": "conflict:d4",
+    "kind": "conflict",
+    "question": "Which number is right: 200 mm (\u201c\u00d8200 mm\u201d)?",
+    "quote": "\u00d8200 mm",
+    "reason_code": "conflict",
+    "values": [
+     "200 mm"
+    ]
+   }
+  ],
+  "recipe": null,
+  "result": null,
+  "rounds": 0,
+  "rule": "one door: contract -> recipe -> worker -> judge",
+  "stage": "variants",
+  "stages": [
+   {
+    "stage": "read",
+    "state": "done",
+    "why": null
+   },
+   {
+    "stage": "research",
+    "state": "not_run",
+    "why": "the new path does not research the market for a part; the brief and the material table are the sources it uses"
+   },
+   {
+    "stage": "calculate",
+    "state": "not_run",
+    "why": "no size is calculated here: every number is the brief's or an assumption the recipe labels"
+   },
+   {
+    "stage": "concept",
+    "state": "not_run"
+   },
+   {
+    "stage": "variants",
+    "state": "failed",
+    "why": "Claude wrote no recipe that the worker could build"
+   },
+   {
+    "stage": "show_and_choose",
+    "state": "not_run",
+    "why": "nothing was measured, so nothing could be judged"
+   }
+  ],
+  "state": "conflict",
+  "steps": [],
+  "variants": [],
+  "variants_of": 0,
+  "views": null
+ }
+}

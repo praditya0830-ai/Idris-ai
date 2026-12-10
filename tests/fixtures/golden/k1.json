@@ -1,0 +1,5918 @@
+{
+ "brief": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40\n",
+ "captured": "10 Dec 2026",
+ "case": "k1",
+ "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
+ "job": {
+  "answer": "Sudah dibangun dan dinilai: 7 dari 7 butir kontrak lolos setelah 1 putaran. Setiap angka yang disebut brief terukur di part.",
+  "assembly": null,
+  "built": 1,
+  "checks": [
+   {
+    "assumed_why": "claude",
+    "check": "shape L",
+    "counted": true,
+    "how": "two large flat faces at 90 degrees",
+    "id": "s1",
+    "kind": "shape",
+    "label": "given",
+    "observed": {
+     "angles": [
+      90,
+      90,
+      90
+     ],
+     "bbox": [
+      40.0,
+      40.0,
+      60.0
+     ],
+     "faces": 4
+    },
+    "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+    "quote": "braket L",
+    "reason": null,
+    "state": "pass",
+    "target": "bracket",
+    "unit": null,
+    "value": "L bracket",
+    "value_deg": null,
+    "value_mm": null
+   },
+   {
+    "assumed_why": "claude",
+    "check": "material",
+    "counted": true,
+    "how": "the recipe's material",
+    "id": "m1",
+    "kind": "material",
+    "label": "given",
+    "observed": {
+     "recipe": "steel"
+    },
+    "observed_display": null,
+    "quote": "pelat baja",
+    "reason": null,
+    "state": "pass",
+    "target": "bracket",
+    "unit": null,
+    "value": "steel plate",
+    "value_deg": null,
+    "value_mm": null
+   },
+   {
+    "assumed_why": "claude",
+    "check": "dimension",
+    "counted": true,
+    "how": "gap between parallel faces",
+    "id": "d1",
+    "kind": "dimension",
+    "label": "given",
+    "observed": {
+     "from": "gap between parallel faces",
+     "value": 3.0
+    },
+    "observed_display": "3 mm \u00b7 gap between parallel faces",
+    "quote": "3 mm",
+    "reason": null,
+    "state": "pass",
+    "target": "plate thickness",
+    "unit": "mm",
+    "value": 3,
+    "value_deg": null,
+    "value_mm": 3.0
+   },
+   {
+    "assumed_why": "claude",
+    "check": "count",
+    "counted": true,
+    "how": "holes of that bolt clearance",
+    "id": "c1",
+    "kind": "count",
+    "label": "given",
+    "observed": {
+     "count": 2,
+     "diameter": 9.0
+    },
+    "observed_display": "2 \u00b7 \u00d89 mm",
+    "quote": "dua lubang",
+    "reason": null,
+    "state": "pass",
+    "target": "holes",
+    "unit": null,
+    "value": 2,
+    "value_deg": null,
+    "value_mm": null
+   },
+   {
+    "assumed_why": "claude",
+    "check": "feature",
+    "counted": true,
+    "how": "holes of the stated diameter",
+    "id": "f1",
+    "kind": "feature",
+    "label": "assumed",
+    "observed": {
+     "count": 2,
+     "diameter": 9.0
+    },
+    "observed_display": "2 \u00b7 \u00d89 mm",
+    "quote": "M8",
+    "reason": null,
+    "state": "pass",
+    "target": "holes",
+    "unit": null,
+    "value": "M8",
+    "value_deg": null,
+    "value_mm": 9.0
+   },
+   {
+    "assumed_why": "claude",
+    "check": "dimension",
+    "counted": true,
+    "how": "bbox z",
+    "id": "d2",
+    "kind": "dimension",
+    "label": "assumed",
+    "observed": {
+     "from": "bbox z",
+     "value": 60.0
+    },
+    "observed_display": "60 mm \u00b7 bbox z",
+    "quote": "tinggi 60",
+    "reason": null,
+    "state": "pass",
+    "target": "height",
+    "unit": "mm",
+    "value": 60,
+    "value_deg": null,
+    "value_mm": 60.0
+   },
+   {
+    "assumed_why": "claude",
+    "check": "dimension",
+    "counted": true,
+    "how": "bbox x",
+    "id": "d3",
+    "kind": "dimension",
+    "label": "assumed",
+    "observed": {
+     "from": "bbox x",
+     "value": 40.0
+    },
+    "observed_display": "40 mm \u00b7 bbox x",
+    "quote": "lebar 40",
+    "reason": null,
+    "state": "pass",
+    "target": "width",
+    "unit": "mm",
+    "value": 40,
+    "value_deg": null,
+    "value_mm": 40.0
+   }
+  ],
+  "concepts": [
+   {
+    "bbox": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      40,
+      40,
+      60
+     ]
+    ],
+    "built": true,
+    "cad": {
+     "bbox": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       40,
+       40,
+       60
+      ]
+     ],
+     "check": {
+      "cited": [],
+      "counts": {
+       "cited": 0,
+       "conflict": 0,
+       "fail": 0,
+       "items": 7,
+       "missing": 0,
+       "not_checked": 0,
+       "pass": 7
+      },
+      "done": true,
+      "failed": [],
+      "items": [
+       {
+        "assumed_why": "claude",
+        "check": "shape L",
+        "counted": true,
+        "how": "two large flat faces at 90 degrees",
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "observed": {
+         "angles": [
+          90,
+          90,
+          90
+         ],
+         "bbox": [
+          40.0,
+          40.0,
+          60.0
+         ],
+         "faces": 4
+        },
+        "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+        "quote": "braket L",
+        "reason": null,
+        "state": "pass",
+        "target": "bracket",
+        "unit": null,
+        "value": "L bracket",
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_why": "claude",
+        "check": "material",
+        "counted": true,
+        "how": "the recipe's material",
+        "id": "m1",
+        "kind": "material",
+        "label": "given",
+        "observed": {
+         "recipe": "steel"
+        },
+        "observed_display": null,
+        "quote": "pelat baja",
+        "reason": null,
+        "state": "pass",
+        "target": "bracket",
+        "unit": null,
+        "value": "steel plate",
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_why": "claude",
+        "check": "dimension",
+        "counted": true,
+        "how": "gap between parallel faces",
+        "id": "d1",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "gap between parallel faces",
+         "value": 3.0
+        },
+        "observed_display": "3 mm \u00b7 gap between parallel faces",
+        "quote": "3 mm",
+        "reason": null,
+        "state": "pass",
+        "target": "plate thickness",
+        "unit": "mm",
+        "value": 3,
+        "value_deg": null,
+        "value_mm": 3.0
+       },
+       {
+        "assumed_why": "claude",
+        "check": "count",
+        "counted": true,
+        "how": "holes of that bolt clearance",
+        "id": "c1",
+        "kind": "count",
+        "label": "given",
+        "observed": {
+         "count": 2,
+         "diameter": 9.0
+        },
+        "observed_display": "2 \u00b7 \u00d89 mm",
+        "quote": "dua lubang",
+        "reason": null,
+        "state": "pass",
+        "target": "holes",
+        "unit": null,
+        "value": 2,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_why": "claude",
+        "check": "feature",
+        "counted": true,
+        "how": "holes of the stated diameter",
+        "id": "f1",
+        "kind": "feature",
+        "label": "assumed",
+        "observed": {
+         "count": 2,
+         "diameter": 9.0
+        },
+        "observed_display": "2 \u00b7 \u00d89 mm",
+        "quote": "M8",
+        "reason": null,
+        "state": "pass",
+        "target": "holes",
+        "unit": null,
+        "value": "M8",
+        "value_deg": null,
+        "value_mm": 9.0
+       },
+       {
+        "assumed_why": "claude",
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox z",
+        "id": "d2",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "bbox z",
+         "value": 60.0
+        },
+        "observed_display": "60 mm \u00b7 bbox z",
+        "quote": "tinggi 60",
+        "reason": null,
+        "state": "pass",
+        "target": "height",
+        "unit": "mm",
+        "value": 60,
+        "value_deg": null,
+        "value_mm": 60.0
+       },
+       {
+        "assumed_why": "claude",
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox x",
+        "id": "d3",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "bbox x",
+         "value": 40.0
+        },
+        "observed_display": "40 mm \u00b7 bbox x",
+        "quote": "lebar 40",
+        "reason": null,
+        "state": "pass",
+        "target": "width",
+        "unit": "mm",
+        "value": 40,
+        "value_deg": null,
+        "value_mm": 40.0
+       }
+      ],
+      "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "unchecked": [],
+      "verdict": "pass"
+     },
+     "contract": {
+      "brief_text": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+      "conflicts": [],
+      "counts": {
+       "items": 8,
+       "numbers in brief": 4,
+       "rejected": 0,
+       "uncovered": 0
+      },
+      "errors": null,
+      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "ignored": [],
+      "items": [
+       {
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "note": "",
+        "quote": "braket L",
+        "source": "claude",
+        "target": "bracket",
+        "unit": null,
+        "value": "L bracket",
+        "value_mm": null
+       },
+       {
+        "id": "m1",
+        "kind": "material",
+        "known": true,
+        "label": "given",
+        "note": "grade not stated",
+        "quote": "pelat baja",
+        "resolved": {
+         "family": "steel",
+         "grade": "Structural steel S235 (EN 10025-2)",
+         "known": true,
+         "name": "Structural steel S235",
+         "properties": "steel_s235",
+         "source": "the engine's steel row is S235JR, and the answer says so",
+         "standard": "EN 10025-2"
+        },
+        "source": "claude",
+        "target": "bracket",
+        "unit": null,
+        "value": "steel plate"
+       },
+       {
+        "id": "d1",
+        "kind": "dimension",
+        "label": "given",
+        "note": "",
+        "quote": "3 mm",
+        "source": "claude",
+        "target": "plate thickness",
+        "unit": "mm",
+        "value": 3,
+        "value_mm": 3.0
+       },
+       {
+        "id": "c1",
+        "kind": "count",
+        "label": "given",
+        "note": "two holes",
+        "quote": "dua lubang",
+        "source": "claude",
+        "target": "holes",
+        "unit": null,
+        "value": 2
+       },
+       {
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
+        "bolt": "M8",
+        "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
+        "hole_kind": "clearance",
+        "id": "f1",
+        "kind": "feature",
+        "label": "assumed",
+        "note": "bolt size; code maps to ISO 273 clearance hole",
+        "quote": "M8",
+        "source": "claude",
+        "target": "holes",
+        "thread": false,
+        "unit": null,
+        "value": "M8",
+        "value_mm": 9.0
+       },
+       {
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
+        "id": "d2",
+        "kind": "dimension",
+        "label": "assumed",
+        "note": "unit not stated in brief, presumably mm",
+        "quote": "tinggi 60",
+        "source": "claude",
+        "target": "height",
+        "unit": "mm",
+        "value": 60,
+        "value_mm": 60.0
+       },
+       {
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
+        "id": "d3",
+        "kind": "dimension",
+        "label": "assumed",
+        "note": "unit not stated in brief, presumably mm",
+        "quote": "lebar 40",
+        "source": "claude",
+        "target": "width",
+        "unit": "mm",
+        "value": 40,
+        "value_mm": 40.0
+       },
+       {
+        "id": "language-code",
+        "kind": "language",
+        "label": "given",
+        "note": "",
+        "quote": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+        "source": "code",
+        "target": "reply",
+        "unit": null,
+        "value": "id"
+       }
+      ],
+      "language": "id",
+      "model": null,
+      "read_calls": 1,
+      "source": "claude",
+      "state": "locked",
+      "unread_shapes": []
+     },
+     "feature_tree": [
+      {
+       "id": "st1",
+       "p": {
+        "closed": true,
+        "origin": [
+         0,
+         40,
+         0
+        ],
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          40,
+          0
+         ],
+         [
+          40,
+          3
+         ],
+         [
+          3,
+          3
+         ],
+         [
+          3,
+          60
+         ],
+         [
+          0,
+          60
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1",
+        "d1",
+        "d2"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "st2",
+       "p": {
+        "depth": 40
+       },
+       "satisfies": [
+        "d3"
+       ],
+       "type": "push"
+      },
+      {
+       "id": "st3",
+       "p": {
+        "at": [
+         22,
+         20
+        ],
+        "axis": "z",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "st4",
+       "p": {
+        "at": [
+         20,
+         35
+        ],
+        "axis": "x",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "material": "steel",
+     "measured": {
+      "angles": [
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 2336.383,
+        "b": 1
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 291,
+        "b": 2
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 291,
+        "b": 3
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 1536.383,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 1536.383,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 291,
+        "b": 2
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 291,
+        "b": 3
+       },
+       {
+        "a": 1,
+        "angle_deg": 180,
+        "area_a": 2336.383,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 1,
+        "angle_deg": 180,
+        "area_a": 2336.383,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 2,
+        "angle_deg": 180,
+        "area_a": 291,
+        "area_b": 291,
+        "b": 3
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 120,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 120,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 4,
+        "angle_deg": 0,
+        "area_a": 120,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 5,
+        "angle_deg": 0,
+        "area_a": 120,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 5,
+        "angle_deg": 90,
+        "area_a": 120,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 6,
+        "angle_deg": 90,
+        "area_a": 1416.383,
+        "area_b": 2216.383,
+        "b": 7
+       }
+      ],
+      "area": 8497.176998353076,
+      "bolt_circles": [],
+      "bounds": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        40,
+        40,
+        60
+       ]
+      ],
+      "built": [
+       {
+        "id": "st1",
+        "summary": "sketch 6 points on XZ offset -40",
+        "type": "sketch"
+       },
+       {
+        "id": "st2",
+        "summary": "add extrude 40 mm",
+        "type": "push"
+       },
+       {
+        "id": "st3",
+        "summary": "hole \u00d89 at (22, 20) axis z, 1 hole through",
+        "type": "hole"
+       },
+       {
+        "id": "st4",
+        "summary": "hole \u00d89 at (20, 35) axis x, 1 hole through",
+        "type": "hole"
+       }
+      ],
+      "built_summary": "st1 sketch: sketch 6 points on XZ offset -40; st2 push: add extrude 40 mm; st3 hole: hole \u00d89 at (22, 20) axis z, 1 hole through; st4 hole: hole \u00d89 at (20, 35) axis x, 1 hole through",
+      "commit": "dev",
+      "cylinders": [
+       {
+        "area": 84.823,
+        "axis": "z",
+        "center": [
+         22,
+         20,
+         1.5
+        ],
+        "diameter": 9,
+        "diameter_from_area": 3,
+        "diameter_from_bbox": 9,
+        "kind": "hole",
+        "length": 9,
+        "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+        "radius": 4.5,
+        "radius_method": "circle through three points on the face's circular edge"
+       },
+       {
+        "area": 84.823,
+        "axis": "x",
+        "center": [
+         1.5,
+         20,
+         35
+        ],
+        "diameter": 9,
+        "diameter_from_area": 3,
+        "diameter_from_bbox": 9,
+        "kind": "hole",
+        "length": 9,
+        "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+        "radius": 4.5,
+        "radius_method": "circle through three points on the face's circular edge"
+       }
+      ],
+      "dfm": null,
+      "faces": {
+       "angles": [
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 2336.383,
+         "b": 1
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 291,
+         "b": 2
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 291,
+         "b": 3
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 1536.383,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 1536.383,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 291,
+         "b": 2
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 291,
+         "b": 3
+        },
+        {
+         "a": 1,
+         "angle_deg": 180,
+         "area_a": 2336.383,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 1,
+         "angle_deg": 180,
+         "area_a": 2336.383,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 2,
+         "angle_deg": 180,
+         "area_a": 291,
+         "area_b": 291,
+         "b": 3
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 120,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 120,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 4,
+         "angle_deg": 0,
+         "area_a": 120,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 5,
+         "angle_deg": 0,
+         "area_a": 120,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 5,
+         "angle_deg": 90,
+         "area_a": 120,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 6,
+         "angle_deg": 90,
+         "area_a": 1416.383,
+         "area_b": 2216.383,
+         "b": 7
+        }
+       ],
+       "bolt_circles": [],
+       "cylinders": [
+        {
+         "area": 84.823,
+         "axis": "z",
+         "center": [
+          22,
+          20,
+          1.5
+         ],
+         "diameter": 9,
+         "diameter_from_area": 3,
+         "diameter_from_bbox": 9,
+         "kind": "hole",
+         "length": 9,
+         "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+         "radius": 4.5,
+         "radius_method": "circle through three points on the face's circular edge"
+        },
+        {
+         "area": 84.823,
+         "axis": "x",
+         "center": [
+          1.5,
+          20,
+          35
+         ],
+         "diameter": 9,
+         "diameter_from_area": 3,
+         "diameter_from_bbox": 9,
+         "kind": "hole",
+         "length": 9,
+         "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+         "radius": 4.5,
+         "radius_method": "circle through three points on the face's circular edge"
+        }
+       ],
+       "gear": null,
+       "hole_counts": [
+        {
+         "count": 2,
+         "diameter": 9
+        }
+       ],
+       "planes": [
+        {
+         "area": 1536.383,
+         "center": [
+          19.917,
+          20,
+          0
+         ],
+         "normal": [
+          0,
+          0,
+          -1
+         ]
+        },
+        {
+         "area": 2336.383,
+         "center": [
+          0,
+          20,
+          29.864
+         ],
+         "normal": [
+          -1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 291,
+         "center": [
+          9.129,
+          40,
+          19.129
+         ],
+         "normal": [
+          0,
+          1,
+          0
+         ]
+        },
+        {
+         "area": 291,
+         "center": [
+          9.129,
+          0,
+          19.129
+         ],
+         "normal": [
+          0,
+          -1,
+          0
+         ]
+        },
+        {
+         "area": 120,
+         "center": [
+          40,
+          20,
+          1.5
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 120,
+         "center": [
+          1.5,
+          20,
+          60
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 1416.383,
+         "center": [
+          21.478,
+          20,
+          3
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 2216.383,
+         "center": [
+          3,
+          20,
+          31.4
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        }
+       ],
+       "removed": [
+        {
+         "bbox": [
+          [
+           0,
+           0,
+           0
+          ],
+          [
+           40,
+           40,
+           60
+          ]
+         ],
+         "enclosed": false,
+         "method": "complement of the solid inside its bounding box, scanned in columns along z",
+         "open": true,
+         "size": [
+          40,
+          40,
+          60
+         ],
+         "step": 1,
+         "volume": 84720
+        }
+       ],
+       "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
+      },
+      "gear": null,
+      "hole_counts": [
+       {
+        "count": 2,
+        "diameter": 9
+       }
+      ],
+      "holes": [
+       {
+        "at": [
+         22,
+         20
+        ],
+        "axis": "z",
+        "d": 9,
+        "depth": 62,
+        "thru": true
+       },
+       {
+        "at": [
+         20,
+         35
+        ],
+        "axis": "x",
+        "d": 9,
+        "depth": 42,
+        "thru": true
+       }
+      ],
+      "mass_g": null,
+      "mesh": {
+       "b64": "",
+       "bytes": 21884,
+       "format": "stl",
+       "stripped": true,
+       "triangles": 436
+      },
+      "ms": 818,
+      "ok": true,
+      "planes": [
+       {
+        "area": 1536.383,
+        "center": [
+         19.917,
+         20,
+         0
+        ],
+        "normal": [
+         0,
+         0,
+         -1
+        ]
+       },
+       {
+        "area": 2336.383,
+        "center": [
+         0,
+         20,
+         29.864
+        ],
+        "normal": [
+         -1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 291,
+        "center": [
+         9.129,
+         40,
+         19.129
+        ],
+        "normal": [
+         0,
+         1,
+         0
+        ]
+       },
+       {
+        "area": 291,
+        "center": [
+         9.129,
+         0,
+         19.129
+        ],
+        "normal": [
+         0,
+         -1,
+         0
+        ]
+       },
+       {
+        "area": 120,
+        "center": [
+         40,
+         20,
+         1.5
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 120,
+        "center": [
+         1.5,
+         20,
+         60
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 1416.383,
+        "center": [
+         21.478,
+         20,
+         3
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 2216.383,
+        "center": [
+         3,
+         20,
+         31.4
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       }
+      ],
+      "png": {
+       "front": "",
+       "iso": "",
+       "right": "",
+       "top": ""
+      },
+      "png_stripped": true,
+      "probes": [],
+      "removed": [
+       {
+        "bbox": [
+         [
+          0,
+          0,
+          0
+         ],
+         [
+          40,
+          40,
+          60
+         ]
+        ],
+        "enclosed": false,
+        "method": "complement of the solid inside its bounding box, scanned in columns along z",
+        "open": true,
+        "size": [
+         40,
+         40,
+         60
+        ],
+        "step": 1,
+        "volume": 84720
+       }
+      ],
+      "sections": {},
+      "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
+      "state": "ok",
+      "volume": 11258.296492588843
+     },
+     "mesh": {
+      "b64": "",
+      "bytes": 21884,
+      "format": "stl",
+      "stripped": true,
+      "triangles": 436
+     },
+     "numbers": [],
+     "steps": [
+      {
+       "id": "st1",
+       "p": {
+        "closed": true,
+        "origin": [
+         0,
+         40,
+         0
+        ],
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          40,
+          0
+         ],
+         [
+          40,
+          3
+         ],
+         [
+          3,
+          3
+         ],
+         [
+          3,
+          60
+         ],
+         [
+          0,
+          60
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1",
+        "d1",
+        "d2"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "st2",
+       "p": {
+        "depth": 40
+       },
+       "satisfies": [
+        "d3"
+       ],
+       "type": "push"
+      },
+      {
+       "id": "st3",
+       "p": {
+        "at": [
+         22,
+         20
+        ],
+        "axis": "z",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "st4",
+       "p": {
+        "at": [
+         20,
+         35
+        ],
+        "axis": "x",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "title": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) ske"
+    },
+    "check": {
+     "cited": [],
+     "counts": {
+      "cited": 0,
+      "conflict": 0,
+      "fail": 0,
+      "items": 7,
+      "missing": 0,
+      "not_checked": 0,
+      "pass": 7
+     },
+     "done": true,
+     "failed": [],
+     "items": [
+      {
+       "assumed_why": "claude",
+       "check": "shape L",
+       "counted": true,
+       "how": "two large flat faces at 90 degrees",
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "observed": {
+        "angles": [
+         90,
+         90,
+         90
+        ],
+        "bbox": [
+         40.0,
+         40.0,
+         60.0
+        ],
+        "faces": 4
+       },
+       "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+       "quote": "braket L",
+       "reason": null,
+       "state": "pass",
+       "target": "bracket",
+       "unit": null,
+       "value": "L bracket",
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_why": "claude",
+       "check": "material",
+       "counted": true,
+       "how": "the recipe's material",
+       "id": "m1",
+       "kind": "material",
+       "label": "given",
+       "observed": {
+        "recipe": "steel"
+       },
+       "observed_display": null,
+       "quote": "pelat baja",
+       "reason": null,
+       "state": "pass",
+       "target": "bracket",
+       "unit": null,
+       "value": "steel plate",
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_why": "claude",
+       "check": "dimension",
+       "counted": true,
+       "how": "gap between parallel faces",
+       "id": "d1",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "gap between parallel faces",
+        "value": 3.0
+       },
+       "observed_display": "3 mm \u00b7 gap between parallel faces",
+       "quote": "3 mm",
+       "reason": null,
+       "state": "pass",
+       "target": "plate thickness",
+       "unit": "mm",
+       "value": 3,
+       "value_deg": null,
+       "value_mm": 3.0
+      },
+      {
+       "assumed_why": "claude",
+       "check": "count",
+       "counted": true,
+       "how": "holes of that bolt clearance",
+       "id": "c1",
+       "kind": "count",
+       "label": "given",
+       "observed": {
+        "count": 2,
+        "diameter": 9.0
+       },
+       "observed_display": "2 \u00b7 \u00d89 mm",
+       "quote": "dua lubang",
+       "reason": null,
+       "state": "pass",
+       "target": "holes",
+       "unit": null,
+       "value": 2,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_why": "claude",
+       "check": "feature",
+       "counted": true,
+       "how": "holes of the stated diameter",
+       "id": "f1",
+       "kind": "feature",
+       "label": "assumed",
+       "observed": {
+        "count": 2,
+        "diameter": 9.0
+       },
+       "observed_display": "2 \u00b7 \u00d89 mm",
+       "quote": "M8",
+       "reason": null,
+       "state": "pass",
+       "target": "holes",
+       "unit": null,
+       "value": "M8",
+       "value_deg": null,
+       "value_mm": 9.0
+      },
+      {
+       "assumed_why": "claude",
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox z",
+       "id": "d2",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "bbox z",
+        "value": 60.0
+       },
+       "observed_display": "60 mm \u00b7 bbox z",
+       "quote": "tinggi 60",
+       "reason": null,
+       "state": "pass",
+       "target": "height",
+       "unit": "mm",
+       "value": 60,
+       "value_deg": null,
+       "value_mm": 60.0
+      },
+      {
+       "assumed_why": "claude",
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox x",
+       "id": "d3",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "bbox x",
+        "value": 40.0
+       },
+       "observed_display": "40 mm \u00b7 bbox x",
+       "quote": "lebar 40",
+       "reason": null,
+       "state": "pass",
+       "target": "width",
+       "unit": "mm",
+       "value": 40,
+       "value_deg": null,
+       "value_mm": 40.0
+      }
+     ],
+     "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "unchecked": [],
+     "verdict": "pass"
+    },
+    "checks": [
+     {
+      "assumed_why": "claude",
+      "check": "shape L",
+      "counted": true,
+      "how": "two large flat faces at 90 degrees",
+      "id": "s1",
+      "kind": "shape",
+      "label": "given",
+      "observed": {
+       "angles": [
+        90,
+        90,
+        90
+       ],
+       "bbox": [
+        40.0,
+        40.0,
+        60.0
+       ],
+       "faces": 4
+      },
+      "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+      "quote": "braket L",
+      "reason": null,
+      "state": "pass",
+      "target": "bracket",
+      "unit": null,
+      "value": "L bracket",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "material",
+      "counted": true,
+      "how": "the recipe's material",
+      "id": "m1",
+      "kind": "material",
+      "label": "given",
+      "observed": {
+       "recipe": "steel"
+      },
+      "observed_display": null,
+      "quote": "pelat baja",
+      "reason": null,
+      "state": "pass",
+      "target": "bracket",
+      "unit": null,
+      "value": "steel plate",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "gap between parallel faces",
+      "id": "d1",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "gap between parallel faces",
+       "value": 3.0
+      },
+      "observed_display": "3 mm \u00b7 gap between parallel faces",
+      "quote": "3 mm",
+      "reason": null,
+      "state": "pass",
+      "target": "plate thickness",
+      "unit": "mm",
+      "value": 3,
+      "value_deg": null,
+      "value_mm": 3.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "count",
+      "counted": true,
+      "how": "holes of that bolt clearance",
+      "id": "c1",
+      "kind": "count",
+      "label": "given",
+      "observed": {
+       "count": 2,
+       "diameter": 9.0
+      },
+      "observed_display": "2 \u00b7 \u00d89 mm",
+      "quote": "dua lubang",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "value": 2,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "feature",
+      "counted": true,
+      "how": "holes of the stated diameter",
+      "id": "f1",
+      "kind": "feature",
+      "label": "assumed",
+      "observed": {
+       "count": 2,
+       "diameter": 9.0
+      },
+      "observed_display": "2 \u00b7 \u00d89 mm",
+      "quote": "M8",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "value": "M8",
+      "value_deg": null,
+      "value_mm": 9.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox z",
+      "id": "d2",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox z",
+       "value": 60.0
+      },
+      "observed_display": "60 mm \u00b7 bbox z",
+      "quote": "tinggi 60",
+      "reason": null,
+      "state": "pass",
+      "target": "height",
+      "unit": "mm",
+      "value": 60,
+      "value_deg": null,
+      "value_mm": 60.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox x",
+      "id": "d3",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox x",
+       "value": 40.0
+      },
+      "observed_display": "40 mm \u00b7 bbox x",
+      "quote": "lebar 40",
+      "reason": null,
+      "state": "pass",
+      "target": "width",
+      "unit": "mm",
+      "value": 40,
+      "value_deg": null,
+      "value_mm": 40.0
+     }
+    ],
+    "code_reason": null,
+    "contract": {
+     "brief_text": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+     "conflicts": [],
+     "counts": {
+      "items": 8,
+      "numbers in brief": 4,
+      "rejected": 0,
+      "uncovered": 0
+     },
+     "errors": null,
+     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "ignored": [],
+     "items": [
+      {
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "note": "",
+       "quote": "braket L",
+       "source": "claude",
+       "target": "bracket",
+       "unit": null,
+       "value": "L bracket",
+       "value_mm": null
+      },
+      {
+       "id": "m1",
+       "kind": "material",
+       "known": true,
+       "label": "given",
+       "note": "grade not stated",
+       "quote": "pelat baja",
+       "resolved": {
+        "family": "steel",
+        "grade": "Structural steel S235 (EN 10025-2)",
+        "known": true,
+        "name": "Structural steel S235",
+        "properties": "steel_s235",
+        "source": "the engine's steel row is S235JR, and the answer says so",
+        "standard": "EN 10025-2"
+       },
+       "source": "claude",
+       "target": "bracket",
+       "unit": null,
+       "value": "steel plate"
+      },
+      {
+       "id": "d1",
+       "kind": "dimension",
+       "label": "given",
+       "note": "",
+       "quote": "3 mm",
+       "source": "claude",
+       "target": "plate thickness",
+       "unit": "mm",
+       "value": 3,
+       "value_mm": 3.0
+      },
+      {
+       "id": "c1",
+       "kind": "count",
+       "label": "given",
+       "note": "two holes",
+       "quote": "dua lubang",
+       "source": "claude",
+       "target": "holes",
+       "unit": null,
+       "value": 2
+      },
+      {
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
+       "bolt": "M8",
+       "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
+       "hole_kind": "clearance",
+       "id": "f1",
+       "kind": "feature",
+       "label": "assumed",
+       "note": "bolt size; code maps to ISO 273 clearance hole",
+       "quote": "M8",
+       "source": "claude",
+       "target": "holes",
+       "thread": false,
+       "unit": null,
+       "value": "M8",
+       "value_mm": 9.0
+      },
+      {
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
+       "id": "d2",
+       "kind": "dimension",
+       "label": "assumed",
+       "note": "unit not stated in brief, presumably mm",
+       "quote": "tinggi 60",
+       "source": "claude",
+       "target": "height",
+       "unit": "mm",
+       "value": 60,
+       "value_mm": 60.0
+      },
+      {
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
+       "id": "d3",
+       "kind": "dimension",
+       "label": "assumed",
+       "note": "unit not stated in brief, presumably mm",
+       "quote": "lebar 40",
+       "source": "claude",
+       "target": "width",
+       "unit": "mm",
+       "value": 40,
+       "value_mm": 40.0
+      },
+      {
+       "id": "language-code",
+       "kind": "language",
+       "label": "given",
+       "note": "",
+       "quote": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+       "source": "code",
+       "target": "reply",
+       "unit": null,
+       "value": "id"
+      }
+     ],
+     "language": "id",
+     "model": null,
+     "read_calls": 1,
+     "source": "claude",
+     "state": "locked",
+     "unread_shapes": []
+    },
+    "dfm_status": "not_checked",
+    "exportable": true,
+    "fea_status": "not_checked",
+    "geometry_built": true,
+    "geometry_measured": true,
+    "idea": "read by Claude, built by the worker, judged item by item",
+    "kernel": {
+     "bounds": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       40,
+       40,
+       60
+      ]
+     ],
+     "solid": true,
+     "state": "ok",
+     "volume_mm3": 11258.296492588843
+    },
+    "label": "judged by the contract",
+    "measure": {
+     "kernel": {
+      "bounds": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        40,
+        40,
+        60
+       ]
+      ],
+      "solid": true,
+      "state": "ok",
+      "volume_mm3": 11258.296492588843
+     },
+     "measured": true,
+     "numbers": null
+    },
+    "mesh": {
+     "b64": "",
+     "bytes": 21884,
+     "format": "stl",
+     "stripped": true,
+     "triangles": 436
+    },
+    "name": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm",
+    "ok": true,
+    "one_status": {
+     "built": 1,
+     "dfm_status": "not_checked",
+     "done_variants": 1,
+     "fea_status": "not_checked",
+     "geometry_built": true,
+     "geometry_measured": true,
+     "not_checked": [
+      "DFM: not_checked (no DFM check has run)",
+      "strength: not_checked (no strength analysis ran)"
+     ],
+     "preview_ready": true,
+     "reason": null,
+     "recipe_validated": true,
+     "state": "done",
+     "variants": 1,
+     "why": {}
+    },
+    "path": "features",
+    "preview": {
+     "reason": null,
+     "state": "ok"
+    },
+    "recipe_validated": true,
+    "rung": "contract pipeline",
+    "status": "done",
+    "status_reason": null,
+    "status_why": {},
+    "steps": [
+     {
+      "id": "st1",
+      "p": {
+       "closed": true,
+       "origin": [
+        0,
+        40,
+        0
+       ],
+       "plane": "XZ",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         40,
+         0
+        ],
+        [
+         40,
+         3
+        ],
+        [
+         3,
+         3
+        ],
+        [
+         3,
+         60
+        ],
+        [
+         0,
+         60
+        ]
+       ]
+      },
+      "satisfies": [
+       "s1",
+       "d1",
+       "d2"
+      ],
+      "type": "sketch"
+     },
+     {
+      "id": "st2",
+      "p": {
+       "depth": 40
+      },
+      "satisfies": [
+       "d3"
+      ],
+      "type": "push"
+     },
+     {
+      "id": "st3",
+      "p": {
+       "at": [
+        22,
+        20
+       ],
+       "axis": "z",
+       "d": 9,
+       "thru": true
+      },
+      "satisfies": [
+       "c1",
+       "f1"
+      ],
+      "type": "hole"
+     },
+     {
+      "id": "st4",
+      "p": {
+       "at": [
+        20,
+        35
+       ],
+       "axis": "x",
+       "d": 9,
+       "thru": true
+      },
+      "satisfies": [
+       "c1",
+       "f1"
+      ],
+      "type": "hole"
+     }
+    ]
+   }
+  ],
+  "contract": {
+   "brief_text": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+   "check": {
+    "cited": [],
+    "counts": {
+     "cited": 0,
+     "conflict": 0,
+     "fail": 0,
+     "items": 7,
+     "missing": 0,
+     "not_checked": 0,
+     "pass": 7
+    },
+    "done": true,
+    "failed": [],
+    "items": [
+     {
+      "assumed_why": "claude",
+      "check": "shape L",
+      "counted": true,
+      "how": "two large flat faces at 90 degrees",
+      "id": "s1",
+      "kind": "shape",
+      "label": "given",
+      "observed": {
+       "angles": [
+        90,
+        90,
+        90
+       ],
+       "bbox": [
+        40.0,
+        40.0,
+        60.0
+       ],
+       "faces": 4
+      },
+      "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+      "quote": "braket L",
+      "reason": null,
+      "state": "pass",
+      "target": "bracket",
+      "unit": null,
+      "value": "L bracket",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "material",
+      "counted": true,
+      "how": "the recipe's material",
+      "id": "m1",
+      "kind": "material",
+      "label": "given",
+      "observed": {
+       "recipe": "steel"
+      },
+      "observed_display": null,
+      "quote": "pelat baja",
+      "reason": null,
+      "state": "pass",
+      "target": "bracket",
+      "unit": null,
+      "value": "steel plate",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "gap between parallel faces",
+      "id": "d1",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "gap between parallel faces",
+       "value": 3.0
+      },
+      "observed_display": "3 mm \u00b7 gap between parallel faces",
+      "quote": "3 mm",
+      "reason": null,
+      "state": "pass",
+      "target": "plate thickness",
+      "unit": "mm",
+      "value": 3,
+      "value_deg": null,
+      "value_mm": 3.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "count",
+      "counted": true,
+      "how": "holes of that bolt clearance",
+      "id": "c1",
+      "kind": "count",
+      "label": "given",
+      "observed": {
+       "count": 2,
+       "diameter": 9.0
+      },
+      "observed_display": "2 \u00b7 \u00d89 mm",
+      "quote": "dua lubang",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "value": 2,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "feature",
+      "counted": true,
+      "how": "holes of the stated diameter",
+      "id": "f1",
+      "kind": "feature",
+      "label": "assumed",
+      "observed": {
+       "count": 2,
+       "diameter": 9.0
+      },
+      "observed_display": "2 \u00b7 \u00d89 mm",
+      "quote": "M8",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "value": "M8",
+      "value_deg": null,
+      "value_mm": 9.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox z",
+      "id": "d2",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox z",
+       "value": 60.0
+      },
+      "observed_display": "60 mm \u00b7 bbox z",
+      "quote": "tinggi 60",
+      "reason": null,
+      "state": "pass",
+      "target": "height",
+      "unit": "mm",
+      "value": 60,
+      "value_deg": null,
+      "value_mm": 60.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox x",
+      "id": "d3",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox x",
+       "value": 40.0
+      },
+      "observed_display": "40 mm \u00b7 bbox x",
+      "quote": "lebar 40",
+      "reason": null,
+      "state": "pass",
+      "target": "width",
+      "unit": "mm",
+      "value": 40,
+      "value_deg": null,
+      "value_mm": 40.0
+     }
+    ],
+    "note": "done only when every contract item passed; a not_checked item is never a pass",
+    "source": "the contract check of this job",
+    "unchecked": [],
+    "verdict": "pass"
+   },
+   "conflicts": [],
+   "counts": {
+    "items": 8,
+    "numbers in brief": 4,
+    "rejected": 0,
+    "uncovered": 0
+   },
+   "errors": null,
+   "hash": "faef2b9c862480dd31e65449ca1d0874",
+   "ignored": [],
+   "items": [
+    {
+     "id": "s1",
+     "kind": "shape",
+     "label": "given",
+     "note": "",
+     "quote": "braket L",
+     "source": "claude",
+     "target": "bracket",
+     "unit": null,
+     "value": "L bracket",
+     "value_mm": null
+    },
+    {
+     "id": "m1",
+     "kind": "material",
+     "known": true,
+     "label": "given",
+     "note": "grade not stated",
+     "quote": "pelat baja",
+     "resolved": {
+      "family": "steel",
+      "grade": "Structural steel S235 (EN 10025-2)",
+      "known": true,
+      "name": "Structural steel S235",
+      "properties": "steel_s235",
+      "source": "the engine's steel row is S235JR, and the answer says so",
+      "standard": "EN 10025-2"
+     },
+     "source": "claude",
+     "target": "bracket",
+     "unit": null,
+     "value": "steel plate"
+    },
+    {
+     "id": "d1",
+     "kind": "dimension",
+     "label": "given",
+     "note": "",
+     "quote": "3 mm",
+     "source": "claude",
+     "target": "plate thickness",
+     "unit": "mm",
+     "value": 3,
+     "value_mm": 3.0
+    },
+    {
+     "id": "c1",
+     "kind": "count",
+     "label": "given",
+     "note": "two holes",
+     "quote": "dua lubang",
+     "source": "claude",
+     "target": "holes",
+     "unit": null,
+     "value": 2
+    },
+    {
+     "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
+     "bolt": "M8",
+     "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
+     "hole_kind": "clearance",
+     "id": "f1",
+     "kind": "feature",
+     "label": "assumed",
+     "note": "bolt size; code maps to ISO 273 clearance hole",
+     "quote": "M8",
+     "source": "claude",
+     "target": "holes",
+     "thread": false,
+     "unit": null,
+     "value": "M8",
+     "value_mm": 9.0
+    },
+    {
+     "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
+     "id": "d2",
+     "kind": "dimension",
+     "label": "assumed",
+     "note": "unit not stated in brief, presumably mm",
+     "quote": "tinggi 60",
+     "source": "claude",
+     "target": "height",
+     "unit": "mm",
+     "value": 60,
+     "value_mm": 60.0
+    },
+    {
+     "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
+     "id": "d3",
+     "kind": "dimension",
+     "label": "assumed",
+     "note": "unit not stated in brief, presumably mm",
+     "quote": "lebar 40",
+     "source": "claude",
+     "target": "width",
+     "unit": "mm",
+     "value": 40,
+     "value_mm": 40.0
+    },
+    {
+     "id": "language-code",
+     "kind": "language",
+     "label": "given",
+     "note": "",
+     "quote": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+     "source": "code",
+     "target": "reply",
+     "unit": null,
+     "value": "id"
+    }
+   ],
+   "language": "id",
+   "model": null,
+   "read_calls": 1,
+   "source": "claude",
+   "state": "locked",
+   "unread_shapes": []
+  },
+  "design_state": "done",
+  "elapsed_s": 1.3,
+  "events": [
+   {
+    "message": "read",
+    "round": 0,
+    "stage": "read",
+    "status": "done",
+    "step": "read",
+    "t": 1796921234.42
+   },
+   {
+    "message": "features",
+    "round": 1,
+    "stage": "round",
+    "status": "done",
+    "step": "round",
+    "t": 1796921234.42
+   },
+   {
+    "message": "check",
+    "round": 1,
+    "stage": "check",
+    "status": "done",
+    "step": "check",
+    "t": 1796921234.42
+   },
+   {
+    "message": "stage read done",
+    "round": 0,
+    "stage": "read",
+    "status": "done",
+    "step": "read",
+    "t": 1796921234.42
+   },
+   {
+    "message": "stage concept done",
+    "round": 0,
+    "stage": "concept",
+    "status": "done",
+    "step": "concept",
+    "t": 1796921234.42
+   },
+   {
+    "message": "stage variants done",
+    "round": 0,
+    "stage": "variants",
+    "status": "done",
+    "step": "variants",
+    "t": 1796921234.42
+   },
+   {
+    "message": "stage show_and_choose done",
+    "round": 0,
+    "stage": "show_and_choose",
+    "status": "done",
+    "step": "show_and_choose",
+    "t": 1796921234.42
+   }
+  ],
+  "feed": [
+   {
+    "calls": 1,
+    "error": null,
+    "stage": "read",
+    "state": "locked"
+   },
+   {
+    "approach": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm wide, then one \u00d89 hole through each leg.",
+    "path": "features",
+    "round": 1,
+    "stage": "round",
+    "state": "built",
+    "steps": 4
+   },
+   {
+    "done": true,
+    "failed": [],
+    "round": 1,
+    "stage": "check",
+    "unchecked": [],
+    "verdict": "pass",
+    "views": "ok"
+   }
+  ],
+  "job_reason": null,
+  "job_reason_code": null,
+  "job_status": "done",
+  "label": "Validated",
+  "measured": {
+   "angles": [
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 1536.383,
+     "area_b": 2336.383,
+     "b": 1
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 1536.383,
+     "area_b": 291,
+     "b": 2
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 1536.383,
+     "area_b": 291,
+     "b": 3
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 1536.383,
+     "area_b": 120,
+     "b": 4
+    },
+    {
+     "a": 0,
+     "angle_deg": 180,
+     "area_a": 1536.383,
+     "area_b": 120,
+     "b": 5
+    },
+    {
+     "a": 0,
+     "angle_deg": 180,
+     "area_a": 1536.383,
+     "area_b": 1416.383,
+     "b": 6
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 1536.383,
+     "area_b": 2216.383,
+     "b": 7
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 2336.383,
+     "area_b": 291,
+     "b": 2
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 2336.383,
+     "area_b": 291,
+     "b": 3
+    },
+    {
+     "a": 1,
+     "angle_deg": 180,
+     "area_a": 2336.383,
+     "area_b": 120,
+     "b": 4
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 2336.383,
+     "area_b": 120,
+     "b": 5
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 2336.383,
+     "area_b": 1416.383,
+     "b": 6
+    },
+    {
+     "a": 1,
+     "angle_deg": 180,
+     "area_a": 2336.383,
+     "area_b": 2216.383,
+     "b": 7
+    },
+    {
+     "a": 2,
+     "angle_deg": 180,
+     "area_a": 291,
+     "area_b": 291,
+     "b": 3
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 120,
+     "b": 4
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 120,
+     "b": 5
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 1416.383,
+     "b": 6
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 2216.383,
+     "b": 7
+    },
+    {
+     "a": 3,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 120,
+     "b": 4
+    },
+    {
+     "a": 3,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 120,
+     "b": 5
+    },
+    {
+     "a": 3,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 1416.383,
+     "b": 6
+    },
+    {
+     "a": 3,
+     "angle_deg": 90,
+     "area_a": 291,
+     "area_b": 2216.383,
+     "b": 7
+    },
+    {
+     "a": 4,
+     "angle_deg": 90,
+     "area_a": 120,
+     "area_b": 120,
+     "b": 5
+    },
+    {
+     "a": 4,
+     "angle_deg": 90,
+     "area_a": 120,
+     "area_b": 1416.383,
+     "b": 6
+    },
+    {
+     "a": 4,
+     "angle_deg": 0,
+     "area_a": 120,
+     "area_b": 2216.383,
+     "b": 7
+    },
+    {
+     "a": 5,
+     "angle_deg": 0,
+     "area_a": 120,
+     "area_b": 1416.383,
+     "b": 6
+    },
+    {
+     "a": 5,
+     "angle_deg": 90,
+     "area_a": 120,
+     "area_b": 2216.383,
+     "b": 7
+    },
+    {
+     "a": 6,
+     "angle_deg": 90,
+     "area_a": 1416.383,
+     "area_b": 2216.383,
+     "b": 7
+    }
+   ],
+   "area": 8497.176998353076,
+   "bolt_circles": [],
+   "bounds": [
+    [
+     0,
+     0,
+     0
+    ],
+    [
+     40,
+     40,
+     60
+    ]
+   ],
+   "built": [
+    {
+     "id": "st1",
+     "summary": "sketch 6 points on XZ offset -40",
+     "type": "sketch"
+    },
+    {
+     "id": "st2",
+     "summary": "add extrude 40 mm",
+     "type": "push"
+    },
+    {
+     "id": "st3",
+     "summary": "hole \u00d89 at (22, 20) axis z, 1 hole through",
+     "type": "hole"
+    },
+    {
+     "id": "st4",
+     "summary": "hole \u00d89 at (20, 35) axis x, 1 hole through",
+     "type": "hole"
+    }
+   ],
+   "built_summary": "st1 sketch: sketch 6 points on XZ offset -40; st2 push: add extrude 40 mm; st3 hole: hole \u00d89 at (22, 20) axis z, 1 hole through; st4 hole: hole \u00d89 at (20, 35) axis x, 1 hole through",
+   "commit": "dev",
+   "cylinders": [
+    {
+     "area": 84.823,
+     "axis": "z",
+     "center": [
+      22,
+      20,
+      1.5
+     ],
+     "diameter": 9,
+     "diameter_from_area": 3,
+     "diameter_from_bbox": 9,
+     "kind": "hole",
+     "length": 9,
+     "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+     "radius": 4.5,
+     "radius_method": "circle through three points on the face's circular edge"
+    },
+    {
+     "area": 84.823,
+     "axis": "x",
+     "center": [
+      1.5,
+      20,
+      35
+     ],
+     "diameter": 9,
+     "diameter_from_area": 3,
+     "diameter_from_bbox": 9,
+     "kind": "hole",
+     "length": 9,
+     "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+     "radius": 4.5,
+     "radius_method": "circle through three points on the face's circular edge"
+    }
+   ],
+   "dfm": null,
+   "faces": {
+    "angles": [
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 1536.383,
+      "area_b": 2336.383,
+      "b": 1
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 1536.383,
+      "area_b": 291,
+      "b": 2
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 1536.383,
+      "area_b": 291,
+      "b": 3
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 1536.383,
+      "area_b": 120,
+      "b": 4
+     },
+     {
+      "a": 0,
+      "angle_deg": 180,
+      "area_a": 1536.383,
+      "area_b": 120,
+      "b": 5
+     },
+     {
+      "a": 0,
+      "angle_deg": 180,
+      "area_a": 1536.383,
+      "area_b": 1416.383,
+      "b": 6
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 1536.383,
+      "area_b": 2216.383,
+      "b": 7
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 2336.383,
+      "area_b": 291,
+      "b": 2
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 2336.383,
+      "area_b": 291,
+      "b": 3
+     },
+     {
+      "a": 1,
+      "angle_deg": 180,
+      "area_a": 2336.383,
+      "area_b": 120,
+      "b": 4
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 2336.383,
+      "area_b": 120,
+      "b": 5
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 2336.383,
+      "area_b": 1416.383,
+      "b": 6
+     },
+     {
+      "a": 1,
+      "angle_deg": 180,
+      "area_a": 2336.383,
+      "area_b": 2216.383,
+      "b": 7
+     },
+     {
+      "a": 2,
+      "angle_deg": 180,
+      "area_a": 291,
+      "area_b": 291,
+      "b": 3
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 120,
+      "b": 4
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 120,
+      "b": 5
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 1416.383,
+      "b": 6
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 2216.383,
+      "b": 7
+     },
+     {
+      "a": 3,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 120,
+      "b": 4
+     },
+     {
+      "a": 3,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 120,
+      "b": 5
+     },
+     {
+      "a": 3,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 1416.383,
+      "b": 6
+     },
+     {
+      "a": 3,
+      "angle_deg": 90,
+      "area_a": 291,
+      "area_b": 2216.383,
+      "b": 7
+     },
+     {
+      "a": 4,
+      "angle_deg": 90,
+      "area_a": 120,
+      "area_b": 120,
+      "b": 5
+     },
+     {
+      "a": 4,
+      "angle_deg": 90,
+      "area_a": 120,
+      "area_b": 1416.383,
+      "b": 6
+     },
+     {
+      "a": 4,
+      "angle_deg": 0,
+      "area_a": 120,
+      "area_b": 2216.383,
+      "b": 7
+     },
+     {
+      "a": 5,
+      "angle_deg": 0,
+      "area_a": 120,
+      "area_b": 1416.383,
+      "b": 6
+     },
+     {
+      "a": 5,
+      "angle_deg": 90,
+      "area_a": 120,
+      "area_b": 2216.383,
+      "b": 7
+     },
+     {
+      "a": 6,
+      "angle_deg": 90,
+      "area_a": 1416.383,
+      "area_b": 2216.383,
+      "b": 7
+     }
+    ],
+    "bolt_circles": [],
+    "cylinders": [
+     {
+      "area": 84.823,
+      "axis": "z",
+      "center": [
+       22,
+       20,
+       1.5
+      ],
+      "diameter": 9,
+      "diameter_from_area": 3,
+      "diameter_from_bbox": 9,
+      "kind": "hole",
+      "length": 9,
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "radius": 4.5,
+      "radius_method": "circle through three points on the face's circular edge"
+     },
+     {
+      "area": 84.823,
+      "axis": "x",
+      "center": [
+       1.5,
+       20,
+       35
+      ],
+      "diameter": 9,
+      "diameter_from_area": 3,
+      "diameter_from_bbox": 9,
+      "kind": "hole",
+      "length": 9,
+      "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      "radius": 4.5,
+      "radius_method": "circle through three points on the face's circular edge"
+     }
+    ],
+    "gear": null,
+    "hole_counts": [
+     {
+      "count": 2,
+      "diameter": 9
+     }
+    ],
+    "planes": [
+     {
+      "area": 1536.383,
+      "center": [
+       19.917,
+       20,
+       0
+      ],
+      "normal": [
+       0,
+       0,
+       -1
+      ]
+     },
+     {
+      "area": 2336.383,
+      "center": [
+       0,
+       20,
+       29.864
+      ],
+      "normal": [
+       -1,
+       0,
+       0
+      ]
+     },
+     {
+      "area": 291,
+      "center": [
+       9.129,
+       40,
+       19.129
+      ],
+      "normal": [
+       0,
+       1,
+       0
+      ]
+     },
+     {
+      "area": 291,
+      "center": [
+       9.129,
+       0,
+       19.129
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ]
+     },
+     {
+      "area": 120,
+      "center": [
+       40,
+       20,
+       1.5
+      ],
+      "normal": [
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "area": 120,
+      "center": [
+       1.5,
+       20,
+       60
+      ],
+      "normal": [
+       0,
+       0,
+       1
+      ]
+     },
+     {
+      "area": 1416.383,
+      "center": [
+       21.478,
+       20,
+       3
+      ],
+      "normal": [
+       0,
+       0,
+       1
+      ]
+     },
+     {
+      "area": 2216.383,
+      "center": [
+       3,
+       20,
+       31.4
+      ],
+      "normal": [
+       1,
+       0,
+       0
+      ]
+     }
+    ],
+    "removed": [
+     {
+      "bbox": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        40,
+        40,
+        60
+       ]
+      ],
+      "enclosed": false,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z",
+      "open": true,
+      "size": [
+       40,
+       40,
+       60
+      ],
+      "step": 1,
+      "volume": 84720
+     }
+    ],
+    "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
+   },
+   "gear": null,
+   "hole_counts": [
+    {
+     "count": 2,
+     "diameter": 9
+    }
+   ],
+   "holes": [
+    {
+     "at": [
+      22,
+      20
+     ],
+     "axis": "z",
+     "d": 9,
+     "depth": 62,
+     "thru": true
+    },
+    {
+     "at": [
+      20,
+      35
+     ],
+     "axis": "x",
+     "d": 9,
+     "depth": 42,
+     "thru": true
+    }
+   ],
+   "mass_g": null,
+   "mesh": {
+    "b64": "",
+    "bytes": 21884,
+    "format": "stl",
+    "stripped": true,
+    "triangles": 436
+   },
+   "ms": 818,
+   "ok": true,
+   "planes": [
+    {
+     "area": 1536.383,
+     "center": [
+      19.917,
+      20,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ]
+    },
+    {
+     "area": 2336.383,
+     "center": [
+      0,
+      20,
+      29.864
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ]
+    },
+    {
+     "area": 291,
+     "center": [
+      9.129,
+      40,
+      19.129
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ]
+    },
+    {
+     "area": 291,
+     "center": [
+      9.129,
+      0,
+      19.129
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ]
+    },
+    {
+     "area": 120,
+     "center": [
+      40,
+      20,
+      1.5
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ]
+    },
+    {
+     "area": 120,
+     "center": [
+      1.5,
+      20,
+      60
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "area": 1416.383,
+     "center": [
+      21.478,
+      20,
+      3
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "area": 2216.383,
+     "center": [
+      3,
+      20,
+      31.4
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ]
+    }
+   ],
+   "png": {
+    "front": "",
+    "iso": "",
+    "right": "",
+    "top": ""
+   },
+   "png_stripped": true,
+   "probes": [],
+   "removed": [
+    {
+     "bbox": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       40,
+       40,
+       60
+      ]
+     ],
+     "enclosed": false,
+     "method": "complement of the solid inside its bounding box, scanned in columns along z",
+     "open": true,
+     "size": [
+      40,
+      40,
+      60
+     ],
+     "step": 1,
+     "volume": 84720
+    }
+   ],
+   "sections": {},
+   "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
+   "state": "ok",
+   "volume": 11258.296492588843
+  },
+  "not_checked": [],
+  "ok": true,
+  "one_status": {
+   "built": 1,
+   "dfm_status": "not_checked",
+   "done_variants": 1,
+   "fea_status": "not_checked",
+   "geometry_built": true,
+   "geometry_measured": true,
+   "not_checked": [
+    "DFM: not_checked (no DFM check has run)",
+    "strength: not_checked (no strength analysis ran)"
+   ],
+   "preview_ready": true,
+   "reason": null,
+   "recipe_validated": true,
+   "state": "done",
+   "variants": 1,
+   "why": {}
+  },
+  "path": "design_gate",
+  "questions": [],
+  "recipe": {
+   "approach": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm wide, then one \u00d89 hole through each leg.",
+   "assumed": [
+    {
+     "field": "base_leg_length_mm",
+     "label": "assumed",
+     "source": "brief gives no second leg length; chosen equal to the stated width",
+     "value": 40,
+     "why": "the brief gives the height (60) and width (40) but not the length of the second leg; 40 mm matches the width"
+    },
+    {
+     "field": "hole_distribution",
+     "label": "assumed",
+     "source": "brief does not place the holes",
+     "value": "one \u00d89 hole in each leg",
+     "why": "the brief says two holes but not which leg they are in; one per leg lets the bracket be bolted to two surfaces"
+    },
+    {
+     "field": "base_hole_position_mm",
+     "label": "assumed",
+     "source": "brief does not give hole positions",
+     "value": [
+      22,
+      20
+     ],
+     "why": "centred across the 40 mm width and roughly mid-way along the flat of the base leg, with the hole edge more than 13 mm from every leg edge"
+    },
+    {
+     "field": "upright_hole_position_mm",
+     "label": "assumed",
+     "source": "brief does not give hole positions",
+     "value": [
+      20,
+      35
+     ],
+     "why": "centred across the 40 mm width and about mid-height of the upright leg, clear of the bend and the free edge"
+    }
+   ],
+   "material": "steel",
+   "notes": "The contract has no material or process item, so both are left empty. The hole diameter is \u00d89, the contract's clearance hole for M8. The bend has no inner or outer radius because the brief does not give one.",
+   "process": null,
+   "steps": [
+    {
+     "id": "st1",
+     "p": {
+      "closed": true,
+      "origin": [
+       0,
+       40,
+       0
+      ],
+      "plane": "XZ",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        40,
+        0
+       ],
+       [
+        40,
+        3
+       ],
+       [
+        3,
+        3
+       ],
+       [
+        3,
+        60
+       ],
+       [
+        0,
+        60
+       ]
+      ]
+     },
+     "satisfies": [
+      "s1",
+      "d1",
+      "d2"
+     ],
+     "type": "sketch"
+    },
+    {
+     "id": "st2",
+     "p": {
+      "depth": 40
+     },
+     "satisfies": [
+      "d3"
+     ],
+     "type": "push"
+    },
+    {
+     "id": "st3",
+     "p": {
+      "at": [
+       22,
+       20
+      ],
+      "axis": "z",
+      "d": 9,
+      "thru": true
+     },
+     "satisfies": [
+      "c1",
+      "f1"
+     ],
+     "type": "hole"
+    },
+    {
+     "id": "st4",
+     "p": {
+      "at": [
+       20,
+       35
+      ],
+      "axis": "x",
+      "d": 9,
+      "thru": true
+     },
+     "satisfies": [
+      "c1",
+      "f1"
+     ],
+     "type": "hole"
+    }
+   ]
+  },
+  "result": {
+   "cited": [],
+   "counts": {
+    "cited": 0,
+    "conflict": 0,
+    "fail": 0,
+    "items": 7,
+    "missing": 0,
+    "not_checked": 0,
+    "pass": 7
+   },
+   "done": true,
+   "failed": [],
+   "items": [
+    {
+     "assumed_why": "claude",
+     "check": "shape L",
+     "counted": true,
+     "how": "two large flat faces at 90 degrees",
+     "id": "s1",
+     "kind": "shape",
+     "label": "given",
+     "observed": {
+      "angles": [
+       90,
+       90,
+       90
+      ],
+      "bbox": [
+       40.0,
+       40.0,
+       60.0
+      ],
+      "faces": 4
+     },
+     "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+     "quote": "braket L",
+     "reason": null,
+     "state": "pass",
+     "target": "bracket",
+     "unit": null,
+     "value": "L bracket",
+     "value_deg": null,
+     "value_mm": null
+    },
+    {
+     "assumed_why": "claude",
+     "check": "material",
+     "counted": true,
+     "how": "the recipe's material",
+     "id": "m1",
+     "kind": "material",
+     "label": "given",
+     "observed": {
+      "recipe": "steel"
+     },
+     "observed_display": null,
+     "quote": "pelat baja",
+     "reason": null,
+     "state": "pass",
+     "target": "bracket",
+     "unit": null,
+     "value": "steel plate",
+     "value_deg": null,
+     "value_mm": null
+    },
+    {
+     "assumed_why": "claude",
+     "check": "dimension",
+     "counted": true,
+     "how": "gap between parallel faces",
+     "id": "d1",
+     "kind": "dimension",
+     "label": "given",
+     "observed": {
+      "from": "gap between parallel faces",
+      "value": 3.0
+     },
+     "observed_display": "3 mm \u00b7 gap between parallel faces",
+     "quote": "3 mm",
+     "reason": null,
+     "state": "pass",
+     "target": "plate thickness",
+     "unit": "mm",
+     "value": 3,
+     "value_deg": null,
+     "value_mm": 3.0
+    },
+    {
+     "assumed_why": "claude",
+     "check": "count",
+     "counted": true,
+     "how": "holes of that bolt clearance",
+     "id": "c1",
+     "kind": "count",
+     "label": "given",
+     "observed": {
+      "count": 2,
+      "diameter": 9.0
+     },
+     "observed_display": "2 \u00b7 \u00d89 mm",
+     "quote": "dua lubang",
+     "reason": null,
+     "state": "pass",
+     "target": "holes",
+     "unit": null,
+     "value": 2,
+     "value_deg": null,
+     "value_mm": null
+    },
+    {
+     "assumed_why": "claude",
+     "check": "feature",
+     "counted": true,
+     "how": "holes of the stated diameter",
+     "id": "f1",
+     "kind": "feature",
+     "label": "assumed",
+     "observed": {
+      "count": 2,
+      "diameter": 9.0
+     },
+     "observed_display": "2 \u00b7 \u00d89 mm",
+     "quote": "M8",
+     "reason": null,
+     "state": "pass",
+     "target": "holes",
+     "unit": null,
+     "value": "M8",
+     "value_deg": null,
+     "value_mm": 9.0
+    },
+    {
+     "assumed_why": "claude",
+     "check": "dimension",
+     "counted": true,
+     "how": "bbox z",
+     "id": "d2",
+     "kind": "dimension",
+     "label": "assumed",
+     "observed": {
+      "from": "bbox z",
+      "value": 60.0
+     },
+     "observed_display": "60 mm \u00b7 bbox z",
+     "quote": "tinggi 60",
+     "reason": null,
+     "state": "pass",
+     "target": "height",
+     "unit": "mm",
+     "value": 60,
+     "value_deg": null,
+     "value_mm": 60.0
+    },
+    {
+     "assumed_why": "claude",
+     "check": "dimension",
+     "counted": true,
+     "how": "bbox x",
+     "id": "d3",
+     "kind": "dimension",
+     "label": "assumed",
+     "observed": {
+      "from": "bbox x",
+      "value": 40.0
+     },
+     "observed_display": "40 mm \u00b7 bbox x",
+     "quote": "lebar 40",
+     "reason": null,
+     "state": "pass",
+     "target": "width",
+     "unit": "mm",
+     "value": 40,
+     "value_deg": null,
+     "value_mm": 40.0
+    }
+   ],
+   "note": "done only when every contract item passed; a not_checked item is never a pass",
+   "unchecked": [],
+   "verdict": "pass"
+  },
+  "rounds": 1,
+  "rule": "one door: contract -> recipe -> worker -> judge",
+  "stage": null,
+  "stages": [
+   {
+    "stage": "read",
+    "state": "done",
+    "why": null
+   },
+   {
+    "stage": "research",
+    "state": "not_run",
+    "why": "the new path does not research the market for a part; the brief and the material table are the sources it uses"
+   },
+   {
+    "stage": "calculate",
+    "state": "not_run",
+    "why": "no size is calculated here: every number is the brief's or an assumption the recipe labels"
+   },
+   {
+    "stage": "concept",
+    "state": "done"
+   },
+   {
+    "stage": "variants",
+    "state": "done",
+    "why": null
+   },
+   {
+    "stage": "show_and_choose",
+    "state": "done",
+    "why": null
+   }
+  ],
+  "state": "done",
+  "steps": [
+   {
+    "id": "st1",
+    "p": {
+     "closed": true,
+     "origin": [
+      0,
+      40,
+      0
+     ],
+     "plane": "XZ",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       40,
+       0
+      ],
+      [
+       40,
+       3
+      ],
+      [
+       3,
+       3
+      ],
+      [
+       3,
+       60
+      ],
+      [
+       0,
+       60
+      ]
+     ]
+    },
+    "satisfies": [
+     "s1",
+     "d1",
+     "d2"
+    ],
+    "type": "sketch"
+   },
+   {
+    "id": "st2",
+    "p": {
+     "depth": 40
+    },
+    "satisfies": [
+     "d3"
+    ],
+    "type": "push"
+   },
+   {
+    "id": "st3",
+    "p": {
+     "at": [
+      22,
+      20
+     ],
+     "axis": "z",
+     "d": 9,
+     "thru": true
+    },
+    "satisfies": [
+     "c1",
+     "f1"
+    ],
+    "type": "hole"
+   },
+   {
+    "id": "st4",
+    "p": {
+     "at": [
+      20,
+      35
+     ],
+     "axis": "x",
+     "d": 9,
+     "thru": true
+    },
+    "satisfies": [
+     "c1",
+     "f1"
+    ],
+    "type": "hole"
+   }
+  ],
+  "variants": [
+   {
+    "bbox": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      40,
+      40,
+      60
+     ]
+    ],
+    "built": true,
+    "cad": {
+     "bbox": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       40,
+       40,
+       60
+      ]
+     ],
+     "check": {
+      "cited": [],
+      "counts": {
+       "cited": 0,
+       "conflict": 0,
+       "fail": 0,
+       "items": 7,
+       "missing": 0,
+       "not_checked": 0,
+       "pass": 7
+      },
+      "done": true,
+      "failed": [],
+      "items": [
+       {
+        "assumed_why": "claude",
+        "check": "shape L",
+        "counted": true,
+        "how": "two large flat faces at 90 degrees",
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "observed": {
+         "angles": [
+          90,
+          90,
+          90
+         ],
+         "bbox": [
+          40.0,
+          40.0,
+          60.0
+         ],
+         "faces": 4
+        },
+        "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+        "quote": "braket L",
+        "reason": null,
+        "state": "pass",
+        "target": "bracket",
+        "unit": null,
+        "value": "L bracket",
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_why": "claude",
+        "check": "material",
+        "counted": true,
+        "how": "the recipe's material",
+        "id": "m1",
+        "kind": "material",
+        "label": "given",
+        "observed": {
+         "recipe": "steel"
+        },
+        "observed_display": null,
+        "quote": "pelat baja",
+        "reason": null,
+        "state": "pass",
+        "target": "bracket",
+        "unit": null,
+        "value": "steel plate",
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_why": "claude",
+        "check": "dimension",
+        "counted": true,
+        "how": "gap between parallel faces",
+        "id": "d1",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "gap between parallel faces",
+         "value": 3.0
+        },
+        "observed_display": "3 mm \u00b7 gap between parallel faces",
+        "quote": "3 mm",
+        "reason": null,
+        "state": "pass",
+        "target": "plate thickness",
+        "unit": "mm",
+        "value": 3,
+        "value_deg": null,
+        "value_mm": 3.0
+       },
+       {
+        "assumed_why": "claude",
+        "check": "count",
+        "counted": true,
+        "how": "holes of that bolt clearance",
+        "id": "c1",
+        "kind": "count",
+        "label": "given",
+        "observed": {
+         "count": 2,
+         "diameter": 9.0
+        },
+        "observed_display": "2 \u00b7 \u00d89 mm",
+        "quote": "dua lubang",
+        "reason": null,
+        "state": "pass",
+        "target": "holes",
+        "unit": null,
+        "value": 2,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_why": "claude",
+        "check": "feature",
+        "counted": true,
+        "how": "holes of the stated diameter",
+        "id": "f1",
+        "kind": "feature",
+        "label": "assumed",
+        "observed": {
+         "count": 2,
+         "diameter": 9.0
+        },
+        "observed_display": "2 \u00b7 \u00d89 mm",
+        "quote": "M8",
+        "reason": null,
+        "state": "pass",
+        "target": "holes",
+        "unit": null,
+        "value": "M8",
+        "value_deg": null,
+        "value_mm": 9.0
+       },
+       {
+        "assumed_why": "claude",
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox z",
+        "id": "d2",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "bbox z",
+         "value": 60.0
+        },
+        "observed_display": "60 mm \u00b7 bbox z",
+        "quote": "tinggi 60",
+        "reason": null,
+        "state": "pass",
+        "target": "height",
+        "unit": "mm",
+        "value": 60,
+        "value_deg": null,
+        "value_mm": 60.0
+       },
+       {
+        "assumed_why": "claude",
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox x",
+        "id": "d3",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "bbox x",
+         "value": 40.0
+        },
+        "observed_display": "40 mm \u00b7 bbox x",
+        "quote": "lebar 40",
+        "reason": null,
+        "state": "pass",
+        "target": "width",
+        "unit": "mm",
+        "value": 40,
+        "value_deg": null,
+        "value_mm": 40.0
+       }
+      ],
+      "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "unchecked": [],
+      "verdict": "pass"
+     },
+     "contract": {
+      "brief_text": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+      "conflicts": [],
+      "counts": {
+       "items": 8,
+       "numbers in brief": 4,
+       "rejected": 0,
+       "uncovered": 0
+      },
+      "errors": null,
+      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "ignored": [],
+      "items": [
+       {
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "note": "",
+        "quote": "braket L",
+        "source": "claude",
+        "target": "bracket",
+        "unit": null,
+        "value": "L bracket",
+        "value_mm": null
+       },
+       {
+        "id": "m1",
+        "kind": "material",
+        "known": true,
+        "label": "given",
+        "note": "grade not stated",
+        "quote": "pelat baja",
+        "resolved": {
+         "family": "steel",
+         "grade": "Structural steel S235 (EN 10025-2)",
+         "known": true,
+         "name": "Structural steel S235",
+         "properties": "steel_s235",
+         "source": "the engine's steel row is S235JR, and the answer says so",
+         "standard": "EN 10025-2"
+        },
+        "source": "claude",
+        "target": "bracket",
+        "unit": null,
+        "value": "steel plate"
+       },
+       {
+        "id": "d1",
+        "kind": "dimension",
+        "label": "given",
+        "note": "",
+        "quote": "3 mm",
+        "source": "claude",
+        "target": "plate thickness",
+        "unit": "mm",
+        "value": 3,
+        "value_mm": 3.0
+       },
+       {
+        "id": "c1",
+        "kind": "count",
+        "label": "given",
+        "note": "two holes",
+        "quote": "dua lubang",
+        "source": "claude",
+        "target": "holes",
+        "unit": null,
+        "value": 2
+       },
+       {
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
+        "bolt": "M8",
+        "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
+        "hole_kind": "clearance",
+        "id": "f1",
+        "kind": "feature",
+        "label": "assumed",
+        "note": "bolt size; code maps to ISO 273 clearance hole",
+        "quote": "M8",
+        "source": "claude",
+        "target": "holes",
+        "thread": false,
+        "unit": null,
+        "value": "M8",
+        "value_mm": 9.0
+       },
+       {
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
+        "id": "d2",
+        "kind": "dimension",
+        "label": "assumed",
+        "note": "unit not stated in brief, presumably mm",
+        "quote": "tinggi 60",
+        "source": "claude",
+        "target": "height",
+        "unit": "mm",
+        "value": 60,
+        "value_mm": 60.0
+       },
+       {
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
+        "id": "d3",
+        "kind": "dimension",
+        "label": "assumed",
+        "note": "unit not stated in brief, presumably mm",
+        "quote": "lebar 40",
+        "source": "claude",
+        "target": "width",
+        "unit": "mm",
+        "value": 40,
+        "value_mm": 40.0
+       },
+       {
+        "id": "language-code",
+        "kind": "language",
+        "label": "given",
+        "note": "",
+        "quote": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+        "source": "code",
+        "target": "reply",
+        "unit": null,
+        "value": "id"
+       }
+      ],
+      "language": "id",
+      "model": null,
+      "read_calls": 1,
+      "source": "claude",
+      "state": "locked",
+      "unread_shapes": []
+     },
+     "feature_tree": [
+      {
+       "id": "st1",
+       "p": {
+        "closed": true,
+        "origin": [
+         0,
+         40,
+         0
+        ],
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          40,
+          0
+         ],
+         [
+          40,
+          3
+         ],
+         [
+          3,
+          3
+         ],
+         [
+          3,
+          60
+         ],
+         [
+          0,
+          60
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1",
+        "d1",
+        "d2"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "st2",
+       "p": {
+        "depth": 40
+       },
+       "satisfies": [
+        "d3"
+       ],
+       "type": "push"
+      },
+      {
+       "id": "st3",
+       "p": {
+        "at": [
+         22,
+         20
+        ],
+        "axis": "z",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "st4",
+       "p": {
+        "at": [
+         20,
+         35
+        ],
+        "axis": "x",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "material": "steel",
+     "measured": {
+      "angles": [
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 2336.383,
+        "b": 1
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 291,
+        "b": 2
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 291,
+        "b": 3
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 1536.383,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 1536.383,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 1536.383,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 291,
+        "b": 2
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 291,
+        "b": 3
+       },
+       {
+        "a": 1,
+        "angle_deg": 180,
+        "area_a": 2336.383,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 2336.383,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 1,
+        "angle_deg": 180,
+        "area_a": 2336.383,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 2,
+        "angle_deg": 180,
+        "area_a": 291,
+        "area_b": 291,
+        "b": 3
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 4
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 291,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 120,
+        "area_b": 120,
+        "b": 5
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 120,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 4,
+        "angle_deg": 0,
+        "area_a": 120,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 5,
+        "angle_deg": 0,
+        "area_a": 120,
+        "area_b": 1416.383,
+        "b": 6
+       },
+       {
+        "a": 5,
+        "angle_deg": 90,
+        "area_a": 120,
+        "area_b": 2216.383,
+        "b": 7
+       },
+       {
+        "a": 6,
+        "angle_deg": 90,
+        "area_a": 1416.383,
+        "area_b": 2216.383,
+        "b": 7
+       }
+      ],
+      "area": 8497.176998353076,
+      "bolt_circles": [],
+      "bounds": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        40,
+        40,
+        60
+       ]
+      ],
+      "built": [
+       {
+        "id": "st1",
+        "summary": "sketch 6 points on XZ offset -40",
+        "type": "sketch"
+       },
+       {
+        "id": "st2",
+        "summary": "add extrude 40 mm",
+        "type": "push"
+       },
+       {
+        "id": "st3",
+        "summary": "hole \u00d89 at (22, 20) axis z, 1 hole through",
+        "type": "hole"
+       },
+       {
+        "id": "st4",
+        "summary": "hole \u00d89 at (20, 35) axis x, 1 hole through",
+        "type": "hole"
+       }
+      ],
+      "built_summary": "st1 sketch: sketch 6 points on XZ offset -40; st2 push: add extrude 40 mm; st3 hole: hole \u00d89 at (22, 20) axis z, 1 hole through; st4 hole: hole \u00d89 at (20, 35) axis x, 1 hole through",
+      "commit": "dev",
+      "cylinders": [
+       {
+        "area": 84.823,
+        "axis": "z",
+        "center": [
+         22,
+         20,
+         1.5
+        ],
+        "diameter": 9,
+        "diameter_from_area": 3,
+        "diameter_from_bbox": 9,
+        "kind": "hole",
+        "length": 9,
+        "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+        "radius": 4.5,
+        "radius_method": "circle through three points on the face's circular edge"
+       },
+       {
+        "area": 84.823,
+        "axis": "x",
+        "center": [
+         1.5,
+         20,
+         35
+        ],
+        "diameter": 9,
+        "diameter_from_area": 3,
+        "diameter_from_bbox": 9,
+        "kind": "hole",
+        "length": 9,
+        "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+        "radius": 4.5,
+        "radius_method": "circle through three points on the face's circular edge"
+       }
+      ],
+      "dfm": null,
+      "faces": {
+       "angles": [
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 2336.383,
+         "b": 1
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 291,
+         "b": 2
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 291,
+         "b": 3
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 1536.383,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 1536.383,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 1536.383,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 291,
+         "b": 2
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 291,
+         "b": 3
+        },
+        {
+         "a": 1,
+         "angle_deg": 180,
+         "area_a": 2336.383,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 2336.383,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 1,
+         "angle_deg": 180,
+         "area_a": 2336.383,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 2,
+         "angle_deg": 180,
+         "area_a": 291,
+         "area_b": 291,
+         "b": 3
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 4
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 291,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 120,
+         "area_b": 120,
+         "b": 5
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 120,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 4,
+         "angle_deg": 0,
+         "area_a": 120,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 5,
+         "angle_deg": 0,
+         "area_a": 120,
+         "area_b": 1416.383,
+         "b": 6
+        },
+        {
+         "a": 5,
+         "angle_deg": 90,
+         "area_a": 120,
+         "area_b": 2216.383,
+         "b": 7
+        },
+        {
+         "a": 6,
+         "angle_deg": 90,
+         "area_a": 1416.383,
+         "area_b": 2216.383,
+         "b": 7
+        }
+       ],
+       "bolt_circles": [],
+       "cylinders": [
+        {
+         "area": 84.823,
+         "axis": "z",
+         "center": [
+          22,
+          20,
+          1.5
+         ],
+         "diameter": 9,
+         "diameter_from_area": 3,
+         "diameter_from_bbox": 9,
+         "kind": "hole",
+         "length": 9,
+         "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+         "radius": 4.5,
+         "radius_method": "circle through three points on the face's circular edge"
+        },
+        {
+         "area": 84.823,
+         "axis": "x",
+         "center": [
+          1.5,
+          20,
+          35
+         ],
+         "diameter": 9,
+         "diameter_from_area": 3,
+         "diameter_from_bbox": 9,
+         "kind": "hole",
+         "length": 9,
+         "method": "diameter from the face's circular edge; kind from a point probe on the face's axis",
+         "radius": 4.5,
+         "radius_method": "circle through three points on the face's circular edge"
+        }
+       ],
+       "gear": null,
+       "hole_counts": [
+        {
+         "count": 2,
+         "diameter": 9
+        }
+       ],
+       "planes": [
+        {
+         "area": 1536.383,
+         "center": [
+          19.917,
+          20,
+          0
+         ],
+         "normal": [
+          0,
+          0,
+          -1
+         ]
+        },
+        {
+         "area": 2336.383,
+         "center": [
+          0,
+          20,
+          29.864
+         ],
+         "normal": [
+          -1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 291,
+         "center": [
+          9.129,
+          40,
+          19.129
+         ],
+         "normal": [
+          0,
+          1,
+          0
+         ]
+        },
+        {
+         "area": 291,
+         "center": [
+          9.129,
+          0,
+          19.129
+         ],
+         "normal": [
+          0,
+          -1,
+          0
+         ]
+        },
+        {
+         "area": 120,
+         "center": [
+          40,
+          20,
+          1.5
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 120,
+         "center": [
+          1.5,
+          20,
+          60
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 1416.383,
+         "center": [
+          21.478,
+          20,
+          3
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 2216.383,
+         "center": [
+          3,
+          20,
+          31.4
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        }
+       ],
+       "removed": [
+        {
+         "bbox": [
+          [
+           0,
+           0,
+           0
+          ],
+          [
+           40,
+           40,
+           60
+          ]
+         ],
+         "enclosed": false,
+         "method": "complement of the solid inside its bounding box, scanned in columns along z",
+         "open": true,
+         "size": [
+          40,
+          40,
+          60
+         ],
+         "step": 1,
+         "volume": 84720
+        }
+       ],
+       "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
+      },
+      "gear": null,
+      "hole_counts": [
+       {
+        "count": 2,
+        "diameter": 9
+       }
+      ],
+      "holes": [
+       {
+        "at": [
+         22,
+         20
+        ],
+        "axis": "z",
+        "d": 9,
+        "depth": 62,
+        "thru": true
+       },
+       {
+        "at": [
+         20,
+         35
+        ],
+        "axis": "x",
+        "d": 9,
+        "depth": 42,
+        "thru": true
+       }
+      ],
+      "mass_g": null,
+      "mesh": {
+       "b64": "",
+       "bytes": 21884,
+       "format": "stl",
+       "stripped": true,
+       "triangles": 436
+      },
+      "ms": 818,
+      "ok": true,
+      "planes": [
+       {
+        "area": 1536.383,
+        "center": [
+         19.917,
+         20,
+         0
+        ],
+        "normal": [
+         0,
+         0,
+         -1
+        ]
+       },
+       {
+        "area": 2336.383,
+        "center": [
+         0,
+         20,
+         29.864
+        ],
+        "normal": [
+         -1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 291,
+        "center": [
+         9.129,
+         40,
+         19.129
+        ],
+        "normal": [
+         0,
+         1,
+         0
+        ]
+       },
+       {
+        "area": 291,
+        "center": [
+         9.129,
+         0,
+         19.129
+        ],
+        "normal": [
+         0,
+         -1,
+         0
+        ]
+       },
+       {
+        "area": 120,
+        "center": [
+         40,
+         20,
+         1.5
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 120,
+        "center": [
+         1.5,
+         20,
+         60
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 1416.383,
+        "center": [
+         21.478,
+         20,
+         3
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 2216.383,
+        "center": [
+         3,
+         20,
+         31.4
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       }
+      ],
+      "png": {
+       "front": "",
+       "iso": "",
+       "right": "",
+       "top": ""
+      },
+      "png_stripped": true,
+      "probes": [],
+      "removed": [
+       {
+        "bbox": [
+         [
+          0,
+          0,
+          0
+         ],
+         [
+          40,
+          40,
+          60
+         ]
+        ],
+        "enclosed": false,
+        "method": "complement of the solid inside its bounding box, scanned in columns along z",
+        "open": true,
+        "size": [
+         40,
+         40,
+         60
+        ],
+        "step": 1,
+        "volume": 84720
+       }
+      ],
+      "sections": {},
+      "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
+      "state": "ok",
+      "volume": 11258.296492588843
+     },
+     "mesh": {
+      "b64": "",
+      "bytes": 21884,
+      "format": "stl",
+      "stripped": true,
+      "triangles": 436
+     },
+     "numbers": [],
+     "steps": [
+      {
+       "id": "st1",
+       "p": {
+        "closed": true,
+        "origin": [
+         0,
+         40,
+         0
+        ],
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          40,
+          0
+         ],
+         [
+          40,
+          3
+         ],
+         [
+          3,
+          3
+         ],
+         [
+          3,
+          60
+         ],
+         [
+          0,
+          60
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1",
+        "d1",
+        "d2"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "st2",
+       "p": {
+        "depth": 40
+       },
+       "satisfies": [
+        "d3"
+       ],
+       "type": "push"
+      },
+      {
+       "id": "st3",
+       "p": {
+        "at": [
+         22,
+         20
+        ],
+        "axis": "z",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "st4",
+       "p": {
+        "at": [
+         20,
+         35
+        ],
+        "axis": "x",
+        "d": 9,
+        "thru": true
+       },
+       "satisfies": [
+        "c1",
+        "f1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "title": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) ske"
+    },
+    "check": {
+     "cited": [],
+     "counts": {
+      "cited": 0,
+      "conflict": 0,
+      "fail": 0,
+      "items": 7,
+      "missing": 0,
+      "not_checked": 0,
+      "pass": 7
+     },
+     "done": true,
+     "failed": [],
+     "items": [
+      {
+       "assumed_why": "claude",
+       "check": "shape L",
+       "counted": true,
+       "how": "two large flat faces at 90 degrees",
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "observed": {
+        "angles": [
+         90,
+         90,
+         90
+        ],
+        "bbox": [
+         40.0,
+         40.0,
+         60.0
+        ],
+        "faces": 4
+       },
+       "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+       "quote": "braket L",
+       "reason": null,
+       "state": "pass",
+       "target": "bracket",
+       "unit": null,
+       "value": "L bracket",
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_why": "claude",
+       "check": "material",
+       "counted": true,
+       "how": "the recipe's material",
+       "id": "m1",
+       "kind": "material",
+       "label": "given",
+       "observed": {
+        "recipe": "steel"
+       },
+       "observed_display": null,
+       "quote": "pelat baja",
+       "reason": null,
+       "state": "pass",
+       "target": "bracket",
+       "unit": null,
+       "value": "steel plate",
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_why": "claude",
+       "check": "dimension",
+       "counted": true,
+       "how": "gap between parallel faces",
+       "id": "d1",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "gap between parallel faces",
+        "value": 3.0
+       },
+       "observed_display": "3 mm \u00b7 gap between parallel faces",
+       "quote": "3 mm",
+       "reason": null,
+       "state": "pass",
+       "target": "plate thickness",
+       "unit": "mm",
+       "value": 3,
+       "value_deg": null,
+       "value_mm": 3.0
+      },
+      {
+       "assumed_why": "claude",
+       "check": "count",
+       "counted": true,
+       "how": "holes of that bolt clearance",
+       "id": "c1",
+       "kind": "count",
+       "label": "given",
+       "observed": {
+        "count": 2,
+        "diameter": 9.0
+       },
+       "observed_display": "2 \u00b7 \u00d89 mm",
+       "quote": "dua lubang",
+       "reason": null,
+       "state": "pass",
+       "target": "holes",
+       "unit": null,
+       "value": 2,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_why": "claude",
+       "check": "feature",
+       "counted": true,
+       "how": "holes of the stated diameter",
+       "id": "f1",
+       "kind": "feature",
+       "label": "assumed",
+       "observed": {
+        "count": 2,
+        "diameter": 9.0
+       },
+       "observed_display": "2 \u00b7 \u00d89 mm",
+       "quote": "M8",
+       "reason": null,
+       "state": "pass",
+       "target": "holes",
+       "unit": null,
+       "value": "M8",
+       "value_deg": null,
+       "value_mm": 9.0
+      },
+      {
+       "assumed_why": "claude",
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox z",
+       "id": "d2",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "bbox z",
+        "value": 60.0
+       },
+       "observed_display": "60 mm \u00b7 bbox z",
+       "quote": "tinggi 60",
+       "reason": null,
+       "state": "pass",
+       "target": "height",
+       "unit": "mm",
+       "value": 60,
+       "value_deg": null,
+       "value_mm": 60.0
+      },
+      {
+       "assumed_why": "claude",
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox x",
+       "id": "d3",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "bbox x",
+        "value": 40.0
+       },
+       "observed_display": "40 mm \u00b7 bbox x",
+       "quote": "lebar 40",
+       "reason": null,
+       "state": "pass",
+       "target": "width",
+       "unit": "mm",
+       "value": 40,
+       "value_deg": null,
+       "value_mm": 40.0
+      }
+     ],
+     "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "unchecked": [],
+     "verdict": "pass"
+    },
+    "checks": [
+     {
+      "assumed_why": "claude",
+      "check": "shape L",
+      "counted": true,
+      "how": "two large flat faces at 90 degrees",
+      "id": "s1",
+      "kind": "shape",
+      "label": "given",
+      "observed": {
+       "angles": [
+        90,
+        90,
+        90
+       ],
+       "bbox": [
+        40.0,
+        40.0,
+        60.0
+       ],
+       "faces": 4
+      },
+      "observed_display": "4 \u00b7 3 x 90/90/90 deg \u00b7 3 x 40/40/60 mm",
+      "quote": "braket L",
+      "reason": null,
+      "state": "pass",
+      "target": "bracket",
+      "unit": null,
+      "value": "L bracket",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "material",
+      "counted": true,
+      "how": "the recipe's material",
+      "id": "m1",
+      "kind": "material",
+      "label": "given",
+      "observed": {
+       "recipe": "steel"
+      },
+      "observed_display": null,
+      "quote": "pelat baja",
+      "reason": null,
+      "state": "pass",
+      "target": "bracket",
+      "unit": null,
+      "value": "steel plate",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "gap between parallel faces",
+      "id": "d1",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "gap between parallel faces",
+       "value": 3.0
+      },
+      "observed_display": "3 mm \u00b7 gap between parallel faces",
+      "quote": "3 mm",
+      "reason": null,
+      "state": "pass",
+      "target": "plate thickness",
+      "unit": "mm",
+      "value": 3,
+      "value_deg": null,
+      "value_mm": 3.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "count",
+      "counted": true,
+      "how": "holes of that bolt clearance",
+      "id": "c1",
+      "kind": "count",
+      "label": "given",
+      "observed": {
+       "count": 2,
+       "diameter": 9.0
+      },
+      "observed_display": "2 \u00b7 \u00d89 mm",
+      "quote": "dua lubang",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "value": 2,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_why": "claude",
+      "check": "feature",
+      "counted": true,
+      "how": "holes of the stated diameter",
+      "id": "f1",
+      "kind": "feature",
+      "label": "assumed",
+      "observed": {
+       "count": 2,
+       "diameter": 9.0
+      },
+      "observed_display": "2 \u00b7 \u00d89 mm",
+      "quote": "M8",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "value": "M8",
+      "value_deg": null,
+      "value_mm": 9.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox z",
+      "id": "d2",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox z",
+       "value": 60.0
+      },
+      "observed_display": "60 mm \u00b7 bbox z",
+      "quote": "tinggi 60",
+      "reason": null,
+      "state": "pass",
+      "target": "height",
+      "unit": "mm",
+      "value": 60,
+      "value_deg": null,
+      "value_mm": 60.0
+     },
+     {
+      "assumed_why": "claude",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox x",
+      "id": "d3",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox x",
+       "value": 40.0
+      },
+      "observed_display": "40 mm \u00b7 bbox x",
+      "quote": "lebar 40",
+      "reason": null,
+      "state": "pass",
+      "target": "width",
+      "unit": "mm",
+      "value": 40,
+      "value_deg": null,
+      "value_mm": 40.0
+     }
+    ],
+    "code_reason": null,
+    "contract": {
+     "brief_text": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+     "conflicts": [],
+     "counts": {
+      "items": 8,
+      "numbers in brief": 4,
+      "rejected": 0,
+      "uncovered": 0
+     },
+     "errors": null,
+     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "ignored": [],
+     "items": [
+      {
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "note": "",
+       "quote": "braket L",
+       "source": "claude",
+       "target": "bracket",
+       "unit": null,
+       "value": "L bracket",
+       "value_mm": null
+      },
+      {
+       "id": "m1",
+       "kind": "material",
+       "known": true,
+       "label": "given",
+       "note": "grade not stated",
+       "quote": "pelat baja",
+       "resolved": {
+        "family": "steel",
+        "grade": "Structural steel S235 (EN 10025-2)",
+        "known": true,
+        "name": "Structural steel S235",
+        "properties": "steel_s235",
+        "source": "the engine's steel row is S235JR, and the answer says so",
+        "standard": "EN 10025-2"
+       },
+       "source": "claude",
+       "target": "bracket",
+       "unit": null,
+       "value": "steel plate"
+      },
+      {
+       "id": "d1",
+       "kind": "dimension",
+       "label": "given",
+       "note": "",
+       "quote": "3 mm",
+       "source": "claude",
+       "target": "plate thickness",
+       "unit": "mm",
+       "value": 3,
+       "value_mm": 3.0
+      },
+      {
+       "id": "c1",
+       "kind": "count",
+       "label": "given",
+       "note": "two holes",
+       "quote": "dua lubang",
+       "source": "claude",
+       "target": "holes",
+       "unit": null,
+       "value": 2
+      },
+      {
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
+       "bolt": "M8",
+       "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
+       "hole_kind": "clearance",
+       "id": "f1",
+       "kind": "feature",
+       "label": "assumed",
+       "note": "bolt size; code maps to ISO 273 clearance hole",
+       "quote": "M8",
+       "source": "claude",
+       "target": "holes",
+       "thread": false,
+       "unit": null,
+       "value": "M8",
+       "value_mm": 9.0
+      },
+      {
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
+       "id": "d2",
+       "kind": "dimension",
+       "label": "assumed",
+       "note": "unit not stated in brief, presumably mm",
+       "quote": "tinggi 60",
+       "source": "claude",
+       "target": "height",
+       "unit": "mm",
+       "value": 60,
+       "value_mm": 60.0
+      },
+      {
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
+       "id": "d3",
+       "kind": "dimension",
+       "label": "assumed",
+       "note": "unit not stated in brief, presumably mm",
+       "quote": "lebar 40",
+       "source": "claude",
+       "target": "width",
+       "unit": "mm",
+       "value": 40,
+       "value_mm": 40.0
+      },
+      {
+       "id": "language-code",
+       "kind": "language",
+       "label": "given",
+       "note": "",
+       "quote": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+       "source": "code",
+       "target": "reply",
+       "unit": null,
+       "value": "id"
+      }
+     ],
+     "language": "id",
+     "model": null,
+     "read_calls": 1,
+     "source": "claude",
+     "state": "locked",
+     "unread_shapes": []
+    },
+    "dfm_status": "not_checked",
+    "exportable": true,
+    "fea_status": "not_checked",
+    "geometry_built": true,
+    "geometry_measured": true,
+    "idea": "read by Claude, built by the worker, judged item by item",
+    "kernel": {
+     "bounds": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       40,
+       40,
+       60
+      ]
+     ],
+     "solid": true,
+     "state": "ok",
+     "volume_mm3": 11258.296492588843
+    },
+    "label": "judged by the contract",
+    "measure": {
+     "kernel": {
+      "bounds": [
+       [
+        0,
+        0,
+        0
+       ],
+       [
+        40,
+        40,
+        60
+       ]
+      ],
+      "solid": true,
+      "state": "ok",
+      "volume_mm3": 11258.296492588843
+     },
+     "measured": true,
+     "numbers": null
+    },
+    "mesh": {
+     "b64": "",
+     "bytes": 21884,
+     "format": "stl",
+     "stripped": true,
+     "triangles": 436
+    },
+    "name": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm",
+    "ok": true,
+    "one_status": {
+     "built": 1,
+     "dfm_status": "not_checked",
+     "done_variants": 1,
+     "fea_status": "not_checked",
+     "geometry_built": true,
+     "geometry_measured": true,
+     "not_checked": [
+      "DFM: not_checked (no DFM check has run)",
+      "strength: not_checked (no strength analysis ran)"
+     ],
+     "preview_ready": true,
+     "reason": null,
+     "recipe_validated": true,
+     "state": "done",
+     "variants": 1,
+     "why": {}
+    },
+    "path": "features",
+    "preview": {
+     "reason": null,
+     "state": "ok"
+    },
+    "recipe_validated": true,
+    "rung": "contract pipeline",
+    "status": "done",
+    "status_reason": null,
+    "status_why": {},
+    "steps": [
+     {
+      "id": "st1",
+      "p": {
+       "closed": true,
+       "origin": [
+        0,
+        40,
+        0
+       ],
+       "plane": "XZ",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         40,
+         0
+        ],
+        [
+         40,
+         3
+        ],
+        [
+         3,
+         3
+        ],
+        [
+         3,
+         60
+        ],
+        [
+         0,
+         60
+        ]
+       ]
+      },
+      "satisfies": [
+       "s1",
+       "d1",
+       "d2"
+      ],
+      "type": "sketch"
+     },
+     {
+      "id": "st2",
+      "p": {
+       "depth": 40
+      },
+      "satisfies": [
+       "d3"
+      ],
+      "type": "push"
+     },
+     {
+      "id": "st3",
+      "p": {
+       "at": [
+        22,
+        20
+       ],
+       "axis": "z",
+       "d": 9,
+       "thru": true
+      },
+      "satisfies": [
+       "c1",
+       "f1"
+      ],
+      "type": "hole"
+     },
+     {
+      "id": "st4",
+      "p": {
+       "at": [
+        20,
+        35
+       ],
+       "axis": "x",
+       "d": 9,
+       "thru": true
+      },
+      "satisfies": [
+       "c1",
+       "f1"
+      ],
+      "type": "hole"
+     }
+    ]
+   }
+  ],
+  "variants_of": 1,
+  "views": {
+   "missing": [],
+   "reason": null,
+   "state": "ok",
+   "supplied": [
+    "front",
+    "iso",
+    "right",
+    "top"
+   ]
+  }
+ }
+}

@@ -1,0 +1,32 @@
+{
+  "note": "Every POST path the Studio sends, extracted from index.html (audit X23 of 10 Dec 2026). tests/test_routes_ui.py in Idris-ai proves the server gate accepts each one, and tests/ui-routes.test.mjs in Idris-studio proves index.html sends nothing that is not here. The file is byte-identical in both repos.",
+  "source": "Idris-studio/index.html, every apiJSON(path, body) call",
+  "paths": [
+    "/assembly/design",
+    "/assembly/job/{id}/choose",
+    "/assembly/plan",
+    "/chat",
+    "/design/job",
+    "/design/job/{id}/build",
+    "/design/job/{id}/choose",
+    "/design/job/{id}/feedback",
+    "/design/job/{id}/recheck",
+    "/design/job/{id}/stop",
+    "/design/job/{id}/variants",
+    "/design/report",
+    "/dfm/part",
+    "/exchange/solidworks-macro",
+    "/exchange/step",
+    "/exchange/step-ap242",
+    "/join/plan",
+    "/model/validate",
+    "/shape/families",
+    "/shape/objectives",
+    "/shape/rank",
+    "/solve/bearing_life_iso281",
+    "/solve/buckling_beam",
+    "/solve/modal_part_3d",
+    "/solve/pipe_flow_darcy",
+    "/solve/thermal_lumped"
+  ]
+}
