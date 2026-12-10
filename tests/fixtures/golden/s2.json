@@ -1,0 +1,3973 @@
+{
+ "brief": "bikin braket\n",
+ "captured": "10 Dec 2026",
+ "case": "s2",
+ "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
+ "job": {
+  "answer": "Sudah dibangun dan dinilai: 1 dari 1 butir kontrak lolos setelah 1 putaran. Setiap angka yang disebut brief terukur di part.",
+  "assembly": null,
+  "built": 1,
+  "checks": [
+   {
+    "assumed_why": "claude",
+    "check": "shape profile",
+    "counted": true,
+    "how": "a profile part: it fills well under its own box, so it is not a block",
+    "id": "s1",
+    "kind": "shape",
+    "label": "given",
+    "observed": {
+     "bbox": [
+      60.0,
+      40.0,
+      40.0
+     ],
+     "envelope": 96000.0,
+     "filled": 0.198,
+     "volume": 18999.999999999996
+    },
+    "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+    "quote": "braket",
+    "reason": null,
+    "state": "pass",
+    "target": "part",
+    "unit": null,
+    "value": "bracket",
+    "value_deg": null,
+    "value_mm": null
+   }
+  ],
+  "concepts": [
+   {
+    "bbox": [
+     [
+      0,
+      -40,
+      0
+     ],
+     [
+      60,
+      0,
+      40
+     ]
+    ],
+    "built": true,
+    "cad": {
+     "bbox": [
+      [
+       0,
+       -40,
+       0
+      ],
+      [
+       60,
+       0,
+       40
+      ]
+     ],
+     "check": {
+      "cited": [],
+      "counts": {
+       "cited": 0,
+       "conflict": 0,
+       "fail": 0,
+       "items": 1,
+       "missing": 0,
+       "not_checked": 0,
+       "pass": 1
+      },
+      "done": true,
+      "failed": [],
+      "items": [
+       {
+        "assumed_why": "claude",
+        "check": "shape profile",
+        "counted": true,
+        "how": "a profile part: it fills well under its own box, so it is not a block",
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "observed": {
+         "bbox": [
+          60.0,
+          40.0,
+          40.0
+         ],
+         "envelope": 96000.0,
+         "filled": 0.198,
+         "volume": 18999.999999999996
+        },
+        "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+        "quote": "braket",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
+        "unit": null,
+        "value": "bracket",
+        "value_deg": null,
+        "value_mm": null
+       }
+      ],
+      "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "unchecked": [],
+      "verdict": "pass"
+     },
+     "contract": {
+      "brief_text": "bikin braket",
+      "conflicts": [],
+      "counts": {
+       "items": 2,
+       "numbers in brief": 0,
+       "rejected": 0,
+       "uncovered": 0
+      },
+      "errors": null,
+      "hash": "1662328d93356074cc430632b741b25c",
+      "ignored": [],
+      "items": [
+       {
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
+        "quote": "braket",
+        "source": "claude",
+        "target": "part",
+        "unit": null,
+        "value": "bracket",
+        "value_mm": null
+       },
+       {
+        "id": "language-code",
+        "kind": "language",
+        "label": "given",
+        "note": "",
+        "quote": "bikin braket",
+        "source": "code",
+        "target": "reply",
+        "unit": null,
+        "value": "id"
+       }
+      ],
+      "language": "id",
+      "model": null,
+      "read_calls": 1,
+      "source": "claude",
+      "state": "locked",
+      "unread_shapes": []
+     },
+     "feature_tree": [
+      {
+       "id": "a1",
+       "p": {
+        "closed": true,
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          60,
+          0
+         ],
+         [
+          60,
+          5
+         ],
+         [
+          5,
+          5
+         ],
+         [
+          5,
+          40
+         ],
+         [
+          0,
+          40
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "a2",
+       "p": {
+        "depth": 40,
+        "op": "add",
+        "sketch": "a1"
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "extrude"
+      },
+      {
+       "id": "a3",
+       "p": {
+        "at": [
+         25,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "a4",
+       "p": {
+        "at": [
+         48,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "material": null,
+     "measured": {
+      "angles": [
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 200,
+        "b": 1
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 2400,
+        "area_b": 2200,
+        "b": 2
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 1400,
+        "b": 3
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 2400,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 2200,
+        "b": 2
+       },
+       {
+        "a": 1,
+        "angle_deg": 0,
+        "area_a": 200,
+        "area_b": 1400,
+        "b": 3
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 1,
+        "angle_deg": 180,
+        "area_a": 200,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 1400,
+        "b": 3
+       },
+       {
+        "a": 2,
+        "angle_deg": 0,
+        "area_a": 2200,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 1400,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 3,
+        "angle_deg": 180,
+        "area_a": 1400,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 1400,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 1400,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 5,
+        "angle_deg": 90,
+        "area_a": 1600,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 5,
+        "angle_deg": 90,
+        "area_a": 1600,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 6,
+        "angle_deg": 180,
+        "area_a": 475,
+        "area_b": 475,
+        "b": 7
+       }
+      ],
+      "area": 8950,
+      "bolt_circles": [],
+      "bounds": [
+       [
+        0,
+        -40,
+        0
+       ],
+       [
+        60,
+        0,
+        40
+       ]
+      ],
+      "built": [
+       {
+        "id": "a1",
+        "summary": "sketch 6 points on XZ",
+        "type": "sketch"
+       },
+       {
+        "id": "a2",
+        "summary": "add extrude 40 mm",
+        "type": "extrude"
+       },
+       {
+        "id": "a3",
+        "summary": "hole \u00d86 at (25, 20) axis z, 1 hole through",
+        "type": "hole"
+       },
+       {
+        "id": "a4",
+        "summary": "hole \u00d86 at (48, 20) axis z, 1 hole through",
+        "type": "hole"
+       }
+      ],
+      "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm; a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
+      "commit": "dev",
+      "cylinders": [],
+      "dfm": null,
+      "faces": {
+       "angles": [
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 200,
+         "b": 1
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 2400,
+         "area_b": 2200,
+         "b": 2
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 1400,
+         "b": 3
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 2400,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 2200,
+         "b": 2
+        },
+        {
+         "a": 1,
+         "angle_deg": 0,
+         "area_a": 200,
+         "area_b": 1400,
+         "b": 3
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 1,
+         "angle_deg": 180,
+         "area_a": 200,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 1400,
+         "b": 3
+        },
+        {
+         "a": 2,
+         "angle_deg": 0,
+         "area_a": 2200,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 1400,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 3,
+         "angle_deg": 180,
+         "area_a": 1400,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 1400,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 1400,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 5,
+         "angle_deg": 90,
+         "area_a": 1600,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 5,
+         "angle_deg": 90,
+         "area_a": 1600,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 6,
+         "angle_deg": 180,
+         "area_a": 475,
+         "area_b": 475,
+         "b": 7
+        }
+       ],
+       "bolt_circles": [],
+       "cylinders": [],
+       "gear": null,
+       "hole_counts": [],
+       "planes": [
+        {
+         "area": 2400,
+         "center": [
+          30,
+          -20,
+          0
+         ],
+         "normal": [
+          0,
+          0,
+          -1
+         ]
+        },
+        {
+         "area": 200,
+         "center": [
+          60,
+          -20,
+          2.5
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 2200,
+         "center": [
+          32.5,
+          -20,
+          5
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 1400,
+         "center": [
+          5,
+          -20,
+          22.5
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 200,
+         "center": [
+          2.5,
+          -20,
+          40
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 1600,
+         "center": [
+          0,
+          -20,
+          20
+         ],
+         "normal": [
+          -1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 475,
+         "center": [
+          19.868,
+          0,
+          9.868
+         ],
+         "normal": [
+          0,
+          1,
+          0
+         ]
+        },
+        {
+         "area": 475,
+         "center": [
+          19.868,
+          -40,
+          9.868
+         ],
+         "normal": [
+          0,
+          -1,
+          0
+         ]
+        }
+       ],
+       "removed": [
+        {
+         "bbox": [
+          [
+           5,
+           -40,
+           5
+          ],
+          [
+           60,
+           0,
+           40
+          ]
+         ],
+         "enclosed": false,
+         "method": "complement of the solid inside its bounding box, scanned in columns along z",
+         "open": true,
+         "size": [
+          55,
+          40,
+          35
+         ],
+         "step": 1,
+         "volume": 77000
+        }
+       ],
+       "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
+      },
+      "gear": null,
+      "hole_counts": [],
+      "holes": [
+       {
+        "at": [
+         25,
+         20
+        ],
+        "axis": "z",
+        "d": 6,
+        "depth": 42,
+        "thru": true
+       },
+       {
+        "at": [
+         48,
+         20
+        ],
+        "axis": "z",
+        "d": 6,
+        "depth": 42,
+        "thru": true
+       }
+      ],
+      "mass_g": null,
+      "mesh": {
+       "b64": "",
+       "bytes": 1084,
+       "format": "stl",
+       "stripped": true,
+       "triangles": 20
+      },
+      "ms": 498,
+      "ok": true,
+      "planes": [
+       {
+        "area": 2400,
+        "center": [
+         30,
+         -20,
+         0
+        ],
+        "normal": [
+         0,
+         0,
+         -1
+        ]
+       },
+       {
+        "area": 200,
+        "center": [
+         60,
+         -20,
+         2.5
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 2200,
+        "center": [
+         32.5,
+         -20,
+         5
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 1400,
+        "center": [
+         5,
+         -20,
+         22.5
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 200,
+        "center": [
+         2.5,
+         -20,
+         40
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 1600,
+        "center": [
+         0,
+         -20,
+         20
+        ],
+        "normal": [
+         -1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 475,
+        "center": [
+         19.868,
+         0,
+         9.868
+        ],
+        "normal": [
+         0,
+         1,
+         0
+        ]
+       },
+       {
+        "area": 475,
+        "center": [
+         19.868,
+         -40,
+         9.868
+        ],
+        "normal": [
+         0,
+         -1,
+         0
+        ]
+       }
+      ],
+      "png": {
+       "front": "",
+       "iso": "",
+       "right": "",
+       "top": ""
+      },
+      "png_stripped": true,
+      "probes": [],
+      "removed": [
+       {
+        "bbox": [
+         [
+          5,
+          -40,
+          5
+         ],
+         [
+          60,
+          0,
+          40
+         ]
+        ],
+        "enclosed": false,
+        "method": "complement of the solid inside its bounding box, scanned in columns along z",
+        "open": true,
+        "size": [
+         55,
+         40,
+         35
+        ],
+        "step": 1,
+        "volume": 77000
+       }
+      ],
+      "sections": {},
+      "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
+      "state": "ok",
+      "volume": 18999.999999999996
+     },
+     "mesh": {
+      "b64": "",
+      "bytes": 1084,
+      "format": "stl",
+      "stripped": true,
+      "triangles": 20
+     },
+     "numbers": [],
+     "steps": [
+      {
+       "id": "a1",
+       "p": {
+        "closed": true,
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          60,
+          0
+         ],
+         [
+          60,
+          5
+         ],
+         [
+          5,
+          5
+         ],
+         [
+          5,
+          40
+         ],
+         [
+          0,
+          40
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "a2",
+       "p": {
+        "depth": 40,
+        "op": "add",
+        "sketch": "a1"
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "extrude"
+      },
+      {
+       "id": "a3",
+       "p": {
+        "at": [
+         25,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "a4",
+       "p": {
+        "at": [
+         48,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "title": "L-shaped angle bracket: an L profile (base leg plus upright leg) sketched on XZ "
+    },
+    "check": {
+     "cited": [],
+     "counts": {
+      "cited": 0,
+      "conflict": 0,
+      "fail": 0,
+      "items": 1,
+      "missing": 0,
+      "not_checked": 0,
+      "pass": 1
+     },
+     "done": true,
+     "failed": [],
+     "items": [
+      {
+       "assumed_why": "claude",
+       "check": "shape profile",
+       "counted": true,
+       "how": "a profile part: it fills well under its own box, so it is not a block",
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "observed": {
+        "bbox": [
+         60.0,
+         40.0,
+         40.0
+        ],
+        "envelope": 96000.0,
+        "filled": 0.198,
+        "volume": 18999.999999999996
+       },
+       "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+       "quote": "braket",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
+       "unit": null,
+       "value": "bracket",
+       "value_deg": null,
+       "value_mm": null
+      }
+     ],
+     "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "unchecked": [],
+     "verdict": "pass"
+    },
+    "checks": [
+     {
+      "assumed_why": "claude",
+      "check": "shape profile",
+      "counted": true,
+      "how": "a profile part: it fills well under its own box, so it is not a block",
+      "id": "s1",
+      "kind": "shape",
+      "label": "given",
+      "observed": {
+       "bbox": [
+        60.0,
+        40.0,
+        40.0
+       ],
+       "envelope": 96000.0,
+       "filled": 0.198,
+       "volume": 18999.999999999996
+      },
+      "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+      "quote": "braket",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": null,
+      "value": "bracket",
+      "value_deg": null,
+      "value_mm": null
+     }
+    ],
+    "code_reason": null,
+    "contract": {
+     "brief_text": "bikin braket",
+     "conflicts": [],
+     "counts": {
+      "items": 2,
+      "numbers in brief": 0,
+      "rejected": 0,
+      "uncovered": 0
+     },
+     "errors": null,
+     "hash": "1662328d93356074cc430632b741b25c",
+     "ignored": [],
+     "items": [
+      {
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
+       "quote": "braket",
+       "source": "claude",
+       "target": "part",
+       "unit": null,
+       "value": "bracket",
+       "value_mm": null
+      },
+      {
+       "id": "language-code",
+       "kind": "language",
+       "label": "given",
+       "note": "",
+       "quote": "bikin braket",
+       "source": "code",
+       "target": "reply",
+       "unit": null,
+       "value": "id"
+      }
+     ],
+     "language": "id",
+     "model": null,
+     "read_calls": 1,
+     "source": "claude",
+     "state": "locked",
+     "unread_shapes": []
+    },
+    "dfm_status": "not_checked",
+    "exportable": true,
+    "fea_status": "not_checked",
+    "geometry_built": true,
+    "geometry_measured": true,
+    "idea": "read by Claude, built by the worker, judged item by item",
+    "kernel": {
+     "bounds": [
+      [
+       0,
+       -40,
+       0
+      ],
+      [
+       60,
+       0,
+       40
+      ]
+     ],
+     "solid": true,
+     "state": "ok",
+     "volume_mm3": 18999.999999999996
+    },
+    "label": "judged by the contract",
+    "measure": {
+     "kernel": {
+      "bounds": [
+       [
+        0,
+        -40,
+        0
+       ],
+       [
+        60,
+        0,
+        40
+       ]
+      ],
+      "solid": true,
+      "state": "ok",
+      "volume_mm3": 18999.999999999996
+     },
+     "measured": true,
+     "numbers": null
+    },
+    "mesh": {
+     "b64": "",
+     "bytes": 1084,
+     "format": "stl",
+     "stripped": true,
+     "triangles": 20
+    },
+    "name": "L-shaped angle bracket: an L profile (base leg plus upright leg) sketched on XZ and extruded to width, then two through ",
+    "ok": true,
+    "one_status": {
+     "built": 1,
+     "dfm_status": "not_checked",
+     "done_variants": 1,
+     "fea_status": "not_checked",
+     "geometry_built": true,
+     "geometry_measured": true,
+     "not_checked": [
+      "DFM: not_checked (no DFM check has run)",
+      "strength: not_checked (no strength analysis ran)"
+     ],
+     "preview_ready": true,
+     "reason": null,
+     "recipe_validated": true,
+     "state": "done",
+     "variants": 1,
+     "why": {}
+    },
+    "path": "features",
+    "preview": {
+     "reason": null,
+     "state": "ok"
+    },
+    "recipe_validated": true,
+    "rung": "contract pipeline",
+    "status": "done",
+    "status_reason": null,
+    "status_why": {},
+    "steps": [
+     {
+      "id": "a1",
+      "p": {
+       "closed": true,
+       "plane": "XZ",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         60,
+         0
+        ],
+        [
+         60,
+         5
+        ],
+        [
+         5,
+         5
+        ],
+        [
+         5,
+         40
+        ],
+        [
+         0,
+         40
+        ]
+       ]
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "sketch"
+     },
+     {
+      "id": "a2",
+      "p": {
+       "depth": 40,
+       "op": "add",
+       "sketch": "a1"
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "extrude"
+     },
+     {
+      "id": "a3",
+      "p": {
+       "at": [
+        25,
+        20
+       ],
+       "d": 6,
+       "through": true
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "hole"
+     },
+     {
+      "id": "a4",
+      "p": {
+       "at": [
+        48,
+        20
+       ],
+       "d": 6,
+       "through": true
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "hole"
+     }
+    ]
+   }
+  ],
+  "contract": {
+   "brief_text": "bikin braket",
+   "check": {
+    "cited": [],
+    "counts": {
+     "cited": 0,
+     "conflict": 0,
+     "fail": 0,
+     "items": 1,
+     "missing": 0,
+     "not_checked": 0,
+     "pass": 1
+    },
+    "done": true,
+    "failed": [],
+    "items": [
+     {
+      "assumed_why": "claude",
+      "check": "shape profile",
+      "counted": true,
+      "how": "a profile part: it fills well under its own box, so it is not a block",
+      "id": "s1",
+      "kind": "shape",
+      "label": "given",
+      "observed": {
+       "bbox": [
+        60.0,
+        40.0,
+        40.0
+       ],
+       "envelope": 96000.0,
+       "filled": 0.198,
+       "volume": 18999.999999999996
+      },
+      "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+      "quote": "braket",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": null,
+      "value": "bracket",
+      "value_deg": null,
+      "value_mm": null
+     }
+    ],
+    "note": "done only when every contract item passed; a not_checked item is never a pass",
+    "source": "the contract check of this job",
+    "unchecked": [],
+    "verdict": "pass"
+   },
+   "conflicts": [],
+   "counts": {
+    "items": 2,
+    "numbers in brief": 0,
+    "rejected": 0,
+    "uncovered": 0
+   },
+   "errors": null,
+   "hash": "1662328d93356074cc430632b741b25c",
+   "ignored": [],
+   "items": [
+    {
+     "id": "s1",
+     "kind": "shape",
+     "label": "given",
+     "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
+     "quote": "braket",
+     "source": "claude",
+     "target": "part",
+     "unit": null,
+     "value": "bracket",
+     "value_mm": null
+    },
+    {
+     "id": "language-code",
+     "kind": "language",
+     "label": "given",
+     "note": "",
+     "quote": "bikin braket",
+     "source": "code",
+     "target": "reply",
+     "unit": null,
+     "value": "id"
+    }
+   ],
+   "language": "id",
+   "model": null,
+   "read_calls": 1,
+   "source": "claude",
+   "state": "locked",
+   "unread_shapes": []
+  },
+  "design_state": "done",
+  "elapsed_s": 0.6,
+  "events": [
+   {
+    "message": "read",
+    "round": 0,
+    "stage": "read",
+    "status": "done",
+    "step": "read",
+    "t": 1796921237.35
+   },
+   {
+    "message": "features",
+    "round": 1,
+    "stage": "round",
+    "status": "done",
+    "step": "round",
+    "t": 1796921237.35
+   },
+   {
+    "message": "check",
+    "round": 1,
+    "stage": "check",
+    "status": "done",
+    "step": "check",
+    "t": 1796921237.35
+   },
+   {
+    "message": "stage read done",
+    "round": 0,
+    "stage": "read",
+    "status": "done",
+    "step": "read",
+    "t": 1796921237.35
+   },
+   {
+    "message": "stage concept done",
+    "round": 0,
+    "stage": "concept",
+    "status": "done",
+    "step": "concept",
+    "t": 1796921237.35
+   },
+   {
+    "message": "stage variants done",
+    "round": 0,
+    "stage": "variants",
+    "status": "done",
+    "step": "variants",
+    "t": 1796921237.35
+   },
+   {
+    "message": "stage show_and_choose done",
+    "round": 0,
+    "stage": "show_and_choose",
+    "status": "done",
+    "step": "show_and_choose",
+    "t": 1796921237.35
+   }
+  ],
+  "feed": [
+   {
+    "calls": 1,
+    "error": null,
+    "stage": "read",
+    "state": "locked"
+   },
+   {
+    "approach": "L-shaped angle bracket: an L profile (base leg plus upright leg) sketched on XZ and extruded to width, then two through holes in the base leg for fasteners.",
+    "path": "features",
+    "round": 1,
+    "stage": "round",
+    "state": "built",
+    "steps": 4
+   },
+   {
+    "done": true,
+    "failed": [],
+    "round": 1,
+    "stage": "check",
+    "unchecked": [],
+    "verdict": "pass",
+    "views": "ok"
+   }
+  ],
+  "job_reason": null,
+  "job_reason_code": null,
+  "job_status": "done",
+  "label": "Validated",
+  "measured": {
+   "angles": [
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 2400,
+     "area_b": 200,
+     "b": 1
+    },
+    {
+     "a": 0,
+     "angle_deg": 180,
+     "area_a": 2400,
+     "area_b": 2200,
+     "b": 2
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 2400,
+     "area_b": 1400,
+     "b": 3
+    },
+    {
+     "a": 0,
+     "angle_deg": 180,
+     "area_a": 2400,
+     "area_b": 200,
+     "b": 4
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 2400,
+     "area_b": 1600,
+     "b": 5
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 2400,
+     "area_b": 475,
+     "b": 6
+    },
+    {
+     "a": 0,
+     "angle_deg": 90,
+     "area_a": 2400,
+     "area_b": 475,
+     "b": 7
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 200,
+     "area_b": 2200,
+     "b": 2
+    },
+    {
+     "a": 1,
+     "angle_deg": 0,
+     "area_a": 200,
+     "area_b": 1400,
+     "b": 3
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 200,
+     "area_b": 200,
+     "b": 4
+    },
+    {
+     "a": 1,
+     "angle_deg": 180,
+     "area_a": 200,
+     "area_b": 1600,
+     "b": 5
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 200,
+     "area_b": 475,
+     "b": 6
+    },
+    {
+     "a": 1,
+     "angle_deg": 90,
+     "area_a": 200,
+     "area_b": 475,
+     "b": 7
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 2200,
+     "area_b": 1400,
+     "b": 3
+    },
+    {
+     "a": 2,
+     "angle_deg": 0,
+     "area_a": 2200,
+     "area_b": 200,
+     "b": 4
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 2200,
+     "area_b": 1600,
+     "b": 5
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 2200,
+     "area_b": 475,
+     "b": 6
+    },
+    {
+     "a": 2,
+     "angle_deg": 90,
+     "area_a": 2200,
+     "area_b": 475,
+     "b": 7
+    },
+    {
+     "a": 3,
+     "angle_deg": 90,
+     "area_a": 1400,
+     "area_b": 200,
+     "b": 4
+    },
+    {
+     "a": 3,
+     "angle_deg": 180,
+     "area_a": 1400,
+     "area_b": 1600,
+     "b": 5
+    },
+    {
+     "a": 3,
+     "angle_deg": 90,
+     "area_a": 1400,
+     "area_b": 475,
+     "b": 6
+    },
+    {
+     "a": 3,
+     "angle_deg": 90,
+     "area_a": 1400,
+     "area_b": 475,
+     "b": 7
+    },
+    {
+     "a": 4,
+     "angle_deg": 90,
+     "area_a": 200,
+     "area_b": 1600,
+     "b": 5
+    },
+    {
+     "a": 4,
+     "angle_deg": 90,
+     "area_a": 200,
+     "area_b": 475,
+     "b": 6
+    },
+    {
+     "a": 4,
+     "angle_deg": 90,
+     "area_a": 200,
+     "area_b": 475,
+     "b": 7
+    },
+    {
+     "a": 5,
+     "angle_deg": 90,
+     "area_a": 1600,
+     "area_b": 475,
+     "b": 6
+    },
+    {
+     "a": 5,
+     "angle_deg": 90,
+     "area_a": 1600,
+     "area_b": 475,
+     "b": 7
+    },
+    {
+     "a": 6,
+     "angle_deg": 180,
+     "area_a": 475,
+     "area_b": 475,
+     "b": 7
+    }
+   ],
+   "area": 8950,
+   "bolt_circles": [],
+   "bounds": [
+    [
+     0,
+     -40,
+     0
+    ],
+    [
+     60,
+     0,
+     40
+    ]
+   ],
+   "built": [
+    {
+     "id": "a1",
+     "summary": "sketch 6 points on XZ",
+     "type": "sketch"
+    },
+    {
+     "id": "a2",
+     "summary": "add extrude 40 mm",
+     "type": "extrude"
+    },
+    {
+     "id": "a3",
+     "summary": "hole \u00d86 at (25, 20) axis z, 1 hole through",
+     "type": "hole"
+    },
+    {
+     "id": "a4",
+     "summary": "hole \u00d86 at (48, 20) axis z, 1 hole through",
+     "type": "hole"
+    }
+   ],
+   "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm; a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
+   "commit": "dev",
+   "cylinders": [],
+   "dfm": null,
+   "faces": {
+    "angles": [
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 2400,
+      "area_b": 200,
+      "b": 1
+     },
+     {
+      "a": 0,
+      "angle_deg": 180,
+      "area_a": 2400,
+      "area_b": 2200,
+      "b": 2
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 2400,
+      "area_b": 1400,
+      "b": 3
+     },
+     {
+      "a": 0,
+      "angle_deg": 180,
+      "area_a": 2400,
+      "area_b": 200,
+      "b": 4
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 2400,
+      "area_b": 1600,
+      "b": 5
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 2400,
+      "area_b": 475,
+      "b": 6
+     },
+     {
+      "a": 0,
+      "angle_deg": 90,
+      "area_a": 2400,
+      "area_b": 475,
+      "b": 7
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 200,
+      "area_b": 2200,
+      "b": 2
+     },
+     {
+      "a": 1,
+      "angle_deg": 0,
+      "area_a": 200,
+      "area_b": 1400,
+      "b": 3
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 200,
+      "area_b": 200,
+      "b": 4
+     },
+     {
+      "a": 1,
+      "angle_deg": 180,
+      "area_a": 200,
+      "area_b": 1600,
+      "b": 5
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 200,
+      "area_b": 475,
+      "b": 6
+     },
+     {
+      "a": 1,
+      "angle_deg": 90,
+      "area_a": 200,
+      "area_b": 475,
+      "b": 7
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 2200,
+      "area_b": 1400,
+      "b": 3
+     },
+     {
+      "a": 2,
+      "angle_deg": 0,
+      "area_a": 2200,
+      "area_b": 200,
+      "b": 4
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 2200,
+      "area_b": 1600,
+      "b": 5
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 2200,
+      "area_b": 475,
+      "b": 6
+     },
+     {
+      "a": 2,
+      "angle_deg": 90,
+      "area_a": 2200,
+      "area_b": 475,
+      "b": 7
+     },
+     {
+      "a": 3,
+      "angle_deg": 90,
+      "area_a": 1400,
+      "area_b": 200,
+      "b": 4
+     },
+     {
+      "a": 3,
+      "angle_deg": 180,
+      "area_a": 1400,
+      "area_b": 1600,
+      "b": 5
+     },
+     {
+      "a": 3,
+      "angle_deg": 90,
+      "area_a": 1400,
+      "area_b": 475,
+      "b": 6
+     },
+     {
+      "a": 3,
+      "angle_deg": 90,
+      "area_a": 1400,
+      "area_b": 475,
+      "b": 7
+     },
+     {
+      "a": 4,
+      "angle_deg": 90,
+      "area_a": 200,
+      "area_b": 1600,
+      "b": 5
+     },
+     {
+      "a": 4,
+      "angle_deg": 90,
+      "area_a": 200,
+      "area_b": 475,
+      "b": 6
+     },
+     {
+      "a": 4,
+      "angle_deg": 90,
+      "area_a": 200,
+      "area_b": 475,
+      "b": 7
+     },
+     {
+      "a": 5,
+      "angle_deg": 90,
+      "area_a": 1600,
+      "area_b": 475,
+      "b": 6
+     },
+     {
+      "a": 5,
+      "angle_deg": 90,
+      "area_a": 1600,
+      "area_b": 475,
+      "b": 7
+     },
+     {
+      "a": 6,
+      "angle_deg": 180,
+      "area_a": 475,
+      "area_b": 475,
+      "b": 7
+     }
+    ],
+    "bolt_circles": [],
+    "cylinders": [],
+    "gear": null,
+    "hole_counts": [],
+    "planes": [
+     {
+      "area": 2400,
+      "center": [
+       30,
+       -20,
+       0
+      ],
+      "normal": [
+       0,
+       0,
+       -1
+      ]
+     },
+     {
+      "area": 200,
+      "center": [
+       60,
+       -20,
+       2.5
+      ],
+      "normal": [
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "area": 2200,
+      "center": [
+       32.5,
+       -20,
+       5
+      ],
+      "normal": [
+       0,
+       0,
+       1
+      ]
+     },
+     {
+      "area": 1400,
+      "center": [
+       5,
+       -20,
+       22.5
+      ],
+      "normal": [
+       1,
+       0,
+       0
+      ]
+     },
+     {
+      "area": 200,
+      "center": [
+       2.5,
+       -20,
+       40
+      ],
+      "normal": [
+       0,
+       0,
+       1
+      ]
+     },
+     {
+      "area": 1600,
+      "center": [
+       0,
+       -20,
+       20
+      ],
+      "normal": [
+       -1,
+       0,
+       0
+      ]
+     },
+     {
+      "area": 475,
+      "center": [
+       19.868,
+       0,
+       9.868
+      ],
+      "normal": [
+       0,
+       1,
+       0
+      ]
+     },
+     {
+      "area": 475,
+      "center": [
+       19.868,
+       -40,
+       9.868
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ]
+     }
+    ],
+    "removed": [
+     {
+      "bbox": [
+       [
+        5,
+        -40,
+        5
+       ],
+       [
+        60,
+        0,
+        40
+       ]
+      ],
+      "enclosed": false,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z",
+      "open": true,
+      "size": [
+       55,
+       40,
+       35
+      ],
+      "step": 1,
+      "volume": 77000
+     }
+    ],
+    "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
+   },
+   "gear": null,
+   "hole_counts": [],
+   "holes": [
+    {
+     "at": [
+      25,
+      20
+     ],
+     "axis": "z",
+     "d": 6,
+     "depth": 42,
+     "thru": true
+    },
+    {
+     "at": [
+      48,
+      20
+     ],
+     "axis": "z",
+     "d": 6,
+     "depth": 42,
+     "thru": true
+    }
+   ],
+   "mass_g": null,
+   "mesh": {
+    "b64": "",
+    "bytes": 1084,
+    "format": "stl",
+    "stripped": true,
+    "triangles": 20
+   },
+   "ms": 498,
+   "ok": true,
+   "planes": [
+    {
+     "area": 2400,
+     "center": [
+      30,
+      -20,
+      0
+     ],
+     "normal": [
+      0,
+      0,
+      -1
+     ]
+    },
+    {
+     "area": 200,
+     "center": [
+      60,
+      -20,
+      2.5
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ]
+    },
+    {
+     "area": 2200,
+     "center": [
+      32.5,
+      -20,
+      5
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "area": 1400,
+     "center": [
+      5,
+      -20,
+      22.5
+     ],
+     "normal": [
+      1,
+      0,
+      0
+     ]
+    },
+    {
+     "area": 200,
+     "center": [
+      2.5,
+      -20,
+      40
+     ],
+     "normal": [
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "area": 1600,
+     "center": [
+      0,
+      -20,
+      20
+     ],
+     "normal": [
+      -1,
+      0,
+      0
+     ]
+    },
+    {
+     "area": 475,
+     "center": [
+      19.868,
+      0,
+      9.868
+     ],
+     "normal": [
+      0,
+      1,
+      0
+     ]
+    },
+    {
+     "area": 475,
+     "center": [
+      19.868,
+      -40,
+      9.868
+     ],
+     "normal": [
+      0,
+      -1,
+      0
+     ]
+    }
+   ],
+   "png": {
+    "front": "",
+    "iso": "",
+    "right": "",
+    "top": ""
+   },
+   "png_stripped": true,
+   "probes": [],
+   "removed": [
+    {
+     "bbox": [
+      [
+       5,
+       -40,
+       5
+      ],
+      [
+       60,
+       0,
+       40
+      ]
+     ],
+     "enclosed": false,
+     "method": "complement of the solid inside its bounding box, scanned in columns along z",
+     "open": true,
+     "size": [
+      55,
+      40,
+      35
+     ],
+     "step": 1,
+     "volume": 77000
+    }
+   ],
+   "sections": {},
+   "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
+   "state": "ok",
+   "volume": 18999.999999999996
+  },
+  "not_checked": [],
+  "ok": true,
+  "one_status": {
+   "built": 1,
+   "dfm_status": "not_checked",
+   "done_variants": 1,
+   "fea_status": "not_checked",
+   "geometry_built": true,
+   "geometry_measured": true,
+   "not_checked": [
+    "DFM: not_checked (no DFM check has run)",
+    "strength: not_checked (no strength analysis ran)"
+   ],
+   "preview_ready": true,
+   "reason": null,
+   "recipe_validated": true,
+   "state": "done",
+   "variants": 1,
+   "why": {}
+  },
+  "path": "design_gate",
+  "questions": [],
+  "recipe": {
+   "approach": "L-shaped angle bracket: an L profile (base leg plus upright leg) sketched on XZ and extruded to width, then two through holes in the base leg for fasteners.",
+   "assumed": [
+    {
+     "field": "base_leg_length_mm",
+     "label": "assumed",
+     "source": "typical small L-bracket proportions",
+     "value": 60,
+     "why": "the brief gives no size; a small general-purpose angle bracket"
+    },
+    {
+     "field": "upright_leg_height_mm",
+     "label": "assumed",
+     "source": "typical small L-bracket proportions",
+     "value": 40,
+     "why": "no size is stated"
+    },
+    {
+     "field": "width_mm",
+     "label": "assumed",
+     "source": "typical small L-bracket proportions",
+     "value": 40,
+     "why": "no size is stated"
+    },
+    {
+     "field": "thickness_mm",
+     "label": "assumed",
+     "source": "general design choice",
+     "value": 5,
+     "why": "no material or process is stated; 5 mm is a stiff plate thickness, not a process minimum"
+    },
+    {
+     "field": "hole_diameter_mm",
+     "label": "assumed",
+     "source": "general design choice",
+     "value": 6,
+     "why": "no fasteners are stated; two holes in the base leg for M5 screws with clearance"
+    },
+    {
+     "field": "hole_positions_mm",
+     "label": "assumed",
+     "source": "general design choice",
+     "value": "x=25 and x=48, y=20",
+     "why": "holes centred across the 40 mm width and spaced along the base leg"
+    }
+   ],
+   "material": null,
+   "notes": "The brief only says 'braket', so every dimension, the material and the process are assumed, and the user should confirm or correct them. The upright leg has no holes and the inner bend has no fillet. Fillet edge selection is not available, so the bend is left sharp. The holes assume the XZ extrusion fills Y from 0 to 40.",
+   "process": null,
+   "steps": [
+    {
+     "id": "a1",
+     "p": {
+      "closed": true,
+      "plane": "XZ",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        60,
+        0
+       ],
+       [
+        60,
+        5
+       ],
+       [
+        5,
+        5
+       ],
+       [
+        5,
+        40
+       ],
+       [
+        0,
+        40
+       ]
+      ]
+     },
+     "satisfies": [
+      "s1"
+     ],
+     "type": "sketch"
+    },
+    {
+     "id": "a2",
+     "p": {
+      "depth": 40,
+      "op": "add",
+      "sketch": "a1"
+     },
+     "satisfies": [
+      "s1"
+     ],
+     "type": "extrude"
+    },
+    {
+     "id": "a3",
+     "p": {
+      "at": [
+       25,
+       20
+      ],
+      "d": 6,
+      "through": true
+     },
+     "satisfies": [
+      "s1"
+     ],
+     "type": "hole"
+    },
+    {
+     "id": "a4",
+     "p": {
+      "at": [
+       48,
+       20
+      ],
+      "d": 6,
+      "through": true
+     },
+     "satisfies": [
+      "s1"
+     ],
+     "type": "hole"
+    }
+   ]
+  },
+  "result": {
+   "cited": [],
+   "counts": {
+    "cited": 0,
+    "conflict": 0,
+    "fail": 0,
+    "items": 1,
+    "missing": 0,
+    "not_checked": 0,
+    "pass": 1
+   },
+   "done": true,
+   "failed": [],
+   "items": [
+    {
+     "assumed_why": "claude",
+     "check": "shape profile",
+     "counted": true,
+     "how": "a profile part: it fills well under its own box, so it is not a block",
+     "id": "s1",
+     "kind": "shape",
+     "label": "given",
+     "observed": {
+      "bbox": [
+       60.0,
+       40.0,
+       40.0
+      ],
+      "envelope": 96000.0,
+      "filled": 0.198,
+      "volume": 18999.999999999996
+     },
+     "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+     "quote": "braket",
+     "reason": null,
+     "state": "pass",
+     "target": "part",
+     "unit": null,
+     "value": "bracket",
+     "value_deg": null,
+     "value_mm": null
+    }
+   ],
+   "note": "done only when every contract item passed; a not_checked item is never a pass",
+   "unchecked": [],
+   "verdict": "pass"
+  },
+  "rounds": 1,
+  "rule": "one door: contract -> recipe -> worker -> judge",
+  "stage": null,
+  "stages": [
+   {
+    "stage": "read",
+    "state": "done",
+    "why": null
+   },
+   {
+    "stage": "research",
+    "state": "not_run",
+    "why": "the new path does not research the market for a part; the brief and the material table are the sources it uses"
+   },
+   {
+    "stage": "calculate",
+    "state": "not_run",
+    "why": "no size is calculated here: every number is the brief's or an assumption the recipe labels"
+   },
+   {
+    "stage": "concept",
+    "state": "done"
+   },
+   {
+    "stage": "variants",
+    "state": "done",
+    "why": null
+   },
+   {
+    "stage": "show_and_choose",
+    "state": "done",
+    "why": null
+   }
+  ],
+  "state": "done",
+  "steps": [
+   {
+    "id": "a1",
+    "p": {
+     "closed": true,
+     "plane": "XZ",
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       60,
+       0
+      ],
+      [
+       60,
+       5
+      ],
+      [
+       5,
+       5
+      ],
+      [
+       5,
+       40
+      ],
+      [
+       0,
+       40
+      ]
+     ]
+    },
+    "satisfies": [
+     "s1"
+    ],
+    "type": "sketch"
+   },
+   {
+    "id": "a2",
+    "p": {
+     "depth": 40,
+     "op": "add",
+     "sketch": "a1"
+    },
+    "satisfies": [
+     "s1"
+    ],
+    "type": "extrude"
+   },
+   {
+    "id": "a3",
+    "p": {
+     "at": [
+      25,
+      20
+     ],
+     "d": 6,
+     "through": true
+    },
+    "satisfies": [
+     "s1"
+    ],
+    "type": "hole"
+   },
+   {
+    "id": "a4",
+    "p": {
+     "at": [
+      48,
+      20
+     ],
+     "d": 6,
+     "through": true
+    },
+    "satisfies": [
+     "s1"
+    ],
+    "type": "hole"
+   }
+  ],
+  "variants": [
+   {
+    "bbox": [
+     [
+      0,
+      -40,
+      0
+     ],
+     [
+      60,
+      0,
+      40
+     ]
+    ],
+    "built": true,
+    "cad": {
+     "bbox": [
+      [
+       0,
+       -40,
+       0
+      ],
+      [
+       60,
+       0,
+       40
+      ]
+     ],
+     "check": {
+      "cited": [],
+      "counts": {
+       "cited": 0,
+       "conflict": 0,
+       "fail": 0,
+       "items": 1,
+       "missing": 0,
+       "not_checked": 0,
+       "pass": 1
+      },
+      "done": true,
+      "failed": [],
+      "items": [
+       {
+        "assumed_why": "claude",
+        "check": "shape profile",
+        "counted": true,
+        "how": "a profile part: it fills well under its own box, so it is not a block",
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "observed": {
+         "bbox": [
+          60.0,
+          40.0,
+          40.0
+         ],
+         "envelope": 96000.0,
+         "filled": 0.198,
+         "volume": 18999.999999999996
+        },
+        "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+        "quote": "braket",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
+        "unit": null,
+        "value": "bracket",
+        "value_deg": null,
+        "value_mm": null
+       }
+      ],
+      "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "unchecked": [],
+      "verdict": "pass"
+     },
+     "contract": {
+      "brief_text": "bikin braket",
+      "conflicts": [],
+      "counts": {
+       "items": 2,
+       "numbers in brief": 0,
+       "rejected": 0,
+       "uncovered": 0
+      },
+      "errors": null,
+      "hash": "1662328d93356074cc430632b741b25c",
+      "ignored": [],
+      "items": [
+       {
+        "id": "s1",
+        "kind": "shape",
+        "label": "given",
+        "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
+        "quote": "braket",
+        "source": "claude",
+        "target": "part",
+        "unit": null,
+        "value": "bracket",
+        "value_mm": null
+       },
+       {
+        "id": "language-code",
+        "kind": "language",
+        "label": "given",
+        "note": "",
+        "quote": "bikin braket",
+        "source": "code",
+        "target": "reply",
+        "unit": null,
+        "value": "id"
+       }
+      ],
+      "language": "id",
+      "model": null,
+      "read_calls": 1,
+      "source": "claude",
+      "state": "locked",
+      "unread_shapes": []
+     },
+     "feature_tree": [
+      {
+       "id": "a1",
+       "p": {
+        "closed": true,
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          60,
+          0
+         ],
+         [
+          60,
+          5
+         ],
+         [
+          5,
+          5
+         ],
+         [
+          5,
+          40
+         ],
+         [
+          0,
+          40
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "a2",
+       "p": {
+        "depth": 40,
+        "op": "add",
+        "sketch": "a1"
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "extrude"
+      },
+      {
+       "id": "a3",
+       "p": {
+        "at": [
+         25,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "a4",
+       "p": {
+        "at": [
+         48,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "material": null,
+     "measured": {
+      "angles": [
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 200,
+        "b": 1
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 2400,
+        "area_b": 2200,
+        "b": 2
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 1400,
+        "b": 3
+       },
+       {
+        "a": 0,
+        "angle_deg": 180,
+        "area_a": 2400,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 0,
+        "angle_deg": 90,
+        "area_a": 2400,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 2200,
+        "b": 2
+       },
+       {
+        "a": 1,
+        "angle_deg": 0,
+        "area_a": 200,
+        "area_b": 1400,
+        "b": 3
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 1,
+        "angle_deg": 180,
+        "area_a": 200,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 1,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 1400,
+        "b": 3
+       },
+       {
+        "a": 2,
+        "angle_deg": 0,
+        "area_a": 2200,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 2,
+        "angle_deg": 90,
+        "area_a": 2200,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 1400,
+        "area_b": 200,
+        "b": 4
+       },
+       {
+        "a": 3,
+        "angle_deg": 180,
+        "area_a": 1400,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 1400,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 3,
+        "angle_deg": 90,
+        "area_a": 1400,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 1600,
+        "b": 5
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 4,
+        "angle_deg": 90,
+        "area_a": 200,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 5,
+        "angle_deg": 90,
+        "area_a": 1600,
+        "area_b": 475,
+        "b": 6
+       },
+       {
+        "a": 5,
+        "angle_deg": 90,
+        "area_a": 1600,
+        "area_b": 475,
+        "b": 7
+       },
+       {
+        "a": 6,
+        "angle_deg": 180,
+        "area_a": 475,
+        "area_b": 475,
+        "b": 7
+       }
+      ],
+      "area": 8950,
+      "bolt_circles": [],
+      "bounds": [
+       [
+        0,
+        -40,
+        0
+       ],
+       [
+        60,
+        0,
+        40
+       ]
+      ],
+      "built": [
+       {
+        "id": "a1",
+        "summary": "sketch 6 points on XZ",
+        "type": "sketch"
+       },
+       {
+        "id": "a2",
+        "summary": "add extrude 40 mm",
+        "type": "extrude"
+       },
+       {
+        "id": "a3",
+        "summary": "hole \u00d86 at (25, 20) axis z, 1 hole through",
+        "type": "hole"
+       },
+       {
+        "id": "a4",
+        "summary": "hole \u00d86 at (48, 20) axis z, 1 hole through",
+        "type": "hole"
+       }
+      ],
+      "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm; a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
+      "commit": "dev",
+      "cylinders": [],
+      "dfm": null,
+      "faces": {
+       "angles": [
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 200,
+         "b": 1
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 2400,
+         "area_b": 2200,
+         "b": 2
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 1400,
+         "b": 3
+        },
+        {
+         "a": 0,
+         "angle_deg": 180,
+         "area_a": 2400,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 0,
+         "angle_deg": 90,
+         "area_a": 2400,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 2200,
+         "b": 2
+        },
+        {
+         "a": 1,
+         "angle_deg": 0,
+         "area_a": 200,
+         "area_b": 1400,
+         "b": 3
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 1,
+         "angle_deg": 180,
+         "area_a": 200,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 1,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 1400,
+         "b": 3
+        },
+        {
+         "a": 2,
+         "angle_deg": 0,
+         "area_a": 2200,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 2,
+         "angle_deg": 90,
+         "area_a": 2200,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 1400,
+         "area_b": 200,
+         "b": 4
+        },
+        {
+         "a": 3,
+         "angle_deg": 180,
+         "area_a": 1400,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 1400,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 3,
+         "angle_deg": 90,
+         "area_a": 1400,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 1600,
+         "b": 5
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 4,
+         "angle_deg": 90,
+         "area_a": 200,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 5,
+         "angle_deg": 90,
+         "area_a": 1600,
+         "area_b": 475,
+         "b": 6
+        },
+        {
+         "a": 5,
+         "angle_deg": 90,
+         "area_a": 1600,
+         "area_b": 475,
+         "b": 7
+        },
+        {
+         "a": 6,
+         "angle_deg": 180,
+         "area_a": 475,
+         "area_b": 475,
+         "b": 7
+        }
+       ],
+       "bolt_circles": [],
+       "cylinders": [],
+       "gear": null,
+       "hole_counts": [],
+       "planes": [
+        {
+         "area": 2400,
+         "center": [
+          30,
+          -20,
+          0
+         ],
+         "normal": [
+          0,
+          0,
+          -1
+         ]
+        },
+        {
+         "area": 200,
+         "center": [
+          60,
+          -20,
+          2.5
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 2200,
+         "center": [
+          32.5,
+          -20,
+          5
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 1400,
+         "center": [
+          5,
+          -20,
+          22.5
+         ],
+         "normal": [
+          1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 200,
+         "center": [
+          2.5,
+          -20,
+          40
+         ],
+         "normal": [
+          0,
+          0,
+          1
+         ]
+        },
+        {
+         "area": 1600,
+         "center": [
+          0,
+          -20,
+          20
+         ],
+         "normal": [
+          -1,
+          0,
+          0
+         ]
+        },
+        {
+         "area": 475,
+         "center": [
+          19.868,
+          0,
+          9.868
+         ],
+         "normal": [
+          0,
+          1,
+          0
+         ]
+        },
+        {
+         "area": 475,
+         "center": [
+          19.868,
+          -40,
+          9.868
+         ],
+         "normal": [
+          0,
+          -1,
+          0
+         ]
+        }
+       ],
+       "removed": [
+        {
+         "bbox": [
+          [
+           5,
+           -40,
+           5
+          ],
+          [
+           60,
+           0,
+           40
+          ]
+         ],
+         "enclosed": false,
+         "method": "complement of the solid inside its bounding box, scanned in columns along z",
+         "open": true,
+         "size": [
+          55,
+          40,
+          35
+         ],
+         "step": 1,
+         "volume": 77000
+        }
+       ],
+       "source": "kernel faces (replicad/OpenCascade) in IDRIS's CAD worker"
+      },
+      "gear": null,
+      "hole_counts": [],
+      "holes": [
+       {
+        "at": [
+         25,
+         20
+        ],
+        "axis": "z",
+        "d": 6,
+        "depth": 42,
+        "thru": true
+       },
+       {
+        "at": [
+         48,
+         20
+        ],
+        "axis": "z",
+        "d": 6,
+        "depth": 42,
+        "thru": true
+       }
+      ],
+      "mass_g": null,
+      "mesh": {
+       "b64": "",
+       "bytes": 1084,
+       "format": "stl",
+       "stripped": true,
+       "triangles": 20
+      },
+      "ms": 498,
+      "ok": true,
+      "planes": [
+       {
+        "area": 2400,
+        "center": [
+         30,
+         -20,
+         0
+        ],
+        "normal": [
+         0,
+         0,
+         -1
+        ]
+       },
+       {
+        "area": 200,
+        "center": [
+         60,
+         -20,
+         2.5
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 2200,
+        "center": [
+         32.5,
+         -20,
+         5
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 1400,
+        "center": [
+         5,
+         -20,
+         22.5
+        ],
+        "normal": [
+         1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 200,
+        "center": [
+         2.5,
+         -20,
+         40
+        ],
+        "normal": [
+         0,
+         0,
+         1
+        ]
+       },
+       {
+        "area": 1600,
+        "center": [
+         0,
+         -20,
+         20
+        ],
+        "normal": [
+         -1,
+         0,
+         0
+        ]
+       },
+       {
+        "area": 475,
+        "center": [
+         19.868,
+         0,
+         9.868
+        ],
+        "normal": [
+         0,
+         1,
+         0
+        ]
+       },
+       {
+        "area": 475,
+        "center": [
+         19.868,
+         -40,
+         9.868
+        ],
+        "normal": [
+         0,
+         -1,
+         0
+        ]
+       }
+      ],
+      "png": {
+       "front": "",
+       "iso": "",
+       "right": "",
+       "top": ""
+      },
+      "png_stripped": true,
+      "probes": [],
+      "removed": [
+       {
+        "bbox": [
+         [
+          5,
+          -40,
+          5
+         ],
+         [
+          60,
+          0,
+          40
+         ]
+        ],
+        "enclosed": false,
+        "method": "complement of the solid inside its bounding box, scanned in columns along z",
+        "open": true,
+        "size": [
+         55,
+         40,
+         35
+        ],
+        "step": 1,
+        "volume": 77000
+       }
+      ],
+      "sections": {},
+      "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
+      "state": "ok",
+      "volume": 18999.999999999996
+     },
+     "mesh": {
+      "b64": "",
+      "bytes": 1084,
+      "format": "stl",
+      "stripped": true,
+      "triangles": 20
+     },
+     "numbers": [],
+     "steps": [
+      {
+       "id": "a1",
+       "p": {
+        "closed": true,
+        "plane": "XZ",
+        "points": [
+         [
+          0,
+          0
+         ],
+         [
+          60,
+          0
+         ],
+         [
+          60,
+          5
+         ],
+         [
+          5,
+          5
+         ],
+         [
+          5,
+          40
+         ],
+         [
+          0,
+          40
+         ]
+        ]
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "sketch"
+      },
+      {
+       "id": "a2",
+       "p": {
+        "depth": 40,
+        "op": "add",
+        "sketch": "a1"
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "extrude"
+      },
+      {
+       "id": "a3",
+       "p": {
+        "at": [
+         25,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      },
+      {
+       "id": "a4",
+       "p": {
+        "at": [
+         48,
+         20
+        ],
+        "d": 6,
+        "through": true
+       },
+       "satisfies": [
+        "s1"
+       ],
+       "type": "hole"
+      }
+     ],
+     "title": "L-shaped angle bracket: an L profile (base leg plus upright leg) sketched on XZ "
+    },
+    "check": {
+     "cited": [],
+     "counts": {
+      "cited": 0,
+      "conflict": 0,
+      "fail": 0,
+      "items": 1,
+      "missing": 0,
+      "not_checked": 0,
+      "pass": 1
+     },
+     "done": true,
+     "failed": [],
+     "items": [
+      {
+       "assumed_why": "claude",
+       "check": "shape profile",
+       "counted": true,
+       "how": "a profile part: it fills well under its own box, so it is not a block",
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "observed": {
+        "bbox": [
+         60.0,
+         40.0,
+         40.0
+        ],
+        "envelope": 96000.0,
+        "filled": 0.198,
+        "volume": 18999.999999999996
+       },
+       "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+       "quote": "braket",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
+       "unit": null,
+       "value": "bracket",
+       "value_deg": null,
+       "value_mm": null
+      }
+     ],
+     "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "unchecked": [],
+     "verdict": "pass"
+    },
+    "checks": [
+     {
+      "assumed_why": "claude",
+      "check": "shape profile",
+      "counted": true,
+      "how": "a profile part: it fills well under its own box, so it is not a block",
+      "id": "s1",
+      "kind": "shape",
+      "label": "given",
+      "observed": {
+       "bbox": [
+        60.0,
+        40.0,
+        40.0
+       ],
+       "envelope": 96000.0,
+       "filled": 0.198,
+       "volume": 18999.999999999996
+      },
+      "observed_display": "3 x 60/40/40 mm \u00b7 19000 mm3",
+      "quote": "braket",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": null,
+      "value": "bracket",
+      "value_deg": null,
+      "value_mm": null
+     }
+    ],
+    "code_reason": null,
+    "contract": {
+     "brief_text": "bikin braket",
+     "conflicts": [],
+     "counts": {
+      "items": 2,
+      "numbers in brief": 0,
+      "rejected": 0,
+      "uncovered": 0
+     },
+     "errors": null,
+     "hash": "1662328d93356074cc430632b741b25c",
+     "ignored": [],
+     "items": [
+      {
+       "id": "s1",
+       "kind": "shape",
+       "label": "given",
+       "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
+       "quote": "braket",
+       "source": "claude",
+       "target": "part",
+       "unit": null,
+       "value": "bracket",
+       "value_mm": null
+      },
+      {
+       "id": "language-code",
+       "kind": "language",
+       "label": "given",
+       "note": "",
+       "quote": "bikin braket",
+       "source": "code",
+       "target": "reply",
+       "unit": null,
+       "value": "id"
+      }
+     ],
+     "language": "id",
+     "model": null,
+     "read_calls": 1,
+     "source": "claude",
+     "state": "locked",
+     "unread_shapes": []
+    },
+    "dfm_status": "not_checked",
+    "exportable": true,
+    "fea_status": "not_checked",
+    "geometry_built": true,
+    "geometry_measured": true,
+    "idea": "read by Claude, built by the worker, judged item by item",
+    "kernel": {
+     "bounds": [
+      [
+       0,
+       -40,
+       0
+      ],
+      [
+       60,
+       0,
+       40
+      ]
+     ],
+     "solid": true,
+     "state": "ok",
+     "volume_mm3": 18999.999999999996
+    },
+    "label": "judged by the contract",
+    "measure": {
+     "kernel": {
+      "bounds": [
+       [
+        0,
+        -40,
+        0
+       ],
+       [
+        60,
+        0,
+        40
+       ]
+      ],
+      "solid": true,
+      "state": "ok",
+      "volume_mm3": 18999.999999999996
+     },
+     "measured": true,
+     "numbers": null
+    },
+    "mesh": {
+     "b64": "",
+     "bytes": 1084,
+     "format": "stl",
+     "stripped": true,
+     "triangles": 20
+    },
+    "name": "L-shaped angle bracket: an L profile (base leg plus upright leg) sketched on XZ and extruded to width, then two through ",
+    "ok": true,
+    "one_status": {
+     "built": 1,
+     "dfm_status": "not_checked",
+     "done_variants": 1,
+     "fea_status": "not_checked",
+     "geometry_built": true,
+     "geometry_measured": true,
+     "not_checked": [
+      "DFM: not_checked (no DFM check has run)",
+      "strength: not_checked (no strength analysis ran)"
+     ],
+     "preview_ready": true,
+     "reason": null,
+     "recipe_validated": true,
+     "state": "done",
+     "variants": 1,
+     "why": {}
+    },
+    "path": "features",
+    "preview": {
+     "reason": null,
+     "state": "ok"
+    },
+    "recipe_validated": true,
+    "rung": "contract pipeline",
+    "status": "done",
+    "status_reason": null,
+    "status_why": {},
+    "steps": [
+     {
+      "id": "a1",
+      "p": {
+       "closed": true,
+       "plane": "XZ",
+       "points": [
+        [
+         0,
+         0
+        ],
+        [
+         60,
+         0
+        ],
+        [
+         60,
+         5
+        ],
+        [
+         5,
+         5
+        ],
+        [
+         5,
+         40
+        ],
+        [
+         0,
+         40
+        ]
+       ]
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "sketch"
+     },
+     {
+      "id": "a2",
+      "p": {
+       "depth": 40,
+       "op": "add",
+       "sketch": "a1"
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "extrude"
+     },
+     {
+      "id": "a3",
+      "p": {
+       "at": [
+        25,
+        20
+       ],
+       "d": 6,
+       "through": true
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "hole"
+     },
+     {
+      "id": "a4",
+      "p": {
+       "at": [
+        48,
+        20
+       ],
+       "d": 6,
+       "through": true
+      },
+      "satisfies": [
+       "s1"
+      ],
+      "type": "hole"
+     }
+    ]
+   }
+  ],
+  "variants_of": 1,
+  "views": {
+   "missing": [],
+   "reason": null,
+   "state": "ok",
+   "supplied": [
+    "front",
+    "iso",
+    "right",
+    "top"
+   ]
+  }
+ }
+}
