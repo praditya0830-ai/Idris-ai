@@ -320,7 +320,15 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
     # Part 2 of 10 Dec 2026: ONE status, from the variants. `done` is not decided here from one contract result and
     # then written next to a `one_status` that says otherwise; it is what `variant_status.root` says, and nothing
     # else. `done` therefore needs every variant built AND measured AND every item passed.
-    root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
+    if out.get("assembly"):
+        # An assembly is judged part by part, so its one status counts the parts, not the variants (it has none).
+        parts_n = len(out.get("parts") or {})
+        all_done = state == "done" and bool(parts_n) and len(built_parts) == parts_n
+        root = {"state": "done" if all_done else "not_finished", "built": len(built_parts), "variants": parts_n,
+                "assembly": True,
+                "reason": None if all_done else f"{len(built_parts)} of {parts_n} parts were built and judged"}
+    else:
+        root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
     root_state = str(root.get("state") or "not_finished")
     done = root_state == "done" and state == "done"
     if done:
@@ -328,7 +336,10 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
     else:
         # `done` is the only word the one status can give; every other word comes from it too, so the job can never
         # be finished while the variants it is made of are not.
-        if root_state in ("ai_unavailable", "ai_timeout", "stopped", "not_checked"):
+        if out.get("assembly") and state in ("not_finished", "needs_input", "conflict", "failed", "stopped",
+                                             "not_checked", "ai_unavailable", "ai_timeout"):
+            job_state = state
+        elif root_state in ("ai_unavailable", "ai_timeout", "stopped", "not_checked"):
             job_state = root_state
         elif state in ("ai_timeout", "ai_budget_reached", "conflict", "needs_feature", "read_failed"):
             job_state = state
