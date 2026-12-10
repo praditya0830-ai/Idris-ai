@@ -443,6 +443,58 @@ def stall_s() -> float:
     return v if v > 0 else DEFAULT_STALL_S
 
 
+# Part 3 of 10 Dec 2026: a design call has a TOTAL limit, not only a stall limit. A provider that is silent for
+# 120 s used to keep the Studio spinning for ever ("the box spins, no preview ever comes"), because rule 8 gave a
+# design call no total time. 90 s per call, streaming, and at most one retry: a call that used its whole 90 s is
+# not retried, because the limit is already spent.
+AI_CALL_ENV = "IDRIS_AI_CALL_TIMEOUT_S"
+DEFAULT_AI_CALL_TIMEOUT_S = 90.0
+
+
+class LLMTimeout(LLMError):
+    """A call that passed its own total limit: the job says `ai_timeout` and names the stage."""
+
+    def __init__(self, message: str, stage: str | None = None):
+        super().__init__(message, 504, stalled=True)
+        self.timeout = True
+        self.stage = stage
+
+
+def ai_call_timeout_s() -> float:
+    """The total limit of one AI call: IDRIS_AI_CALL_TIMEOUT_S, else 90 s."""
+    try:
+        v = float(os.environ.get(AI_CALL_ENV, "") or DEFAULT_AI_CALL_TIMEOUT_S)
+    except (TypeError, ValueError):
+        return DEFAULT_AI_CALL_TIMEOUT_S
+    return v if v > 0 else DEFAULT_AI_CALL_TIMEOUT_S
+
+
+def call_with_limit(fn, *, stage: str = "ai call", timeout: float | None = None):
+    """Run one AI call with a hard total limit and hand back its answer.
+
+    The limit is kept here as well as in the streaming reader, because a writer a test injected (or a provider
+    client that ignores its socket timeout) must not be able to hang a job either. A `LLMTimeout` names the stage
+    so the Studio can say where the design stopped.
+    """
+    cap = float(timeout if timeout is not None else ai_call_timeout_s())
+    box: dict = {}
+
+    def run():
+        try:
+            box["ok"] = fn()
+        except BaseException as e:                # noqa: BLE001 - handed to the caller, never swallowed
+            box["err"] = e
+
+    t = threading.Thread(target=run, daemon=True, name=f"idris-ai-{stage}"[:60])
+    t.start()
+    t.join(max(0.05, cap))
+    if t.is_alive():
+        raise LLMTimeout(f"the AI call at {stage} passed its {cap:g} s limit", stage=stage)
+    if "err" in box:
+        raise box["err"]
+    return box.get("ok")
+
+
 def _claude_thinking(level: str | None) -> dict | None:
     """Adaptive thinking, never budget_tokens and never effort inside this object.
 
@@ -500,11 +552,16 @@ def _sse_text(event: dict) -> list:
 
 
 def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: str, model: str) -> str:
-    """A long answer, read as it arrives. No total limit: the only timeout is the silence between two events.
+    """A long answer, read as it arrives, with a total limit (Part 3 of 10 Dec 2026: 90 s by default).
 
-    A thinking block is one event for the activity feed: its deltas are collected and handed to the sink once,
-    when the block closes. Nothing is invented when the model sends no thinking text.
+    The socket waits at most the remaining limit, so a provider that sends nothing is reported as `ai_timeout`
+    instead of holding the job for ever. A thinking block is one event for the activity feed: its deltas are
+    collected and handed to the sink once, when the block closes. Nothing is invented when the model sends no
+    thinking text.
     """
+    cap = ai_call_timeout_s()
+    started = time.monotonic()
+    deadline = started + cap
     import ai_budget
     why = ai_budget.gate()
     if why:
@@ -514,8 +571,11 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
     block, thinking = None, []
     saw_thinking, stop_reason = False, None
     try:
-        with urllib.request.urlopen(req, timeout=stall) as r:
+        with urllib.request.urlopen(req, timeout=max(1.0, min(stall, cap))) as r:
             for raw in r:
+                if time.monotonic() > deadline:
+                    raise LLMTimeout(f"{provider} ({model}) was still answering after {cap:g} s: the call limit",
+                                     stage="model call")
                 line = raw.decode("utf-8", "replace").strip()
                 if not line.startswith("data:"):
                     continue
@@ -550,10 +610,18 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
         ai_budget.record(url, body)
         detail = redact(" ".join(e.read().decode(errors="replace").split()))[:220]
         raise LLMError(f"provider returned HTTP {e.code}: {detail}", http=e.code)
+    except LLMTimeout:
+        ai_budget.record(url, body)
+        raise
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         ai_budget.record(url, body)
-        raise LLMError(f"no data from {provider} for {stall:g} s: the connection stalled. The design has no time "
-                       f"limit, so this is a connection problem, not a cut-off ({type(e).__name__})", stalled=True)
+        # A silence that lasted the whole limit is the limit, not a connection that needs another try: the job says
+        # `ai_timeout` with this stage. A shorter stall is retried once by `_ask`.
+        if time.monotonic() - started >= min(stall, cap) - 1.0 or isinstance(getattr(e, "reason", None), TimeoutError):
+            raise LLMTimeout(f"no data from {provider} ({model}) for {min(stall, cap):g} s: the call limit",
+                             stage="model call")
+        raise LLMError(f"no data from {provider} for {stall:g} s: the connection stalled. This is a connection "
+                       f"problem, not a design cut-off ({type(e).__name__})", stalled=True)
     text = "".join(pieces)
     if not text.strip():
         if saw_thinking or stop_reason == "max_tokens":
@@ -568,19 +636,24 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
 def _ask(provider, model, system, user, max_tokens, timeout=None, thinking=None) -> str:
     """One model, honouring the caller's limit.
 
-    timeout=None keeps the old default (25 s). timeout=0 is the design call: no total limit, streaming, and a
-    stalled connection retried once before it is reported.
+    timeout=None keeps the old default (25 s). timeout=0 is the design call: streaming, a total limit of 90 s
+    (IDRIS_AI_CALL_TIMEOUT_S), and one retry for a connection that stalls before the limit.
     """
     if timeout == 0:
+        cap = ai_call_timeout_s()
         for attempt in (0, 1):
+            started = time.monotonic()
             try:
                 return _call_one(provider, model, system, user, max_tokens, 0, thinking)
             except LLMError as e:
-                # only a silent connection is retried. A 400 is the request's own fault (a wrong field, a model
-                # that does not take it): retrying it would burn the design's time on a call that cannot succeed.
-                if e.stalled and attempt == 0:
-                    continue
-                raise
+                # A call that used its whole limit is not retried: the 90 s is already spent, and a second 90 s would
+                # make the job hang for twice as long. A shorter stall is a connection problem and is retried once.
+                # A 400 is the request's own fault and is not retried either.
+                if getattr(e, "timeout", False) or not e.stalled or attempt:
+                    raise
+                if time.monotonic() - started >= cap - 1.0:
+                    raise
+                continue
     if thinking:
         return _call_one(provider, model, system, user, max_tokens, timeout, thinking)
     return (_call_one(provider, model, system, user, max_tokens, timeout) if timeout
@@ -590,7 +663,7 @@ def _ask(provider, model, system, user, max_tokens, timeout=None, thinking=None)
 def _call_one(provider: str, model: str, system: str, user: str, max_tokens: int = 500,
               timeout: float | None = None, thinking: str | None = None) -> str:
     key = os.environ.get(KEY_ENV[provider])
-    design = timeout == 0                 # rule 8: no total limit, only a stalled connection
+    design = timeout == 0                 # the streaming path, with the total limit in `_claude_stream`
     t = stall_s() if design else (timeout or 25.0)
     if provider == "claude":
         base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")

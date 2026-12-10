@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+import time
 
 import assembly_contract
 import contract_check
@@ -24,6 +26,51 @@ import read_contract
 
 MAX_ROUNDS = 12
 VIEWS = ("iso", "top", "front", "right")
+
+# Part 3 of 10 Dec 2026: every AI call is at most 90 s (llm.ai_call_timeout_s) with one retry, and one job is at
+# most 15 minutes. A job that passes its own limit ends `not_finished` with the round it reached and the items that
+# are still open - it never spins, and it never calls itself done.
+JOB_LIMIT_ENV = "IDRIS_JOB_LIMIT_S"
+DEFAULT_JOB_LIMIT_S = 900.0
+
+
+def job_limit_s() -> float:
+    """The total limit of one design job: IDRIS_JOB_LIMIT_S, else 900 s (15 minutes)."""
+    try:
+        v = float(os.environ.get(JOB_LIMIT_ENV, "") or DEFAULT_JOB_LIMIT_S)
+    except (TypeError, ValueError):
+        return DEFAULT_JOB_LIMIT_S
+    return v if v > 0 else DEFAULT_JOB_LIMIT_S
+
+
+def _limited_ask(ask, stage: str):
+    """Wrap a reader the caller injected, so it cannot hang the job either."""
+    if ask is None:
+        return None
+
+    def wrapped(*args, **kwargs):
+        import llm
+        return llm.call_with_limit(lambda: ask(*args, **kwargs), stage=stage)
+
+    return wrapped
+
+
+def _ask_limited(fn, stage: str, feed=None):
+    """One writer call: at most the AI call limit, and one retry when it failed before using that limit.
+
+    A call that used its whole 90 s is not retried (the limit is spent); a provider that refuses fast is tried
+    once more. A timeout raises `llm.LLMTimeout` with the stage, so the job can say `ai_timeout` and where.
+    """
+    import llm
+    for attempt in (0, 1):
+        try:
+            return llm.call_with_limit(fn, stage=stage)
+        except llm.LLMTimeout:
+            raise
+        except Exception as e:                      # noqa: BLE001 - retried once, then given to the caller
+            if attempt:
+                raise
+            _say(feed, stage="ai", state="retrying", why=f"{stage}: {type(e).__name__}: {str(e)[:160]}")
 
 
 def _hash(steps) -> str:
@@ -35,16 +82,28 @@ def _say(feed, **row) -> None:
         feed.append(row)
 
 
-def default_build(steps, sections=None, render=None) -> dict:
+MESH_ENV = "IDRIS_BUILD_MESH"
+
+
+def want_mesh() -> bool:
+    """Ask the worker for the built mesh: on by default (Part 1 of 10 Dec 2026), off with IDRIS_BUILD_MESH=0."""
+    return (os.environ.get(MESH_ENV, "1") or "1").strip().lower() not in ("0", "false", "no")
+
+
+def default_build(steps, sections=None, render=None, mesh=None) -> dict:
     """The real worker, through the solver's own client.
 
     A dict payload is a code part (`{"code": ..., "params": {...}}`): it goes to `POST /code`, where the isolated
     runner executes it and the worker measures the STEP it returns, so the same judge sees both paths.
+
+    The answer carries the worker's own mesh (`mesh`), so the job stores one solid per variant and the Studio can
+    draw exactly what was measured.
     """
     import cad_worker_client
     if isinstance(steps, dict) and steps.get("code"):
         return cad_worker_client.code(steps.get("code"), steps.get("params"), render=render)
-    return cad_worker_client.build(steps, sections=sections, render=render)
+    return cad_worker_client.build(steps, sections=sections, render=render,
+                                   mesh=(want_mesh() if mesh is None else bool(mesh)))
 
 
 def capabilities_schema() -> dict:
@@ -215,12 +274,15 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
         return {"state": "ai_budget_reached", "contract": None, "error": spent, "rounds": 0, "feed": feed,
                 "result": None, "measured": None, "views": None}
 
-    read = read_contract.read(brief_text, provider=provider, ask=ask_read)
+    read = read_contract.read(brief_text, provider=provider, ask=_limited_ask(ask_read, "read"))
     _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"),
          error=read.get("error"))
     if read.get("state") != "locked":
-        return {"state": "ai_unavailable" if read.get("state") == "ai_unavailable" else "read_failed",
+        state = str(read.get("state") or "read_failed")
+        return {"state": "ai_unavailable" if state == "ai_unavailable" else
+                "ai_timeout" if state == "ai_timeout" else "read_failed",
                 "contract": read.get("contract"), "error": read.get("error"), "feed": feed, "rounds": 0,
+                "stage": read.get("stage") or "read",
                 "result": None, "measured": None, "views": None}
     contract = read["contract"]
     if contract.get("conflicts"):
@@ -256,7 +318,19 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     last = None
     measured = None
     code_rejects = 0
+    started = time.monotonic()
+    limit = job_limit_s()
     for round_no in range(1, max(1, int(rounds)) + 1):
+        # The job's own limit (Part 3 of 10 Dec 2026): a round is not started when the 15 minutes are gone.
+        if time.monotonic() - started > limit:
+            remaining = [r.get("id") for r in (last or {}).get("failed") or []]
+            _say(feed, stage="round", round=round_no, state="job_timeout", limit_s=limit, remaining=remaining)
+            return {"state": "not_finished", "contract": contract, "rounds": round_no - 1, "feed": feed,
+                    "result": last, "measured": measured, "views": contract_check.views(measured or {}),
+                    "recipe": recipe if "recipe" in locals() else None, "code_path": used_code,
+                    "code_reason": code_reason, "limit_s": limit, "remaining": remaining,
+                    "error": f"the job passed its {limit:g} s limit at round {round_no}; "
+                             f"still open: {', '.join(map(str, remaining)) or 'nothing listed'}"}
         if ask_code is not None and not used_code and round_no >= 3:
             # Part 3: the feature tree has had two rounds on this part and the judge rejected both, so this round is
             # a code part. The reason is recorded and shown; the code is measured and judged by the same contract.
@@ -283,7 +357,13 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                                                      if last else None),
                    "tried": sorted(tried), "views": (measured or {}).get("png") or {}}
         if used_code:
-            answer = ask_code(payload) if ask_code else None
+            try:
+                answer = _ask_limited(lambda: ask_code(payload), f"code round {round_no}", feed) if ask_code else None
+            except Exception as e:                 # noqa: BLE001 - a timeout is a job state, not a crash
+                import llm
+                if not isinstance(e, llm.LLMTimeout):
+                    raise
+                return _ai_timeout(contract, round_no, feed, measured, last, e, True, code_reason)
             verdict = rfc.validate_code(answer or {}, contract)
             if verdict["state"] != "ok":
                 code_rejects += 1
@@ -328,7 +408,15 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                 except Exception:
                     pass
         else:
-            recipe = rfc.with_contract_words(ask_recipe(payload) if ask_recipe else None, contract)
+            try:
+                recipe = rfc.with_contract_words(
+                    _ask_limited(lambda: ask_recipe(payload), f"recipe round {round_no}", feed)
+                    if ask_recipe else None, contract)
+            except Exception as e:                 # noqa: BLE001 - a timeout is a job state, not a crash
+                import llm
+                if not isinstance(e, llm.LLMTimeout):
+                    raise
+                return _ai_timeout(contract, round_no, feed, measured, last, e, False, code_reason)
             verdict = rfc.validate(recipe or {}, contract, caps)
             if verdict["state"] == "unsupported":
                 need = sorted({str(r.get("type")) for r in verdict.get("unsupported") or [] if r.get("type")})
@@ -401,6 +489,20 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             "remaining": remaining}
 
 
+def _ai_timeout(contract, round_no, feed, measured, last, err, on_code, code_reason) -> dict:
+    """The honest answer when Claude passes its 90 s limit: `ai_timeout`, with the stage and the open items."""
+    import llm
+    stage = getattr(err, "stage", None) or ("code" if on_code else "recipe")
+    remaining = [r.get("id") for r in (last or {}).get("failed") or []]
+    _say(feed, stage="round", round=round_no, state="ai_timeout", why=str(err)[:300], stage_name=stage)
+    return {"state": "ai_timeout", "contract": contract, "rounds": max(0, round_no - 1), "feed": feed,
+            "result": last, "measured": measured, "views": contract_check.views(measured or {}),
+            "recipe": None, "code_path": on_code, "code_reason": code_reason,
+            "stage": stage, "remaining": remaining,
+            "error": f"Claude did not answer within {llm.ai_call_timeout_s():g} s at {stage}; "
+                     f"IDRIS stopped there and did not retry a call that used its whole limit"}
+
+
 def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=None, ask_recipe=None,
                  build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
                  feed=None) -> dict:
@@ -420,11 +522,15 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
     if spent:
         _say(feed, stage="read", state="ai_budget_reached", error=spent)
         return {"state": "ai_budget_reached", "contract": None, "error": spent, "variants": [], "feed": feed}
-    read = read_contract.read(brief_text, provider=provider, ask=ask_read)
-    _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"), error=read.get("error"))
+    read = read_contract.read(brief_text, provider=provider, ask=_limited_ask(ask_read, "read"))
+    _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"),
+         error=read.get("error"))
     if read.get("state") != "locked":
-        return {"state": "ai_unavailable" if read.get("state") == "ai_unavailable" else "read_failed",
-                "contract": read.get("contract"), "error": read.get("error"), "variants": [], "feed": feed}
+        state = str(read.get("state") or "read_failed")
+        return {"state": "ai_unavailable" if state == "ai_unavailable" else
+                "ai_timeout" if state == "ai_timeout" else "read_failed",
+                "contract": read.get("contract"), "error": read.get("error"), "variants": [], "feed": feed,
+                "stage": read.get("stage") or "read"}
     contract = read["contract"]
     if contract.get("conflicts"):
         _say(feed, stage="conflict", conflicts=contract["conflicts"])
@@ -439,7 +545,18 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
                    "feedback": (None if i == 1 else
                                 f"This is design {i} of {count}: a different approach from the earlier ones."),
                    "tried": sorted(tried), "views": {}}
-        recipe = rfc.with_contract_words(ask_recipe(payload) if ask_recipe else None, contract)
+        try:
+            recipe = rfc.with_contract_words(
+                _ask_limited(lambda: ask_recipe(payload), f"variant {i}", feed) if ask_recipe else None, contract)
+        except Exception as e:                     # noqa: BLE001 - a timeout ends the job honestly
+            import llm
+            if not isinstance(e, llm.LLMTimeout):
+                raise
+            _say(feed, stage="variant", variant=i, state="ai_timeout", why=str(e)[:300])
+            return {"state": "ai_timeout", "contract": contract, "variants": rows, "feed": feed,
+                    "stage": getattr(e, "stage", None) or f"variant {i}", "selected": selected,
+                    "error": f"Claude did not answer for design {i} within {llm.ai_call_timeout_s():g} s; "
+                             f"the job stopped there instead of spinning"}
         verdict = rfc.validate(recipe or {}, contract, caps)
         if verdict["state"] != "ok":
             _say(feed, stage="variant", variant=i, state="rejected", why=verdict.get("why"))

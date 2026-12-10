@@ -63,7 +63,13 @@ jobs:
             tests/test_design_loop.py \
             tests/test_fea_worker.py \
             tests/test_fea_static.py \
-            tests/test_fea3d_client.py
+            tests/test_fea3d_client.py \
+            tests/test_one_status_source.py \
+            tests/test_ai_timeout.py \
+            tests/test_builder_copy.py \
+            tests/test_variant_mesh.py \
+            tests/test_replay_briefs.py \
+            tests/test_replay_briefs_repeat.py
 
   full-pr:
     name: Full suite (PR)
