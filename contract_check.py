@@ -280,15 +280,96 @@ def _skip(row: dict, reason: str) -> dict:
     return row
 
 
+def _cited(row: dict, reason: str) -> dict:
+    """A standard is quoted, not measured (X46): the row is shown and labelled, and it does not block `done`."""
+    row.update(state="cited", observed=None, check="standard", how=None, reason=reason, counted=False)
+    return row
+
+
 def _row(item: dict) -> dict:
     return {"id": item.get("id"), "kind": item.get("kind"), "quote": item.get("quote"),
-            "value": item.get("value"), "value_mm": item.get("value_mm"), "unit": item.get("unit"),
-            "label": item.get("label") or "given", "target": item.get("target"),
-            "state": "not_checked", "observed": None, "reason": None, "check": None, "how": None}
+            "value": item.get("value"), "value_mm": item.get("value_mm"), "value_deg": item.get("value_deg"),
+            "unit": item.get("unit"), "label": item.get("label") or "given",
+            "assumed_why": item.get("source") or item.get("assumed_why"),
+            "target": item.get("target"), "counted": True,
+            "state": "not_checked", "observed": None, "observed_display": None, "reason": None,
+            "check": None, "how": None}
+
+
+# Part 2 of 10 Dec 2026 (X50): the measured number as a person reads it. The Studio shows this text next to the
+# item; it used to cut a JSON object to 60 characters and print that.
+_DISPLAY_UNITS = {"value": "mm", "value_mm": "mm", "diameter": "mm", "radius": "mm", "size": "mm",
+                  "gap": "mm", "pcd": "mm", "length": "mm", "volume": "mm3", "bbox": "mm",
+                  "angle_deg": "deg", "angles": "deg", "angles_deg": "deg", "radii": "mm",
+                  "measured": "mm", "teeth": "", "count": "", "from": "", "faces": ""}
+
+
+def display(observed) -> str | None:
+    """A measured value as readable text ("\u00d89 mm", "2 x 90 deg"); None when there is nothing to show."""
+    if observed is None:
+        return None
+    if isinstance(observed, bool):
+        return str(observed)
+    if isinstance(observed, (int, float)):
+        return f"{float(observed):g} mm"
+    if isinstance(observed, str):
+        return observed[:160]
+    if not isinstance(observed, dict):
+        return str(observed)[:160]
+    bits = []
+    for k, v in observed.items():
+        if v is None or v == [] or v == {} or k not in _DISPLAY_UNITS:
+            continue
+        unit = _DISPLAY_UNITS[k]
+        if isinstance(v, (list, tuple)):
+            vals = [f"{float(x):g}" for x in v if isinstance(x, (int, float)) and not isinstance(x, bool)]
+            if vals:
+                bits.append(f"{len(vals)} x " + "/".join(vals[:4]) + (f" {unit}" if unit else ""))
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            pre = "\u00d8" if k == "diameter" else ("R" if k == "radius" else "")
+            bits.append(f"{pre}{float(v):g}" + (f" {unit}" if unit else ""))
+        elif isinstance(v, str):
+            bits.append(v[:60])
+        if len(bits) >= 3:
+            break
+    return " \u00b7 ".join(bits)[:200] or None
+
+
+_ANGLE_UNITS = ("deg", "\u00b0", "degree", "degrees", "rad")
+
+
+def _is_angle(item: dict) -> bool:
+    return str(item.get("unit") or "").strip().lower() in _ANGLE_UNITS
+
+
+def _angle(row, item, measured, want_deg):
+    """An angle item is judged against the angles the kernel measured, at 0.5 degrees (X6 of 10 Dec 2026).
+
+    Before this, `_dimension` skipped every item whose `value_mm` was None, so a 90 deg bend was `not_checked`
+    with "the item states no length in mm" while the worker had measured that very angle.
+    """
+    got = [a for a in (measured or {}).get("angles") or [] if isinstance(a, dict)]
+    vals = [round(float(a.get("angle_deg")), 3) for a in got if _num(a.get("angle_deg")) is not None]
+    if want_deg is None:
+        return _skip(row, "the angle item states no number")
+    if not vals:
+        return _skip(row, "the item is an angle and the worker measured no angle on this part")
+    near = [v for v in vals if abs(v - want_deg) <= 0.5]
+    if near:
+        return _pass(row, {"angle_deg": near[0]}, "dimension angle", "an angle between two measured faces")
+    return _fail(row, {"angles_deg": vals[:8]}, "dimension angle", "an angle between two measured faces",
+                 f"no measured angle is {want_deg:g} deg (tolerance 0.5 deg)")
 
 
 def _dimension(row, item, measured, recipe):
     want = _num(item.get("value_mm"))
+    if _is_angle(item) or item.get("value_deg") is not None:
+        want_deg = _num(item.get("value_deg"))
+        if want_deg is None:
+            want_deg = _num(item.get("value"))
+            if str(item.get("unit") or "").strip().lower() == "rad" and want_deg is not None:
+                want_deg = math.degrees(want_deg)
+        return _angle(row, item, measured, want_deg)
     if want is None:
         return _skip(row, "the item states no length in mm (a count, an angle or a name)")
     target = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
@@ -841,32 +922,46 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
             elif kind == "process":
                 rows.append(_process(row, item, recipe))
             elif kind == "standard":
-                rows.append(_skip(row, "a standard is cited, not measured: the recipe must state it and the "
-                                       "engineer reads it in the contract table"))
+                # X46: a standard is quoted, not measured. The row is shown with its own label and it does not
+                # decide `done`; a number that comes from that standard is a `dimension` item with its own label.
+                rows.append(_cited(row, "the standard is cited, not measured: a build cannot measure a citation"))
             elif kind == "language":
-                rows.append(_pass(row, {"value": item.get("value")}, "language", "the solver's reply language"))
+                # X48: the reply language is not a property of the part, so it is not a row of the part's contract.
+                continue
             else:
                 rows.append(_skip(row, f"no check is defined for kind '{kind}'"))
         except Exception as e:                     # a broken check is not a pass
             rows.append(_skip(row, f"the check failed to run ({type(e).__name__}: {str(e)[:120]})"))
     for c in contract.get("conflicts") or []:
+        # X44/X37: both numbers, with the brief's own words, so the panel can show them side by side and the
+        # question that goes back to the engineer can name them.
+        ids = [i for i in (c.get("items") or []) if i is not None]
+        values = [{"id": i.get("id"), "value": i.get("value"), "value_mm": i.get("value_mm"),
+                   "unit": i.get("unit"), "quote": i.get("quote")}
+                  for i in (contract.get("items") or []) if isinstance(i, dict) and i.get("id") in ids]
         rows.append({"id": c.get("id") or "conflict", "kind": "conflict", "quote": c.get("quote"),
                      "value": None, "value_mm": None, "state": "conflict", "label": "conflict",
-                     "observed": None, "check": "conflict", "how": None,
+                     "observed": None, "observed_display": None, "check": "conflict", "how": None,
+                     "counted": True, "values": values,
                      "reason": c.get("why") or "the brief states two numbers that cannot both hold"})
+    for r in rows:
+        if r.get("observed_display") is None and r.get("observed") is not None:
+            r["observed_display"] = display(r.get("observed"))
+    # A cited standard is not a broken row: it was never going to be measured (X46).
     states = [r["state"] for r in rows]
-    broken = [s for s in states if s != "pass"]
+    broken = [s for s in states if s not in ("pass", "cited")]
     verdict = "pass" if rows and not broken else (
         "conflict" if "conflict" in states else ("not_checked" if measured == {} else "fail"))
     return {
         "verdict": verdict,
-        "done": bool(rows) and not broken,
+        "done": bool([s for s in states if s != "cited"]) and not broken,
         "items": rows,
         "counts": {"items": len(rows), "pass": states.count("pass"), "fail": states.count("fail"),
                    "not_checked": states.count("not_checked"), "conflict": states.count("conflict"),
-                   "missing": states.count("missing")},
+                   "missing": states.count("missing"), "cited": states.count("cited")},
         "failed": [r for r in rows if r["state"] in ("fail", "conflict")],
         "unchecked": [r for r in rows if r["state"] in ("not_checked", "missing")],
+        "cited": [r for r in rows if r["state"] == "cited"],
         "note": ("done only when every contract item passed; a not_checked item is never a pass"),
     }
 

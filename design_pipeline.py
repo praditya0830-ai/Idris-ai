@@ -237,7 +237,8 @@ def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
 
 def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_code=None,
         build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
-        rounds: int = MAX_ROUNDS, feed: list | None = None, assembly_check=None) -> dict:
+        rounds: int = MAX_ROUNDS, feed: list | None = None, assembly_check=None,
+        contract: dict | None = None) -> dict:
     """One part, from the brief to a judged result. -> {state, contract, rounds, result, measured, views, ...}.
 
     `state` is `done` only when every contract item passed. It is `not_finished` with the remaining items after
@@ -274,7 +275,14 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
         return {"state": "ai_budget_reached", "contract": None, "error": spent, "rounds": 0, "feed": feed,
                 "result": None, "measured": None, "views": None}
 
-    read = read_contract.read(brief_text, provider=provider, ask=_limited_ask(ask_read, "read"))
+    if isinstance(contract, dict) and contract.get("state") == "locked":
+        # Bagian 3 of 10 Dec 2026: a variant of a job that is already gated is built against THAT job's locked
+        # contract, not against a second reading of the same brief. The contract is locked, so a second reading
+        # could only produce a different set of items for one brief.
+        read = {"state": "locked", "contract": contract, "calls": 0, "reused": True, "error": None}
+        _say(feed, stage="read", state="locked", reused=True)
+    else:
+        read = read_contract.read(brief_text, provider=provider, ask=_limited_ask(ask_read, "read"))
     _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"),
          error=read.get("error"))
     if read.get("state") != "locked":

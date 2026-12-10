@@ -152,8 +152,10 @@ def test_a_standard_is_cited_not_measured():
     assert c["state"] == "locked", c.get("errors")
     got = contract_check.check(c, {"bounds": [[0, 0, 0], [20, 20, 100]], "planes": []}, {"material": "steel"})
     std = next(r for r in got["items"] if r["kind"] == "standard")
-    assert std["state"] == "not_checked" and "cited" in std["reason"]
-    assert got["done"] is False
+    # Bagian 2 of 10 Dec 2026 (X46): a citation is its own row state, it is labelled, and it does not block `done`.
+    assert std["state"] == "cited" and "cited" in std["reason"] and std["counted"] is False
+    # A citation is not a broken row: the part can be done while the standard is quoted (X46).
+    assert got["done"] is True and got["counts"]["cited"] == 1
 
 
 def test_the_result_turns_into_the_work_loops_own_red_checks():

@@ -1346,16 +1346,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(*res)
             return
 
-        if base.startswith("/design/job/") and base.rstrip("/").endswith(("/recheck", "/choose")):
-            # Bagian 4 (6 Dec 2026): an edit in the feature tree is built, measured and judged again by the worker,
-            # against the same locked contract; the panel then marks the items the edit broke.
-            import design_job
-            path = base.rstrip("/")
-            res = (design_job.handle_recheck(path, params) if path.endswith("/recheck")
-                   else design_job.handle_choice(path, params))
-            if res is not None:
-                self._send_json(*res)
-                return
+        # /design/job/<id>/recheck and /design/job/<id>/choose are handled by http_ext, which owns both routes
+        # (`known_post` names them, so the gate above lets them through). The duplicate block that used to sit here
+        # was unreachable: http_ext answers first, and an edit here never ran. `tests/test_routes_ui.py` proves
+        # every route the Studio posts to is reachable, and that every handler in http_ext has its own entry.
 
         if base == "/design/job":
             # Bagian G1: a design is not cut off by the ~85 s HTTP limit, so it runs as a job

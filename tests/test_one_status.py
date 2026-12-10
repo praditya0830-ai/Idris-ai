@@ -37,12 +37,17 @@ def test_a_measured_solid_is_built():
 
 
 def test_the_root_counts_only_the_variants_that_were_really_built():
+    # Bagian 1 of 10 Dec 2026: one design that was built, measured and judged done is enough to finish the job;
+    # the variant that failed keeps its own word and does not sink the one that passed.
     rows = [solid(), {"built": False, "error": "the kernel refused it"}]
     got = variant_status.root(rows)
     assert got["built"] == 1
     assert got["variants"] == 2
-    assert got["state"] == "not_finished"
-    assert "1 of 2" in got["reason"]
+    assert got["done_variants"] == 1
+    assert got["state"] == "done"
+    # nothing passed: the count says how many were built, and the job is not finished
+    none = variant_status.root([{"built": False, "error": "no"}, {"built": False, "error": "no"}])
+    assert none["state"] == "not_finished" and "0 of 2" in none["reason"]
 
 
 def test_every_path_keeps_the_event_and_the_root_agreeing():
