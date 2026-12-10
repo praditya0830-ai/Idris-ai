@@ -76,7 +76,7 @@ def _flat(got: dict) -> dict:
         return got
     faces = got.get("faces")
     if isinstance(faces, dict):
-        for key in ("cylinders", "planes", "angles", "hole_counts", "bolt_circles", "removed"):
+        for key in ("cylinders", "planes", "angles", "hole_counts", "bolt_circles", "removed", "gear"):
             if key in faces and key not in got:
                 got[key] = faces[key]
     return got

@@ -46,7 +46,7 @@
  "read_calls_replayed": 1,
  "recipes": [
   {
-   "approach": "A Ø50.8 mm circle is extruded 254 mm along Z to make the shaft. A rectangular slot is then cut radially from the top of the shaft, at the +Y side of the Z end, to form the keyway.",
+   "approach": "A Ø50.8 mm circle is extruded 254 mm along Z to make the shaft. A second sketch on the XZ plane at the top of the shaft is cut down 6.35 mm to form the keyway at the z=0 end.",
    "material": "",
    "process": "",
    "steps": [
@@ -66,7 +66,6 @@
      "id": "s2",
      "type": "push",
      "satisfies": [
-      "s1",
       "d2"
      ],
      "p": {
@@ -91,7 +90,7 @@
       "h": 50.8,
       "at": [
        0,
-       228.6
+       25.4
       ]
      }
     },
@@ -110,131 +109,142 @@
     {
      "field": "keyway_width_mm",
      "value": 12.7,
-     "why": "The contract gives no keyway size. A 1/2 in key is the usual size for a 2 in shaft.",
-     "label": "assumed",
-     "source": "ANSI B17.1 standard square key for a 1.75 to 2.25 in shaft"
-    },
-    {
-     "field": "keyway_depth_mm",
-     "value": 6.35,
-     "why": "The contract gives no keyway depth. A 1/4 in seat depth is the usual size for a 1/2 in square key.",
-     "label": "assumed",
-     "source": "ANSI B17.1 shaft keyseat depth is about half the key height"
-    },
-    {
-     "field": "keyway_length_mm",
-     "value": 50.8,
-     "why": "The contract gives no keyway length or position. I put a 2 in slot at the +Z end, flush with the end face so it runs out of the shaft.",
-     "label": "assumed",
-     "source": "Common practice: keyway length of about 1 shaft diameter at the shaft end"
-    }
-   ],
-   "notes": "The contract states no material or process, so those fields are empty and not_checked. The keyway is an open-ended slot at the end of the shaft, with the rectangle position taken as its centre. The keyway size is assumed and should be confirmed."
-  },
-  {
-   "approach": "Solid Ø50.8 x 254 shaft made by extruding a circle, then a rectangular keyway groove cut along the shaft axis from the top end. The groove is narrow in width and in depth and open at the end face and on the outside surface.",
-   "material": "not stated by the contract",
-   "process": "not stated by the contract",
-   "steps": [
-    {
-     "id": "s1",
-     "type": "sketch",
-     "satisfies": [
-      "s1",
-      "d1"
-     ],
-     "p": {
-      "shape": "circle",
-      "d": 50.8
-     }
-    },
-    {
-     "id": "s2",
-     "type": "push",
-     "satisfies": [
-      "s1",
-      "d2"
-     ],
-     "p": {
-      "depth": 254
-     }
-    },
-    {
-     "id": "s3",
-     "type": "sketch",
-     "satisfies": [
-      "f1"
-     ],
-     "p": {
-      "shape": "rect",
-      "w": 12.7,
-      "h": 7.35,
-      "at": [
-       0,
-       22.725
-      ]
-     }
-    },
-    {
-     "id": "s4",
-     "type": "cut",
-     "satisfies": [
-      "f1"
-     ],
-     "p": {
-      "depth": 50.8,
-      "from": "top"
-     }
-    }
-   ],
-   "assumed": [
-    {
-     "field": "keyway_width_mm",
-     "value": 12.7,
      "why": "The contract gives no keyway width. A 1/2 in key is the usual size for a 2 in shaft.",
      "label": "assumed",
-     "source": "standard square key for a 2 in shaft"
+     "source": "Standard parallel key sizing for a 2 in shaft (ANSI B17.1: 1/2 in square key)"
     },
     {
      "field": "keyway_depth_mm",
      "value": 6.35,
-     "why": "The contract gives no keyway depth. 1/4 in is half the 1/2 in key height. The rectangle runs from y=19.05 to y=26.4, so it overshoots the surface by about 1 mm to leave a clean open cut.",
+     "why": "The contract gives no keyway depth. Half the key height (1/4 in) sits in the shaft.",
      "label": "assumed",
-     "source": "standard keyseat depth, half the key height"
+     "source": "Standard keyseat depth = half of the 1/2 in key height"
     },
     {
      "field": "keyway_length_mm",
      "value": 50.8,
-     "why": "The contract gives no keyway length. 2 in, one shaft diameter, cut from the end face.",
+     "why": "The contract gives no keyway length or position. A 2 in length at the shaft end (z=0 to 50.8) is a typical one.",
      "label": "assumed",
-     "source": "common practice, key length about one shaft diameter"
+     "source": "Common practice: keyway length about one shaft diameter"
     }
    ],
-   "notes": "The contract names no material or process, so those two items stay not_checked and the job cannot be done. The previous recipe's keyway sketch sat on the XZ plane and removed only about 1.7 cm³ in odd places. This recipe sketches the keyway cross-section in XY and cuts it along the shaft axis."
+   "notes": "The contract states no material or process, so both are left empty and those items stay not_checked. The keyway cut assumes the XZ sketch plane extrudes toward -Y, as in the proven shaft recipe."
   }
  ],
  "expect": {
-  "state": "not_finished",
-  "label": "Not validated",
-  "rounds": 4,
+  "state": "done",
+  "label": "Validated",
+  "rounds": 1,
   "built": 1,
-  "job_status": "not_finished",
+  "job_status": "done",
   "measured": {},
   "items": [
    {
-    "id": "-",
-    "kind": "recipe",
-    "quote": "round 4 is the same recipe as round 2; use another way",
-    "reason": "every round has to be a different way of making the part (rule 11)"
+    "id": "d1",
+    "kind": "dimension",
+    "quote": "2 inch diameter",
+    "value": 2,
+    "value_mm": 50.8,
+    "unit": "in",
+    "label": "given",
+    "target": "shaft diameter",
+    "state": "pass",
+    "observed": {
+     "value": 50.8,
+     "from": "bbox y"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox y"
+   },
+   {
+    "id": "d2",
+    "kind": "dimension",
+    "quote": "10 inch long",
+    "value": 10,
+    "value_mm": 254.0,
+    "unit": "in",
+    "label": "given",
+    "target": "shaft length",
+    "state": "pass",
+    "observed": {
+     "value": 254.0,
+     "from": "bbox z"
+    },
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox z"
+   },
+   {
+    "id": "s1",
+    "kind": "shape",
+    "quote": "shaft",
+    "value": "shaft",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "part",
+    "state": "pass",
+    "observed": {
+     "diameter": 50.8,
+     "length": 254,
+     "bbox": [
+      50.8,
+      50.8,
+      254.0
+     ]
+    },
+    "reason": null,
+    "check": "shape shaft",
+    "how": "a convex cylinder whose diameter is the box across and whose length is the box along"
+   },
+   {
+    "id": "f1",
+    "kind": "feature",
+    "quote": "a keyway",
+    "value": "keyway",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "shaft",
+    "state": "pass",
+    "observed": {
+     "size": [
+      12.7,
+      6.35,
+      50.8
+     ],
+     "volume": 3370.082
+    },
+    "reason": null,
+    "check": "feature keyway",
+    "how": "an open cut, narrow in two directions and long in one"
+   },
+   {
+    "id": "language-code",
+    "kind": "language",
+    "quote": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
+    "value": "en",
+    "value_mm": null,
+    "unit": null,
+    "label": "given",
+    "target": "reply",
+    "state": "pass",
+    "observed": {
+     "value": "en"
+    },
+    "reason": null,
+    "check": "language",
+    "how": "the solver's reply language"
    }
   ],
   "path": "design_gate",
   "code_reason": null
  },
- "recorded_at": "2026-12-08T02:01:51Z",
- "seconds": 2.2,
+ "recorded_at": "2026-12-09T21:58:26Z",
+ "seconds": 0.2,
  "previews": 1,
- "rounds_budget": 4,
- "recorded_from": "live-k2.json",
- "recorded_mode": "replay of a live run"
+ "rounds_budget": 2,
+ "recorded_from": "live9-k2.json",
+ "recorded_mode": "live Sonnet run, 9 Dec 2026"
 }

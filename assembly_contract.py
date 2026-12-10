@@ -48,6 +48,18 @@ def parts_of(contract: dict) -> tuple[list[dict], list[dict]]:
     """
     geometric = [i for i in (contract or {}).get("items") or []
                  if str(i.get("kind")) in ("dimension", "count", "feature", "shape", "position")]
+    # Bagian 2 of 9 Dec 2026: one brief about one part is one part. An assembly is a brief that names two parts and
+    # joins them with a conjunction ("a gear and a housing", "a shaft in two housings"); a gusset plate written as
+    # "plate, right triangle" names one part and must not be cut into three (inti30-04).
+    brief = str((contract or {}).get("brief_text") or "").lower()
+    if brief:
+        named = {w for w in PART_WORDS if re.search(r"\b" + re.escape(w) + r"\b", brief)}
+        joined = bool(re.search(r"\b(?:and|dan|serta)\b|/|\+", brief))
+        if len(named) < 2 or not joined:
+            name = sorted(named)[0] if named else "part"
+            return [{"name": name, "items": [str(i.get("id")) for i in geometric],
+                     "sizes": [i.get("value_mm") for i in geometric if i.get("value_mm") is not None],
+                     "quotes": [i.get("quote") for i in geometric][:6]}], []
     # One named shape is one part, whatever word each size of it uses: an L bracket is written "braket L" and its
     # sizes are "plate length/width/thickness", and that is still one bracket, not a bracket plus a plate. An
     # assembly names its parts, so it always has two shapes (or none, and then the names below decide).
@@ -128,7 +140,7 @@ def run(contract: dict, *, run_part, assembly_check=None, feed: list | None = No
     feed = feed if isinstance(feed, list) else []
     parts, loose = parts_of(contract)
     interfaces = interfaces_of(contract, parts, loose)
-    if not parts:
+    if len(parts) < 2:
         return {"state": "not_an_assembly", "parts": [], "interfaces": interfaces, "assembly": None,
                 "reason": "the contract names fewer than two parts", "feed": feed}
     results, measured, repeated, attempts = {}, {}, [], {}

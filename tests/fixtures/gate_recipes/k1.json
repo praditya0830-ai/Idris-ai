@@ -1,84 +1,16 @@
 {
  "brief": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
- "brief_file": "",
- "read_answer": {
-  "language": "id",
-  "items": [
-   {
-    "id": "s1",
-    "kind": "shape",
-    "quote": "braket L",
-    "value": "L bracket",
-    "unit": null,
-    "target": "bracket",
-    "note": ""
-   },
-   {
-    "id": "m1",
-    "kind": "material",
-    "quote": "pelat baja",
-    "value": "steel plate",
-    "unit": null,
-    "target": "bracket",
-    "note": ""
-   },
-   {
-    "id": "d1",
-    "kind": "dimension",
-    "quote": "3 mm",
-    "value": 3,
-    "unit": "mm",
-    "target": "plate thickness",
-    "note": ""
-   },
-   {
-    "id": "c1",
-    "kind": "count",
-    "quote": "dua lubang",
-    "value": 2,
-    "unit": null,
-    "target": "holes",
-    "note": "quote contains the count as a word, dua = 2"
-   },
-   {
-    "id": "d2",
-    "kind": "dimension",
-    "quote": "M8",
-    "value": "M8",
-    "unit": null,
-    "target": "hole bolt size",
-    "note": ""
-   },
-   {
-    "id": "d3",
-    "kind": "dimension",
-    "quote": "tinggi 60",
-    "value": 60,
-    "unit": null,
-    "target": "height",
-    "note": "unit not stated in brief"
-   },
-   {
-    "id": "d4",
-    "kind": "dimension",
-    "quote": "lebar 40",
-    "value": 40,
-    "unit": null,
-    "target": "width",
-    "note": "unit not stated in brief"
-   }
-  ],
-  "ignored": []
- },
+ "brief_file": "tests/fixtures/briefs/bughunt-6des-k1.txt",
+ "read_answer": "{\"language\":\"id\",\"items\":[{\"id\":\"s1\",\"kind\":\"shape\",\"quote\":\"braket L\",\"value\":\"L bracket\",\"unit\":null,\"target\":\"bracket\",\"note\":\"\"},{\"id\":\"m1\",\"kind\":\"material\",\"quote\":\"pelat baja\",\"value\":\"steel plate\",\"unit\":null,\"target\":\"bracket\",\"note\":\"grade not stated\"},{\"id\":\"d1\",\"kind\":\"dimension\",\"quote\":\"3 mm\",\"value\":3,\"unit\":\"mm\",\"target\":\"plate thickness\",\"note\":\"\"},{\"id\":\"c1\",\"kind\":\"count\",\"quote\":\"dua lubang\",\"value\":2,\"unit\":null,\"target\":\"holes\",\"note\":\"two holes\"},{\"id\":\"f1\",\"kind\":\"feature\",\"quote\":\"M8\",\"value\":\"M8\",\"unit\":null,\"target\":\"holes\",\"note\":\"bolt size; code maps to ISO 273 clearance hole\"},{\"id\":\"d2\",\"kind\":\"dimension\",\"quote\":\"tinggi 60\",\"value\":60,\"unit\":null,\"target\":\"height\",\"note\":\"unit not stated in brief, presumably mm\"},{\"id\":\"d3\",\"kind\":\"dimension\",\"quote\":\"lebar 40\",\"value\":40,\"unit\":null,\"target\":\"width\",\"note\":\"unit not stated in brief, presumably mm\"}],\"ignored\":[]}",
  "read_calls_replayed": 1,
  "recipes": [
   {
-   "approach": "L bracket: an L-shaped profile sketched on the XZ plane (3 mm plate, 60 mm tall leg, 40 mm base leg), extruded 40 mm wide. Two Ø9 clearance holes for M8 are drilled through the base leg.",
+   "approach": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm wide, then one Ø9 hole through each leg.",
    "material": "",
    "process": "",
    "steps": [
     {
-     "id": "s1",
+     "id": "st1",
      "type": "sketch",
      "satisfies": [
       "s1",
@@ -122,33 +54,46 @@
      }
     },
     {
-     "id": "s2",
+     "id": "st2",
      "type": "push",
      "satisfies": [
-      "d3",
-      "d1"
+      "d3"
      ],
      "p": {
       "depth": 40
      }
     },
     {
-     "id": "s3",
-     "type": "pattern",
+     "id": "st3",
+     "type": "hole",
      "satisfies": [
       "c1",
-      "c1"
+      "f1"
      ],
      "p": {
-      "kind": "linear",
-      "count": 2,
       "d": 9,
       "at": [
        22,
-       10
+       20
       ],
-      "dy": 20,
       "axis": "z",
+      "thru": true
+     }
+    },
+    {
+     "id": "st4",
+     "type": "hole",
+     "satisfies": [
+      "c1",
+      "f1"
+     ],
+     "p": {
+      "d": 9,
+      "at": [
+       20,
+       35
+      ],
+      "axis": "x",
       "thru": true
      }
     }
@@ -157,19 +102,39 @@
     {
      "field": "base_leg_length_mm",
      "value": 40,
-     "why": "the brief gives the height (60), the width (40) and the thickness, but not the length of the base leg",
+     "why": "the brief gives the height (60) and width (40) but not the length of the second leg; 40 mm matches the width",
      "label": "assumed",
-     "source": "set equal to the stated width of 40 mm"
+     "source": "brief gives no second leg length; chosen equal to the stated width"
     },
     {
-     "field": "hole_placement",
-     "value": "both holes in the base leg, centres at x=22 and y=10 and 30 (20 mm apart)",
-     "why": "the brief says two holes but not which leg or where; both are put in the base leg, spread across the width, clear of the upright and of the edges",
+     "field": "hole_distribution",
+     "value": "one Ø9 hole in each leg",
+     "why": "the brief says two holes but not which leg they are in; one per leg lets the bracket be bolted to two surfaces",
      "label": "assumed",
-     "source": "design choice: edge distance 5.5 mm from hole edge to plate edge, hole edge 17.5 mm from the vertical leg's outer face"
+     "source": "brief does not place the holes"
+    },
+    {
+     "field": "base_hole_position_mm",
+     "value": [
+      22,
+      20
+     ],
+     "why": "centred across the 40 mm width and roughly mid-way along the flat of the base leg, with the hole edge more than 13 mm from every leg edge",
+     "label": "assumed",
+     "source": "brief does not give hole positions"
+    },
+    {
+     "field": "upright_hole_position_mm",
+     "value": [
+      20,
+      35
+     ],
+     "why": "centred across the 40 mm width and about mid-height of the upright leg, clear of the bend and the free edge",
+     "label": "assumed",
+     "source": "brief does not give hole positions"
     }
    ],
-   "notes": "The contract has no material or process item, so both are left empty. The M8 clearance hole is taken as Ø9 from the contract's value_mm."
+   "notes": "The contract has no material or process item, so both are left empty. The hole diameter is Ø9, the contract's clearance hole for M8. The bend has no inner or outer radius because the brief does not give one."
   }
  ],
  "expect": {
@@ -261,25 +226,25 @@
     "how": "holes of that bolt clearance"
    },
    {
-    "id": "d2",
-    "kind": "dimension",
+    "id": "f1",
+    "kind": "feature",
     "quote": "M8",
     "value": "M8",
     "value_mm": 9.0,
     "unit": null,
     "label": "assumed",
-    "target": "hole bolt size",
+    "target": "holes",
     "state": "pass",
     "observed": {
-     "value": 9.0,
-     "from": "cylinder Ø9 (hole)"
+     "count": 2,
+     "diameter": 9.0
     },
     "reason": null,
-    "check": "dimension",
-    "how": "cylinder Ø9 (hole)"
+    "check": "feature",
+    "how": "holes of the stated diameter"
    },
    {
-    "id": "d3",
+    "id": "d2",
     "kind": "dimension",
     "quote": "tinggi 60",
     "value": 60,
@@ -297,7 +262,7 @@
     "how": "bbox z"
    },
    {
-    "id": "d4",
+    "id": "d3",
     "kind": "dimension",
     "quote": "lebar 40",
     "value": 40,
@@ -335,10 +300,10 @@
   "path": "design_gate",
   "code_reason": null
  },
- "recorded_at": "2026-12-09T03:59:07Z",
- "seconds": 0.5,
+ "recorded_at": "2026-12-09T22:00:10Z",
+ "seconds": 0.3,
  "previews": 1,
  "rounds_budget": 4,
- "recorded_from": "k1-ids.json",
- "recorded_mode": "replay of a live run; the step's id f1 (not in the contract) was renamed to c1"
+ "recorded_from": "k1.json",
+ "recorded_mode": "live Sonnet run, 9 Dec 2026"
 }

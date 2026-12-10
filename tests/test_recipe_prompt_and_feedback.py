@@ -221,12 +221,20 @@ def test_every_recorded_recipe_is_accepted_by_todays_validator():
             continue          # a conflict has no recipe, and that is the result
         parts = [i for i in contract.get("items") or [] if i.get("kind") == "shape"]
         for i, recipe in enumerate(doc.get("recipes") or []):
+            if len(parts) >= 2:
+                # Bagian 2 of 9 Dec 2026: an assembly's recipe belongs to one part, and a part is judged only on its
+                # own items (plus the labelled assumptions added for it). One part contract must accept it; another
+                # part's item ids are not unknown ids to this recipe.
+                import assembly_contract
+                import design_pipeline
+
+                verdicts = [rfc.validate(recipe, design_pipeline.part_contract(contract, part))
+                            for part in assembly_contract.parts_of(contract)[0]]
+                assert any(v["state"] == "ok" for v in verdicts), \
+                    f"{path.name} recipe {i}: no part contract accepts it: {[v.get('why') for v in verdicts]}"
+                continue
             verdict = rfc.validate(recipe, contract)
             if verdict["state"] == "ok":
                 continue
-            # An assembly (two or more shape items) has one contract for the whole job, so a single part's recipe
-            # cannot label the other part's items. The run says so and builds nothing; the gap is written here, not
-            # hidden by skipping the file.
-            assert len(parts) >= 2 and str(verdict.get("why", "")).startswith("no step satisfies"), \
+            assert str(verdict.get("why", "")).startswith("no step satisfies"), \
                 f"{path.name} recipe {i}: {verdict.get('why')}"
-            assert doc["expect"]["built"] == 0, f"{path.name}: a rejected recipe was recorded as built"

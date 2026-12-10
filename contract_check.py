@@ -224,9 +224,19 @@ def _pocket(row, item, measured, size=None, check="feature pocket") -> dict:
 
 
 def _keyway(row, item, measured, check="feature keyway") -> dict:
-    """A keyway is material removed from a surface: an open cut, narrow across and long along the shaft."""
-    narrow = [r for r in removed(measured) if r.get("open")
-              and len([s for s in r.get("size") or [] if s <= 8.5]) >= SMALL_DIRS]
+    """A keyway is material removed from a surface: an open cut, narrow across and long along the shaft.
+
+    "Narrow" is judged against the block's own length, not against a fixed 8.5 mm: a 1/2 in key in a 2 in shaft
+    (12.7 mm wide, 6.35 mm deep) is a keyway, and the old fixed bound called it "no keyway" (9 Dec 2026).
+    """
+    narrow = []
+    for r in removed(measured):
+        size = sorted([float(s) for s in r.get("size") or [] if _num(s) is not None], reverse=True)
+        if not r.get("open") or len(size) < 2:
+            continue
+        small = [s for s in size if s <= max(8.5, 0.5 * size[0])]
+        if len(small) >= SMALL_DIRS:
+            narrow.append(r)
     if not narrow:
         return _fail(row, {"removed": [r.get("size") for r in removed(measured)][:5]}, check,
                      "an open cut, narrow in two directions and long in one",
@@ -333,6 +343,16 @@ def _dimension(row, item, measured, recipe):
                 v = (s.get(key) or {}).get("value") if isinstance(s.get(key), dict) else None
                 if v is not None:
                     cands.append((f"section {key}", v))
+    # A gear's tip and root circles are sizes the kernel reads off the tooth outline (Bagian 3.2 of 8 Dec 2026),
+    # so an assumed "tip diameter 64" is checked against the teeth that were counted, not against the box.
+    gear = (measured or {}).get("gear")
+    if isinstance(gear, dict):
+        for key, name in (("tip_diameter", "gear tip diameter"), ("root_diameter", "gear root diameter")):
+            if _num(gear.get(key)) is not None:
+                if key == "tip_diameter" and any(w in target for w in ("tip", "kepala", "outside")):
+                    cands.insert(0, (name, _num(gear.get(key))))
+                else:
+                    cands.append((name, _num(gear.get(key))))
     for g in plane_gaps(measured):
         cands.append(("gap between parallel faces", g["gap"]))
     for r in removed(measured):
@@ -645,6 +665,39 @@ def _shape(row, item, contract, measured):
                          f"the part's largest side is {side:g} mm and no cylindrical face is that wide")
         return _fail(row, {"diameters": [c.get("diameter") for c in cyl][:8]}, "shape flange",
                      "a cylindrical face of the flange diameter", f"no Ø{d:g} flange was measured")
+    if any(w in words for w in ("shaft", "poros", "axle", "spindle")):
+        # A shaft is a cylinder: two equal sides across, one longer side along its axis, and a convex cylindrical
+        # face of that diameter running the length of the long side. A stepped shaft has two such faces, so the
+        # largest one is the one the box is measured against.
+        long_i = ext.index(max(ext))
+        across = [ext[k] for k in range(3) if k != long_i]
+        if abs(across[0] - across[1]) <= max(0.3, 0.01 * max(across)):
+            axis = "xyz"[long_i]
+            cyl = [c for c in cylinders(measured) if c.get("kind") == "convex" and c.get("axis") == axis]
+            hits = [c for c in cyl if _close(c.get("diameter"), max(across), max(0.5, 0.02 * max(across)))
+                    and _num(c.get("length")) is not None and abs(float(c["length"]) - max(ext)) <= max(1.0, 0.02 * max(ext))]
+            if hits:
+                return _pass(row, {"diameter": hits[0].get("diameter"), "length": hits[0].get("length"),
+                                   "bbox": ext}, "shape shaft",
+                             "a convex cylinder whose diameter is the box across and whose length is the box along")
+            return _fail(row, {"diameters": [c.get("diameter") for c in cyl][:6], "bbox": ext}, "shape shaft",
+                         "a convex cylinder whose diameter is the box across",
+                         f"no convex cylindrical face of Ø{max(across):g} runs the length of the part")
+        return _fail(row, {"bbox": ext}, "shape shaft", "two equal sides across and one longer side along",
+                     f"the part's box is {ext}: it is not round across")
+    if "gear" in words or "gigi" in words or "toothed" in words:
+        # Bagian 2 of 9 Dec 2026: a gear is measured, not described. The kernel's mid-thickness outline gives the
+        # tooth count and the tip circle; a plain disc has no separate teeth and is never called a gear.
+        g = (measured or {}).get("gear")
+        if isinstance(g, dict) and int(g.get("teeth") or 0) >= 4:
+            return _pass(row, {"teeth": g.get("teeth"), "tip_diameter": g.get("tip_diameter"),
+                               "root_diameter": g.get("root_diameter")}, "shape gear",
+                         "separate teeth on the outline at the middle of the part's thickness")
+        if "blank" in words:
+            return _skip(row, "the brief asks for a blank, so there is no tooth profile to count")
+        return _fail(row, {"gear": g, "bbox": ext}, "shape gear",
+                     "separate teeth on the outline at the middle of the part's thickness",
+                     "the kernel read no tooth profile: the part is a disc, not a gear")
     if "enclosure" in words or "behuizing" in words:
         # An enclosure is a closed body with something cut out of it: the bounding box proves the body, and a cavity
         # proves it encloses. A plain solid would be a block, not an enclosure.
@@ -744,6 +797,7 @@ def from_worker(payload: dict) -> dict:
         "cylinders": faces.get("cylinders") or [],
         "angles": faces.get("angles") or [],
         "removed": faces.get("removed") or [],
+        "gear": faces.get("gear"),
         "bolt_circles": faces.get("bolt_circles") or [],
         "hole_counts": faces.get("hole_counts") or [],
         "png": payload.get("png") or {},

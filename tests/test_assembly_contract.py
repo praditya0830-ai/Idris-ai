@@ -121,6 +121,49 @@ def test_an_assembly_that_stays_broken_is_not_finished_with_a_real_reason():
     assert "None of this part's variants could be built" not in got["reason"]
 
 
+GUSSET_BRIEF = (ROOT / "fixtures" / "briefs" / "inti30-11.txt").read_text(encoding="utf-8").strip()
+
+
+def test_a_one_part_brief_named_two_ways_is_still_one_part():
+    """Bagian 2 of 9 Dec 2026: `inti30-04` is one gusset, not three parts.
+
+    The read calls it a "gusset plate" and a "right triangle"; two shape words used to be read as two parts, so the
+    brief was designed three times and never finished. A one-part brief is one part whatever words it uses.
+    """
+    c = read_contract.build(GUSSET_BRIEF, [
+        {"id": "s1", "kind": "shape", "quote": "gusset plate", "value": "plate", "unit": None, "target": "gusset"},
+        {"id": "s2", "kind": "shape", "quote": "right triangle", "value": "triangle", "unit": None,
+         "target": "triangle plate"},
+        {"id": "d1", "kind": "dimension", "quote": "100 x 100 mm", "value": 100, "unit": "mm", "target": "leg"},
+        {"id": "d2", "kind": "dimension", "quote": "100 x 100 mm", "value": 100, "unit": "mm", "target": "leg"},
+        {"id": "d3", "kind": "dimension", "quote": "5 mm", "value": 5, "unit": "mm", "target": "thickness"},
+        {"id": "h1", "kind": "dimension", "quote": "12", "value": 12, "unit": "mm", "target": "hole diameter"},
+        {"id": "p1", "kind": "position", "quote": "20 mm", "value": 20, "unit": "mm",
+         "target": "hole from the right-angle corner"},
+    ])
+    assert c["state"] == "locked", c.get("errors")
+    parts, loose = assembly_contract.parts_of(c)
+    assert len(parts) == 1 and not loose, (parts, loose)
+    assert set(parts[0]["items"]) == {"s1", "s2", "d1", "d2", "d3", "h1", "p1"}
+
+
+def test_a_part_is_judged_only_on_its_own_items():
+    """A recipe for one part never has to satisfy another part's items (the S1 failure of 8 Dec 2026)."""
+    import design_pipeline
+
+    c = contract()
+    parts = {p["name"]: p for p in assembly_contract.parts_of(c)[0]}
+    gear = design_pipeline.part_contract(c, parts["gear"])
+    housing = design_pipeline.part_contract(c, parts["housing"])
+    assert [i["id"] for i in gear["items"] if i.get("label") != "assumed"] == ["s1"], gear["items"]
+    assert {i["id"] for i in housing["items"]} == {"s2", "d1", "d2", "d3"}, housing["items"]
+    # the gear has no stated size, so its three sizes are labelled assumptions with a source
+    assumed = [i for i in gear["items"] if i.get("label") == "assumed"]
+    assert {i["id"] for i in assumed} == {"gear-teeth", "gear-tip", "gear-face"}, assumed
+    for row in assumed:
+        assert row.get("source"), row
+
+
 def test_a_contract_with_one_part_is_not_an_assembly():
     c = read_contract.build("A bracket 40 x 60 x 3 mm in steel.", [
         {"id": "d1", "kind": "dimension", "quote": "40 x 60 x 3 mm", "value": 40, "unit": "mm"},
