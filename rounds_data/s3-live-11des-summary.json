@@ -1,0 +1,478 @@
+{
+ "about": "S3 live recording, 11 Dec 2026: briefs 1,2,3,4,6,7 of the seven-brief gate through /chat -> design_gate -> Claude (live) -> the local cad_worker",
+ "when": "2026-12-11",
+ "worker": "http://127.0.0.1:8099 (local, dev token)",
+ "read_model": "claude-sonnet-5-5",
+ "hard_model": "claude-opus-5-5",
+ "rounds_budget": 12,
+ "briefs": [
+  {
+   "brief": "1",
+   "id": "k1",
+   "brief_text": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
+   "state": "done",
+   "rounds": 1,
+   "built": 1,
+   "cost_usd": 0.003,
+   "seconds": 17.7,
+   "read_calls": 1,
+   "recipes_returned": 1,
+   "models": [
+    {
+     "round": 1,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    }
+   ],
+   "measured": {
+    "state": "ok",
+    "volume": 11258.296492588843,
+    "bounds": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      40,
+      40,
+      60
+     ]
+    ],
+    "hole_counts": [
+     {
+      "diameter": 9,
+      "count": 2
+     }
+    ],
+    "bolt_circles": []
+   },
+   "non_pass": []
+  },
+  {
+   "brief": "2",
+   "id": "k2",
+   "brief_text": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
+   "state": "not_finished",
+   "rounds": 12,
+   "built": 0,
+   "cost_usd": 0.002,
+   "seconds": 347.0,
+   "read_calls": 1,
+   "recipes_returned": 12,
+   "models": [
+    {
+     "round": 1,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 2,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 3,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 4,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 5,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 6,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 7,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 8,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 9,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 10,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 11,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 12,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    }
+   ],
+   "measured": {},
+   "non_pass": [
+    {
+     "state": null,
+     "id": "-",
+     "why": "the keyway [12.7] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [6.35] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [50.8] is not pasak 1/2 x 1"
+    }
+   ]
+  },
+  {
+   "brief": "3",
+   "id": "k4",
+   "brief_text": "Design a bracket: plate 100x60x5 mm with a Ø200 mm hole in the middle",
+   "state": "conflict",
+   "rounds": 0,
+   "built": 0,
+   "cost_usd": 0.0038,
+   "seconds": 4.9,
+   "read_calls": 1,
+   "recipes_returned": 0,
+   "models": [],
+   "measured": {},
+   "non_pass": []
+  },
+  {
+   "brief": "4",
+   "id": "k6",
+   "brief_text": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless steel, CNC",
+   "state": "not_finished",
+   "rounds": 12,
+   "built": 1,
+   "cost_usd": 0.1783,
+   "seconds": 152.9,
+   "read_calls": 1,
+   "recipes_returned": 12,
+   "models": [
+    {
+     "round": 1,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 2,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 3,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 4,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 5,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 6,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 7,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 8,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 9,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 10,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 11,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 12,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    }
+   ],
+   "measured": {
+    "state": "ok",
+    "volume": 73836.97780102708,
+    "bounds": [
+     [
+      -55,
+      -55,
+      0
+     ],
+     [
+      55.00000000000001,
+      55,
+      8
+     ]
+    ],
+    "hole_counts": [
+     {
+      "diameter": 6.6,
+      "count": 8
+     }
+    ],
+    "bolt_circles": [
+     {
+      "count": 8,
+      "diameter": 6.6,
+      "pcd": 95,
+      "center": [
+       0,
+       0
+      ],
+      "spacing_deg": 45,
+      "even": true,
+      "gaps": [
+       45,
+       45,
+       45,
+       45,
+       45,
+       45,
+       45,
+       45
+      ],
+      "method": "centroid of the equal holes, then their radii and angles"
+     }
+    ]
+   },
+   "non_pass": [
+    {
+     "state": null,
+     "id": "-",
+     "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
+    }
+   ]
+  },
+  {
+   "brief": "6",
+   "id": "s2",
+   "brief_text": "bikin braket",
+   "state": "done",
+   "rounds": 5,
+   "built": 1,
+   "cost_usd": 0.0914,
+   "seconds": 112.9,
+   "read_calls": 1,
+   "recipes_returned": 5,
+   "models": [
+    {
+     "round": 1,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 2,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 3,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 4,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 5,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    }
+   ],
+   "measured": {
+    "state": "ok",
+    "volume": 11067.444738883261,
+    "bounds": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      60,
+      40,
+      40
+     ]
+    ],
+    "hole_counts": [
+     {
+      "diameter": 9,
+      "count": 3
+     }
+    ],
+    "bolt_circles": []
+   },
+   "non_pass": []
+  },
+  {
+   "brief": "7",
+   "id": "enclosure",
+   "brief_text": "Create an editable 3-axis CNC mechanical enclosure, 80 x 50 x 30 mm, with R5 outer corners, a Ø15 mm through hole centered 20 mm from the short edge and 25 mm from the other datum, an internal pocket, and four corner fastener holes. Use AlMgSi 1 F31. Report which dimensions were modeled and whether DFM or FEA ran.",
+   "state": "not_finished",
+   "rounds": 12,
+   "built": 1,
+   "cost_usd": 0.2503,
+   "seconds": 290.5,
+   "read_calls": 1,
+   "recipes_returned": 12,
+   "models": [
+    {
+     "round": 1,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 2,
+     "path": "features",
+     "model": "claude-sonnet-5-5"
+    },
+    {
+     "round": 3,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 4,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 5,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 6,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 7,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 8,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 9,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 10,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 11,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    },
+    {
+     "round": 12,
+     "path": "features",
+     "model": "claude-opus-5-5"
+    }
+   ],
+   "measured": {
+    "state": "ok",
+    "volume": 105189.25255499463,
+    "bounds": [
+     [
+      -8.881784197001252e-16,
+      -8.881784197001252e-16,
+      0
+     ],
+     [
+      80,
+      50,
+      30
+     ]
+    ],
+    "hole_counts": [
+     {
+      "diameter": 3.4,
+      "count": 4
+     },
+     {
+      "diameter": 15,
+      "count": 1
+     }
+    ],
+    "bolt_circles": [
+     {
+      "count": 4,
+      "diameter": 3.4,
+      "pcd": 75.18,
+      "center": [
+       40,
+       25
+      ],
+      "spacing_deg": 90,
+      "even": false,
+      "gaps": [
+       122.78,
+       57.22,
+       122.78,
+       57.22
+      ],
+      "method": "centroid of the equal holes, then their radii and angles"
+     }
+    ]
+   },
+   "non_pass": [
+    {
+     "state": "not_checked",
+     "id": "f1",
+     "why": "editable 3-axis CNC mechanical enclosure"
+    },
+    {
+     "state": "not_checked",
+     "id": "r1",
+     "why": "Report which dimensions were modeled and whether DFM or FEA ran"
+    },
+    {
+     "state": "fail",
+     "id": "a1",
+     "why": "enclosure material"
+    }
+   ]
+  }
+ ],
+ "total_cost_usd": 0.5288
+}
