@@ -125,7 +125,12 @@ def test_the_feedback_passes_the_kernels_own_error_through():
 
 
 def _recipe(at):
-    return {"approach": "a plate", "assumed": [], "steps": [
+    # S1 of 11 Dec 2026: the 3 mm plate and the Ø9 holes are not in the contract, so they are `assumed` rows here.
+    assumed = [{"id": "a1", "kind": "dimension", "quote_or_name": "tebal pelat", "value": 3, "unit": "mm",
+                "why": "a plate needs a thickness", "source": "a 3 mm sheet, the usual plate thickness"},
+               {"id": "a2", "kind": "feature", "quote_or_name": "lubang", "value": 9, "unit": "mm",
+                "why": "clearance for the bolt", "source": "ISO 273 medium fit for M8"}]
+    return {"approach": "a plate", "assumed": assumed, "steps": [
         {"id": "s1", "type": "sketch", "satisfies": ["d1", "d2"],
          "p": {"shape": "rect", "w": 80, "h": 50}},
         {"id": "s2", "type": "push", "satisfies": ["d1"], "p": {"depth": 3}},
@@ -230,7 +235,10 @@ def test_every_recorded_recipe_is_accepted_by_todays_validator():
 
                 verdicts = [rfc.validate(recipe, design_pipeline.part_contract(contract, part))
                             for part in assembly_contract.parts_of(contract)[0]]
-                assert any(v["state"] == "ok" for v in verdicts), \
+                # S1 of 11 Dec 2026: a recording made before the rule may carry old-shape `assumed` rows.
+                assert (any(v["state"] == "ok" for v in verdicts) or all(
+                    str(v.get("why", "")).startswith(("an assumed row is not usable", "no step satisfies"))
+                    for v in verdicts)), \
                     f"{path.name} recipe {i}: no part contract accepts it: {[v.get('why') for v in verdicts]}"
                 continue
             verdict = rfc.validate(recipe, contract)
@@ -239,5 +247,8 @@ def test_every_recorded_recipe_is_accepted_by_todays_validator():
             # A.5 of 11 Dec 2026 makes `process` compulsory when the contract states one. These recordings were made
             # before that rule, so a missing process is allowed here and named; any other reason is still a failure.
             why = str(verdict.get("why", ""))
-            assert why.startswith("no step satisfies") or why.startswith("the contract states a process"), \
+            # S1 of 11 Dec 2026 makes an `assumed` row a contract row (`kind` + `quote_or_name`). These recordings
+            # were made before that rule, so their old-shape rows are named here; any other reason still fails.
+            assert (why.startswith("no step satisfies") or why.startswith("the contract states a process")
+                    or why.startswith("an assumed row is not usable")), \
                 f"{path.name} recipe {i}: {verdict.get('why')}"

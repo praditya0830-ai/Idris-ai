@@ -144,7 +144,7 @@ def test_a7_a_brief_that_asks_for_a_report_gets_three_lists():
                                        "DFM or FEA ran.")
     assert "Dimensions measured on the part" in answer
     assert "Dimensions assumed, with their source" in answer
-    assert "DFM:" in answer and "did not run" in answer
+    assert "DFM:" in answer and "not checked" in answer
 
 
 # ---------------------------------------------------------------- B.1 / B.3

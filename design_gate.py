@@ -180,6 +180,10 @@ def _variant(out: dict, brief: str) -> dict:
     # One word per variant, from the variant's own evidence (Bagian 1, 10 Dec 2026): the row carries `status` and
     # `exportable`, so the Studio never has to derive them, and `ok` cannot disagree with the contract result.
     import variant_status
+    # S2 of 11 Dec 2026: DFM and strength are what this variant's own evidence says (`dfm`, `fea`), not a constant.
+    six = variant_status.statuses(row)
+    row["dfm_status"], row["fea_status"] = six["dfm_status"], six["fea_status"]
+    row["status_why"] = {k: v for k, v in six["why"].items() if k in ("dfm_status", "fea_status")}
     one = variant_status.root([row])
     row["status"] = one.get("state") if result.get("done") else (
         "not_finished" if built else "build_failed")
@@ -277,6 +281,38 @@ def _questions(contract: dict) -> list:
     return out[:3]
 
 
+def _dfm_fea(out: dict, indonesian: bool = False) -> str:
+    """S2 of 11 Dec 2026: DFM and strength from the job's own status and reason.
+
+    The old sentence was a constant - "DFM: not checked · Strength: not checked (these two did not run)" - even on
+    a job whose DFM had run. The word and the reason here come from `variant_status`, which reads the variant's own
+    `dfm` / `fea` evidence.
+    """
+    why = (out.get("result") or {}).get("status_why") or out.get("status_why") or {}
+    dfm = str(out.get("dfm_status") or "not_checked")
+    fea = str(out.get("fea_status") or "not_checked")
+
+    def word(code: str) -> str:
+        if code == "pass":
+            return "ran, pass" if not indonesian else "jalan, lolos"
+        if code == "fail":
+            return "ran, fail" if not indonesian else "jalan, gagal"
+        if code == "running":
+            return "running" if not indonesian else "berjalan"
+        if code == "needs_input":
+            return "not run: needs input" if not indonesian else "belum jalan: butuh masukan"
+        if code == "unavailable":
+            return "not run: unavailable" if not indonesian else "belum jalan: tidak tersedia"
+        return "not checked" if not indonesian else "belum dicek"
+
+    def one(label: str, code: str, key: str) -> str:
+        reason = str(why.get(key) or "").strip()
+        return f"{label}: {word(code)}" + (f" ({reason[:120]})" if reason and code != "pass" else "")
+
+    return one("DFM", dfm, "dfm_status") + " · " + one("Strength" if not indonesian else "Kekuatan", fea,
+                                                          "fea_status")
+
+
 def _answer(out: dict, brief: str = "") -> str:
     if _indonesian(brief):
         return _answer_id(out, brief)
@@ -306,9 +342,9 @@ def _answer(out: dict, brief: str = "") -> str:
     head = (f"Built and judged: {len(passed)} of {len(judged)} contract items pass"
             + (f" after {out.get('rounds')} round(s)." if out.get("rounds") else "."))
     if not failed:
-        # E.4/G4 of 11 Dec 2026: "all checks pass" is not said while DFM and strength did not run.
-        return (head + " All contract items pass. DFM: not checked \u00b7 Strength: not checked "
-                "(these two did not run)." + _report(out, brief))
+        # E.4/G4 of 11 Dec 2026: "all checks pass" is not said while DFM and strength did not run. S2 of
+        # 11 Dec 2026: the words come from the job's own status, so a DFM that ran is never printed as unchecked.
+        return (head + " All contract items pass. " + _dfm_fea(out, False) + "." + _report(out, brief))
     lines = [head, "Not passing:"]
     for r in failed[:12]:
         lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
@@ -350,9 +386,8 @@ def _answer_id(out: dict, brief: str = "") -> str:
     head = (f"Sudah dibangun dan dinilai: {len(passed)} dari {len(items)} butir kontrak lolos"
             + (f" setelah {out.get('rounds')} putaran." if out.get("rounds") else "."))
     if not rest:
-        # G4 of 11 Dec 2026: no "semua lolos" while DFM and strength did not run.
-        return (head + " Semua item kontrak lolos. DFM: belum dicek \u00b7 Kekuatan: belum dicek "
-                "(keduanya tidak dijalankan)." + _report(out, brief))
+        # G4 of 11 Dec 2026: no "semua lolos" while DFM and strength did not run. S2: from the job's own status.
+        return (head + " Semua item kontrak lolos. " + _dfm_fea(out, True) + "." + _report(out, brief))
     lines = [head, "Yang belum lolos:"]
     for r in rest[:12]:
         lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
@@ -484,6 +519,11 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                                   "source": "the contract check of this job"}}
     # X37: a conflict is a question the engineer can answer, with both numbers and the brief's own words.
     questions = _questions(contract_out or {})
+    # S2 of 11 Dec 2026: the answer's DFM and strength sentence is written from the statuses this job really has,
+    # never from a fixed sentence. The one status is the first source; the variant's own reason comes next.
+    out = {**out, "dfm_status": out.get("dfm_status") or root.get("dfm_status"),
+           "fea_status": out.get("fea_status") or root.get("fea_status"),
+           "status_why": out.get("status_why") or (variants[0].get("status_why") if variants else {})}
     job = {
         "ok": bool(variants), "state": job_state, "design_state": state,
         "rule": "one door: contract -> recipe -> worker -> judge",

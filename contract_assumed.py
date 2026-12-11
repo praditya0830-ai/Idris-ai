@@ -35,9 +35,18 @@ def _to_mm(value, unit) -> float | None:
     return round(v * TO_MM[u], 6)
 
 
+DIAMETER = ("diameter", "diameter", "\u00d8", "\u2300", "dia")
+
+
 def shaft_of(contract: dict) -> tuple:
-    """-> (shaft_mm, shaft_in) from the contract's own rows: the diameter a keyway sits on."""
-    mm = inch = None
+    """-> (shaft_mm, shaft_in) from the contract's own rows: the diameter a keyway sits on.
+
+    A brief that states both a 2 in diameter and a 10 in length writes two rows that name the shaft. The diameter
+    row is the one a keyway sits on, so a row that says `diameter` (or Ø) wins over a row that says only `shaft`;
+    with no such row the largest shaft size is used, as before. K2 (11 Dec 2026) read the 254 mm length as the
+    diameter and rejected the standard 12.7 x 6.35 keyway for a 2 in shaft.
+    """
+    allrows, diam = [], []
     for item in (contract or {}).get("items") or []:
         words = " ".join(str(item.get(k) or "") for k in ("quote", "target", "note", "value")).lower()
         if not any(w in words for w in ("shaft", "poros", "axle")):
@@ -45,12 +54,17 @@ def shaft_of(contract: dict) -> tuple:
         v = _num(item.get("value_mm"))
         if v is None:
             continue
-        if "in" in str(item.get("unit") or "").lower() or '"' == str(item.get("unit") or ""):
-            inch = v / 25.4
-        if mm is None or v > mm:
-            mm = v
+        row = (v, str(item.get("unit") or ""))
+        allrows.append(row)
+        if any(w in words for w in DIAMETER):
+            diam.append(row)
+    rows = diam or allrows
+    if not rows:
+        return None, None
+    v, unit = max(rows, key=lambda r: r[0])
+    inch = v / 25.4 if ("in" in unit.lower() or '"' == unit) else None
     # Only a shaft the brief writes in inches uses the ANSI table; a metric shaft always uses DIN 6885-1.
-    return mm, inch
+    return v, inch
 
 
 def _keyway_sizes(row: dict) -> list:
@@ -79,13 +93,19 @@ def merge(contract: dict, recipe: dict) -> tuple:
     added, rejected = [], []
     for n, row in enumerate(rows):
         if not isinstance(row, dict):
+            rejected.append({"why": f"assumed row {n + 1} is not an object with kind, quote_or_name and value",
+                             "row": row})
             continue
         name = " ".join(str(row.get(k) or "") for k in ("quote_or_name", "name")).strip()
         kind = str(row.get("kind") or "").strip().lower()
         if not name or not kind:
-            # An older recording lists its assumptions as `{field, value, why, source}`: those are words about a
-            # parameter, not a row of the contract with a name and a kind. They are not merged; the row would have
-            # no name to check and would block `done` for a reason nobody stated.
+            # S1.4 of 11 Dec 2026: an `assumed` row that is not a contract row (no `kind`, no `quote_or_name` - e.g.
+            # the old `{field, value, why, source}` shape) rejects the recipe with a message. It used to be skipped
+            # in silence, so a writer could put a size in `assumed` and have it ignored.
+            rejected.append({"why": (f"assumed row {n + 1} has no kind and quote_or_name"
+                                     + (f" (field {row.get('field')!r})" if row.get("field") else "")
+                                     + ": write kind and quote_or_name, or put the number in the contract"),
+                             "row": row})
             continue
         words = name.lower()
         if not kind:

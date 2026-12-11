@@ -58,9 +58,11 @@ def a_recipe(payload):
         return {"approach": "a housing box 120 x 80 x 60", "steps": [
             {"id": "s1", "type": "sketch", "satisfies": ids, "p": {"shape": "rect", "w": 120, "h": 80}},
             {"id": "s2", "type": "push", "satisfies": ids, "p": {"depth": 60}}], "assumed": []}
-    return {"approach": "a gear wheel Ø50", "steps": [
-        {"id": "s1", "type": "sketch", "satisfies": ids, "p": {"shape": "circle", "d": 50}},
-        {"id": "s2", "type": "push", "satisfies": ids, "p": {"depth": 10}}], "assumed": []}
+    # S1 of 11 Dec 2026: every size in the steps is a number of this part's contract, so the gear uses the 64 mm tip
+    # and the 20 mm face the part's own assumed rows state (not a 50 mm disc the kernel would never measure as 64).
+    return {"approach": "a gear wheel Ø64, 20 mm face", "steps": [
+        {"id": "s1", "type": "sketch", "satisfies": ids, "p": {"shape": "circle", "d": 64}},
+        {"id": "s2", "type": "push", "satisfies": ids, "p": {"depth": 20}}], "assumed": []}
 
 
 def build(steps, sections=None, render=None):

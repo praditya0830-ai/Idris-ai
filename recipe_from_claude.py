@@ -111,6 +111,7 @@ object, no prose:
  "steps": [{"id": "s1", "type": "sketch", "satisfies": ["d1"], "p": {...}}],
  "assumed": [{"id": "a1", "kind": "dimension", "quote_or_name": "pelat tebal", "value": 5, "unit": "mm",
                "why": "...", "source": "..."}],
+ "derived": [{"value": 7, "why": "posisi lubang = inset 7 dari tepi"}],
  "notes": ""}
 
 Rules, all checked by code:
@@ -121,7 +122,12 @@ Rules, all checked by code:
 - A value the contract does not state is `assumed`: put it in `assumed` with `id`, `kind`, `quote_or_name`, `value`,
   `unit`, `why` and `source`, and use the same value in the steps. Every overall size, thickness, hole diameter or
   count, pocket or keyway size, and the material, must be a contract item or a row here: the gate merges these rows
-  into the contract and the judge measures them.
+  into the contract and the judge measures them. A row without `kind` or `quote_or_name` rejects the recipe.
+- EVERY size in the steps must be one of those numbers: the sketch outline, an extrude or cut depth, a hole
+  diameter or blind depth, a pattern count, diameter, PCD or spacing, a fillet radius, a chamfer size, a wall
+  thickness. A size the contract does not state goes in `assumed`; arithmetic that places a feature ("posisi lubang
+  = inset 7 dari tepi") goes in `derived` as `{"value": 7, "why": "..."}`. A number in neither rejects the recipe
+  before a build is spent. A placement (`at`, `origin`, `z`, `angle`) is not a size and is not checked.
 - A keyway size the brief does not state comes from the standard table for that shaft: ANSI B17.1 for an inch shaft,
   DIN 6885-1 for a metric one. Name the table and the row in `source`; a size off the table fails.
 - Never design at a process minimum (`wall_min`, `min_radius`): those are bounds the finished part is checked
@@ -336,6 +342,13 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
         if not isinstance(row, dict):
             unlabelled.append({"row": str(row)[:60], "why": "not an object"})
             continue
+        # S1.4 of 11 Dec 2026: `assumed` is a list of contract rows. A row with no kind or no name cannot be
+        # measured, and is refused here instead of being dropped by the merge.
+        if not str(row.get("kind") or "").strip():
+            unlabelled.append({"field": row.get("field") or row.get("quote_or_name"),
+                               "why": "not a contract row: no kind"})
+        if not str(row.get("quote_or_name") or row.get("name") or "").strip():
+            unlabelled.append({"field": row.get("field"), "why": "not a contract row: no quote_or_name"})
         if not str(row.get("why") or "").strip():
             unlabelled.append({"field": row.get("field"), "why": "no reason"})
         if not str(row.get("source") or "").strip():
@@ -378,8 +391,9 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
         if bad_steps:
             reasons.append("; ".join(b["why"] for b in bad_steps)[:300])
         if unlabelled:
-            reasons.append("an assumed value has no reason/source: "
-                           + ", ".join(str(u.get("field") or u.get("row")) for u in unlabelled))
+            reasons.append("an assumed row is not usable: "
+                           + ", ".join(f"{u.get('field') or u.get('row') or '-'} ({u.get('why')})"
+                                       for u in unlabelled))
         if from_minimum:
             reasons.append("a design value is a process minimum: "
                            + ", ".join(str(u.get("field")) for u in from_minimum))

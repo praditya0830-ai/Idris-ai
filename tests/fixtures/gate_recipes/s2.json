@@ -80,9 +80,10 @@
       "d": 6,
       "at": [
        25,
-       20
+       -20
       ],
-      "through": true
+      "axis": "z",
+      "thru": true
      }
     },
     {
@@ -95,57 +96,72 @@
       "d": 6,
       "at": [
        48,
-       20
+       -20
       ],
-      "through": true
+      "axis": "z",
+      "thru": true
      }
     }
    ],
    "assumed": [
     {
-     "field": "base_leg_length_mm",
-     "value": 60,
+     "id": "a1",
+     "kind": "dimension",
+     "quote_or_name": "base_leg_length_mm",
+     "value": 60.0,
+     "unit": "mm",
      "why": "the brief gives no size; a small general-purpose angle bracket",
-     "label": "assumed",
      "source": "typical small L-bracket proportions"
     },
     {
-     "field": "upright_leg_height_mm",
-     "value": 40,
+     "id": "a2",
+     "kind": "dimension",
+     "quote_or_name": "upright_leg_height_mm",
+     "value": 40.0,
+     "unit": "mm",
      "why": "no size is stated",
-     "label": "assumed",
      "source": "typical small L-bracket proportions"
     },
     {
-     "field": "width_mm",
-     "value": 40,
+     "id": "a3",
+     "kind": "dimension",
+     "quote_or_name": "width_mm",
+     "value": 40.0,
+     "unit": "mm",
      "why": "no size is stated",
-     "label": "assumed",
      "source": "typical small L-bracket proportions"
     },
     {
-     "field": "thickness_mm",
-     "value": 5,
+     "id": "a4",
+     "kind": "dimension",
+     "quote_or_name": "thickness_mm",
+     "value": 5.0,
+     "unit": "mm",
      "why": "no material or process is stated; 5 mm is a stiff plate thickness, not a process minimum",
-     "label": "assumed",
      "source": "general design choice"
     },
     {
-     "field": "hole_diameter_mm",
-     "value": 6,
+     "id": "a5",
+     "kind": "feature",
+     "quote_or_name": "hole_diameter_mm",
+     "value": 6.0,
+     "unit": "mm",
      "why": "no fasteners are stated; two holes in the base leg for M5 screws with clearance",
-     "label": "assumed",
-     "source": "general design choice"
-    },
-    {
-     "field": "hole_positions_mm",
-     "value": "x=25 and x=48, y=20",
-     "why": "holes centred across the 40 mm width and spaced along the base leg",
-     "label": "assumed",
      "source": "general design choice"
     }
    ],
-   "notes": "The brief only says 'braket', so every dimension, the material and the process are assumed, and the user should confirm or correct them. The upright leg has no holes and the inner bend has no fillet. Fillet edge selection is not available, so the bend is left sharp. The holes assume the XZ extrusion fills Y from 0 to 40."
+   "notes": "The brief only says 'braket', so every dimension, the material and the process are assumed, and the user should confirm or correct them. The upright leg has no holes and the inner bend has no fillet. Fillet edge selection is not available, so the bend is left sharp. The holes assume the XZ extrusion fills Y from 0 to 40.",
+   "derived": [
+    {
+     "numbers": [
+      25.0,
+      48.0,
+      20.0
+     ],
+     "why": "hole_positions_mm: holes centred across the 40 mm width and spaced along the base leg general design choice"
+    }
+   ],
+   "edited_by_hand": "the two holes were moved into the base leg so the part really has the two Ø6 holes its assumed row states; before this the kernel cut nothing and the job passed on one volume item"
   }
  ],
  "expect": {
