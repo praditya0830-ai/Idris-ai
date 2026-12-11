@@ -236,5 +236,8 @@ def test_every_recorded_recipe_is_accepted_by_todays_validator():
             verdict = rfc.validate(recipe, contract)
             if verdict["state"] == "ok":
                 continue
-            assert str(verdict.get("why", "")).startswith("no step satisfies"), \
+            # A.5 of 11 Dec 2026 makes `process` compulsory when the contract states one. These recordings were made
+            # before that rule, so a missing process is allowed here and named; any other reason is still a failure.
+            why = str(verdict.get("why", ""))
+            assert why.startswith("no step satisfies") or why.startswith("the contract states a process"), \
                 f"{path.name} recipe {i}: {verdict.get('why')}"

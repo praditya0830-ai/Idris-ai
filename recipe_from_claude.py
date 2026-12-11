@@ -109,7 +109,8 @@ object, no prose:
  "material": "the contract's material family, in its own words",
  "process": "the contract's process, in its own words",
  "steps": [{"id": "s1", "type": "sketch", "satisfies": ["d1"], "p": {...}}],
- "assumed": [{"field": "bend_radius_mm", "value": 3, "why": "...", "label": "assumed", "source": "..."}],
+ "assumed": [{"id": "a1", "kind": "dimension", "quote_or_name": "pelat tebal", "value": 5, "unit": "mm",
+               "why": "...", "source": "..."}],
  "notes": ""}
 
 Rules, all checked by code:
@@ -117,8 +118,12 @@ Rules, all checked by code:
   silently: say so in `notes` and leave the shape as the contract asks.
 - Every step names the contract item ids it satisfies in `satisfies`. Every geometric contract item must be
   satisfied by at least one step.
-- A value the contract does not state is `assumed`: put it in `assumed` with `why` and `source`, and use the same
-  value in the steps.
+- A value the contract does not state is `assumed`: put it in `assumed` with `id`, `kind`, `quote_or_name`, `value`,
+  `unit`, `why` and `source`, and use the same value in the steps. Every overall size, thickness, hole diameter or
+  count, pocket or keyway size, and the material, must be a contract item or a row here: the gate merges these rows
+  into the contract and the judge measures them.
+- A keyway size the brief does not state comes from the standard table for that shaft: ANSI B17.1 for an inch shaft,
+  DIN 6885-1 for a metric one. Name the table and the row in `source`; a size off the table fails.
 - Never design at a process minimum (`wall_min`, `min_radius`): those are bounds the finished part is checked
   against, not sizes to choose.
 - Use exactly the contract's numbers for the items it states. Do not round, do not convert, do not re-read a
@@ -312,6 +317,12 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
 
     missing = [i for i in items if i not in satisfied]
 
+    # A.5 of 11 Dec 2026: a brief that states a process needs a recipe that states it. Without it the process row was
+    # skipped and the job could still be done without the process the brief asked for.
+    process_row = next((i for i in (contract or {}).get("items") or []
+                        if isinstance(i, dict) and i.get("kind") == "process"), None)
+    missing_process = bool(process_row) and not str(recipe.get("process") or "").strip()
+
     # An assumed value has to be labelled with a reason and a source.
     assumed = assumed if isinstance(assumed, list) else recipe.get("assumed")
     unlabelled = []
@@ -339,7 +350,7 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
     out = {"state": "ok", "why": None, "unsatisfied": missing, "unknown_satisfies": unknown_satisfies,
            "unsupported": unsupported, "bad_steps": bad_steps, "unlabelled": unlabelled,
 
-           "design_from_minimum": from_minimum,
+           "design_from_minimum": from_minimum, "missing_process": missing_process,
            "counts": {"steps": len(steps), "items": len(items), "satisfied": len(satisfied),
                       "assumed": len(assumed) if isinstance(assumed, list) else 0}}
     if unsupported:
@@ -349,6 +360,10 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
     elif missing:
         out.update(state="rejected",
                    why="no step satisfies " + ", ".join(missing))
+    elif missing_process:
+        out.update(state="rejected",
+                   why=("the contract states a process and the recipe states none: write the contract's process "
+                        "word in `process`"))
     elif unknown_satisfies or bad_steps or unlabelled or from_minimum:
         reasons = []
         if unknown_satisfies:

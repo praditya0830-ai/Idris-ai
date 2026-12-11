@@ -155,10 +155,11 @@ def test_a_part_is_judged_only_on_its_own_items():
     parts = {p["name"]: p for p in assembly_contract.parts_of(c)[0]}
     gear = design_pipeline.part_contract(c, parts["gear"])
     housing = design_pipeline.part_contract(c, parts["housing"])
-    assert [i["id"] for i in gear["items"] if i.get("label") != "assumed"] == ["s1"], gear["items"]
+    # B.1 of 11 Dec 2026: an item that states no number is `assumed` too, so the part's own shape is found by kind.
+    assert [i["id"] for i in gear["items"] if i.get("kind") == "shape"] == ["s1"], gear["items"]
     assert {i["id"] for i in housing["items"]} == {"s2", "d1", "d2", "d3"}, housing["items"]
     # the gear has no stated size, so its three sizes are labelled assumptions with a source
-    assumed = [i for i in gear["items"] if i.get("label") == "assumed"]
+    assumed = [i for i in gear["items"] if i.get("label") == "assumed" and i.get("kind") != "shape"]
     assert {i["id"] for i in assumed} == {"gear-teeth", "gear-tip", "gear-face"}, assumed
     for row in assumed:
         assert row.get("source"), row

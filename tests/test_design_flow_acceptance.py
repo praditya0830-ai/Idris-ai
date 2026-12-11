@@ -629,7 +629,8 @@ def test_every_number_in_an_acceptance_brief_is_labelled_and_accounted_for(name)
         assert item["label"] in (R.GIVEN, R.COMPUTED, R.ASSUMED), item
     # every row of the judgement is one of the five states the order names, and a row that is not a pass says why
     for row in got["checks"]:
-        assert row["state"] in ("pass", "fail", "not_checked", "missing", "conflict"), row
+        # A.4 of 11 Dec 2026: a part name is a row of its own (`named`), shown and never measured.
+        assert row["state"] in ("pass", "fail", "not_checked", "missing", "conflict", "named"), row
         if row["state"] != "pass":
             assert row.get("reason") or row.get("observed") is not None, row
 
