@@ -69,10 +69,11 @@ export const STEP_SCHEMA = {
     takes: {
       axis: "[x, y, z] the profile is revolved about (default [0, 0, 1])",
       angle: "degrees of revolution (default 360)",
+      op: "\"add\" (default) or \"cut\": what the revolved solid does to the body already built",
       config: "replicad's own revolve options (advanced)",
       sketch: "optional: the id of the sketch step",
     },
-    aliases: {},
+    aliases: { operation: "op" },
   },
   hole: {
     takes: {
@@ -83,11 +84,14 @@ export const STEP_SCHEMA = {
       origin: "[x, y, z] the hole's start point (overrides at, and gives the blind depth's start)",
       axis: "\"z\" (default), \"x\" or \"y\": which way the hole is drilled",
       thru: "true (default) cuts through the whole body; false makes a blind hole of depth mm",
+      depthmode: "\"thru\" (default) or \"blind\" - the word the Studio sends instead of `thru`",
       depth: "blind hole depth, mm",
       z: "the z a blind hole starts at (axis z only)",
       sketch: "optional: the id of the sketch step",
     },
-    aliases: { diameter: "d", dia: "d", through: "thru", through_hole: "thru", depth_mode: "depthMode" },
+    /* canonicalParams lower-cases a key, so the step's own name is `depthmode`: the page's `depthMode` and a
+     * recipe's `depth_mode` both land on it */
+    aliases: { diameter: "d", dia: "d", through: "thru", through_hole: "thru", depth_mode: "depthmode", mode: "depthmode" },
   },
   pattern: {
     takes: {
@@ -104,17 +108,18 @@ export const STEP_SCHEMA = {
       axis: "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       origin: "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
       thru: "true (default) cuts through; false makes blind holes of depth mm",
+      depthmode: "\"thru\" (default) or \"blind\" - the word the Studio sends instead of `thru`",
       depth: "blind hole depth, mm",
       z: "the z blind holes start at (axis z only)",
     },
     aliases: { n: "count", pattern: "kind", pcd_mm: "pcd", bolt_circle_d: "pcd", diameter: "d",
       spacing: "dx", spacing_mm: "dx", pitch: "dx", margin: "inset", angle_deg: "start_deg",
-      through: "thru" },
+      through: "thru", depth_mode: "depthmode", mode: "depthmode" },
   },
   wall: {
     takes: {
       t: "wall thickness, mm",
-      open: "which face is open: \"top\" (default) or \"bottom\"",
+      open: "which face is open: \"top\" (default), \"bottom\", \"left\", \"right\", \"front\" or \"back\"",
     },
     aliases: { thickness: "t", wall_t: "t" },
   },
@@ -173,6 +178,42 @@ const round6 = (v) => Math.round(v * 1e6) / 1e6;
 const num = (v) => (typeof v === "number" ? v : Number(v));
 const pts = (list) => (Array.isArray(list) ? list.map((p) => [num(p[0]), num(p[1])]) : []);
 const PLANES = { XY: "XY", XZ: "XZ", YZ: "YZ" };
+/* The direction each sketch plane's extrusion follows. XZ faces -Y in replicad, so its normal is negative. */
+const NORMALS = { XY: [0, 0, 1], XZ: [0, -1, 0], YZ: [1, 0, 0] };
+
+/** How far the body reaches along the sketch plane's own normal: `hi` is its far face, `lo` the near one. */
+function alongNormal(shape, plane) {
+  const n = NORMALS[plane] || NORMALS.XY;
+  let hi = -Infinity, lo = Infinity;
+  try {
+    const bb = shape.boundingBox.bounds;
+    for (const x of [bb[0][0], bb[1][0]]) {
+      for (const y of [bb[0][1], bb[1][1]]) {
+        for (const z of [bb[0][2], bb[1][2]]) {
+          const d = x * n[0] + y * n[1] + z * n[2];
+          if (d > hi) hi = d;
+          if (d < lo) lo = d;
+        }
+      }
+    }
+  } catch (e) { return { hi: 0, lo: 0, n }; }
+  return { hi, lo, n };
+}
+
+/** A step can name its sketch (`sketch: "s1"`). Without a name the step before is the one, as it always was. */
+function sketchFor(p, pending, sketches, type) {
+  const want = p && p.sketch != null ? String(p.sketch) : "";
+  if (want) {
+    const got = sketches.get(want);
+    if (!got) {
+      throw new Error(`${type} names sketch '${want}', and there is no sketch step with that id`
+        + (sketches.size ? ` (sketches: ${[...sketches.keys()].join(", ")})` : " (no sketch step yet)"));
+    }
+    return { ...got, named: true };
+  }
+  if (!pending) throw new Error(`no sketch to ${type === "push" || type === "extrude" ? "extrude" : type}`);
+  return pending;
+}
 
 function pt3(v) {
   if (!v) return null;
@@ -364,6 +405,16 @@ function patternCentres(p, body) {
   throw new Error(`pattern '${kind}' is not one this worker builds (${PATTERN_KINDS.join(", ")})`);
 }
 
+/** Whether a hole goes through the body, from `depthMode` (the Studio's word) or from `thru`. */
+function thruOf(p) {
+  const said = p.depthmode ?? p.depthMode;
+  const mode = String(said || "").toLowerCase();
+  if (["blind", "buta", "buntu"].includes(mode)) return false;
+  if (["thru", "through", "tembus"].includes(mode)) return true;
+  if (mode) throw new Error(`depthMode '${said}' is not one this worker cuts (thru, blind)`);
+  return p.thru !== false;
+}
+
 function axisOf(p) {
   const axis = String(p.axis || "z").toLowerCase();
   if (!(axis in AXES)) throw new Error(`axis '${p.axis}' is not one this worker drills (x, y, z)`);
@@ -400,6 +451,7 @@ export function build(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error("the recipe has no steps");
   let body = null;
   let pending = null;                      // the sketch waiting for push / revolve / cut
+  const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
     outer_d: null, built: [] };
   const warnings = [];
@@ -421,7 +473,8 @@ export function build(steps) {
     try {
       if (type === "sketch") {
         const got = sketchOf(p);
-        pending = got.made;
+        pending = { shape: got.made, plane: got.plane, id };
+        sketches.set(id, pending);
         record.plane = got.plane;
         const where = got.offset ? ` on ${got.plane} offset ${round6(got.offset)}` : ` on ${got.plane}`;
         record.profile = { points: got.points, plane: got.plane, closed: p.closed !== false, offset: got.offset };
@@ -429,33 +482,61 @@ export function build(steps) {
           : got.rect ? `sketch ${round6(got.rect[0])} x ${round6(got.rect[1])} at ${vec(got.at)}${where}`
             : `sketch ${got.points.length} points${where}`;
       } else if (type === "push" || type === "extrude") {
-        if (!pending) throw new Error("no sketch to extrude");
+        const prof = sketchFor(p, pending, sketches, type);
         const depth = Math.abs(num(p.depth) || 0);
         if (!depth) throw new Error("an extrude needs a depth");
         const op = String(p.op || "add").toLowerCase();
         const how = OPS[op];
         if (!how) throw new Error(`operation '${op}' not supported by the server kernel (a push adds or cuts)`);
-        let tool = pending.extrude(depth);
+        let tool = prof.shape.extrude(depth);
         // `z: "top"` starts the cut at the top face, the way a Studio pocket goes in from the top; a number is an
-        // absolute height, so a cut can also stop short of a floor the recipe states.
+        // absolute height, so a cut can also stop short of a floor the recipe states. "Top" is measured along the
+        // sketch plane's own normal: a pocket drawn on XZ goes in from that plane's far face, not from z.
         const zRaw = p.z;
-        const z = zRaw === "top" ? (body ? topOf(body) - depth : 0) : num(zRaw);
-        if (Number.isFinite(z) && z !== 0) tool = tool.translate([0, 0, z]);
+        let start = null;
+        if (zRaw === "top") {
+          const span = body ? alongNormal(body, prof.plane) : { hi: 0, n: NORMALS[prof.plane] || NORMALS.XY };
+          const far = span.hi - depth;
+          tool = tool.translate([span.n[0] * far, span.n[1] * far, span.n[2] * far]);
+          start = { plane: prof.plane, along: far };
+        } else if (Number.isFinite(num(zRaw)) && num(zRaw) !== 0) {
+          if ((prof.plane || "XY") !== "XY") {
+            throw new Error(`a z height is a height on XY; this sketch is on ${prof.plane}, so give the cut's place `
+              + `with the sketch's origin or say z: "top"`);
+          }
+          tool = tool.translate([0, 0, num(zRaw)]);
+          start = { plane: "XY", along: num(zRaw) };
+        }
         body = body ? (how === "cut" ? body.cut(tool) : body.fuse(tool)) : tool;
         record.depth = depth;
-        record.cuts.push({ depth, op: how, z: Number.isFinite(z) ? z : 0 });
-        pending = null;
+        record.cuts.push({ depth, op: how, z: start ? start.along : 0, plane: prof.plane });
+        if (!prof.named) pending = null;
         built = `${how === "cut" ? "cut" : "add"} extrude ${round6(depth)} mm`
-          + (Number.isFinite(z) && z !== 0 ? ` from z=${round6(z)}` : "");
+          + (start && start.along ? ` from ${prof.plane === "XY" ? "z" : "origin"}=${round6(start.along)}` : "")
+          + (prof.named ? ` (sketch ${prof.id})` : "");
       } else if (type === "revolve") {
-        if (!pending) throw new Error("no sketch to revolve");
+        const prof = sketchFor(p, pending, sketches, "revolve");
         const angle = num(p.angle);
         const config = { ...(p.config || {}) };
         if (Number.isFinite(angle) && angle > 0 && angle < 360) config.angle = angle;
-        body = pending.revolve(pt3(p.axis) || [0, 0, 1], config);
+        const axis = pt3(p.axis) || [0, 0, 1];
+        /* A revolve is a solid like an extrude: it adds to the body or cuts it, and it never quietly replaces the
+         * body a recipe already built (a plate then a revolved hub came back as the hub alone). */
+        const op = String(p.op || "add").toLowerCase();
+        const how = OPS[op];
+        if (!how) throw new Error(`operation '${op}' not supported by the server kernel (a revolve adds or cuts)`);
+        const solid = prof.shape.revolve(axis, config);
+        let vol = 0;
+        try { vol = R.measureVolume(solid); } catch (e) { vol = 0; }
+        if (!(vol > 0)) {
+          throw new Error("the revolved profile has no volume: it must be a closed profile that does not sit on "
+            + `the axis ${vec(axis)}`);
+        }
+        body = body ? (how === "cut" ? body.cut(solid) : body.fuse(solid)) : solid;
         record.profile = { ...(record.profile || {}), revolved: true };
-        pending = null;
-        built = `revolve the ${record.plane || "XY"} profile about ${vec(pt3(p.axis) || [0, 0, 1])}`;
+        if (!prof.named) pending = null;
+        built = `${how === "cut" ? "cut" : "add"} revolve of the ${prof.plane || "XY"} profile about ${vec(axis)}`
+          + (prof.named ? ` (sketch ${prof.id})` : "");
       } else if (type === "hole") {
         if (!body) throw new Error("no body to cut the hole in");
         const d = num(p.d);
@@ -465,8 +546,7 @@ export function build(steps) {
         const across = [0, 1, 2].filter((k) => k !== AXIS_INDEX[axis]);
         const at = pts([p.at || [p.x ?? 0, p.y ?? 0]])[0];
         const uv = origin ? [origin[across[0]], origin[across[1]]] : (at || [0, 0]);
-        const mode = String(p.depthMode || "").toLowerCase();
-        const thru = p.thru !== false && mode !== "blind" && mode !== "buta";
+        const thru = thruOf(p);
         const depth = num(p.depth);
         const along = origin ? origin[AXIS_INDEX[axis]] : num(p.z);
         const cut = axisCylinder(body, d, axis, uv, { thru, depth, along });
@@ -488,8 +568,7 @@ export function build(steps) {
         const shift = origin ? [origin[across[0]], origin[across[1]]] : [0, 0];
         const centres = got.centres.map(([u, v]) => [round6(u + shift[0]), round6(v + shift[1])]);
         if (!centres.length) throw new Error("the pattern has no hole");
-        const mode = String(p.depthMode || "").toLowerCase();
-        const thru = p.thru !== false && mode !== "blind" && mode !== "buta";
+        const thru = thruOf(p);
         const depth = num(p.depth);
         const along = origin ? origin[AXIS_INDEX[axis]] : num(p.z);
         let tool = null;
@@ -507,19 +586,28 @@ export function build(steps) {
         if (!body) throw new Error("no body to shell");
         const t = num(p.t);
         if (!Number.isFinite(t) || t <= 0) throw new Error("a wall needs its thickness t");
-        const open = String(p.open ?? "top").toLowerCase();
-        if (open === "none" || open === "closed") {
+        /* A wall is a shell with one face removed: the top of an enclosure, the bottom of a tray, or a side of a
+         * cover. The recipe says which face; a side face is as open as the top (Bagian 4 of 10 Dec 2026). */
+        const FACE = { top: ["XY", 1], bottom: ["XY", 0], left: ["YZ", 0], right: ["YZ", 1],
+          front: ["XZ", 0], back: ["XZ", 1] };
+        const WORD = { atas: "top", bawah: "bottom", kiri: "left", kanan: "right", depan: "front", belakang: "back",
+          "z+": "top", "z-": "bottom", "x-": "left", "x+": "right", "y-": "front", "y+": "back" };
+        const said = String(p.open ?? "top").toLowerCase();
+        if (said === "none" || said === "closed") {
           throw new Error("a closed shell has no open face, so there is no cavity to make (say which face is open: "
-            + "top, bottom)");
+            + "top, bottom, left, right, front, back)");
         }
-        if (!["top", "atas", "z+", "bottom", "bawah", "z-"].includes(open)) {
-          throw new Error(`open face '${open}' is not one this worker shells (top, bottom)`);
+        const open = WORD[said] || said;
+        if (!FACE[open]) {
+          throw new Error(`open face '${p.open}' is not one this worker shells (top, bottom, left, right, front, back)`);
         }
-        const at = ["bottom", "bawah", "z-"].includes(open) ? 0 : topOf(body);
-        // A wall is a shell with one face removed: the top of an enclosure, or the bottom of a tray.
-        body = body.shell(t, (finder) => finder.inPlane("XY", at));
+        const [fplane, end] = FACE[open];
+        const bb = body.boundingBox.bounds;
+        const axisIndex = fplane === "XY" ? 2 : fplane === "YZ" ? 0 : 1;
+        const at = bb[end][axisIndex];
+        body = body.shell(t, (finder) => finder.inPlane(fplane, at));
         record.wall = t;
-        record.cuts.push({ depth: null, op: "shell", t, open });
+        record.cuts.push({ depth: null, op: "shell", t, open, plane: fplane });
         built = `shell ${round6(t)} mm, ${open} open`;
       } else if (type === "fillet" || type === "chamfer") {
         if (!body) throw new Error(`no body to ${type}`);
@@ -548,16 +636,31 @@ export function build(steps) {
         let tool = other;
         let from = String(p.from || "").toLowerCase();
         if (!tool) {
-          if (!pending) throw new Error(`${type} needs a sketch: send a sketch step before it (or a shape)`);
+          if (!pending && p.sketch == null) {
+            throw new Error(`${type} needs a sketch: send a sketch step before it (or a shape)`);
+          }
+          const prof = sketchFor(p, pending, sketches, type);
           const depth = Math.abs(num(p.depth) || 0);
           if (!depth) throw new Error(`${type} needs its depth`);
-          tool = pending.extrude(depth);
-          let z = num(p.z);
-          if (from === "top") z = body ? topOf(body) - depth : 0;   // a pocket in from the top face
-          if (Number.isFinite(z) && z !== 0) tool = tool.translate([0, 0, z]);
-          record.cuts.push({ depth, op: type, z: Number.isFinite(z) ? z : 0, from: from || null });
-          pending = null;
-          built = `${type} ${round6(depth)} mm${from === "top" ? " from the top face" : ""}`;
+          tool = prof.shape.extrude(depth);
+          /* a pocket in from the top face: "top" is along the sketch plane's own normal, not always z */
+          let start = null;
+          if (from === "top") {
+            const span = body ? alongNormal(body, prof.plane) : { hi: 0, n: NORMALS[prof.plane] || NORMALS.XY };
+            const far = span.hi - depth;
+            tool = tool.translate([span.n[0] * far, span.n[1] * far, span.n[2] * far]);
+            start = { plane: prof.plane, along: far };
+          } else if (Number.isFinite(num(p.z)) && num(p.z) !== 0) {
+            if ((prof.plane || "XY") !== "XY") {
+              throw new Error(`a z height is a height on XY; this sketch is on ${prof.plane}, so say from: "top"`);
+            }
+            tool = tool.translate([0, 0, num(p.z)]);
+            start = { plane: "XY", along: num(p.z) };
+          }
+          record.cuts.push({ depth, op: type, z: start ? start.along : 0, from: from || null, plane: prof.plane });
+          if (!prof.named) pending = null;
+          built = `${type} ${round6(depth)} mm${from === "top" ? " from the top face" : ""}`
+            + (prof.named ? ` (sketch ${prof.id})` : "");
         } else {
           built = `${type} a shape (${round6(depthTerm(tool))} mm3)`;
         }

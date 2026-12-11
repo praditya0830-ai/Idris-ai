@@ -56,10 +56,13 @@
     "takes": {
       "axis": "[x, y, z] the profile is revolved about (default [0, 0, 1])",
       "angle": "degrees of revolution (default 360)",
+      "op": "\"add\" (default) or \"cut\": what the revolved solid does to the body already built",
       "config": "replicad's own revolve options (advanced)",
       "sketch": "optional: the id of the sketch step"
     },
-    "aliases": {}
+    "aliases": {
+      "operation": "op"
+    }
   },
   "hole": {
     "takes": {
@@ -70,6 +73,7 @@
       "origin": "[x, y, z] the hole's start point (overrides at, and gives the blind depth's start)",
       "axis": "\"z\" (default), \"x\" or \"y\": which way the hole is drilled",
       "thru": "true (default) cuts through the whole body; false makes a blind hole of depth mm",
+      "depthmode": "\"thru\" (default) or \"blind\" - the word the Studio sends instead of `thru`",
       "depth": "blind hole depth, mm",
       "z": "the z a blind hole starts at (axis z only)",
       "sketch": "optional: the id of the sketch step"
@@ -79,7 +83,8 @@
       "dia": "d",
       "through": "thru",
       "through_hole": "thru",
-      "depth_mode": "depthMode"
+      "depth_mode": "depthmode",
+      "mode": "depthmode"
     }
   },
   "pattern": {
@@ -97,6 +102,7 @@
       "axis": "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       "origin": "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
       "thru": "true (default) cuts through; false makes blind holes of depth mm",
+      "depthmode": "\"thru\" (default) or \"blind\" - the word the Studio sends instead of `thru`",
       "depth": "blind hole depth, mm",
       "z": "the z blind holes start at (axis z only)"
     },
@@ -111,13 +117,15 @@
       "pitch": "dx",
       "margin": "inset",
       "angle_deg": "start_deg",
-      "through": "thru"
+      "through": "thru",
+      "depth_mode": "depthmode",
+      "mode": "depthmode"
     }
   },
   "wall": {
     "takes": {
       "t": "wall thickness, mm",
-      "open": "which face is open: \"top\" (default) or \"bottom\""
+      "open": "which face is open: \"top\" (default), \"bottom\", \"left\", \"right\", \"front\" or \"back\""
     },
     "aliases": {
       "thickness": "t",
