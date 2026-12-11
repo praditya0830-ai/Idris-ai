@@ -4,18 +4,20 @@
  "case": "s2",
  "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
  "job": {
-  "answer": "Sudah dibangun dan dinilai: 1 dari 1 butir kontrak lolos setelah 1 putaran. Setiap angka yang disebut brief terukur di part.",
+  "answer": "Sudah dibangun dan dinilai: 1 dari 1 butir kontrak lolos setelah 1 putaran. Semua item kontrak lolos. DFM: belum dicek \u00b7 Kekuatan: belum dicek (keduanya tidak dijalankan).",
   "assembly": null,
   "built": 1,
+  "changed": [],
   "checks": [
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
     "check": "shape profile",
     "counted": true,
     "how": "a profile part: it fills well under its own box, so it is not a block",
     "id": "s1",
     "kind": "shape",
-    "label": "given",
+    "label": "assumed",
     "observed": {
      "bbox": [
       60.0,
@@ -32,6 +34,7 @@
     "state": "pass",
     "target": "part",
     "unit": null,
+    "unlabelled": true,
     "value": "bracket",
     "value_deg": null,
     "value_mm": null
@@ -73,6 +76,7 @@
        "fail": 0,
        "items": 1,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 1
       },
@@ -80,13 +84,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape profile",
         "counted": true,
         "how": "a profile part: it fills well under its own box, so it is not a block",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "bbox": [
           60.0,
@@ -103,11 +108,13 @@
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "bracket",
         "value_deg": null,
         "value_mm": null
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -122,18 +129,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "1662328d93356074cc430632b741b25c",
+      "hash": "8abb40abc796f8cec5675db04108d4e6",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
         "quote": "braket",
         "source": "claude",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "bracket",
         "value_mm": null
        },
@@ -459,7 +468,7 @@
        },
        {
         "id": "a2",
-        "summary": "add extrude 40 mm",
+        "summary": "add extrude 40 mm (sketch a1)",
         "type": "extrude"
        },
        {
@@ -473,7 +482,7 @@
         "type": "hole"
        }
       ],
-      "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm; a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
+      "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm (sketch a1); a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
       "commit": "dev",
       "cylinders": [],
       "dfm": null,
@@ -846,7 +855,7 @@
        "stripped": true,
        "triangles": 20
       },
-      "ms": 498,
+      "ms": 224,
       "ok": true,
       "planes": [
        {
@@ -1092,6 +1101,7 @@
       "fail": 0,
       "items": 1,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 1
      },
@@ -1099,13 +1109,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape profile",
        "counted": true,
        "how": "a profile part: it fills well under its own box, so it is not a block",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "bbox": [
          60.0,
@@ -1122,24 +1133,27 @@
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "bracket",
        "value_deg": null,
        "value_mm": null
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape profile",
       "counted": true,
       "how": "a profile part: it fills well under its own box, so it is not a block",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "bbox": [
         60.0,
@@ -1156,6 +1170,7 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": true,
       "value": "bracket",
       "value_deg": null,
       "value_mm": null
@@ -1172,18 +1187,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "1662328d93356074cc430632b741b25c",
+     "hash": "8abb40abc796f8cec5675db04108d4e6",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
        "quote": "braket",
        "source": "claude",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "bracket",
        "value_mm": null
       },
@@ -1381,6 +1398,7 @@
      "fail": 0,
      "items": 1,
      "missing": 0,
+     "named": 0,
      "not_checked": 0,
      "pass": 1
     },
@@ -1388,13 +1406,14 @@
     "failed": [],
     "items": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape profile",
       "counted": true,
       "how": "a profile part: it fills well under its own box, so it is not a block",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "bbox": [
         60.0,
@@ -1411,11 +1430,13 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": true,
       "value": "bracket",
       "value_deg": null,
       "value_mm": null
      }
     ],
+    "named": [],
     "note": "done only when every contract item passed; a not_checked item is never a pass",
     "source": "the contract check of this job",
     "unchecked": [],
@@ -1429,18 +1450,20 @@
     "uncovered": 0
    },
    "errors": null,
-   "hash": "1662328d93356074cc430632b741b25c",
+   "hash": "8abb40abc796f8cec5675db04108d4e6",
    "ignored": [],
    "items": [
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "s1",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
      "quote": "braket",
      "source": "claude",
      "target": "part",
      "unit": null,
+     "unlabelled": true,
      "value": "bracket",
      "value_mm": null
     },
@@ -1463,8 +1486,9 @@
    "state": "locked",
    "unread_shapes": []
   },
+  "decision": null,
   "design_state": "done",
-  "elapsed_s": 0.6,
+  "elapsed_s": 0.3,
   "events": [
    {
     "message": "read",
@@ -1472,7 +1496,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921237.35
+    "t": 1796965865.17
    },
    {
     "message": "features",
@@ -1480,7 +1504,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1796921237.35
+    "t": 1796965865.17
    },
    {
     "message": "check",
@@ -1488,7 +1512,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1796921237.35
+    "t": 1796965865.17
    },
    {
     "message": "stage read done",
@@ -1496,7 +1520,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921237.35
+    "t": 1796965865.17
    },
    {
     "message": "stage concept done",
@@ -1504,7 +1528,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1796921237.35
+    "t": 1796965865.17
    },
    {
     "message": "stage variants done",
@@ -1512,7 +1536,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1796921237.35
+    "t": 1796965865.17
    },
    {
     "message": "stage show_and_choose done",
@@ -1520,7 +1544,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1796921237.35
+    "t": 1796965865.17
    }
   ],
   "feed": [
@@ -1773,7 +1797,7 @@
     },
     {
      "id": "a2",
-     "summary": "add extrude 40 mm",
+     "summary": "add extrude 40 mm (sketch a1)",
      "type": "extrude"
     },
     {
@@ -1787,7 +1811,7 @@
      "type": "hole"
     }
    ],
-   "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm; a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
+   "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm (sketch a1); a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
    "commit": "dev",
    "cylinders": [],
    "dfm": null,
@@ -2160,7 +2184,7 @@
     "stripped": true,
     "triangles": 20
    },
-   "ms": 498,
+   "ms": 224,
    "ok": true,
    "planes": [
     {
@@ -2468,6 +2492,7 @@
     "fail": 0,
     "items": 1,
     "missing": 0,
+    "named": 0,
     "not_checked": 0,
     "pass": 1
    },
@@ -2475,13 +2500,14 @@
    "failed": [],
    "items": [
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "check": "shape profile",
      "counted": true,
      "how": "a profile part: it fills well under its own box, so it is not a block",
      "id": "s1",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "observed": {
       "bbox": [
        60.0,
@@ -2498,14 +2524,20 @@
      "state": "pass",
      "target": "part",
      "unit": null,
+     "unlabelled": true,
      "value": "bracket",
      "value_deg": null,
      "value_mm": null
     }
    ],
+   "named": [],
    "note": "done only when every contract item passed; a not_checked item is never a pass",
    "unchecked": [],
    "verdict": "pass"
+  },
+  "revert": {
+   "brief": "bikin braket\n",
+   "how": "run this brief again with no decision"
   },
   "rounds": 1,
   "rule": "one door: contract -> recipe -> worker -> judge",
@@ -2659,6 +2691,7 @@
        "fail": 0,
        "items": 1,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 1
       },
@@ -2666,13 +2699,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape profile",
         "counted": true,
         "how": "a profile part: it fills well under its own box, so it is not a block",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "bbox": [
           60.0,
@@ -2689,11 +2723,13 @@
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "bracket",
         "value_deg": null,
         "value_mm": null
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -2708,18 +2744,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "1662328d93356074cc430632b741b25c",
+      "hash": "8abb40abc796f8cec5675db04108d4e6",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
         "quote": "braket",
         "source": "claude",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "bracket",
         "value_mm": null
        },
@@ -3045,7 +3083,7 @@
        },
        {
         "id": "a2",
-        "summary": "add extrude 40 mm",
+        "summary": "add extrude 40 mm (sketch a1)",
         "type": "extrude"
        },
        {
@@ -3059,7 +3097,7 @@
         "type": "hole"
        }
       ],
-      "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm; a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
+      "built_summary": "a1 sketch: sketch 6 points on XZ; a2 extrude: add extrude 40 mm (sketch a1); a3 hole: hole \u00d86 at (25, 20) axis z, 1 hole through; a4 hole: hole \u00d86 at (48, 20) axis z, 1 hole through",
       "commit": "dev",
       "cylinders": [],
       "dfm": null,
@@ -3432,7 +3470,7 @@
        "stripped": true,
        "triangles": 20
       },
-      "ms": 498,
+      "ms": 224,
       "ok": true,
       "planes": [
        {
@@ -3678,6 +3716,7 @@
       "fail": 0,
       "items": 1,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 1
      },
@@ -3685,13 +3724,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape profile",
        "counted": true,
        "how": "a profile part: it fills well under its own box, so it is not a block",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "bbox": [
          60.0,
@@ -3708,24 +3748,27 @@
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "bracket",
        "value_deg": null,
        "value_mm": null
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape profile",
       "counted": true,
       "how": "a profile part: it fills well under its own box, so it is not a block",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "bbox": [
         60.0,
@@ -3742,6 +3785,7 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": true,
       "value": "bracket",
       "value_deg": null,
       "value_mm": null
@@ -3758,18 +3802,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "1662328d93356074cc430632b741b25c",
+     "hash": "8abb40abc796f8cec5675db04108d4e6",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "the brief only says 'braket' (bracket); no type, size, material or process is stated",
        "quote": "braket",
        "source": "claude",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "bracket",
        "value_mm": null
       },

@@ -4,18 +4,20 @@
  "case": "k1-five",
  "how": "design_gate.run_job(previews=5): five designs, one contract",
  "job": {
-  "answer": "Sudah dibangun dan dinilai: 7 dari 7 butir kontrak lolos setelah 1 putaran. Setiap angka yang disebut brief terukur di part.",
+  "answer": "Sudah dibangun dan dinilai: 7 dari 7 butir kontrak lolos setelah 1 putaran. Semua item kontrak lolos. DFM: belum dicek \u00b7 Kekuatan: belum dicek (keduanya tidak dijalankan).",
   "assembly": null,
   "built": 5,
+  "changed": [],
   "checks": [
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
     "check": "shape L",
     "counted": true,
     "how": "two large flat faces at 90 degrees",
     "id": "s1",
     "kind": "shape",
-    "label": "given",
+    "label": "assumed",
     "observed": {
      "angles": [
       90,
@@ -35,33 +37,37 @@
     "state": "pass",
     "target": "bracket",
     "unit": null,
+    "unlabelled": true,
     "value": "L bracket",
     "value_deg": null,
     "value_mm": null
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "material",
     "counted": true,
-    "how": "the recipe's material",
+    "how": "the recipe's material (sesuai resep, tidak diukur di part)",
     "id": "m1",
     "kind": "material",
     "label": "given",
     "observed": {
      "recipe": "steel"
     },
-    "observed_display": null,
+    "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
     "quote": "pelat baja",
     "reason": null,
     "state": "pass",
     "target": "bracket",
     "unit": null,
+    "unlabelled": false,
     "value": "steel plate",
     "value_deg": null,
     "value_mm": null
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "dimension",
     "counted": true,
     "how": "gap between parallel faces",
@@ -78,12 +84,14 @@
     "state": "pass",
     "target": "plate thickness",
     "unit": "mm",
+    "unlabelled": false,
     "value": 3,
     "value_deg": null,
     "value_mm": 3.0
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "count",
     "counted": true,
     "how": "holes of that bolt clearance",
@@ -100,12 +108,14 @@
     "state": "pass",
     "target": "holes",
     "unit": null,
+    "unlabelled": false,
     "value": 2,
     "value_deg": null,
     "value_mm": null
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
     "check": "feature",
     "counted": true,
     "how": "holes of the stated diameter",
@@ -122,18 +132,20 @@
     "state": "pass",
     "target": "holes",
     "unit": null,
+    "unlabelled": false,
     "value": "M8",
     "value_deg": null,
     "value_mm": 9.0
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
     "check": "dimension",
     "counted": true,
     "how": "bbox z",
     "id": "d2",
     "kind": "dimension",
-    "label": "assumed",
+    "label": "given",
     "observed": {
      "from": "bbox z",
      "value": 60.0
@@ -144,18 +156,20 @@
     "state": "pass",
     "target": "height",
     "unit": "mm",
+    "unlabelled": false,
     "value": 60,
     "value_deg": null,
     "value_mm": 60.0
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
     "check": "dimension",
     "counted": true,
     "how": "bbox x",
     "id": "d3",
     "kind": "dimension",
-    "label": "assumed",
+    "label": "given",
     "observed": {
      "from": "bbox x",
      "value": 40.0
@@ -166,6 +180,7 @@
     "state": "pass",
     "target": "width",
     "unit": "mm",
+    "unlabelled": false,
     "value": 40,
     "value_deg": null,
     "value_mm": 40.0
@@ -207,6 +222,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -214,13 +230,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -240,33 +257,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -283,12 +304,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -305,12 +328,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -327,18 +352,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -349,18 +376,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -371,11 +400,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -390,18 +421,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -470,7 +503,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -483,7 +516,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -1290,7 +1323,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 819,
+      "ms": 198,
       "ok": true,
       "planes": [
        {
@@ -1545,6 +1578,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -1552,13 +1586,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -1578,33 +1613,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -1621,12 +1660,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -1643,12 +1684,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -1665,18 +1708,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -1687,18 +1732,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -1709,24 +1756,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -1746,33 +1796,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -1789,12 +1843,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -1811,12 +1867,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -1833,18 +1891,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -1855,18 +1915,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -1877,6 +1939,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -1893,18 +1956,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -1973,7 +2038,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -1986,7 +2051,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -2224,6 +2289,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -2231,13 +2297,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -2257,33 +2324,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -2300,12 +2371,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -2322,12 +2395,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -2344,18 +2419,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -2366,18 +2443,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -2388,11 +2467,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -2407,18 +2488,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -2487,7 +2570,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -2500,7 +2583,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -3308,7 +3391,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 856,
+      "ms": 223,
       "ok": true,
       "planes": [
        {
@@ -3564,6 +3647,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -3571,13 +3655,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -3597,33 +3682,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -3640,12 +3729,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -3662,12 +3753,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -3684,18 +3777,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -3706,18 +3801,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -3728,24 +3825,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -3765,33 +3865,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -3808,12 +3912,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -3830,12 +3936,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -3852,18 +3960,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -3874,18 +3984,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -3896,6 +4008,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -3912,18 +4025,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -3992,7 +4107,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -4005,7 +4120,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -4244,6 +4359,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -4251,13 +4367,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -4277,33 +4394,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -4320,12 +4441,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -4342,12 +4465,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -4364,18 +4489,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -4386,18 +4513,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -4408,11 +4537,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -4427,18 +4558,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -4507,7 +4640,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -4520,7 +4653,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -5328,7 +5461,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 932,
+      "ms": 243,
       "ok": true,
       "planes": [
        {
@@ -5584,6 +5717,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -5591,13 +5725,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -5617,33 +5752,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -5660,12 +5799,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -5682,12 +5823,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -5704,18 +5847,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -5726,18 +5871,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -5748,24 +5895,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -5785,33 +5935,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -5828,12 +5982,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -5850,12 +6006,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -5872,18 +6030,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -5894,18 +6054,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -5916,6 +6078,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -5932,18 +6095,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -6012,7 +6177,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -6025,7 +6190,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -6264,6 +6429,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -6271,13 +6437,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -6297,33 +6464,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -6340,12 +6511,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -6362,12 +6535,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -6384,18 +6559,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -6406,18 +6583,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -6428,11 +6607,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -6447,18 +6628,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -6527,7 +6710,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -6540,7 +6723,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -7348,7 +7531,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 713,
+      "ms": 237,
       "ok": true,
       "planes": [
        {
@@ -7604,6 +7787,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -7611,13 +7795,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -7637,33 +7822,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -7680,12 +7869,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -7702,12 +7893,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -7724,18 +7917,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -7746,18 +7941,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -7768,24 +7965,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -7805,33 +8005,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -7848,12 +8052,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -7870,12 +8076,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -7892,18 +8100,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -7914,18 +8124,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -7936,6 +8148,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -7952,18 +8165,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -8032,7 +8247,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -8045,7 +8260,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -8284,6 +8499,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -8291,13 +8507,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -8317,33 +8534,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -8360,12 +8581,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -8382,12 +8605,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -8404,18 +8629,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -8426,18 +8653,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -8448,11 +8677,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -8467,18 +8698,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -8547,7 +8780,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -8560,7 +8793,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -9368,7 +9601,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 874,
+      "ms": 236,
       "ok": true,
       "planes": [
        {
@@ -9624,6 +9857,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -9631,13 +9865,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -9657,33 +9892,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -9700,12 +9939,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -9722,12 +9963,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -9744,18 +9987,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -9766,18 +10011,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -9788,24 +10035,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -9825,33 +10075,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -9868,12 +10122,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -9890,12 +10146,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -9912,18 +10170,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -9934,18 +10194,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -9956,6 +10218,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -9972,18 +10235,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -10052,7 +10317,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -10065,7 +10330,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -10280,6 +10545,7 @@
      "fail": 0,
      "items": 7,
      "missing": 0,
+     "named": 0,
      "not_checked": 0,
      "pass": 7
     },
@@ -10287,13 +10553,14 @@
     "failed": [],
     "items": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -10313,33 +10580,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -10356,12 +10627,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -10378,12 +10651,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -10400,18 +10675,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -10422,18 +10699,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -10444,11 +10723,13 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
      }
     ],
+    "named": [],
     "note": "done only when every contract item passed; a not_checked item is never a pass",
     "source": "the contract check of this job",
     "unchecked": [],
@@ -10462,18 +10743,20 @@
     "uncovered": 0
    },
    "errors": null,
-   "hash": "faef2b9c862480dd31e65449ca1d0874",
+   "hash": "4cd739dc316bd28a9051bcfae885c79a",
    "ignored": [],
    "items": [
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "s1",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "braket L",
      "source": "claude",
      "target": "bracket",
      "unit": null,
+     "unlabelled": true,
      "value": "L bracket",
      "value_mm": null
     },
@@ -10542,7 +10825,7 @@
      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
      "id": "d2",
      "kind": "dimension",
-     "label": "assumed",
+     "label": "given",
      "note": "unit not stated in brief, presumably mm",
      "quote": "tinggi 60",
      "source": "claude",
@@ -10555,7 +10838,7 @@
      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
      "id": "d3",
      "kind": "dimension",
-     "label": "assumed",
+     "label": "given",
      "note": "unit not stated in brief, presumably mm",
      "quote": "lebar 40",
      "source": "claude",
@@ -10583,8 +10866,9 @@
    "state": "locked",
    "unread_shapes": []
   },
+  "decision": null,
   "design_state": "done",
-  "elapsed_s": 5.2,
+  "elapsed_s": 1.5,
   "events": [
    {
     "message": "read",
@@ -10592,7 +10876,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "variant",
@@ -10600,7 +10884,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "variant",
@@ -10608,7 +10892,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "variant",
@@ -10616,7 +10900,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "variant",
@@ -10624,7 +10908,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "variant",
@@ -10632,7 +10916,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "stage read done",
@@ -10640,7 +10924,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "stage concept done",
@@ -10648,7 +10932,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "stage variants done",
@@ -10656,7 +10940,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1796921256.85
+    "t": 1796965870.44
    },
    {
     "message": "stage show_and_choose done",
@@ -10664,7 +10948,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1796921256.85
+    "t": 1796965870.44
    }
   ],
   "feed": [
@@ -11402,7 +11686,7 @@
     "stripped": true,
     "triangles": 436
    },
-   "ms": 819,
+   "ms": 198,
    "ok": true,
    "planes": [
     {
@@ -11719,6 +12003,7 @@
     "fail": 0,
     "items": 7,
     "missing": 0,
+    "named": 0,
     "not_checked": 0,
     "pass": 7
    },
@@ -11726,13 +12011,14 @@
    "failed": [],
    "items": [
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "check": "shape L",
      "counted": true,
      "how": "two large flat faces at 90 degrees",
      "id": "s1",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "observed": {
       "angles": [
        90,
@@ -11752,33 +12038,37 @@
      "state": "pass",
      "target": "bracket",
      "unit": null,
+     "unlabelled": true,
      "value": "L bracket",
      "value_deg": null,
      "value_mm": null
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "material",
      "counted": true,
-     "how": "the recipe's material",
+     "how": "the recipe's material (sesuai resep, tidak diukur di part)",
      "id": "m1",
      "kind": "material",
      "label": "given",
      "observed": {
       "recipe": "steel"
      },
-     "observed_display": null,
+     "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
      "quote": "pelat baja",
      "reason": null,
      "state": "pass",
      "target": "bracket",
      "unit": null,
+     "unlabelled": false,
      "value": "steel plate",
      "value_deg": null,
      "value_mm": null
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "dimension",
      "counted": true,
      "how": "gap between parallel faces",
@@ -11795,12 +12085,14 @@
      "state": "pass",
      "target": "plate thickness",
      "unit": "mm",
+     "unlabelled": false,
      "value": 3,
      "value_deg": null,
      "value_mm": 3.0
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "count",
      "counted": true,
      "how": "holes of that bolt clearance",
@@ -11817,12 +12109,14 @@
      "state": "pass",
      "target": "holes",
      "unit": null,
+     "unlabelled": false,
      "value": 2,
      "value_deg": null,
      "value_mm": null
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
      "check": "feature",
      "counted": true,
      "how": "holes of the stated diameter",
@@ -11839,18 +12133,20 @@
      "state": "pass",
      "target": "holes",
      "unit": null,
+     "unlabelled": false,
      "value": "M8",
      "value_deg": null,
      "value_mm": 9.0
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
      "check": "dimension",
      "counted": true,
      "how": "bbox z",
      "id": "d2",
      "kind": "dimension",
-     "label": "assumed",
+     "label": "given",
      "observed": {
       "from": "bbox z",
       "value": 60.0
@@ -11861,18 +12157,20 @@
      "state": "pass",
      "target": "height",
      "unit": "mm",
+     "unlabelled": false,
      "value": 60,
      "value_deg": null,
      "value_mm": 60.0
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
      "check": "dimension",
      "counted": true,
      "how": "bbox x",
      "id": "d3",
      "kind": "dimension",
-     "label": "assumed",
+     "label": "given",
      "observed": {
       "from": "bbox x",
       "value": 40.0
@@ -11883,14 +12181,20 @@
      "state": "pass",
      "target": "width",
      "unit": "mm",
+     "unlabelled": false,
      "value": 40,
      "value_deg": null,
      "value_mm": 40.0
     }
    ],
+   "named": [],
    "note": "done only when every contract item passed; a not_checked item is never a pass",
    "unchecked": [],
    "verdict": "pass"
+  },
+  "revert": {
+   "brief": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40\n",
+   "how": "run this brief again with no decision"
   },
   "rounds": 1,
   "rule": "one door: contract -> recipe -> worker -> judge",
@@ -12053,6 +12357,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -12060,13 +12365,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -12086,33 +12392,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -12129,12 +12439,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -12151,12 +12463,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -12173,18 +12487,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -12195,18 +12511,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -12217,11 +12535,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -12236,18 +12556,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -12316,7 +12638,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -12329,7 +12651,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -13136,7 +13458,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 819,
+      "ms": 198,
       "ok": true,
       "planes": [
        {
@@ -13391,6 +13713,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -13398,13 +13721,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -13424,33 +13748,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -13467,12 +13795,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -13489,12 +13819,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -13511,18 +13843,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -13533,18 +13867,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -13555,24 +13891,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -13592,33 +13931,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -13635,12 +13978,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -13657,12 +14002,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -13679,18 +14026,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -13701,18 +14050,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -13723,6 +14074,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -13739,18 +14091,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -13819,7 +14173,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -13832,7 +14186,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -14070,6 +14424,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -14077,13 +14432,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -14103,33 +14459,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -14146,12 +14506,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -14168,12 +14530,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -14190,18 +14554,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -14212,18 +14578,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -14234,11 +14602,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -14253,18 +14623,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -14333,7 +14705,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -14346,7 +14718,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -15154,7 +15526,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 856,
+      "ms": 223,
       "ok": true,
       "planes": [
        {
@@ -15410,6 +15782,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -15417,13 +15790,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -15443,33 +15817,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -15486,12 +15864,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -15508,12 +15888,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -15530,18 +15912,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -15552,18 +15936,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -15574,24 +15960,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -15611,33 +16000,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -15654,12 +16047,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -15676,12 +16071,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -15698,18 +16095,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -15720,18 +16119,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -15742,6 +16143,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -15758,18 +16160,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -15838,7 +16242,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -15851,7 +16255,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -16090,6 +16494,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -16097,13 +16502,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -16123,33 +16529,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -16166,12 +16576,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -16188,12 +16600,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -16210,18 +16624,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -16232,18 +16648,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -16254,11 +16672,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -16273,18 +16693,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -16353,7 +16775,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -16366,7 +16788,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -17174,7 +17596,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 932,
+      "ms": 243,
       "ok": true,
       "planes": [
        {
@@ -17430,6 +17852,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -17437,13 +17860,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -17463,33 +17887,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -17506,12 +17934,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -17528,12 +17958,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -17550,18 +17982,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -17572,18 +18006,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -17594,24 +18030,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -17631,33 +18070,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -17674,12 +18117,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -17696,12 +18141,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -17718,18 +18165,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -17740,18 +18189,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -17762,6 +18213,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -17778,18 +18230,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -17858,7 +18312,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -17871,7 +18325,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -18110,6 +18564,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -18117,13 +18572,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -18143,33 +18599,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -18186,12 +18646,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -18208,12 +18670,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -18230,18 +18694,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -18252,18 +18718,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -18274,11 +18742,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -18293,18 +18763,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -18373,7 +18845,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -18386,7 +18858,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -19194,7 +19666,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 713,
+      "ms": 237,
       "ok": true,
       "planes": [
        {
@@ -19450,6 +19922,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -19457,13 +19930,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -19483,33 +19957,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -19526,12 +20004,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -19548,12 +20028,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -19570,18 +20052,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -19592,18 +20076,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -19614,24 +20100,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -19651,33 +20140,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -19694,12 +20187,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -19716,12 +20211,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -19738,18 +20235,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -19760,18 +20259,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -19782,6 +20283,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -19798,18 +20300,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -19878,7 +20382,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -19891,7 +20395,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
@@ -20130,6 +20634,7 @@
        "fail": 0,
        "items": 7,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 7
       },
@@ -20137,13 +20642,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape L",
         "counted": true,
         "how": "two large flat faces at 90 degrees",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "angles": [
           90,
@@ -20163,33 +20669,37 @@
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": null,
+        "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
         "quote": "pelat baja",
         "reason": null,
         "state": "pass",
         "target": "bracket",
         "unit": null,
+        "unlabelled": false,
         "value": "steel plate",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -20206,12 +20716,14 @@
         "state": "pass",
         "target": "plate thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -20228,12 +20740,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 2,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
         "check": "feature",
         "counted": true,
         "how": "holes of the stated diameter",
@@ -20250,18 +20764,20 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M8",
         "value_deg": null,
         "value_mm": 9.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox z",
          "value": 60.0
@@ -20272,18 +20788,20 @@
         "state": "pass",
         "target": "height",
         "unit": "mm",
+        "unlabelled": false,
         "value": 60,
         "value_deg": null,
         "value_mm": 60.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "observed": {
          "from": "bbox x",
          "value": 40.0
@@ -20294,11 +20812,13 @@
         "state": "pass",
         "target": "width",
         "unit": "mm",
+        "unlabelled": false,
         "value": 40,
         "value_deg": null,
         "value_mm": 40.0
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -20313,18 +20833,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "faef2b9c862480dd31e65449ca1d0874",
+      "hash": "4cd739dc316bd28a9051bcfae885c79a",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
+        "unlabelled": true,
         "value": "L bracket",
         "value_mm": null
        },
@@ -20393,7 +20915,7 @@
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d2",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "tinggi 60",
         "source": "claude",
@@ -20406,7 +20928,7 @@
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
         "id": "d3",
         "kind": "dimension",
-        "label": "assumed",
+        "label": "given",
         "note": "unit not stated in brief, presumably mm",
         "quote": "lebar 40",
         "source": "claude",
@@ -21214,7 +21736,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 874,
+      "ms": 236,
       "ok": true,
       "planes": [
        {
@@ -21470,6 +21992,7 @@
       "fail": 0,
       "items": 7,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 7
      },
@@ -21477,13 +22000,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape L",
        "counted": true,
        "how": "two large flat faces at 90 degrees",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "angles": [
          90,
@@ -21503,33 +22027,37 @@
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": null,
+       "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
        "quote": "pelat baja",
        "reason": null,
        "state": "pass",
        "target": "bracket",
        "unit": null,
+       "unlabelled": false,
        "value": "steel plate",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -21546,12 +22074,14 @@
        "state": "pass",
        "target": "plate thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -21568,12 +22098,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 2,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
        "check": "feature",
        "counted": true,
        "how": "holes of the stated diameter",
@@ -21590,18 +22122,20 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M8",
        "value_deg": null,
        "value_mm": 9.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox z",
         "value": 60.0
@@ -21612,18 +22146,20 @@
        "state": "pass",
        "target": "height",
        "unit": "mm",
+       "unlabelled": false,
        "value": 60,
        "value_deg": null,
        "value_mm": 60.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "observed": {
         "from": "bbox x",
         "value": 40.0
@@ -21634,24 +22170,27 @@
        "state": "pass",
        "target": "width",
        "unit": "mm",
+       "unlabelled": false,
        "value": 40,
        "value_deg": null,
        "value_mm": 40.0
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape L",
       "counted": true,
       "how": "two large flat faces at 90 degrees",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "angles": [
         90,
@@ -21671,33 +22210,37 @@
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": true,
       "value": "L bracket",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": null,
+      "observed_display": "pelat baja \u2192 EN 10025-2 (resep: steel)",
       "quote": "pelat baja",
       "reason": null,
       "state": "pass",
       "target": "bracket",
       "unit": null,
+      "unlabelled": false,
       "value": "steel plate",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -21714,12 +22257,14 @@
       "state": "pass",
       "target": "plate thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -21736,12 +22281,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 2,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
       "check": "feature",
       "counted": true,
       "how": "holes of the stated diameter",
@@ -21758,18 +22305,20 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M8",
       "value_deg": null,
       "value_mm": 9.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
       "id": "d2",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox z",
        "value": 60.0
@@ -21780,18 +22329,20 @@
       "state": "pass",
       "target": "height",
       "unit": "mm",
+      "unlabelled": false,
       "value": 60,
       "value_deg": null,
       "value_mm": 60.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
       "id": "d3",
       "kind": "dimension",
-      "label": "assumed",
+      "label": "given",
       "observed": {
        "from": "bbox x",
        "value": 40.0
@@ -21802,6 +22353,7 @@
       "state": "pass",
       "target": "width",
       "unit": "mm",
+      "unlabelled": false,
       "value": 40,
       "value_deg": null,
       "value_mm": 40.0
@@ -21818,18 +22370,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "faef2b9c862480dd31e65449ca1d0874",
+     "hash": "4cd739dc316bd28a9051bcfae885c79a",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
+       "unlabelled": true,
        "value": "L bracket",
        "value_mm": null
       },
@@ -21898,7 +22452,7 @@
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d2",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "tinggi 60",
        "source": "claude",
@@ -21911,7 +22465,7 @@
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
        "id": "d3",
        "kind": "dimension",
-       "label": "assumed",
+       "label": "given",
        "note": "unit not stated in brief, presumably mm",
        "quote": "lebar 40",
        "source": "claude",
