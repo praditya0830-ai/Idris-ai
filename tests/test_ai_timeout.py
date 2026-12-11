@@ -65,6 +65,9 @@ def test_a_job_that_passes_its_limit_ends_not_finished_with_the_round_and_the_op
 
     def ask_recipe(payload):
         calls["n"] += 1
+        # A real round costs time; on a fast machine twelve refused rounds can fit inside the 0.001 s limit, and the
+        # job then ends at the round budget instead of the limit. This pause makes the limit the thing that stops it.
+        time.sleep(0.05)
         return {"approach": "flat plate", "steps": [{"id": "s1", "type": "sketch",
                                                     "p": {"shape": "rect", "w": 60, "h": 40}}]}
 
