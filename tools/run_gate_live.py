@@ -184,13 +184,44 @@ def _expect(job: dict) -> dict:
             if measured.get(k) is not None}
     # The shape the e2e test compares is `design_job.status()`'s `result`, which is this gate job itself: rounds,
     # built, label, checks and path live at its top level, not inside the pipeline's result.
-    return {"state": job.get("design_state") or res.get("state") or job.get("state"), "label": job.get("label"),
-            "rounds": job.get("rounds"),
+    return {"state": job.get("design_state") or res.get("state") or job.get("state"),
+            "label": job.get("label") or res.get("label"),
+            "rounds": job.get("rounds") if job.get("rounds") is not None else res.get("rounds"),
             "built": job.get("built") if job.get("built") is not None else res.get("built"),
-            "job_status": job.get("job_status"),
+            "job_status": job.get("job_status") or res.get("job_status"),
             "measured": keep, "items": (res.get("checks") or job.get("checks") or res.get("items")
                                         or job.get("items") or []),
             "path": job.get("path"), "code_reason": job.get("code_reason") or res.get("code_reason")}
+
+
+def fixture_from_run(run_path: pathlib.Path, *, rounds_budget: int = 12, recorded_date: str = "",
+                     read_model: str = "claude-sonnet-5-5") -> dict:
+    """Write a fixture from a run this tool made: its read, every recipe and its own measured result.
+
+    The read and the recipes are copied as the model wrote them, and the expect is the replay's own result - the
+    same pipeline, the same worker and the same recording, so it is the run again and not a number chosen by hand.
+    The recording says it is live (`recorded_live`), which model read and wrote it, and on which day.
+    """
+    doc = replay_run(run_path, rounds=rounds_budget, write_fixture=False,
+                     recorded_mode=f"live Sonnet run, {recorded_date}")
+    target = HERE / "tests" / "fixtures" / "gate_recipes" / f"{doc['id']}.json"
+    old = json.loads(target.read_text(encoding="utf-8")) if target.is_file() else {}
+    run = json.loads(run_path.read_text(encoding="utf-8"))
+    row = (run.get("results") or [run])[0]
+    models = sorted({m.get("model") for m in row.get("models") or [] if m.get("model")})
+    fixture = {"brief": doc["brief"], "brief_file": old.get("brief_file") or "", "read_answer": doc["read_answer"],
+               "read_calls_replayed": max(1, int(row.get("read_calls") or 1)), "recipes": doc["recipes"],
+               "expect": doc["expect"],
+               "recorded_live": True, "recorded_date": recorded_date,
+               "recorded_model": read_model, "recorded_models": models,
+               "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(run_path.stat().st_mtime)),
+               "recorded_mode": (f"live Sonnet run of {recorded_date}: the read and every recipe are the model's "
+                                 "own; the expect is that run replayed on the same worker"),
+               "seconds": row.get("seconds"), "cost_usd": row.get("cost_usd"),
+               "previews": 1, "rounds_budget": rounds_budget, "recorded_from": run_path.name}
+    target.write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    fixture["fixture"] = str(target.relative_to(HERE))
+    return fixture
 
 
 def replay_run(run_path: pathlib.Path, *, rounds: int = 4, write_fixture: bool = True,
@@ -341,10 +372,19 @@ def main() -> int:
     ap.add_argument("--previews", type=int, default=1)
     ap.add_argument("--write-fixture", action="store_true")
     ap.add_argument("--replay-run", help="a JSON written by this tool: replay its read and recipes, no model call")
+    ap.add_argument("--fixture-from-run", help="a JSON written by this tool: write its own row as the fixture, no model call")
+    ap.add_argument("--recorded-date", default="", help="the day the live run was made (YYYY-MM-DD)")
     ap.add_argument("--recorded-mode", default="replay of a live run",
                     help="what the fixture's own record says its recipes are (a live run, or a hand-written one)")
     ap.add_argument("--out", default="rounds_data/gate-live.json")
     args = ap.parse_args()
+
+    if args.fixture_from_run:
+        got = fixture_from_run(HERE / args.fixture_from_run, rounds_budget=args.rounds,
+                               recorded_date=args.recorded_date)
+        print(f"{got['brief'][:60]}: {got['expect'].get('state')} after {got['expect'].get('rounds')} round(s), "
+              f"{len(got['recipes'])} recipe(s) -> {got['fixture']}")
+        return 0
 
     if args.replay_run:
         doc = replay_run(HERE / args.replay_run, rounds=args.rounds, write_fixture=args.write_fixture,

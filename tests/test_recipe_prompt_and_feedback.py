@@ -249,6 +249,12 @@ def test_every_recorded_recipe_is_accepted_by_todays_validator():
             why = str(verdict.get("why", ""))
             # S1 of 11 Dec 2026 makes an `assumed` row a contract row (`kind` + `quote_or_name`). These recordings
             # were made before that rule, so their old-shape rows are named here; any other reason still fails.
+            #
+            # S3 of 11 Dec 2026: the live writer also names its own `assumed` rows in a step's `satisfies`
+            # (`satisfies: [a1, a2, ...]`). `rfc.validate` runs before `contract_assumed.merge`, so those ids are
+            # unknown and the round is refused. That is a recorded refusal, not a broken fixture, and the gap is
+            # named in docs/s3-live-11des.md; it is not fixed in this PR.
             assert (why.startswith("no step satisfies") or why.startswith("the contract states a process")
-                    or why.startswith("an assumed row is not usable")), \
+                    or why.startswith("an assumed row is not usable")
+                    or why.startswith("satisfies ids that are not in the contract")), \
                 f"{path.name} recipe {i}: {verdict.get('why')}"

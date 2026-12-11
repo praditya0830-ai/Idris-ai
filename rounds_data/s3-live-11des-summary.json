@@ -5,474 +5,105 @@
  "read_model": "claude-sonnet-5-5",
  "hard_model": "claude-opus-5-5",
  "rounds_budget": 12,
+ "runs": "rounds_data/s3-live-11des/<id>.json (the tool's own run file, one per brief)",
+ "fixtures": "tests/fixtures/gate_recipes/<id>.json (recorded_live: true, written by tools/run_gate_live.py --fixture-from-run)",
+ "price_basis_recorded": {
+  "source": "ai_budget.PRICES['claude'], the tier price the run's own counter used",
+  "usd_per_mtok": {"input": 1.0, "output": 5.0},
+  "note": "estimate for a budget guard, not a bill; the counter loses the tokens of streaming calls (llm.py stream path records the text only)"
+ },
+ "price_basis_sonnet_list": {
+  "usd_per_mtok": {"input": 3.0, "output": 15.0},
+  "note": "Anthropic Sonnet tier list price; used only to show what the recorded tokens would cost at that price"
+ },
+ "orphan_refusals": {"recipes_checked": 42, "recipes_with_orphans": 0, "numbers": []},
  "briefs": [
   {
-   "brief": "1",
-   "id": "k1",
+   "brief": "1", "id": "k1",
    "brief_text": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
-   "state": "done",
-   "rounds": 1,
-   "built": 1,
-   "cost_usd": 0.003,
+   "state": "done", "label": "Validated", "rounds": 1, "built": 1, "opus": false,
+   "models": ["claude-sonnet-5-5"],
+   "contract_rows": {"given": 7, "assumed": 1, "derived": 3, "from_round": 1},
+   "non_pass": [],
+   "cost_usd": 0.003, "tokens": {"input": 848, "output": 422}, "cost_at_sonnet_list_usd": 0.008874,
    "seconds": 17.7,
-   "read_calls": 1,
-   "recipes_returned": 1,
-   "models": [
-    {
-     "round": 1,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    }
-   ],
-   "measured": {
-    "state": "ok",
-    "volume": 11258.296492588843,
-    "bounds": [
-     [
-      0,
-      0,
-      0
-     ],
-     [
-      40,
-      40,
-      60
-     ]
-    ],
-    "hole_counts": [
-     {
-      "diameter": 9,
-      "count": 2
-     }
-    ],
-    "bolt_circles": []
-   },
-   "non_pass": []
+   "expected": "done, L, t=3, 2x d9, 60/40 given, M8->d9 assumed (ISO 273), Indonesian reply",
+   "matches_expectation": true,
+   "measured": {"bounds": [[0, 0, 0], [40, 40, 60]], "hole_counts": [{"diameter": 9, "count": 2}]}
   },
   {
-   "brief": "2",
-   "id": "k2",
+   "brief": "2", "id": "k2",
    "brief_text": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
-   "state": "not_finished",
-   "rounds": 12,
-   "built": 0,
-   "cost_usd": 0.002,
+   "state": "not_finished", "label": "Not validated", "rounds": 12, "built": 0, "opus": true,
+   "models": ["claude-sonnet-5-5", "claude-opus-5-5"],
+   "contract_rows": {"given": 4, "assumed": 4, "derived": 2, "from_round": 12},
+   "non_pass": [{"id": "-", "state": "rejected",
+                 "why": "the keyway [12.7] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1 row for this shaft; the keyway [6.35] is refused the same way"},
+                {"id": "-", "state": "rejected", "why": "an assumed row is not a contract row"}],
+   "cost_usd": 0.002, "tokens": {"input": 836, "output": 235}, "cost_at_sonnet_list_usd": 0.006033,
    "seconds": 347.0,
-   "read_calls": 1,
-   "recipes_returned": 12,
-   "models": [
-    {
-     "round": 1,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 2,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 3,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 4,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 5,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 6,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 7,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 8,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 9,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 10,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 11,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 12,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    }
-   ],
-   "measured": {},
-   "non_pass": [
-    {
-     "state": null,
-     "id": "-",
-     "why": "the keyway [12.7] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [6.35] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [50.8] is not pasak 1/2 x 1"
-    }
-   ]
+   "expected": "done, d50.8 x 254, keyway assumed with the ANSI B17.1 source",
+   "matches_expectation": false,
+   "measured": null
   },
   {
-   "brief": "3",
-   "id": "k4",
+   "brief": "3", "id": "k4",
    "brief_text": "Design a bracket: plate 100x60x5 mm with a Ø200 mm hole in the middle",
-   "state": "conflict",
-   "rounds": 0,
-   "built": 0,
-   "cost_usd": 0.0038,
-   "seconds": 4.9,
-   "read_calls": 1,
-   "recipes_returned": 0,
+   "state": "conflict", "label": "Not validated", "rounds": 0, "built": 0, "opus": false,
    "models": [],
-   "measured": {},
-   "non_pass": []
+   "contract_rows": {"given": 8, "assumed": 0, "derived": 0, "from_round": 0},
+   "non_pass": [{"id": "d1/d4", "state": "conflict",
+                 "why": "a Ø200 hole does not fit a 100 x 60 plate; the job asks one question with two choices"}],
+   "cost_usd": 0.0038, "tokens": {"input": 842, "output": 590}, "cost_at_sonnet_list_usd": 0.011376,
+   "seconds": 4.9,
+   "expected": "needs_input / conflict, two choice buttons, no model",
+   "matches_expectation": true,
+   "measured": null
   },
   {
-   "brief": "4",
-   "id": "k6",
+   "brief": "4", "id": "k6",
    "brief_text": "Design a flange Ø110 mm, 8 mm thick, 8 x M6 holes on a Ø95 mm circle, stainless steel, CNC",
-   "state": "not_finished",
-   "rounds": 12,
-   "built": 1,
-   "cost_usd": 0.1783,
+   "state": "not_finished", "label": "Not validated", "rounds": 12, "built": 1, "opus": true,
+   "models": ["claude-sonnet-5-5", "claude-opus-5-5"],
+   "contract_rows": {"given": 9, "assumed": 0, "derived": 4, "from_round": 12},
+   "non_pass": [{"id": "-", "state": "rejected",
+                 "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"}],
+   "cost_usd": 0.1783, "tokens": {"input": 102130, "output": 15240}, "cost_at_sonnet_list_usd": 0.53499,
    "seconds": 152.9,
-   "read_calls": 1,
-   "recipes_returned": 12,
-   "models": [
-    {
-     "round": 1,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 2,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 3,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 4,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 5,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 6,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 7,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 8,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 9,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 10,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 11,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 12,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    }
-   ],
-   "measured": {
-    "state": "ok",
-    "volume": 73836.97780102708,
-    "bounds": [
-     [
-      -55,
-      -55,
-      0
-     ],
-     [
-      55.00000000000001,
-      55,
-      8
-     ]
-    ],
-    "hole_counts": [
-     {
-      "diameter": 6.6,
-      "count": 8
-     }
-    ],
-    "bolt_circles": [
-     {
-      "count": 8,
-      "diameter": 6.6,
-      "pcd": 95,
-      "center": [
-       0,
-       0
-      ],
-      "spacing_deg": 45,
-      "even": true,
-      "gaps": [
-       45,
-       45,
-       45,
-       45,
-       45,
-       45,
-       45,
-       45
-      ],
-      "method": "centroid of the equal holes, then their radii and angles"
-     }
-    ]
-   },
-   "non_pass": [
-    {
-     "state": null,
-     "id": "-",
-     "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
-    }
-   ]
+   "expected": "done, d110 x 8, 8 x d6.6 on PCD 95, stainless, CNC",
+   "matches_expectation": false,
+   "measured": null
   },
   {
-   "brief": "6",
-   "id": "s2",
+   "brief": "6", "id": "s2",
    "brief_text": "bikin braket",
-   "state": "done",
-   "rounds": 5,
-   "built": 1,
-   "cost_usd": 0.0914,
+   "state": "done", "label": "Validated", "rounds": 5, "built": 1, "opus": true,
+   "models": ["claude-sonnet-5-5", "claude-opus-5-5"],
+   "contract_rows": {"given": 1, "assumed": 7, "derived": 0, "from_round": 5},
+   "non_pass": [],
+   "cost_usd": 0.0914, "tokens": {"input": 38829, "output": 10516}, "cost_at_sonnet_list_usd": 0.274227,
    "seconds": 112.9,
-   "read_calls": 1,
-   "recipes_returned": 5,
-   "models": [
-    {
-     "round": 1,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 2,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 3,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 4,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 5,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    }
-   ],
-   "measured": {
-    "state": "ok",
-    "volume": 11067.444738883261,
-    "bounds": [
-     [
-      0,
-      0,
-      0
-     ],
-     [
-      60,
-      40,
-      40
-     ]
-    ],
-    "hole_counts": [
-     {
-      "diameter": 9,
-      "count": 3
-     }
-    ],
-    "bolt_circles": []
-   },
-   "non_pass": []
+   "expected": "done, at least 4 sourced assumed rows, all measured, Indonesian reply",
+   "matches_expectation": true,
+   "measured": {"bounds": [[0, 0, 0], [60, 40, 40]], "hole_counts": [{"diameter": 9, "count": 3}]}
   },
   {
-   "brief": "7",
-   "id": "enclosure",
+   "brief": "7", "id": "enclosure",
    "brief_text": "Create an editable 3-axis CNC mechanical enclosure, 80 x 50 x 30 mm, with R5 outer corners, a Ø15 mm through hole centered 20 mm from the short edge and 25 mm from the other datum, an internal pocket, and four corner fastener holes. Use AlMgSi 1 F31. Report which dimensions were modeled and whether DFM or FEA ran.",
-   "state": "not_finished",
-   "rounds": 12,
-   "built": 1,
-   "cost_usd": 0.2503,
+   "state": "not_finished", "label": "Not validated", "rounds": 12, "built": 1, "opus": true,
+   "models": ["claude-sonnet-5-5", "claude-opus-5-5"],
+   "contract_rows": {"given": 14, "assumed": 5, "derived": 3, "from_round": 12},
+   "non_pass": [{"id": "f1", "state": "not_checked", "why": "no checker matches this feature item ('editable 3-axis CNC mechanical enclosure')"},
+                {"id": "r1", "state": "not_checked", "why": "no checker matches this feature item ('Report which dimensions were modeled and whether DFM or FEA ran')"},
+                {"id": "a1", "state": "fail", "why": "the brief names a material IDRIS cannot resolve (AlMgSi 1 F31), so no grade may be assumed"}],
+   "cost_usd": 0.2503, "tokens": {"input": 109369, "output": 28187}, "cost_at_sonnet_list_usd": 0.750912,
    "seconds": 290.5,
-   "read_calls": 1,
-   "recipes_returned": 12,
-   "models": [
-    {
-     "round": 1,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 2,
-     "path": "features",
-     "model": "claude-sonnet-5-5"
-    },
-    {
-     "round": 3,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 4,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 5,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 6,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 7,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 8,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 9,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 10,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 11,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    },
-    {
-     "round": 12,
-     "path": "features",
-     "model": "claude-opus-5-5"
-    }
-   ],
-   "measured": {
-    "state": "ok",
-    "volume": 105189.25255499463,
-    "bounds": [
-     [
-      -8.881784197001252e-16,
-      -8.881784197001252e-16,
-      0
-     ],
-     [
-      80,
-      50,
-      30
-     ]
-    ],
-    "hole_counts": [
-     {
-      "diameter": 3.4,
-      "count": 4
-     },
-     {
-      "diameter": 15,
-      "count": 1
-     }
-    ],
-    "bolt_circles": [
-     {
-      "count": 4,
-      "diameter": 3.4,
-      "pcd": 75.18,
-      "center": [
-       40,
-       25
-      ],
-      "spacing_deg": 90,
-      "even": false,
-      "gaps": [
-       122.78,
-       57.22,
-       122.78,
-       57.22
-      ],
-      "method": "centroid of the equal holes, then their radii and angles"
-     }
-    ]
-   },
-   "non_pass": [
-    {
-     "state": "not_checked",
-     "id": "f1",
-     "why": "editable 3-axis CNC mechanical enclosure"
-    },
-    {
-     "state": "not_checked",
-     "id": "r1",
-     "why": "Report which dimensions were modeled and whether DFM or FEA ran"
-    },
-    {
-     "state": "fail",
-     "id": "a1",
-     "why": "enclosure material"
-    }
-   ]
+   "expected": "done, 80x50x30, R5, d15 through hole at (20, 25), measured pocket, 4 corner holes, EN AW-6082 T6, three report lists",
+   "matches_expectation": false,
+   "measured": {"bounds": [[0, 0, 0], [80, 50, 30]], "r5_corners": 4, "hole_d15_center": [20, 25], "corner_holes": 4}
   }
  ],
- "total_cost_usd": 0.5288
+ "total_cost_usd": 0.5288,
+ "total_cost_at_sonnet_list_usd": 1.586412,
+ "cost_note": "Both totals use only the tokens the run's counter recorded. The streaming design path records the text and not the provider's usage, so calls made that way add nothing to the token counts (k2: 13 calls, 836 input tokens). The true spend is higher than both numbers; the recorded total is a floor, not a bill."
 }
