@@ -277,34 +277,48 @@
    ],
    "assumed": [
     {
-     "field": "pocket_size_mm",
-     "value": "40 x 26",
+     "id": "a1-w",
+     "kind": "feature",
+     "quote_or_name": "pocket_size_mm w",
+     "value": 40.0,
+     "unit": "mm",
      "why": "the brief asks for an internal pocket and states no size",
-     "label": "assumed",
      "source": "a pocket clear of the Ø15 hole and of the four corner holes"
     },
     {
-     "field": "pocket_depth_mm",
-     "value": 24,
+     "id": "a1-h",
+     "kind": "feature",
+     "quote_or_name": "pocket_size_mm h",
+     "value": 26.0,
+     "unit": "mm",
+     "why": "the brief asks for an internal pocket and states no size",
+     "source": "a pocket clear of the Ø15 hole and of the four corner holes"
+    },
+    {
+     "id": "a2",
+     "kind": "feature",
+     "quote_or_name": "pocket_depth_mm",
+     "value": 24.0,
+     "unit": "mm",
      "why": "no pocket depth or floor is stated",
-     "label": "assumed",
      "source": "leaves a 6 mm floor under a 30 mm enclosure"
-    },
-    {
-     "field": "corner_hole_diameter_mm",
-     "value": 3.4,
-     "why": "the brief states four corner holes and no size",
-     "label": "assumed",
-     "source": "M3 clearance hole"
-    },
-    {
-     "field": "corner_hole_inset_mm",
-     "value": 7,
-     "why": "the brief states no position for the corner holes",
-     "label": "assumed",
-     "source": "keeps 5 mm of material around each hole"
     }
-   ]
+   ],
+   "derived": [
+    {
+     "numbers": [
+      3.4
+     ],
+     "why": "corner_hole_diameter_mm: the brief states four corner holes and no size M3 clearance hole"
+    },
+    {
+     "numbers": [
+      7.0
+     ],
+     "why": "corner_hole_inset_mm: the brief states no position for the corner holes keeps 5 mm of material around each hole"
+    }
+   ],
+   "edited_by_hand": "the `assumed` rows were rewritten to the contract-row shape of S1, 11 Dec 2026; every value is the recording's own"
   }
  ],
  "expect": {

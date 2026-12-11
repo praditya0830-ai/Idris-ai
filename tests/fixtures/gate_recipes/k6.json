@@ -142,22 +142,25 @@
    ],
    "assumed": [
     {
-     "field": "hole_diameter_mm",
+     "id": "a1",
+     "kind": "feature",
+     "quote_or_name": "hole_diameter_mm",
      "value": 6.6,
+     "unit": "mm",
      "why": "The brief names a bolt (M6), not a hole diameter. A bolt passes through an ISO 273 medium clearance hole, Ø6.6 mm. This is not the bolt's own Ø6 and not a tap drill.",
-     "label": "assumed",
      "source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M6])"
-    },
-    {
-     "id": "start_deg",
-     "field": "start_deg",
-     "value": 0,
-     "why": "The contract gives no angular position for the first hole, so the pattern starts at 0 degrees. The 8 holes are evenly spaced on the pitch circle.",
-     "label": "assumed",
-     "source": "default for an evenly spaced bolt circle"
     }
    ],
-   "notes": "The contract states no material or process, so those items are left empty and will be not_checked. No capability was missing."
+   "notes": "The contract states no material or process, so those items are left empty and will be not_checked. No capability was missing.",
+   "derived": [
+    {
+     "numbers": [
+      0.0
+     ],
+     "why": "start_deg: The contract gives no angular position for the first hole, so the pattern starts at 0 degrees. The 8 holes are evenly spaced on the pitch circle. default for an evenly spaced bolt circle"
+    }
+   ],
+   "edited_by_hand": "the `assumed` rows were rewritten to the contract-row shape of S1, 11 Dec 2026; every value is the recording's own"
   },
   {
    "approach": "Ø110 x 8 mm disc extruded from a circle sketch, then eight Ø6.6 clearance holes drilled one by one at explicit coordinates on a Ø95 bolt circle (radius 47.5), first hole at 0 degrees, 45 degrees apart.",

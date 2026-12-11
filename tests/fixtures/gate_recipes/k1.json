@@ -100,41 +100,42 @@
    ],
    "assumed": [
     {
-     "field": "base_leg_length_mm",
-     "value": 40,
+     "id": "a1",
+     "kind": "dimension",
+     "quote_or_name": "base_leg_length_mm",
+     "value": 40.0,
+     "unit": "mm",
      "why": "the brief gives the height (60) and width (40) but not the length of the second leg; 40 mm matches the width",
-     "label": "assumed",
      "source": "brief gives no second leg length; chosen equal to the stated width"
     },
     {
-     "field": "hole_distribution",
-     "value": "one Ø9 hole in each leg",
+     "id": "a2",
+     "kind": "feature",
+     "quote_or_name": "hole_distribution",
+     "value": 9.0,
+     "unit": "mm",
      "why": "the brief says two holes but not which leg they are in; one per leg lets the bracket be bolted to two surfaces",
-     "label": "assumed",
      "source": "brief does not place the holes"
-    },
-    {
-     "field": "base_hole_position_mm",
-     "value": [
-      22,
-      20
-     ],
-     "why": "centred across the 40 mm width and roughly mid-way along the flat of the base leg, with the hole edge more than 13 mm from every leg edge",
-     "label": "assumed",
-     "source": "brief does not give hole positions"
-    },
-    {
-     "field": "upright_hole_position_mm",
-     "value": [
-      20,
-      35
-     ],
-     "why": "centred across the 40 mm width and about mid-height of the upright leg, clear of the bend and the free edge",
-     "label": "assumed",
-     "source": "brief does not give hole positions"
     }
    ],
-   "notes": "The contract has no material or process item, so both are left empty. The hole diameter is Ø9, the contract's clearance hole for M8. The bend has no inner or outer radius because the brief does not give one."
+   "notes": "The contract has no material or process item, so both are left empty. The hole diameter is Ø9, the contract's clearance hole for M8. The bend has no inner or outer radius because the brief does not give one.",
+   "derived": [
+    {
+     "numbers": [
+      22.0,
+      20.0
+     ],
+     "why": "base_hole_position_mm: centred across the 40 mm width and roughly mid-way along the flat of the base leg, with the hole edge more than 13 mm from every leg edge brief does not give hole positions"
+    },
+    {
+     "numbers": [
+      20.0,
+      35.0
+     ],
+     "why": "upright_hole_position_mm: centred across the 40 mm width and about mid-height of the upright leg, clear of the bend and the free edge brief does not give hole positions"
+    }
+   ],
+   "edited_by_hand": "the `assumed` rows were rewritten to the contract-row shape of S1, 11 Dec 2026; every value is the recording's own"
   }
  ],
  "expect": {

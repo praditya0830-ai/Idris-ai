@@ -423,6 +423,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                         "error": why}
             recipe = {"steps": [], "material": material, "process": process, "code": True,
                       "why": (answer or {}).get("why")}
+            merged, assumed_rejected = contract_assumed.merge(contract, recipe)
             _say(feed, stage="round", round=round_no, state="built", path="code",
                  why=recipe.get("why"))
             if record_gaps:
@@ -464,6 +465,27 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                     {"id": "-", "kind": "recipe", "quote": verdict.get("why"),
                      "reason": "the recipe was rejected before a build"}]}
                 continue
+            # S1 of 11 Dec 2026 (B.4): the recipe's own rows are merged before the build, so a row that is not a
+            # contract row (no kind, no quote_or_name) rejects the recipe with a message instead of being skipped.
+            merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+            if assumed_rejected:
+                why = "; ".join(str(r.get("why") or "") for r in assumed_rejected)[:400]
+                _say(feed, stage="round", round=round_no, state="rejected", why=why)
+                last = {"verdict": "rejected", "failed": [], "unchecked": [], "items": [
+                    {"id": "-", "kind": "recipe", "quote": why,
+                     "reason": "an assumed row is not a contract row"}]}
+                continue
+            # S1 (B.4): every size in the steps is a contract number, an `assumed` row, or arithmetic the recipe
+            # states in `derived`. A recipe with a number nobody can source is refused before a build is spent.
+            import recipe_numbers
+            orphan = recipe_numbers.orphans(recipe, contract)
+            if orphan:
+                why = recipe_numbers.feedback(orphan)
+                _say(feed, stage="round", round=round_no, state="rejected", why=why)
+                last = {"verdict": "rejected", "failed": [], "unchecked": [], "items": [
+                    {"id": "-", "kind": "recipe", "quote": why,
+                     "reason": "a size in the recipe has no source"}]}
+                continue
             h = _hash(recipe.get("steps"))
             if h in tried:
                 # Part 2 of 7 Dec 2026: an identical recipe is refused before a build is spent, and still counts as
@@ -489,8 +511,8 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                  steps=len(recipe.get("steps") or []), approach=recipe.get("approach"))
 
         # B.2 of 11 Dec 2026: the recipe's own choices are rows of the contract before anything is judged, so a
-        # brief with no sizes ("bikin braket") is measured on the sizes the recipe really used.
-        merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+        # brief with no sizes ("bikin braket") is measured on the sizes the recipe really used. The merge happens
+        # before the build (S1); a red keyway row is still listed here.
         result = contract_check.check(merged, measured or {}, recipe)
         _add_assumed_rejections(result, assumed_rejected)
         views = contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed")
@@ -598,6 +620,23 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
                          "preview": {"state": "unavailable",
                                      "reason": "the recipe was rejected before a build"}})
             continue
+        merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+        if assumed_rejected:
+            why = "; ".join(str(r.get("why") or "") for r in assumed_rejected)[:400]
+            _say(feed, stage="variant", variant=i, state="rejected", why=why)
+            rows.append({"variant": i, "recipe": recipe, "state": "rejected", "measured": None, "result": None,
+                         "error": why, "preview": {"state": "unavailable",
+                                                     "reason": "an assumed row is not a contract row"}})
+            continue
+        import recipe_numbers
+        orphan = recipe_numbers.orphans(recipe, contract)
+        if orphan:
+            why = recipe_numbers.feedback(orphan)
+            _say(feed, stage="variant", variant=i, state="rejected", why=why)
+            rows.append({"variant": i, "recipe": recipe, "state": "rejected", "measured": None, "result": None,
+                         "error": why, "preview": {"state": "unavailable",
+                                                     "reason": "a size in the recipe has no source"}})
+            continue
         h = _hash(recipe.get("steps"))
         if h in tried:
             _say(feed, stage="variant", variant=i, state="rejected", why="the same recipe again")
@@ -616,7 +655,6 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
             continue
         recipe = {**recipe, "material": recipe.get("material") or material,
                   "process": recipe.get("process") or process}
-        merged, assumed_rejected = contract_assumed.merge(contract, recipe)
         result = contract_check.check(merged, measured or {}, recipe)
         _add_assumed_rejections(result, assumed_rejected)
         png = (measured or {}).get("png") or {}

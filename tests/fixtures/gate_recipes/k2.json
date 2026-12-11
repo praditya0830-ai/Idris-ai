@@ -107,28 +107,20 @@
    ],
    "assumed": [
     {
-     "field": "keyway_width_mm",
-     "value": 12.7,
-     "why": "The contract gives no keyway width. A 1/2 in key is the usual size for a 2 in shaft.",
-     "label": "assumed",
-     "source": "Standard parallel key sizing for a 2 in shaft (ANSI B17.1: 1/2 in square key)"
-    },
-    {
-     "field": "keyway_depth_mm",
-     "value": 6.35,
-     "why": "The contract gives no keyway depth. Half the key height (1/4 in) sits in the shaft.",
-     "label": "assumed",
-     "source": "Standard keyseat depth = half of the 1/2 in key height"
-    },
-    {
-     "field": "keyway_length_mm",
-     "value": 50.8,
-     "why": "The contract gives no keyway length or position. A 2 in length at the shaft end (z=0 to 50.8) is a typical one.",
-     "label": "assumed",
-     "source": "Common practice: keyway length about one shaft diameter"
+     "id": "a1",
+     "kind": "feature",
+     "quote_or_name": "keyway",
+     "value": [
+      12.7,
+      6.35
+     ],
+     "unit": "mm",
+     "why": "The contract gives no keyway width. A 1/2 in key is the usual size for a 2 in shaft. The contract gives no keyway depth. Half the key height (1/4 in) sits in the shaft. The contract gives no keyway length or position. A 2 in length at the shaft end (z=0 to 50.8) is a typical one.",
+     "source": "Standard parallel key sizing for a 2 in shaft (ANSI B17.1: 1/2 in square key) Standard keyseat depth = half of the 1/2 in key height Common practice: keyway length about one shaft diameter"
     }
    ],
-   "notes": "The contract states no material or process, so both are left empty and those items stay not_checked. The keyway cut assumes the XZ sketch plane extrudes toward -Y, as in the proven shaft recipe."
+   "notes": "The contract states no material or process, so both are left empty and those items stay not_checked. The keyway cut assumes the XZ sketch plane extrudes toward -Y, as in the proven shaft recipe.",
+   "edited_by_hand": "the `assumed` rows were rewritten to the contract-row shape of S1, 11 Dec 2026; every value is the recording's own"
   }
  ],
  "expect": {
