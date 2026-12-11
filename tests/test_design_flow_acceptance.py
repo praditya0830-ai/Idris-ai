@@ -568,7 +568,13 @@ def _recipe(payload: dict) -> dict:
     """One plate per design, a different width for each, so five variants are five recipes and not one repeated."""
     ids = [str(i["id"]) for i in payload["contract"]["items"] if i.get("kind") in GEOMETRIC]
     width = 90.0 + float(payload.get("variant") or 0)
-    return {"approach": f"a plate {width:g} x 100 mm", "assumed": [],
+    # S1 of 11 Dec 2026: the plate's three sizes are chosen by the writer, so they are `assumed` rows with a reason
+    # and a source; a number in the steps with neither is refused before a build.
+    assumed = [{"id": f"a{n}", "kind": "dimension", "quote_or_name": name, "value": value, "unit": "mm",
+                "why": "the plate has no stated size for this design", "source": "chosen per design so the five "
+                "designs differ"} for n, (name, value) in enumerate((("lebar pelat", width), ("tinggi pelat", 100),
+                                                                   ("tebal pelat", 10)), start=1)]
+    return {"approach": f"a plate {width:g} x 100 mm", "assumed": assumed,
             "steps": [{"id": "s1", "type": "sketch", "satisfies": ids, "p": {"shape": "rect", "w": width, "h": 100}},
                       {"id": "s2", "type": "push", "satisfies": ids, "p": {"depth": 10}}]}
 
