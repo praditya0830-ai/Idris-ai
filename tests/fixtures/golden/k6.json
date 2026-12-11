@@ -4,18 +4,20 @@
  "case": "k6",
  "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
  "job": {
-  "answer": "Built and judged: 9 of 9 contract items pass after 1 round(s). Every item the brief states is measured on the part.",
+  "answer": "Built and judged: 9 of 9 contract items pass after 1 round(s). All contract items pass. DFM: not checked \u00b7 Strength: not checked (these two did not run).",
   "assembly": null,
   "built": 1,
+  "changed": [],
   "checks": [
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
     "check": "shape flange",
     "counted": true,
     "how": "a cylindrical face as wide as the part's own box",
     "id": "s1",
     "kind": "shape",
-    "label": "given",
+    "label": "assumed",
     "observed": {
      "diameter": 110,
      "from": "largest bbox side"
@@ -26,12 +28,14 @@
     "state": "pass",
     "target": "part",
     "unit": null,
+    "unlabelled": true,
     "value": "flange",
     "value_deg": null,
     "value_mm": null
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "dimension",
     "counted": true,
     "how": "bbox y",
@@ -48,12 +52,14 @@
     "state": "pass",
     "target": "flange outer diameter",
     "unit": "mm",
+    "unlabelled": false,
     "value": 110,
     "value_deg": null,
     "value_mm": 110.0
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "dimension",
     "counted": true,
     "how": "thinnest bbox side",
@@ -70,12 +76,14 @@
     "state": "pass",
     "target": "flange thickness",
     "unit": "mm",
+    "unlabelled": false,
     "value": 8,
     "value_deg": null,
     "value_mm": 8.0
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "count",
     "counted": true,
     "how": "holes of that bolt clearance",
@@ -92,12 +100,14 @@
     "state": "pass",
     "target": "holes",
     "unit": null,
+    "unlabelled": false,
     "value": 8,
     "value_deg": null,
     "value_mm": null
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
     "check": "dimension",
     "counted": true,
     "how": "cylinder \u00d86.6 (hole)",
@@ -114,18 +124,20 @@
     "state": "pass",
     "target": "bolt holes",
     "unit": null,
+    "unlabelled": false,
     "value": "M6",
     "value_deg": null,
     "value_mm": 6.6
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
     "check": "feature holes",
     "counted": true,
     "how": "holes measured on the built part",
     "id": "f1",
     "kind": "feature",
-    "label": "given",
+    "label": "assumed",
     "observed": {
      "count": 8,
      "diameters": [
@@ -138,12 +150,14 @@
     "state": "pass",
     "target": "flange",
     "unit": null,
+    "unlabelled": true,
     "value": "bolt hole circle pattern",
     "value_deg": null,
     "value_mm": null
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "dimension",
     "counted": true,
     "how": "bolt circle PCD 95 (8 holes)",
@@ -160,36 +174,40 @@
     "state": "pass",
     "target": "bolt circle diameter",
     "unit": "mm",
+    "unlabelled": false,
     "value": 95,
     "value_deg": null,
     "value_mm": 95.0
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "material",
     "counted": true,
-    "how": "the recipe's material",
+    "how": "the recipe's material (sesuai resep, tidak diukur di part)",
     "id": "m1",
     "kind": "material",
     "label": "given",
     "observed": {
      "recipe": "stainless"
     },
-    "observed_display": null,
+    "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
     "quote": "stainless steel",
     "reason": null,
     "state": "pass",
     "target": "part",
     "unit": null,
+    "unlabelled": false,
     "value": "stainless steel",
     "value_deg": null,
     "value_mm": null
    },
    {
-    "assumed_why": "claude",
+    "assumed_source": null,
+    "assumed_why": null,
     "check": "process",
     "counted": true,
-    "how": "the recipe's process",
+    "how": "sesuai resep: the recipe states this process; it is not measured on the part",
     "id": "p1",
     "kind": "process",
     "label": "given",
@@ -202,6 +220,7 @@
     "state": "pass",
     "target": "part",
     "unit": null,
+    "unlabelled": false,
     "value": "CNC",
     "value_deg": null,
     "value_mm": null
@@ -243,6 +262,7 @@
        "fail": 0,
        "items": 9,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 9
       },
@@ -250,13 +270,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape flange",
         "counted": true,
         "how": "a cylindrical face as wide as the part's own box",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "diameter": 110,
          "from": "largest bbox side"
@@ -267,12 +288,14 @@
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "flange",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "bbox y",
@@ -289,12 +312,14 @@
         "state": "pass",
         "target": "flange outer diameter",
         "unit": "mm",
+        "unlabelled": false,
         "value": 110,
         "value_deg": null,
         "value_mm": 110.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "thinnest bbox side",
@@ -311,12 +336,14 @@
         "state": "pass",
         "target": "flange thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 8,
         "value_deg": null,
         "value_mm": 8.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -333,12 +360,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 8,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
         "check": "dimension",
         "counted": true,
         "how": "cylinder \u00d86.6 (hole)",
@@ -355,18 +384,20 @@
         "state": "pass",
         "target": "bolt holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M6",
         "value_deg": null,
         "value_mm": 6.6
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "feature holes",
         "counted": true,
         "how": "holes measured on the built part",
         "id": "f1",
         "kind": "feature",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "count": 8,
          "diameters": [
@@ -379,12 +410,14 @@
         "state": "pass",
         "target": "flange",
         "unit": null,
+        "unlabelled": true,
         "value": "bolt hole circle pattern",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "bolt circle PCD 95 (8 holes)",
@@ -401,36 +434,40 @@
         "state": "pass",
         "target": "bolt circle diameter",
         "unit": "mm",
+        "unlabelled": false,
         "value": 95,
         "value_deg": null,
         "value_mm": 95.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "stainless"
         },
-        "observed_display": null,
+        "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
         "quote": "stainless steel",
         "reason": null,
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": false,
         "value": "stainless steel",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "process",
         "counted": true,
-        "how": "the recipe's process",
+        "how": "sesuai resep: the recipe states this process; it is not measured on the part",
         "id": "p1",
         "kind": "process",
         "label": "given",
@@ -443,11 +480,13 @@
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": false,
         "value": "CNC",
         "value_deg": null,
         "value_mm": null
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -462,18 +501,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "71e2bf464c8a5a1ee982c5289809f445",
+      "hash": "051ee824e0408fba958947c90a8dab7d",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "flange",
         "source": "claude",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "flange",
         "value_mm": null
        },
@@ -530,14 +571,16 @@
         "value_mm": 6.6
        },
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "f1",
         "kind": "feature",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "8 x M6 holes on a \u00d895 mm circle",
         "source": "claude",
         "target": "flange",
         "unit": null,
+        "unlabelled": true,
         "value": "bolt hole circle pattern",
         "value_mm": null
        },
@@ -1438,7 +1481,7 @@
        "stripped": true,
        "triangles": 1992
       },
-      "ms": 1874,
+      "ms": 215,
       "ok": true,
       "planes": [
        {
@@ -1787,6 +1830,7 @@
       "fail": 0,
       "items": 9,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 9
      },
@@ -1794,13 +1838,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape flange",
        "counted": true,
        "how": "a cylindrical face as wide as the part's own box",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "diameter": 110,
         "from": "largest bbox side"
@@ -1811,12 +1856,14 @@
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "flange",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "bbox y",
@@ -1833,12 +1880,14 @@
        "state": "pass",
        "target": "flange outer diameter",
        "unit": "mm",
+       "unlabelled": false,
        "value": 110,
        "value_deg": null,
        "value_mm": 110.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "thinnest bbox side",
@@ -1855,12 +1904,14 @@
        "state": "pass",
        "target": "flange thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 8,
        "value_deg": null,
        "value_mm": 8.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -1877,12 +1928,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 8,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
        "check": "dimension",
        "counted": true,
        "how": "cylinder \u00d86.6 (hole)",
@@ -1899,18 +1952,20 @@
        "state": "pass",
        "target": "bolt holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M6",
        "value_deg": null,
        "value_mm": 6.6
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "feature holes",
        "counted": true,
        "how": "holes measured on the built part",
        "id": "f1",
        "kind": "feature",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "count": 8,
         "diameters": [
@@ -1923,12 +1978,14 @@
        "state": "pass",
        "target": "flange",
        "unit": null,
+       "unlabelled": true,
        "value": "bolt hole circle pattern",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "bolt circle PCD 95 (8 holes)",
@@ -1945,36 +2002,40 @@
        "state": "pass",
        "target": "bolt circle diameter",
        "unit": "mm",
+       "unlabelled": false,
        "value": 95,
        "value_deg": null,
        "value_mm": 95.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "stainless"
        },
-       "observed_display": null,
+       "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
        "quote": "stainless steel",
        "reason": null,
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": false,
        "value": "stainless steel",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "process",
        "counted": true,
-       "how": "the recipe's process",
+       "how": "sesuai resep: the recipe states this process; it is not measured on the part",
        "id": "p1",
        "kind": "process",
        "label": "given",
@@ -1987,24 +2048,27 @@
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": false,
        "value": "CNC",
        "value_deg": null,
        "value_mm": null
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape flange",
       "counted": true,
       "how": "a cylindrical face as wide as the part's own box",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "diameter": 110,
        "from": "largest bbox side"
@@ -2015,12 +2079,14 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": true,
       "value": "flange",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "bbox y",
@@ -2037,12 +2103,14 @@
       "state": "pass",
       "target": "flange outer diameter",
       "unit": "mm",
+      "unlabelled": false,
       "value": 110,
       "value_deg": null,
       "value_mm": 110.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "thinnest bbox side",
@@ -2059,12 +2127,14 @@
       "state": "pass",
       "target": "flange thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 8,
       "value_deg": null,
       "value_mm": 8.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -2081,12 +2151,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 8,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
       "check": "dimension",
       "counted": true,
       "how": "cylinder \u00d86.6 (hole)",
@@ -2103,18 +2175,20 @@
       "state": "pass",
       "target": "bolt holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M6",
       "value_deg": null,
       "value_mm": 6.6
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "feature holes",
       "counted": true,
       "how": "holes measured on the built part",
       "id": "f1",
       "kind": "feature",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "count": 8,
        "diameters": [
@@ -2127,12 +2201,14 @@
       "state": "pass",
       "target": "flange",
       "unit": null,
+      "unlabelled": true,
       "value": "bolt hole circle pattern",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "bolt circle PCD 95 (8 holes)",
@@ -2149,36 +2225,40 @@
       "state": "pass",
       "target": "bolt circle diameter",
       "unit": "mm",
+      "unlabelled": false,
       "value": 95,
       "value_deg": null,
       "value_mm": 95.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "stainless"
       },
-      "observed_display": null,
+      "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
       "quote": "stainless steel",
       "reason": null,
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": false,
       "value": "stainless steel",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "process",
       "counted": true,
-      "how": "the recipe's process",
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
       "id": "p1",
       "kind": "process",
       "label": "given",
@@ -2191,6 +2271,7 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": false,
       "value": "CNC",
       "value_deg": null,
       "value_mm": null
@@ -2207,18 +2288,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "71e2bf464c8a5a1ee982c5289809f445",
+     "hash": "051ee824e0408fba958947c90a8dab7d",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "flange",
        "source": "claude",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "flange",
        "value_mm": null
       },
@@ -2275,14 +2358,16 @@
        "value_mm": 6.6
       },
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "f1",
        "kind": "feature",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "8 x M6 holes on a \u00d895 mm circle",
        "source": "claude",
        "target": "flange",
        "unit": null,
+       "unlabelled": true,
        "value": "bolt hole circle pattern",
        "value_mm": null
       },
@@ -2489,6 +2574,7 @@
      "fail": 0,
      "items": 9,
      "missing": 0,
+     "named": 0,
      "not_checked": 0,
      "pass": 9
     },
@@ -2496,13 +2582,14 @@
     "failed": [],
     "items": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape flange",
       "counted": true,
       "how": "a cylindrical face as wide as the part's own box",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "diameter": 110,
        "from": "largest bbox side"
@@ -2513,12 +2600,14 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": true,
       "value": "flange",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "bbox y",
@@ -2535,12 +2624,14 @@
       "state": "pass",
       "target": "flange outer diameter",
       "unit": "mm",
+      "unlabelled": false,
       "value": 110,
       "value_deg": null,
       "value_mm": 110.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "thinnest bbox side",
@@ -2557,12 +2648,14 @@
       "state": "pass",
       "target": "flange thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 8,
       "value_deg": null,
       "value_mm": 8.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -2579,12 +2672,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 8,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
       "check": "dimension",
       "counted": true,
       "how": "cylinder \u00d86.6 (hole)",
@@ -2601,18 +2696,20 @@
       "state": "pass",
       "target": "bolt holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M6",
       "value_deg": null,
       "value_mm": 6.6
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "feature holes",
       "counted": true,
       "how": "holes measured on the built part",
       "id": "f1",
       "kind": "feature",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "count": 8,
        "diameters": [
@@ -2625,12 +2722,14 @@
       "state": "pass",
       "target": "flange",
       "unit": null,
+      "unlabelled": true,
       "value": "bolt hole circle pattern",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "bolt circle PCD 95 (8 holes)",
@@ -2647,36 +2746,40 @@
       "state": "pass",
       "target": "bolt circle diameter",
       "unit": "mm",
+      "unlabelled": false,
       "value": 95,
       "value_deg": null,
       "value_mm": 95.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "stainless"
       },
-      "observed_display": null,
+      "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
       "quote": "stainless steel",
       "reason": null,
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": false,
       "value": "stainless steel",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "process",
       "counted": true,
-      "how": "the recipe's process",
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
       "id": "p1",
       "kind": "process",
       "label": "given",
@@ -2689,11 +2792,13 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": false,
       "value": "CNC",
       "value_deg": null,
       "value_mm": null
      }
     ],
+    "named": [],
     "note": "done only when every contract item passed; a not_checked item is never a pass",
     "source": "the contract check of this job",
     "unchecked": [],
@@ -2707,18 +2812,20 @@
     "uncovered": 0
    },
    "errors": null,
-   "hash": "71e2bf464c8a5a1ee982c5289809f445",
+   "hash": "051ee824e0408fba958947c90a8dab7d",
    "ignored": [],
    "items": [
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "s1",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "flange",
      "source": "claude",
      "target": "part",
      "unit": null,
+     "unlabelled": true,
      "value": "flange",
      "value_mm": null
     },
@@ -2775,14 +2882,16 @@
      "value_mm": 6.6
     },
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "f1",
      "kind": "feature",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "8 x M6 holes on a \u00d895 mm circle",
      "source": "claude",
      "target": "flange",
      "unit": null,
+     "unlabelled": true,
      "value": "bolt hole circle pattern",
      "value_mm": null
     },
@@ -2849,8 +2958,9 @@
    "state": "locked",
    "unread_shapes": []
   },
+  "decision": null,
   "design_state": "done",
-  "elapsed_s": 2.2,
+  "elapsed_s": 0.3,
   "events": [
    {
     "message": "read",
@@ -2858,7 +2968,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921236.66
+    "t": 1796965864.88
    },
    {
     "message": "features",
@@ -2866,7 +2976,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1796921236.66
+    "t": 1796965864.88
    },
    {
     "message": "check",
@@ -2874,7 +2984,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1796921236.66
+    "t": 1796965864.88
    },
    {
     "message": "stage read done",
@@ -2882,7 +2992,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921236.66
+    "t": 1796965864.88
    },
    {
     "message": "stage concept done",
@@ -2890,7 +3000,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1796921236.66
+    "t": 1796965864.88
    },
    {
     "message": "stage variants done",
@@ -2898,7 +3008,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1796921236.66
+    "t": 1796965864.88
    },
    {
     "message": "stage show_and_choose done",
@@ -2906,7 +3016,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1796921236.66
+    "t": 1796965864.88
    }
   ],
   "feed": [
@@ -3725,7 +3835,7 @@
     "stripped": true,
     "triangles": 1992
    },
-   "ms": 1874,
+   "ms": 215,
    "ok": true,
    "planes": [
     {
@@ -4109,6 +4219,7 @@
     "fail": 0,
     "items": 9,
     "missing": 0,
+    "named": 0,
     "not_checked": 0,
     "pass": 9
    },
@@ -4116,13 +4227,14 @@
    "failed": [],
    "items": [
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "check": "shape flange",
      "counted": true,
      "how": "a cylindrical face as wide as the part's own box",
      "id": "s1",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "observed": {
       "diameter": 110,
       "from": "largest bbox side"
@@ -4133,12 +4245,14 @@
      "state": "pass",
      "target": "part",
      "unit": null,
+     "unlabelled": true,
      "value": "flange",
      "value_deg": null,
      "value_mm": null
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "dimension",
      "counted": true,
      "how": "bbox y",
@@ -4155,12 +4269,14 @@
      "state": "pass",
      "target": "flange outer diameter",
      "unit": "mm",
+     "unlabelled": false,
      "value": 110,
      "value_deg": null,
      "value_mm": 110.0
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "dimension",
      "counted": true,
      "how": "thinnest bbox side",
@@ -4177,12 +4293,14 @@
      "state": "pass",
      "target": "flange thickness",
      "unit": "mm",
+     "unlabelled": false,
      "value": 8,
      "value_deg": null,
      "value_mm": 8.0
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "count",
      "counted": true,
      "how": "holes of that bolt clearance",
@@ -4199,12 +4317,14 @@
      "state": "pass",
      "target": "holes",
      "unit": null,
+     "unlabelled": false,
      "value": 8,
      "value_deg": null,
      "value_mm": null
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
      "check": "dimension",
      "counted": true,
      "how": "cylinder \u00d86.6 (hole)",
@@ -4221,18 +4341,20 @@
      "state": "pass",
      "target": "bolt holes",
      "unit": null,
+     "unlabelled": false,
      "value": "M6",
      "value_deg": null,
      "value_mm": 6.6
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "check": "feature holes",
      "counted": true,
      "how": "holes measured on the built part",
      "id": "f1",
      "kind": "feature",
-     "label": "given",
+     "label": "assumed",
      "observed": {
       "count": 8,
       "diameters": [
@@ -4245,12 +4367,14 @@
      "state": "pass",
      "target": "flange",
      "unit": null,
+     "unlabelled": true,
      "value": "bolt hole circle pattern",
      "value_deg": null,
      "value_mm": null
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "dimension",
      "counted": true,
      "how": "bolt circle PCD 95 (8 holes)",
@@ -4267,36 +4391,40 @@
      "state": "pass",
      "target": "bolt circle diameter",
      "unit": "mm",
+     "unlabelled": false,
      "value": 95,
      "value_deg": null,
      "value_mm": 95.0
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "material",
      "counted": true,
-     "how": "the recipe's material",
+     "how": "the recipe's material (sesuai resep, tidak diukur di part)",
      "id": "m1",
      "kind": "material",
      "label": "given",
      "observed": {
       "recipe": "stainless"
      },
-     "observed_display": null,
+     "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
      "quote": "stainless steel",
      "reason": null,
      "state": "pass",
      "target": "part",
      "unit": null,
+     "unlabelled": false,
      "value": "stainless steel",
      "value_deg": null,
      "value_mm": null
     },
     {
-     "assumed_why": "claude",
+     "assumed_source": null,
+     "assumed_why": null,
      "check": "process",
      "counted": true,
-     "how": "the recipe's process",
+     "how": "sesuai resep: the recipe states this process; it is not measured on the part",
      "id": "p1",
      "kind": "process",
      "label": "given",
@@ -4309,14 +4437,20 @@
      "state": "pass",
      "target": "part",
      "unit": null,
+     "unlabelled": false,
      "value": "CNC",
      "value_deg": null,
      "value_mm": null
     }
    ],
+   "named": [],
    "note": "done only when every contract item passed; a not_checked item is never a pass",
    "unchecked": [],
    "verdict": "pass"
+  },
+  "revert": {
+   "brief": "Design a flange \u00d8110 mm, 8 mm thick, 8 x M6 holes on a \u00d895 mm circle, stainless steel, CNC\n",
+   "how": "run this brief again with no decision"
   },
   "rounds": 1,
   "rule": "one door: contract -> recipe -> worker -> judge",
@@ -4435,6 +4569,7 @@
        "fail": 0,
        "items": 9,
        "missing": 0,
+       "named": 0,
        "not_checked": 0,
        "pass": 9
       },
@@ -4442,13 +4577,14 @@
       "failed": [],
       "items": [
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "shape flange",
         "counted": true,
         "how": "a cylindrical face as wide as the part's own box",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "diameter": 110,
          "from": "largest bbox side"
@@ -4459,12 +4595,14 @@
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "flange",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "bbox y",
@@ -4481,12 +4619,14 @@
         "state": "pass",
         "target": "flange outer diameter",
         "unit": "mm",
+        "unlabelled": false,
         "value": 110,
         "value_deg": null,
         "value_mm": 110.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "thinnest bbox side",
@@ -4503,12 +4643,14 @@
         "state": "pass",
         "target": "flange thickness",
         "unit": "mm",
+        "unlabelled": false,
         "value": 8,
         "value_deg": null,
         "value_mm": 8.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "count",
         "counted": true,
         "how": "holes of that bolt clearance",
@@ -4525,12 +4667,14 @@
         "state": "pass",
         "target": "holes",
         "unit": null,
+        "unlabelled": false,
         "value": 8,
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
         "check": "dimension",
         "counted": true,
         "how": "cylinder \u00d86.6 (hole)",
@@ -4547,18 +4691,20 @@
         "state": "pass",
         "target": "bolt holes",
         "unit": null,
+        "unlabelled": false,
         "value": "M6",
         "value_deg": null,
         "value_mm": 6.6
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "check": "feature holes",
         "counted": true,
         "how": "holes measured on the built part",
         "id": "f1",
         "kind": "feature",
-        "label": "given",
+        "label": "assumed",
         "observed": {
          "count": 8,
          "diameters": [
@@ -4571,12 +4717,14 @@
         "state": "pass",
         "target": "flange",
         "unit": null,
+        "unlabelled": true,
         "value": "bolt hole circle pattern",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "dimension",
         "counted": true,
         "how": "bolt circle PCD 95 (8 holes)",
@@ -4593,36 +4741,40 @@
         "state": "pass",
         "target": "bolt circle diameter",
         "unit": "mm",
+        "unlabelled": false,
         "value": 95,
         "value_deg": null,
         "value_mm": 95.0
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "material",
         "counted": true,
-        "how": "the recipe's material",
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
         "id": "m1",
         "kind": "material",
         "label": "given",
         "observed": {
          "recipe": "stainless"
         },
-        "observed_display": null,
+        "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
         "quote": "stainless steel",
         "reason": null,
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": false,
         "value": "stainless steel",
         "value_deg": null,
         "value_mm": null
        },
        {
-        "assumed_why": "claude",
+        "assumed_source": null,
+        "assumed_why": null,
         "check": "process",
         "counted": true,
-        "how": "the recipe's process",
+        "how": "sesuai resep: the recipe states this process; it is not measured on the part",
         "id": "p1",
         "kind": "process",
         "label": "given",
@@ -4635,11 +4787,13 @@
         "state": "pass",
         "target": "part",
         "unit": null,
+        "unlabelled": false,
         "value": "CNC",
         "value_deg": null,
         "value_mm": null
        }
       ],
+      "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
       "unchecked": [],
       "verdict": "pass"
@@ -4654,18 +4808,20 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "71e2bf464c8a5a1ee982c5289809f445",
+      "hash": "051ee824e0408fba958947c90a8dab7d",
       "ignored": [],
       "items": [
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "s1",
         "kind": "shape",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "flange",
         "source": "claude",
         "target": "part",
         "unit": null,
+        "unlabelled": true,
         "value": "flange",
         "value_mm": null
        },
@@ -4722,14 +4878,16 @@
         "value_mm": 6.6
        },
        {
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
         "id": "f1",
         "kind": "feature",
-        "label": "given",
+        "label": "assumed",
         "note": "",
         "quote": "8 x M6 holes on a \u00d895 mm circle",
         "source": "claude",
         "target": "flange",
         "unit": null,
+        "unlabelled": true,
         "value": "bolt hole circle pattern",
         "value_mm": null
        },
@@ -5630,7 +5788,7 @@
        "stripped": true,
        "triangles": 1992
       },
-      "ms": 1874,
+      "ms": 215,
       "ok": true,
       "planes": [
        {
@@ -5979,6 +6137,7 @@
       "fail": 0,
       "items": 9,
       "missing": 0,
+      "named": 0,
       "not_checked": 0,
       "pass": 9
      },
@@ -5986,13 +6145,14 @@
      "failed": [],
      "items": [
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "shape flange",
        "counted": true,
        "how": "a cylindrical face as wide as the part's own box",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "diameter": 110,
         "from": "largest bbox side"
@@ -6003,12 +6163,14 @@
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "flange",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "bbox y",
@@ -6025,12 +6187,14 @@
        "state": "pass",
        "target": "flange outer diameter",
        "unit": "mm",
+       "unlabelled": false,
        "value": 110,
        "value_deg": null,
        "value_mm": 110.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "thinnest bbox side",
@@ -6047,12 +6211,14 @@
        "state": "pass",
        "target": "flange thickness",
        "unit": "mm",
+       "unlabelled": false,
        "value": 8,
        "value_deg": null,
        "value_mm": 8.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "count",
        "counted": true,
        "how": "holes of that bolt clearance",
@@ -6069,12 +6235,14 @@
        "state": "pass",
        "target": "holes",
        "unit": null,
+       "unlabelled": false,
        "value": 8,
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
        "check": "dimension",
        "counted": true,
        "how": "cylinder \u00d86.6 (hole)",
@@ -6091,18 +6259,20 @@
        "state": "pass",
        "target": "bolt holes",
        "unit": null,
+       "unlabelled": false,
        "value": "M6",
        "value_deg": null,
        "value_mm": 6.6
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "check": "feature holes",
        "counted": true,
        "how": "holes measured on the built part",
        "id": "f1",
        "kind": "feature",
-       "label": "given",
+       "label": "assumed",
        "observed": {
         "count": 8,
         "diameters": [
@@ -6115,12 +6285,14 @@
        "state": "pass",
        "target": "flange",
        "unit": null,
+       "unlabelled": true,
        "value": "bolt hole circle pattern",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "dimension",
        "counted": true,
        "how": "bolt circle PCD 95 (8 holes)",
@@ -6137,36 +6309,40 @@
        "state": "pass",
        "target": "bolt circle diameter",
        "unit": "mm",
+       "unlabelled": false,
        "value": 95,
        "value_deg": null,
        "value_mm": 95.0
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "material",
        "counted": true,
-       "how": "the recipe's material",
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
        "id": "m1",
        "kind": "material",
        "label": "given",
        "observed": {
         "recipe": "stainless"
        },
-       "observed_display": null,
+       "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
        "quote": "stainless steel",
        "reason": null,
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": false,
        "value": "stainless steel",
        "value_deg": null,
        "value_mm": null
       },
       {
-       "assumed_why": "claude",
+       "assumed_source": null,
+       "assumed_why": null,
        "check": "process",
        "counted": true,
-       "how": "the recipe's process",
+       "how": "sesuai resep: the recipe states this process; it is not measured on the part",
        "id": "p1",
        "kind": "process",
        "label": "given",
@@ -6179,24 +6355,27 @@
        "state": "pass",
        "target": "part",
        "unit": null,
+       "unlabelled": false,
        "value": "CNC",
        "value_deg": null,
        "value_mm": null
       }
      ],
+     "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
      "unchecked": [],
      "verdict": "pass"
     },
     "checks": [
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "shape flange",
       "counted": true,
       "how": "a cylindrical face as wide as the part's own box",
       "id": "s1",
       "kind": "shape",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "diameter": 110,
        "from": "largest bbox side"
@@ -6207,12 +6386,14 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": true,
       "value": "flange",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "bbox y",
@@ -6229,12 +6410,14 @@
       "state": "pass",
       "target": "flange outer diameter",
       "unit": "mm",
+      "unlabelled": false,
       "value": 110,
       "value_deg": null,
       "value_mm": 110.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "thinnest bbox side",
@@ -6251,12 +6434,14 @@
       "state": "pass",
       "target": "flange thickness",
       "unit": "mm",
+      "unlabelled": false,
       "value": 8,
       "value_deg": null,
       "value_mm": 8.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "count",
       "counted": true,
       "how": "holes of that bolt clearance",
@@ -6273,12 +6458,14 @@
       "state": "pass",
       "target": "holes",
       "unit": null,
+      "unlabelled": false,
       "value": 8,
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
       "check": "dimension",
       "counted": true,
       "how": "cylinder \u00d86.6 (hole)",
@@ -6295,18 +6482,20 @@
       "state": "pass",
       "target": "bolt holes",
       "unit": null,
+      "unlabelled": false,
       "value": "M6",
       "value_deg": null,
       "value_mm": 6.6
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
       "check": "feature holes",
       "counted": true,
       "how": "holes measured on the built part",
       "id": "f1",
       "kind": "feature",
-      "label": "given",
+      "label": "assumed",
       "observed": {
        "count": 8,
        "diameters": [
@@ -6319,12 +6508,14 @@
       "state": "pass",
       "target": "flange",
       "unit": null,
+      "unlabelled": true,
       "value": "bolt hole circle pattern",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "dimension",
       "counted": true,
       "how": "bolt circle PCD 95 (8 holes)",
@@ -6341,36 +6532,40 @@
       "state": "pass",
       "target": "bolt circle diameter",
       "unit": "mm",
+      "unlabelled": false,
       "value": 95,
       "value_deg": null,
       "value_mm": 95.0
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "material",
       "counted": true,
-      "how": "the recipe's material",
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
       "id": "m1",
       "kind": "material",
       "label": "given",
       "observed": {
        "recipe": "stainless"
       },
-      "observed_display": null,
+      "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
       "quote": "stainless steel",
       "reason": null,
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": false,
       "value": "stainless steel",
       "value_deg": null,
       "value_mm": null
      },
      {
-      "assumed_why": "claude",
+      "assumed_source": null,
+      "assumed_why": null,
       "check": "process",
       "counted": true,
-      "how": "the recipe's process",
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
       "id": "p1",
       "kind": "process",
       "label": "given",
@@ -6383,6 +6578,7 @@
       "state": "pass",
       "target": "part",
       "unit": null,
+      "unlabelled": false,
       "value": "CNC",
       "value_deg": null,
       "value_mm": null
@@ -6399,18 +6595,20 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "71e2bf464c8a5a1ee982c5289809f445",
+     "hash": "051ee824e0408fba958947c90a8dab7d",
      "ignored": [],
      "items": [
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "s1",
        "kind": "shape",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "flange",
        "source": "claude",
        "target": "part",
        "unit": null,
+       "unlabelled": true,
        "value": "flange",
        "value_mm": null
       },
@@ -6467,14 +6665,16 @@
        "value_mm": 6.6
       },
       {
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
        "id": "f1",
        "kind": "feature",
-       "label": "given",
+       "label": "assumed",
        "note": "",
        "quote": "8 x M6 holes on a \u00d895 mm circle",
        "source": "claude",
        "target": "flange",
        "unit": null,
+       "unlabelled": true,
        "value": "bolt hole circle pattern",
        "value_mm": null
       },

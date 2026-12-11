@@ -1,0 +1,132 @@
+"""The recipe's own choices become rows of the contract (B.2 and B.3 of 11 Dec 2026).
+
+A brief like `bikin braket` states no size at all, so before this the recipe's 60 x 40 x 5, its plate thickness, its
+holes and its material lived only in the recipe. Every one of five different variants then passed against a single
+contract row. The recipe now writes what it chose in `assumed`, and this module merges those rows into the locked
+contract, labelled `assumed`, with a source, so the judge measures them exactly like the brief's own numbers.
+
+The keyway is the one row with a standard behind it: ANSI B17.1 for an inch shaft, DIN 6885-1 for a metric one
+(`keyways.py`). A keyway that does not match the table row for this shaft fails with the row it should have used.
+Nothing is invented: a row without a reason keeps it, flagged, and the panel shows it as a warning.
+"""
+from __future__ import annotations
+
+import re
+
+import keyways
+import materials
+from read_contract import TO_MM, _unit_key
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _to_mm(value, unit) -> float | None:
+    v, u = _num(value), _unit_key(unit)
+    if v is None:
+        m = re.fullmatch(r"\s*[RrØ⌀ø]\s*(\d+(?:[.,]\d+)?)\s*", str(value or ""))
+        return float(m.group(1).replace(",", ".")) if m else None
+    if u in ("", "none", "null") or u not in TO_MM:
+        return v
+    return round(v * TO_MM[u], 6)
+
+
+def shaft_of(contract: dict) -> tuple:
+    """-> (shaft_mm, shaft_in) from the contract's own rows: the diameter a keyway sits on."""
+    mm = inch = None
+    for item in (contract or {}).get("items") or []:
+        words = " ".join(str(item.get(k) or "") for k in ("quote", "target", "note", "value")).lower()
+        if not any(w in words for w in ("shaft", "poros", "axle")):
+            continue
+        v = _num(item.get("value_mm"))
+        if v is None:
+            continue
+        if "in" in str(item.get("unit") or "").lower() or '"' == str(item.get("unit") or ""):
+            inch = v / 25.4
+        if mm is None or v > mm:
+            mm = v
+    # Only a shaft the brief writes in inches uses the ANSI table; a metric shaft always uses DIN 6885-1.
+    return mm, inch
+
+
+def _keyway_sizes(row: dict) -> list:
+    out = []
+    for key in ("value", "width", "height", "size"):
+        v = row.get(key)
+        if isinstance(v, (list, tuple)):
+            out += [_num(x) for x in v]
+        elif _num(v) is not None:
+            out.append(_num(v))
+    return [v for v in out if v is not None]
+
+
+def merge(contract: dict, recipe: dict) -> tuple:
+    """-> (contract with the assumed rows added, rejected rows).
+
+    A rejected row is not in the contract: the job gets a red row that says why (a keyway off the standard table, a
+    row with no value), instead of a measured pass on a number nobody can source.
+    """
+    base = dict(contract or {})
+    items = [dict(i) for i in base.get("items") or [] if isinstance(i, dict)]
+    seen = {str(i.get("id")) for i in items}
+    rows = (recipe or {}).get("assumed")
+    rows = rows if isinstance(rows, list) else []
+    shaft_mm, shaft_in = shaft_of(base)
+    added, rejected = [], []
+    for n, row in enumerate(rows):
+        if not isinstance(row, dict):
+            continue
+        name = " ".join(str(row.get(k) or "") for k in ("quote_or_name", "name")).strip()
+        kind = str(row.get("kind") or "").strip().lower()
+        if not name or not kind:
+            # An older recording lists its assumptions as `{field, value, why, source}`: those are words about a
+            # parameter, not a row of the contract with a name and a kind. They are not merged; the row would have
+            # no name to check and would block `done` for a reason nobody stated.
+            continue
+        words = name.lower()
+        if not kind:
+            kind = ("feature" if any(w in words for w in ("keyway", "pocket", "hole", "alur", "saku", "lubang"))
+                    else "shape" if any(w in words for w in ("fillet", "chamfer", "radius"))
+                    else "material" if "material" in words else "dimension")
+        iid = str(row.get("id") or f"a{n + 1}")
+        while iid in seen:
+            iid += "*"
+        value, unit = row.get("value"), row.get("unit") or "mm"
+        value_mm = _to_mm(value, unit) if kind != "material" else None
+        why = str(row.get("why") or "").strip()
+        source = str(row.get("source") or "").strip()
+        item = {"id": iid, "kind": kind, "quote": name, "value": value, "unit": unit,
+                "value_mm": value_mm, "target": str(row.get("target") or "part"),
+                "note": why, "source": "recipe", "label": "assumed",
+                "assumed_why": why or "dipilih Claude, sumber tidak disebut (peringatan)",
+                "assumed_source": source or None,
+                "unlabelled": not (why and source)}
+        if kind == "material":
+            got = materials.resolve(str(value or name))
+            item["value"] = str(value or name)
+            item["resolved"] = got
+            item["known"] = bool(got.get("known"))
+        if any(w in words for w in ("keyway", "alur pasak", "key seat")):
+            match = keyways.match(_keyway_sizes(row), shaft_mm, shaft_in)
+            if not match.get("ok"):
+                rejected.append({"why": match.get("why") or "the keyway is not a standard size", "row": row})
+                continue
+            item["kind"] = "feature"
+            item["value"] = "keyway"
+            item["value_mm"] = None
+            item["assumed_why"] = match["source"]
+            item["assumed_source"] = match["source"]
+            item["unlabelled"] = False
+            table = (keyways.for_shaft_inch(shaft_in) if shaft_in else keyways.for_shaft_mm(shaft_mm or 0)) or {}
+            item["keyway"] = {k: table.get(k) for k in ("width_mm", "height_mm", "label")}
+        seen.add(iid)
+        added.append(item)
+    out = dict(base)
+    out["items"] = items + added
+    out["assumed_rows"] = added
+    out["assumed_rejected"] = rejected
+    return out, rejected

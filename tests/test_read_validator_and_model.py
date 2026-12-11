@@ -77,49 +77,51 @@ def test_canonical_value_does_not_let_a_shape_the_brief_does_not_state_through()
 
 
 # ---------------------------------------------------------------- K4: a shape with no value
-def test_a_shape_with_no_value_is_asked_again_with_the_error_and_then_filled():
-    first = _copy(answer("k1"))
-    second = _copy(answer("k1"))
-    for item in first["items"]:
+def test_a_shape_with_no_value_is_checked_from_its_quote_not_asked_again():
+    """A.1 of 11 Dec 2026: the item's quote is what the judge reads, so an empty `value` is not a reason to ask."""
+    only = _copy(answer("k1"))
+    for item in only["items"]:
         if item["id"] == "s1":
             item["value"] = None
-    for item in second["items"]:
-        if item["id"] == "s1":
-            item["value"] = "L bracket"
     prompts = []
 
-    def ask(system, user):
+    def ask1(system, user):
         prompts.append(user)
-        return json.dumps(second if len(prompts) > 1 else first)
+        return json.dumps(only)
 
-    got = read_contract.read(brief("k1"), ask=ask, max_calls=2)
-    assert got["state"] == "locked"
-    assert len(prompts) == 2 and "no `value`" in prompts[1]
-    s1 = next(i for i in got["contract"]["items"] if i["id"] == "s1")
-    assert s1["value"] == "L bracket" and not s1.get("needs_value")
+    got1 = read_contract.read(brief("k1"), ask=ask1, max_calls=2)
+    assert got1["state"] == "locked"
+    assert len(prompts) == 1, "the reader is asked again for a shape its own quote already describes"
+    s1 = next(i for i in got1["contract"]["items"] if i["id"] == "s1")
+    assert s1.get("checked_from_quote") is True
+    assert not s1.get("needs_value") and s1.get("state") != "not_checked"
 
 
-def test_a_shape_that_stays_null_is_kept_not_checked_and_does_not_fail_the_read():
-    ans = _copy(answer("k1"))
-    for item in ans["items"]:
-        if item["id"] == "s1":
-            item["value"] = None
-    calls = []
+def test_a_shape_that_keeps_no_value_is_measured_from_its_words():
+    """G2 of 11 Dec 2026: the result is the same whether Claude filled `value` or not."""
+    for with_value in (None, "L bracket"):
+        ans = _copy(answer("k1"))
+        for item in ans["items"]:
+            if item["id"] == "s1":
+                item["value"] = with_value
+        calls = []
 
-    def ask(system, user):
-        calls.append(user)
-        return json.dumps(ans)
+        def ask(system, user):
+            calls.append(user)
+            return json.dumps(ans)
 
-    got = read_contract.read(brief("k1"), ask=ask, max_calls=2)
-    assert got["state"] == "locked", got.get("error")
-    assert len(calls) == 2, "the reader must be asked again, twice at most"
-    contract = got["contract"]
-    assert contract["unread_shapes"] == ["s1"]
-    s1 = next(i for i in contract["items"] if i["id"] == "s1")
-    assert s1["state"] == "not_checked" and s1["reason"]
-    check = contract_check.check(contract, {"bounds": [[0, 0, 0], [60, 40, 3]]}, {"material": "steel"})
-    row = next(r for r in check["items"] if r["id"] == "s1")
-    assert row["state"] == "not_checked" and check["done"] is False
+        got = read_contract.read(brief("k1"), ask=ask, max_calls=2)
+        assert got["state"] == "locked", got.get("error")
+        assert len(calls) == 1, "the reader must not be asked twice for this"
+        contract = got["contract"]
+        assert contract["unread_shapes"] == []
+        s1 = next(i for i in contract["items"] if i["id"] == "s1")
+        assert s1.get("state") != "not_checked"
+        check = contract_check.check(contract, {"bounds": [[0, 0, 0], [60, 40, 3]]}, {"material": "steel"})
+        row = next(r for r in check["items"] if r["id"] == "s1")
+        # the L branch runs either way: no measured 90-degree pair on a bare box, so it is a real fail, not a skip
+        assert row["state"] == "fail" and row["check"] == "shape L"
+        assert check["done"] is False
 
 
 # ---------------------------------------------------------------- K6: the design model

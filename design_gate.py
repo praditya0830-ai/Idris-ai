@@ -189,9 +189,97 @@ def _variant(out: dict, brief: str) -> dict:
     return row
 
 
+def _wants_report(brief: str) -> bool:
+    return bool(re.search(r"\breport\b|\blaporkan\b|\bsebutkan\b|\blaporan\b", str(brief or ""), re.I))
+
+
+def _report(out: dict, brief: str) -> str:
+    """A.7 of 11 Dec 2026: the three lists a brief that asks for a report gets, from the contract rows.
+
+    Nothing here is written by the model: the measured rows carry the number the kernel read, the assumed rows
+    carry the source the recipe wrote, and DFM / FEA say whether they ran and why. A brief that does not ask for a
+    report gets no block.
+    """
+    if not _wants_report(brief):
+        return ""
+    rows = [r for r in ((out.get("result") or {}).get("items") or []) if isinstance(r, dict)]
+    measured = [r for r in rows if r.get("state") == "pass" and r.get("label") != "assumed"]
+    assumed = [r for r in rows if r.get("label") == "assumed"]
+    lines = ["", "Dimensions measured on the part:"]
+    lines += [f"- {r.get('quote') or r.get('id')}: {r.get('observed_display') or r.get('observed') or '-'}"
+              for r in measured[:12]] or ["- none"]
+    lines.append("Dimensions assumed, with their source:")
+    lines += [f"- {r.get('quote') or r.get('id')}: {r.get('assumed_why') or 'no source stated'}"
+              for r in assumed[:12]] or ["- none"]
+    dfm = str(out.get("dfm_status") or "not_run")
+    fea = str(out.get("fea_status") or "not_run")
+    lines.append(f"DFM: {'ran' if dfm in ('done', 'pass') else 'did not run'} ({dfm}). "
+                 f"FEA: {'ran' if fea in ('done', 'pass') else 'did not run'} ({fea}).")
+    return "\n".join(lines)
+
+
+def _conflict_text(out: dict) -> str:
+    """G3 of 11 Dec 2026: the answer names both sides of the conflict, with both numbers.
+
+    Muse and Manus both saw "...cannot both hold:" followed by nothing, because the answer read `out[\"conflicts\"]`
+    and a declared conflict lives in the contract, not there. The text is built from the contract rows, so both
+    quotes and both numbers are always in it.
+    """
+    contract = out.get("contract") or {}
+    items = {str(i.get("id")): i for i in contract.get("items") or [] if isinstance(i, dict)}
+    bits = []
+    for c in contract.get("conflicts") or out.get("conflicts") or []:
+        ids = [str(i) for i in (c.get("items") or [])]
+        sides = [f"{items[i].get('quote')} ({i}: {items[i].get('value') or items[i].get('value_mm')} "
+                 f"{items[i].get('unit') or 'mm'})" for i in ids if i in items]
+        why = str(c.get("why") or "these two numbers cannot both hold")
+        bits.append(" and ".join(sides) + f" cannot both hold ({why})" if sides else why)
+    return "; ".join(bits) or "the brief's own numbers cannot both hold"
+
+
+def _questions(contract: dict) -> list:
+    """D.1 of 11 Dec 2026: a conflict becomes a question with BOTH sides, each side a button.
+
+    The old question asked "which number is right" with no way to answer, and the answer text was empty. Each
+    option names the side it keeps and what the other side becomes; the Studio shows them as buttons and sends the
+    chosen side back with the job. `values` keeps both quotes and both numbers, so the panel never has to guess.
+    """
+    items = {str(i.get("id")): i for i in contract.get("items") or [] if isinstance(i, dict)}
+    out = []
+    for c in contract.get("conflicts") or []:
+        ids = [str(i) for i in (c.get("items") or []) if i is not None]
+        sides = [items[i] for i in ids if i in items]
+        values = [{"id": i.get("id"), "quote": i.get("quote"),
+                   "value": i.get("value") if i.get("value") is not None else i.get("value_mm"),
+                   "unit": i.get("unit") or "mm"} for i in sides]
+        # The hole is the side that is too big; the other side is the plate it is cut in.
+        hole = next((s for s in sides if re.search(r"hole|lubang|Ø|⌀",
+                                                   " ".join(str(s.get(k) or "") for k in ("quote", "value")))), None)
+        plate = next((s for s in sides if s is not hole), None)
+        options = []
+        if hole is not None:
+            options.append({"k": "keep-hole", "side": "hole", "item": hole.get("id"),
+                            "label": (f"Pakai \u00d8{hole.get('value') or hole.get('value_mm')} \u2192 pelat "
+                                      "diperbesar (ukuran pelat jadi assumed)"),
+                            "effect": "the plate's size becomes assumed and the hole stays as the brief states"})
+        if plate is not None:
+            options.append({"k": "keep-plate", "side": "plate", "item": plate.get("id"),
+                            "label": (f"Pertahankan pelat {plate.get('quote')} \u2192 lubang diperkecil "
+                                      "(\u00d8 jadi assumed)"),
+                            "effect": "the hole's diameter becomes assumed and the plate stays as the brief states"})
+        out.append({"k": c.get("id") or "conflict", "kind": "conflict", "reason_code": "conflict",
+                    "values": values, "quote": str(c.get("quote") or "").strip(),
+                    "options": options, "free_text": True,
+                    "question": ("Dua angka ini tidak bisa benar bersamaan: "
+                                 + " dan ".join(f"{v.get('quote')} ({v.get('value')} {v.get('unit')})"
+                                                for v in values)
+                                 + ". Pilih satu sisi, atau tulis angkanya.")})
+    return out[:3]
+
+
 def _answer(out: dict, brief: str = "") -> str:
     if _indonesian(brief):
-        return _answer_id(out)
+        return _answer_id(out, brief)
     contract = out.get("contract") or {}
     result = out.get("result") or {}
     state = out.get("state")
@@ -204,7 +292,7 @@ def _answer(out: dict, brief: str = "") -> str:
     if state == "read_failed":
         return f"Claude's reading did not produce a valid contract: {out.get('error')}"
     if state == "conflict":
-        why = "; ".join(str(c.get("why") or "") for c in out.get("conflicts") or [])
+        why = _conflict_text(out)
         return ("The brief states two numbers that cannot both hold: " + why +
                 ". IDRIS keeps both numbers and does not design against a conflict; say which one is right and the "
                 "design runs again.")
@@ -212,16 +300,19 @@ def _answer(out: dict, brief: str = "") -> str:
         return ("This part needs a feature the worker does not have: " + str(out.get("needs_feature") or "") +
                 ". IDRIS says so instead of building a different part.")
     items = result.get("items") or []
-    passed = [r for r in items if r.get("state") == "pass"]
-    failed = [r for r in items if r.get("state") not in ("pass",)]
-    head = (f"Built and judged: {len(passed)} of {len(items)} contract items pass"
+    judged = [r for r in items if r.get("state") not in ("cited", "named")]
+    passed = [r for r in judged if r.get("state") == "pass"]
+    failed = [r for r in judged if r.get("state") != "pass"]
+    head = (f"Built and judged: {len(passed)} of {len(judged)} contract items pass"
             + (f" after {out.get('rounds')} round(s)." if out.get("rounds") else "."))
     if not failed:
-        return head + " Every item the brief states is measured on the part."
+        # E.4/G4 of 11 Dec 2026: "all checks pass" is not said while DFM and strength did not run.
+        return (head + " All contract items pass. DFM: not checked \u00b7 Strength: not checked "
+                "(these two did not run)." + _report(out, brief))
     lines = [head, "Not passing:"]
     for r in failed[:12]:
         lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
-    return "\n".join(lines)
+    return "\n".join(lines) + _report(out, brief)
 
 
 def _indonesian(brief: str) -> bool:
@@ -232,7 +323,7 @@ def _indonesian(brief: str) -> bool:
         return False
 
 
-def _answer_id(out: dict) -> str:
+def _answer_id(out: dict, brief: str = "") -> str:
     """The same honest answer in the brief's own language (S2 is exactly `bikin braket`)."""
     result = out.get("result") or {}
     state = out.get("state")
@@ -245,7 +336,7 @@ def _answer_id(out: dict) -> str:
     if state == "read_failed":
         return f"Pembacaan Claude tidak menghasilkan kontrak yang sah: {out.get('error')}"
     if state == "conflict":
-        why = "; ".join(str(c.get("why") or "") for c in out.get("conflicts") or [])
+        why = _conflict_text(out)
         return ("Brief ini menyebut dua angka yang tidak bisa benar bersamaan: " + why +
                 ". IDRIS menyimpan kedua angka dan tidak mendesain di atas konflik; sebutkan mana yang benar, "
                 "lalu desain dijalankan lagi.")
@@ -253,12 +344,15 @@ def _answer_id(out: dict) -> str:
         return ("Part ini butuh fitur yang belum ada di worker: " + str(out.get("needs_feature") or "") +
                 ". IDRIS mengatakannya, bukan membangun part lain.")
     items = result.get("items") or []
-    passed = [r for r in items if r.get("state") == "pass"]
-    rest = [r for r in items if r.get("state") != "pass"]
+    judged = [r for r in items if r.get("state") not in ("cited", "named")]
+    passed = [r for r in judged if r.get("state") == "pass"]
+    rest = [r for r in judged if r.get("state") != "pass"]
     head = (f"Sudah dibangun dan dinilai: {len(passed)} dari {len(items)} butir kontrak lolos"
             + (f" setelah {out.get('rounds')} putaran." if out.get("rounds") else "."))
     if not rest:
-        return head + " Setiap angka yang disebut brief terukur di part."
+        # G4 of 11 Dec 2026: no "semua lolos" while DFM and strength did not run.
+        return (head + " Semua item kontrak lolos. DFM: belum dicek \u00b7 Kekuatan: belum dicek "
+                "(keduanya tidak dijalankan)." + _report(out, brief))
     lines = [head, "Yang belum lolos:"]
     for r in rest[:12]:
         lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
@@ -271,7 +365,7 @@ def _answer_id(out: dict) -> str:
 
 def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=None, material=None,
             process=None, rounds: int = design_pipeline.MAX_ROUNDS, feed: list | None = None,
-            on_event=None, previews: int = 1) -> dict:
+            on_event=None, previews: int = 1, decision: dict | None = None) -> dict:
     """One brief through the one door -> the result shape `design_job` and the Studio poll.
 
     No `cad_fn`, no template, no rules: the engine and the judge are the pipeline. `ask_read`, `ask_recipe` and
@@ -300,10 +394,12 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         # shows each one's own preview; the selected design is still the only one whose measurement decides `done`.
         out = _from_variants(design_pipeline.run_variants(
             str(brief or ""), count=int(previews), provider=provider, ask_read=ask_read,
-            ask_recipe=ask_recipe, build=build, material=material, process=process, feed=feed), brief)
+            ask_recipe=ask_recipe, build=build, material=material, process=process, feed=feed,
+            decision=decision), brief)
     else:
         out = design_pipeline.run(str(brief or ""), provider=provider, ask_read=ask_read, ask_recipe=ask_recipe,
-                                  build=build, material=material, process=process, rounds=rounds, feed=feed)
+                                  build=build, material=material, process=process, rounds=rounds, feed=feed,
+                                  decision=decision)
     state = str(out.get("state") or "")
     rows = _stages(out)
     events = []
@@ -387,22 +483,18 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                         "check": {**out["result"], "items": check_rows,
                                   "source": "the contract check of this job"}}
     # X37: a conflict is a question the engineer can answer, with both numbers and the brief's own words.
-    questions = []
-    for c in (contract_out or {}).get("conflicts") or []:
-        ids = [i for i in (c.get("items") or []) if i is not None]
-        nums = [f"{i.get('value') or i.get('value_mm')} {i.get('unit') or 'mm'}"
-                for i in (contract_out.get("items") or [])
-                if isinstance(i, dict) and i.get("id") in ids and i.get("value") is not None]
-        quote = str(c.get("quote") or "").strip()
-        questions.append({"k": c.get("id") or "conflict", "kind": "conflict", "reason_code": "conflict",
-                          "values": nums, "quote": quote,
-                          "question": ("Which number is right: " + " or ".join(nums or ["(the brief's numbers)"])
-                                       + (f" (\u201c{quote}\u201d)?" if quote else "?"))})
+    questions = _questions(contract_out or {})
     job = {
         "ok": bool(variants), "state": job_state, "design_state": state,
         "rule": "one door: contract -> recipe -> worker -> judge",
         "contract": contract_out, "result": out.get("result"), "measured": out.get("measured"),
-        "questions": questions[:3], "job_reason_code": (None if done else (
+        "questions": questions[:3], "decision": decision if isinstance(decision, dict) else None,
+        # D.3 of 11 Dec 2026: Revert is the same brief with no decision, so it goes back to `conflict`.
+        "revert": {"brief": str(brief or ""), "how": "run this brief again with no decision"},
+        "changed": [{"id": i.get("id"), "from": i.get("changed_from_given"), "label": i.get("label")}
+                    for i in (contract_out or {}).get("items") or []
+                    if isinstance(i, dict) and i.get("changed_from_given")],
+        "job_reason_code": (None if done else (
             "conflict" if job_state == "conflict" else "not_finished" if job_state in ("not_finished", "needs_feature")
             else "ai_timeout" if job_state == "ai_timeout" else "ai_unavailable" if job_state == "ai_unavailable"
             else "failed")),

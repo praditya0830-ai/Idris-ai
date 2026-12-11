@@ -20,6 +20,7 @@ import os
 import time
 
 import assembly_contract
+import contract_assumed
 import contract_check
 import recipe_from_claude as rfc
 import read_contract
@@ -235,10 +236,22 @@ def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _add_assumed_rejections(result: dict, rejected: list) -> None:
+    """A recipe choice that is not a standard size is a red row, not a silent pass (B.3 of 11 Dec 2026)."""
+    for row in rejected or []:
+        result.setdefault("items", []).append({
+            "id": "assumed", "kind": "assumed", "quote": str((row or {}).get("row") or "")[:120],
+            "value": None, "value_mm": None, "unit": None, "label": "assumed", "assumed_why": None,
+            "target": None, "counted": True, "state": "fail", "observed": None, "observed_display": None,
+            "check": "assumed row", "how": None, "reason": str((row or {}).get("why") or "")[:300]})
+        result["done"] = False
+        result["verdict"] = "fail"
+
+
 def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_code=None,
         build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
         rounds: int = MAX_ROUNDS, feed: list | None = None, assembly_check=None,
-        contract: dict | None = None) -> dict:
+        contract: dict | None = None, decision: dict | None = None) -> dict:
     """One part, from the brief to a judged result. -> {state, contract, rounds, result, measured, views, ...}.
 
     `state` is `done` only when every contract item passed. It is `not_finished` with the remaining items after
@@ -293,6 +306,11 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
                 "stage": read.get("stage") or "read",
                 "result": None, "measured": None, "views": None}
     contract = read["contract"]
+    if decision:
+        # D.2/D.3 of 11 Dec 2026: the engineer's choice is written into the contract as a labelled change, and the
+        # conflict it answers is recomputed. The brief's own number stays in `changed_from_given`.
+        import contract_decision
+        contract = contract_decision.apply(contract, decision)
     if contract.get("conflicts"):
         # Rule 11: a physical conflict is decided with a labelled, revertable change, or reported. This pipeline
         # reports it; it never deletes the number that does not fit.
@@ -470,7 +488,11 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             _say(feed, stage="round", round=round_no, state="built", path="features",
                  steps=len(recipe.get("steps") or []), approach=recipe.get("approach"))
 
-        result = contract_check.check(contract, measured or {}, recipe)
+        # B.2 of 11 Dec 2026: the recipe's own choices are rows of the contract before anything is judged, so a
+        # brief with no sizes ("bikin braket") is measured on the sizes the recipe really used.
+        merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+        result = contract_check.check(merged, measured or {}, recipe)
+        _add_assumed_rejections(result, assumed_rejected)
         views = contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed")
         _say(feed, stage="check", round=round_no, verdict=result["verdict"], done=result["done"],
              failed=[r.get("id") for r in result.get("failed") or []],
@@ -513,7 +535,7 @@ def _ai_timeout(contract, round_no, feed, measured, last, err, on_code, code_rea
 
 def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=None, ask_recipe=None,
                  build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
-                 feed=None) -> dict:
+                 feed=None, decision: dict | None = None) -> dict:
     """Rule 10's previews on the new path: `count` different designs of one brief, each built, previewed and judged.
 
     The read happens once, so every design answers the same locked contract. A repeated recipe is refused, each
@@ -540,6 +562,9 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
                 "contract": read.get("contract"), "error": read.get("error"), "variants": [], "feed": feed,
                 "stage": read.get("stage") or "read"}
     contract = read["contract"]
+    if decision:
+        import contract_decision
+        contract = contract_decision.apply(contract, decision)
     if contract.get("conflicts"):
         _say(feed, stage="conflict", conflicts=contract["conflicts"])
         return {"state": "conflict", "contract": contract, "variants": [], "feed": feed,
@@ -591,7 +616,9 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
             continue
         recipe = {**recipe, "material": recipe.get("material") or material,
                   "process": recipe.get("process") or process}
-        result = contract_check.check(contract, measured or {}, recipe)
+        merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+        result = contract_check.check(merged, measured or {}, recipe)
+        _add_assumed_rejections(result, assumed_rejected)
         png = (measured or {}).get("png") or {}
         rows.append({"variant": i, "recipe": recipe, "state": "done" if result.get("done") else "not_finished",
                      "measured": measured, "result": result,

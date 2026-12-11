@@ -906,7 +906,7 @@ def not_checked_text(checks: list) -> list:
 def run(request: str, context: dict | None = None, provider: str | None = None, review=None, fea=None,
         fea_trial=None, cad_fn=None, measurements: dict | None = None, on_event=None, job_id=None,
         feedback=None, concept_count: int | None = None, searcher=None, variant_count: int | None = None,
-        runner=None) -> dict:
+        runner=None, decision: dict | None = None) -> dict:
     """One part design. Rule A's six stages run in `design_flow`; a single writer (a test double) runs here.
 
     Review of #49: a part gets five variants by default, so a job with a real AI writer is rule A's pipeline
@@ -930,7 +930,7 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
                       measurements=measurements)
         if runner is None:
             got = design_gate.run_job(request, provider=provider, previews=previews, feed=feed,
-                                      on_event=on_event)
+                                      on_event=on_event, decision=decision)
         else:
             got = runner(request, context, provider, **common)
         with _LOCK:
@@ -1315,6 +1315,12 @@ def status(job_id: str) -> dict | None:
     body = {"job_id": job_id, "status": status_, "stage": (job or {}).get("stage"),
             "progress": (job or {}).get("progress"), "events": events,
             "elapsed_s": round(time.time() - box["created"], 1) if box.get("created") else None}
+    # G6 of 11 Dec 2026: one source for the time. Before this the route answered the wall clock since the job was
+    # queued (335 s) while the answer and the Studio showed the design's own elapsed_s (86 s). Once the job ends,
+    # `elapsed_s` is the number the result carries; the wall clock stays beside it as `elapsed_wall_s`.
+    if (stored or {}).get("elapsed_s") is not None and status_ not in ("queued", "running"):
+        body["elapsed_wall_s"] = body.get("elapsed_s")
+        body["elapsed_s"] = (stored or {}).get("elapsed_s")
     # Rule A's stage plan, from the events that really ran (never from the steps a part design does not take).
     rows = stage_plan(rules.RULE_PART, events)
     body["rule"] = rules.RULE_PART

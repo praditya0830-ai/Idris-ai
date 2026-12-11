@@ -4,9 +4,10 @@
  "case": "k4",
  "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
  "job": {
-  "answer": "The brief states two numbers that cannot both hold: the brief states a \u00d8200 hole in a 100x60x5 plate: the hole is wider than the plate's 60 mm side, so both numbers cannot hold at once. IDRIS keeps both numbers and does not design against a conflict; say which one is right and the design runs again.",
+  "answer": "The brief states two numbers that cannot both hold: \u00d8200 mm (d4: 200 mm) and 100x60x5 mm (d1: 100 mm) and 100x60x5 mm (d2: 60 mm) and 100x60x5 mm (d3: 5 mm) and Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle (language-code: en mm) cannot both hold (the brief states a \u00d8200 hole in a 100x60x5 plate: the hole is wider than the plate's 60 mm side, so both numbers cannot hold at once). IDRIS keeps both numbers and does not design against a conflict; say which one is right and the design runs again.",
   "assembly": null,
   "built": 0,
+  "changed": [],
   "checks": [],
   "concepts": [],
   "contract": {
@@ -16,7 +17,11 @@
      "changed": false,
      "id": "conflict:d4",
      "items": [
-      "d4"
+      "d4",
+      "d1",
+      "d2",
+      "d3",
+      "language-code"
      ],
      "label": "conflict",
      "quote": "\u00d8200 mm",
@@ -30,30 +35,34 @@
     "uncovered": 0
    },
    "errors": null,
-   "hash": "91ca6f3360fcbc4dca30f13bc1f7e2fc",
+   "hash": "cad501b5781b842fc9f208073904a362",
    "ignored": [],
    "items": [
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "s1",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "bracket",
      "source": "claude",
      "target": "part",
      "unit": null,
+     "unlabelled": true,
      "value": "bracket",
      "value_mm": null
     },
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "s2",
      "kind": "shape",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "plate",
      "source": "claude",
      "target": "bracket",
      "unit": null,
+     "unlabelled": true,
      "value": "plate",
      "value_mm": null
     },
@@ -70,26 +79,30 @@
      "value_mm": 100.0
     },
     {
+     "assumed_why": "Chosen by Claude; no source was stated",
      "id": "d2",
      "kind": "dimension",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "100x60x5 mm",
      "source": "claude",
      "target": "plate width",
      "unit": "mm",
+     "unlabelled": true,
      "value": 60,
      "value_mm": 60.0
     },
     {
+     "assumed_why": "Chosen by Claude; no source was stated",
      "id": "d3",
      "kind": "dimension",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "100x60x5 mm",
      "source": "claude",
      "target": "plate thickness",
      "unit": "mm",
+     "unlabelled": true,
      "value": 5,
      "value_mm": 5.0
     },
@@ -106,26 +119,30 @@
      "value_mm": 200.0
     },
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "f1",
      "kind": "feature",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "hole",
      "source": "claude",
      "target": "plate",
      "unit": null,
+     "unlabelled": true,
      "value": "hole",
      "value_mm": null
     },
     {
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
      "id": "p1",
      "kind": "position",
-     "label": "given",
+     "label": "assumed",
      "note": "",
      "quote": "in the middle",
      "source": "claude",
      "target": "hole centered on plate",
      "unit": null,
+     "unlabelled": true,
      "value": "center of plate",
      "value_mm": null
     },
@@ -148,6 +165,7 @@
    "state": "locked",
    "unread_shapes": []
   },
+  "decision": null,
   "design_state": "conflict",
   "elapsed_s": 0.0,
   "events": [
@@ -157,7 +175,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921234.46
+    "t": 1796965864.59
    },
    {
     "message": "conflict",
@@ -165,7 +183,7 @@
     "stage": "conflict",
     "status": "done",
     "step": "conflict",
-    "t": 1796921234.46
+    "t": 1796965864.59
    },
    {
     "message": "stage read done",
@@ -173,7 +191,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796921234.46
+    "t": 1796965864.59
    },
    {
     "message": "Claude wrote no recipe that the worker could build",
@@ -181,7 +199,7 @@
     "stage": "variants",
     "status": "failed",
     "step": "variants",
-    "t": 1796921234.46
+    "t": 1796965864.59
    }
   ],
   "feed": [
@@ -197,7 +215,11 @@
       "changed": false,
       "id": "conflict:d4",
       "items": [
-       "d4"
+       "d4",
+       "d1",
+       "d2",
+       "d3",
+       "language-code"
       ],
       "label": "conflict",
       "quote": "\u00d8200 mm",
@@ -235,18 +257,68 @@
   "path": "design_gate",
   "questions": [
    {
+    "free_text": true,
     "k": "conflict:d4",
     "kind": "conflict",
-    "question": "Which number is right: 200 mm (\u201c\u00d8200 mm\u201d)?",
+    "options": [
+     {
+      "effect": "the plate's size becomes assumed and the hole stays as the brief states",
+      "item": "d4",
+      "k": "keep-hole",
+      "label": "Pakai \u00d8200 \u2192 pelat diperbesar (ukuran pelat jadi assumed)",
+      "side": "hole"
+     },
+     {
+      "effect": "the hole's diameter becomes assumed and the plate stays as the brief states",
+      "item": "d1",
+      "k": "keep-plate",
+      "label": "Pertahankan pelat 100x60x5 mm \u2192 lubang diperkecil (\u00d8 jadi assumed)",
+      "side": "plate"
+     }
+    ],
+    "question": "Dua angka ini tidak bisa benar bersamaan: \u00d8200 mm (200 mm) dan 100x60x5 mm (100 mm) dan 100x60x5 mm (60 mm) dan 100x60x5 mm (5 mm) dan Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle (en mm). Pilih satu sisi, atau tulis angkanya.",
     "quote": "\u00d8200 mm",
     "reason_code": "conflict",
     "values": [
-     "200 mm"
+     {
+      "id": "d4",
+      "quote": "\u00d8200 mm",
+      "unit": "mm",
+      "value": 200
+     },
+     {
+      "id": "d1",
+      "quote": "100x60x5 mm",
+      "unit": "mm",
+      "value": 100
+     },
+     {
+      "id": "d2",
+      "quote": "100x60x5 mm",
+      "unit": "mm",
+      "value": 60
+     },
+     {
+      "id": "d3",
+      "quote": "100x60x5 mm",
+      "unit": "mm",
+      "value": 5
+     },
+     {
+      "id": "language-code",
+      "quote": "Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle",
+      "unit": "mm",
+      "value": "en"
+     }
     ]
    }
   ],
   "recipe": null,
   "result": null,
+  "revert": {
+   "brief": "Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle\n",
+   "how": "run this brief again with no decision"
+  },
   "rounds": 0,
   "rule": "one door: contract -> recipe -> worker -> judge",
   "stage": "variants",

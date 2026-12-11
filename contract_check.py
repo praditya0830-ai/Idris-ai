@@ -290,10 +290,19 @@ def _row(item: dict) -> dict:
     return {"id": item.get("id"), "kind": item.get("kind"), "quote": item.get("quote"),
             "value": item.get("value"), "value_mm": item.get("value_mm"), "value_deg": item.get("value_deg"),
             "unit": item.get("unit"), "label": item.get("label") or "given",
-            "assumed_why": item.get("source") or item.get("assumed_why"),
+            "assumed_why": item.get("assumed_why"),
+            "assumed_source": item.get("assumed_source") or item.get("source_note"),
+            "unlabelled": bool(item.get("unlabelled")),
             "target": item.get("target"), "counted": True,
             "state": "not_checked", "observed": None, "observed_display": None, "reason": None,
             "check": None, "how": None}
+
+
+def _named(row: dict, reason: str) -> dict:
+    """A.4: the name of the part. Shown with its own label, and it never decides `done`."""
+    row.update(state="named", observed=None, check="name", how=None, reason=reason, counted=False,
+               display_label="nama part, tidak diukur")
+    return row
 
 
 # Part 2 of 10 Dec 2026 (X50): the measured number as a person reads it. The Studio shows this text next to the
@@ -831,13 +840,35 @@ def _shape(row, item, contract, measured):
     return _skip(row, "no measured check is defined for this shape yet")
 
 
+def _material_text(item, used) -> str | None:
+    """A.6: the mapped name the brief's own words resolve to, e.g. `AlMgSi 1 F31 -> EN AW-6082 T6 (resep: aluminium)`.
+
+    The contract keeps the brief's words; the material table maps them to a grade. The panel shows the mapping, not
+    a raw `{\"recipe\": \"aluminium\"}` object.
+    """
+    resolved = (item.get("resolved") or {})
+    written = str(resolved.get("written") or item.get("quote") or item.get("value") or "").strip()
+    grade = str(resolved.get("grade") or resolved.get("name") or "").strip()
+    # "AlMgSi1 F31 (EN AW-6082 T6)" reads as "AlMgSi 1 F31 -> EN AW-6082 T6": the mapped name is the one the brief
+    # did not write, and that is what the panel has to show.
+    inside = re.search(r"\(([^()]+)\)", grade)
+    mapped = (inside.group(1) if inside else grade).strip()
+    if mapped and written and mapped.lower() not in written.lower():
+        text = f"{written} \u2192 {mapped}"
+    else:
+        text = written or mapped
+    return (text + (f" (resep: {used})" if used else "")) or None
+
+
 def _material(row, item, recipe):
     resolved = (item.get("resolved") or {})
+    used = (recipe or {}).get("material")
     if not item.get("known", resolved.get("known")):
+        row["observed_display"] = _material_text(item, used)
         return _fail(row, {"material": item.get("value")}, "material", "the material table",
                      "the brief names a material IDRIS cannot resolve, so no grade may be assumed")
     fam = resolved.get("family")
-    used = (recipe or {}).get("material")
+    row["observed_display"] = _material_text(item, used)
     if not used:
         return _skip(row, "the recipe states no material, so there is nothing to compare with the brief")
     # "stainless steel" answers a brief that says "stainless": the family is honoured, and the grade the brief names
@@ -845,7 +876,7 @@ def _material(row, item, recipe):
     if fam and not (str(fam).lower() in str(used).lower() or str(used).lower() in str(fam).lower()):
         return _fail(row, {"recipe": used, "brief": fam}, "material", "the recipe's material",
                      f"the brief asks for {resolved.get('grade') or fam}; the recipe used {used}")
-    return _pass(row, {"recipe": used}, "material", "the recipe's material")
+    return _pass(row, {"recipe": used}, "material", "the recipe's material (sesuai resep, tidak diukur di part)")
 
 
 def _process(row, item, recipe):
@@ -856,7 +887,9 @@ def _process(row, item, recipe):
     if want and have and want not in have and have not in want:
         return _fail(row, {"recipe": have, "brief": want}, "process", "the recipe's process",
                      f"the brief asks for {want}; the recipe used {have}")
-    return _pass(row, {"recipe": have}, "process", "the recipe's process")
+    # A.5: a process is a recipe word, not a measurement of the part. The row says which of the two it is.
+    return _pass(row, {"recipe": have}, "process",
+                 "sesuai resep: the recipe states this process; it is not measured on the part")
 
 
 def from_worker(payload: dict) -> dict:
@@ -901,10 +934,13 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
             continue
         row = _row(item)
         kind = str(item.get("kind") or "")
+        if kind == "name":
+            rows.append(_named(row, str(item.get("reason") or "the name of the part, not a shape to measure")))
+            continue
         if item.get("state") == "not_checked":
-            # K4: a shape the reader could not describe is kept in the contract and never checked; it cannot pass
-            # and it cannot make the job done.
-            rows.append(_skip(row, str(item.get("reason") or "the reader supplied no value for this item")))
+            # A.1 of 11 Dec 2026: only an item whose words name nothing the kernel can measure stays unchecked. A
+            # feature with no `value` still has its quote, and that is what `_feature` / `_shape` read.
+            rows.append(_skip(row, str(item.get("reason") or "no checker matches this item")))
             continue
         try:
             if kind == "dimension":
@@ -947,21 +983,24 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
     for r in rows:
         if r.get("observed_display") is None and r.get("observed") is not None:
             r["observed_display"] = display(r.get("observed"))
-    # A cited standard is not a broken row: it was never going to be measured (X46).
+    # A cited standard is not a broken row: it was never going to be measured (X46). A part name is not a row of the
+    # part's sizes either (A.4 of 11 Dec 2026).
     states = [r["state"] for r in rows]
-    broken = [s for s in states if s not in ("pass", "cited")]
+    broken = [s for s in states if s not in ("pass", "cited", "named")]
     verdict = "pass" if rows and not broken else (
         "conflict" if "conflict" in states else ("not_checked" if measured == {} else "fail"))
     return {
         "verdict": verdict,
-        "done": bool([s for s in states if s != "cited"]) and not broken,
+        "done": bool([s for s in states if s not in ("cited", "named")]) and not broken,
         "items": rows,
         "counts": {"items": len(rows), "pass": states.count("pass"), "fail": states.count("fail"),
                    "not_checked": states.count("not_checked"), "conflict": states.count("conflict"),
-                   "missing": states.count("missing"), "cited": states.count("cited")},
+                   "missing": states.count("missing"), "cited": states.count("cited"),
+                   "named": states.count("named")},
         "failed": [r for r in rows if r["state"] in ("fail", "conflict")],
         "unchecked": [r for r in rows if r["state"] in ("not_checked", "missing")],
         "cited": [r for r in rows if r["state"] == "cited"],
+        "named": [r for r in rows if r["state"] == "named"],
         "note": ("done only when every contract item passed; a not_checked item is never a pass"),
     }
 

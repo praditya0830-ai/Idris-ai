@@ -1370,8 +1370,12 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 unique_parts = 1
             est = design_job.estimate_s(unique_parts)
+            # D.2 of 11 Dec 2026: the engineer answered a conflict. The choice travels with the job and is written
+            # into the contract as a labelled change, so the brief's own number is kept in the row.
+            dec = params.get("decision") if isinstance(params.get("decision"), dict) else None
             job_id = design_job.submit(msg, context=ctx, provider=params.get("provider"), measurements=meas,
-                                       **({"concept_count": concept_count} if concept_count else {}))
+                                       **({"concept_count": concept_count} if concept_count else {}),
+                                       decision=dec)
             if job_id is None:
                 self._send_json(503, {"success": False, "error": "The design queue is full. Please retry in a minute."})
                 return
