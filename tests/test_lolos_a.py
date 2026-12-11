@@ -266,3 +266,26 @@ def test_a_material_row_without_a_recipe_material_is_not_checked():
     r = contract_check.check({"items": [row]}, box([[0, 0, 0], [10, 10, 10]]), None)
     assert r["items"][0]["state"] == "not_checked"
     assert "EN AW-6082" in r["items"][0]["observed_display"]
+
+
+def test_d2_the_studio_decision_reaches_the_gate(monkeypatch):
+    """The Studio sends `decision` with POST /design/job; `run` hands it to the door, which writes it in."""
+    import design_job
+    seen = {}
+
+    def fake_run_job(brief, **kw):
+        seen.update(kw); seen["brief"] = brief
+        return {"events": [], "elapsed_s": 0.0}
+
+    monkeypatch.setattr(design_gate, "run_job", fake_run_job)
+    decision = {"side": "plate", "item": "f1", "value": 40, "unit": "mm", "by": "pilihan engineer"}
+    design_job.run("Design a bracket: plate 100x60x5 mm with a Ø200 mm hole in the middle",
+                   job_id="t-d2", decision=decision)
+    assert seen["decision"] == decision
+
+
+def test_d2_the_http_job_reads_the_decision_from_the_body():
+    import pathlib
+    src = pathlib.Path("main.py").read_text()
+    i = src.index('params.get("decision")')
+    assert "design_job.submit(" in src[i:i + 900] and "decision=dec" in src[i:i + 900]

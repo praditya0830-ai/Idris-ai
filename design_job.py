@@ -906,7 +906,7 @@ def not_checked_text(checks: list) -> list:
 def run(request: str, context: dict | None = None, provider: str | None = None, review=None, fea=None,
         fea_trial=None, cad_fn=None, measurements: dict | None = None, on_event=None, job_id=None,
         feedback=None, concept_count: int | None = None, searcher=None, variant_count: int | None = None,
-        runner=None) -> dict:
+        runner=None, decision: dict | None = None) -> dict:
     """One part design. Rule A's six stages run in `design_flow`; a single writer (a test double) runs here.
 
     Review of #49: a part gets five variants by default, so a job with a real AI writer is rule A's pipeline
@@ -930,7 +930,7 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
                       measurements=measurements)
         if runner is None:
             got = design_gate.run_job(request, provider=provider, previews=previews, feed=feed,
-                                      on_event=on_event)
+                                      on_event=on_event, decision=decision)
         else:
             got = runner(request, context, provider, **common)
         with _LOCK:
