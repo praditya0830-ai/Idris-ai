@@ -80,11 +80,13 @@ def merge(contract: dict, recipe: dict) -> tuple:
     for n, row in enumerate(rows):
         if not isinstance(row, dict):
             continue
-        name = " ".join(str(row.get(k) or "") for k in ("quote_or_name", "field", "name")).strip()
-        if not name:
-            rejected.append({"why": f"assumed row {n + 1} names nothing", "row": row})
-            continue
+        name = " ".join(str(row.get(k) or "") for k in ("quote_or_name", "name")).strip()
         kind = str(row.get("kind") or "").strip().lower()
+        if not name or not kind:
+            # An older recording lists its assumptions as `{field, value, why, source}`: those are words about a
+            # parameter, not a row of the contract with a name and a kind. They are not merged; the row would have
+            # no name to check and would block `done` for a reason nobody stated.
+            continue
         words = name.lower()
         if not kind:
             kind = ("feature" if any(w in words for w in ("keyway", "pocket", "hole", "alur", "saku", "lubang"))

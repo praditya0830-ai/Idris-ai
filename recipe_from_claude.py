@@ -271,6 +271,10 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
     if not isinstance(steps, list) or not steps:
         return {"state": "rejected", "why": "the recipe has no steps", "unsatisfied": [], "unsupported": []}
     items = {str(i.get("id")): i for i in geometric_items(contract)}
+    # A.4 of 11 Dec 2026: the name of the part is not a size, so a recipe may name it in `satisfies` and it is not
+    # asked for. Before this the recorded enclosure recipe was refused ("satisfies ids that are not in the contract").
+    names = {str(i.get("id")) for i in (contract or {}).get("items") or []
+             if isinstance(i, dict) and i.get("kind") == "name"}
     unsatisfied, unknown_satisfies, unsupported, bad_steps = [], [], [], []
     satisfied = set()
     for n, step in enumerate(steps):
@@ -293,6 +297,8 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
             continue
         for sid in ids:
             sid = str(sid)
+            if sid in names:
+                continue                    # the part's name: nothing to build for it
             if sid not in items:
                 unknown_satisfies.append({"step": step.get("id") or n, "id": sid})
             else:
