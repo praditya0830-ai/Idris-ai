@@ -49,4 +49,4 @@ def test_dfm_text_names_the_one_rule_checked():
     assert "belum ada di IDRIS" in indonesian
     report = design_gate._report({**gate_out, "rows": [], "summary": {}}, BRIEF)
     assert "1 rule checked (enclosed cavity)" in report
-    assert "DFM: ran (pass)" not in report
+    assert "DFM: ran (pass) \u2014 1 rule checked (enclosed cavity)" in report
