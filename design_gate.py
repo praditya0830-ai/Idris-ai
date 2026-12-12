@@ -339,6 +339,9 @@ def _answer(out: dict, brief: str = "") -> str:
     if state == "needs_feature":
         return ("This part needs a feature the worker does not have: " + str(out.get("needs_feature") or "") +
                 ". IDRIS says so instead of building a different part.")
+    if state == "needs_input":
+        return (str(out.get("question") or out.get("error") or "One input is missing before the design can run.")
+                + " Nothing was built and nothing was solved.")
     items = result.get("items") or []
     # P3 of 12 Dec 2026: a report instruction is answered by the three lists below, so it is not a red item.
     judged = [r for r in items if r.get("state") not in ("cited", "named", "reported")]
@@ -384,6 +387,9 @@ def _answer_id(out: dict, brief: str = "") -> str:
     if state == "needs_feature":
         return ("Part ini butuh fitur yang belum ada di worker: " + str(out.get("needs_feature") or "") +
                 ". IDRIS mengatakannya, bukan membangun part lain.")
+    if state == "needs_input":
+        return (str(out.get("question") or out.get("error") or "Satu masukan masih kurang sebelum desain bisa "
+                "jalan.") + " Tidak ada yang dibangun dan tidak ada yang dihitung.")
     items = result.get("items") or []
     # P3 of 12 Dec 2026: a report instruction is answered by the three lists below, so it is not a red item.
     judged = [r for r in items if r.get("state") not in ("cited", "named", "reported")]
@@ -501,12 +507,13 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
             job_state = state
         elif root_state in ("ai_unavailable", "ai_timeout", "stopped", "not_checked"):
             job_state = root_state
-        elif state in ("ai_timeout", "ai_budget_reached", "conflict", "needs_feature", "read_failed"):
+        elif state in ("ai_timeout", "ai_budget_reached", "conflict", "needs_feature", "read_failed",
+                       "needs_input"):
             job_state = state
         else:
             job_state = "not_finished"
         job_status = ("ai_timeout" if job_state == "ai_timeout" else
-                      "needs_input" if job_state == "conflict" else
+                      "needs_input" if job_state in ("conflict", "needs_input") else
                       "not_finished" if job_state in ("not_finished", "needs_feature", "not_checked") else
                       "ai_unavailable" if job_state == "ai_unavailable" else "failed")
     # X42 of 10 Dec 2026: the Studio's contract panel reads `contract.check.items`, and only a recheck ever wrote
@@ -524,7 +531,7 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                         "check": {**out["result"], "items": check_rows,
                                   "source": "the contract check of this job"}}
     # X37: a conflict is a question the engineer can answer, with both numbers and the brief's own words.
-    questions = _questions(contract_out or {})
+    questions = list(out.get("questions") or []) + _questions(contract_out or {})
     # S2 of 11 Dec 2026: the answer's DFM and strength sentence is written from the statuses this job really has,
     # never from a fixed sentence. The one status is the first source; the variant's own reason comes next.
     out = {**out, "dfm_status": out.get("dfm_status") or root.get("dfm_status"),
@@ -541,7 +548,9 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                     for i in (contract_out or {}).get("items") or []
                     if isinstance(i, dict) and i.get("changed_from_given")],
         "job_reason_code": (None if done else (
-            "conflict" if job_state == "conflict" else "not_finished" if job_state in ("not_finished", "needs_feature")
+            "conflict" if job_state == "conflict" else
+            "needs_input" if job_state == "needs_input" else
+            "not_finished" if job_state in ("not_finished", "needs_feature")
             else "ai_timeout" if job_state == "ai_timeout" else "ai_unavailable" if job_state == "ai_unavailable"
             else "failed")),
         "views": out.get("views"), "rounds": out.get("rounds") or 0, "recipe": out.get("recipe"),

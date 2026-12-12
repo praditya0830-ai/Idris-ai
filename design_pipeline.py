@@ -24,6 +24,7 @@ import assembly_contract
 import contract_assumed
 import contract_check
 import design_dfm
+import design_fea
 import recipe_from_claude as rfc
 import read_contract
 
@@ -355,6 +356,14 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
         return {"state": "conflict", "contract": contract, "rounds": 0, "feed": feed, "result": None,
                 "measured": None, "views": None, "conflicts": contract["conflicts"],
                 "error": "the brief states two numbers that cannot both hold; no build can make them both true"}
+    # Phase 3 of 12 Dec 2026: a load with no stated support or position stops here, with one question, before a
+    # build or a solve is spent. IDRIS never invents the way a part is held.
+    ask = design_fea.question(contract)
+    if ask:
+        _say(feed, stage="strength", state="needs_input", why=ask["question"])
+        return {"state": "needs_input", "contract": contract, "rounds": 0, "feed": feed, "result": None,
+                "measured": None, "views": None, "question": ask["question"], "questions": [ask],
+                "error": ask["question"]}
     parts, _loose = assembly_contract.parts_of(contract)
     if len(parts) >= 2:
         return run_assembly(contract, parts=parts, assembly_check=assembly_check, provider=provider,
@@ -615,6 +624,21 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
              unchecked=[r.get("id") for r in result.get("unchecked") or []], views=views.get("state"))
         last = result
         if result["done"]:
+            # Phase 3 of 12 Dec 2026: the part passed every geometric item, so the brief's load is solved on it. A
+            # red strength row is not done, and a worker that is not there leaves `not_checked` with its reason.
+            fea = design_fea.analyse(contract, measured or {}, material)
+            result = design_fea.attach(result, fea)
+            if fea.get("rows"):
+                _say(feed, stage="strength", round=round_no, state=fea.get("state"),
+                     why=str(fea.get("reason") or "")[:300],
+                     failed=[r.get("id") for r in fea.get("rows") or [] if r.get("state") == "fail"])
+            if not result["done"]:
+                remaining = [r.get("id") for r in result.get("failed") or []]
+                return {"state": "not_finished", "contract": contract, "rounds": round_no, "feed": feed,
+                        "result": result, "measured": measured, "views": views, "recipe": recipe,
+                        "code_path": used_code, "code_reason": code_reason, "remaining": remaining,
+                        "error": "the part was built, but the strength check is red: "
+                                 + str(fea.get("reason") or ", ".join(map(str, remaining)))}
             return {"state": "done", "contract": contract, "rounds": round_no, "feed": feed, "result": result,
                     "measured": measured, "views": views, "recipe": recipe, "code_path": used_code,
                     "code_reason": code_reason}
@@ -680,6 +704,12 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
                 "ai_timeout" if state == "ai_timeout" else "read_failed",
                 "contract": read.get("contract"), "error": read.get("error"), "variants": [], "feed": feed,
                 "stage": read.get("stage") or "read"}
+    # Phase 3 of 12 Dec 2026: the same question the single-design path asks, before five designs are written.
+    ask = design_fea.question(read["contract"])
+    if ask:
+        _say(feed, stage="strength", state="needs_input", why=ask["question"])
+        return {"state": "needs_input", "contract": read["contract"], "question": ask["question"],
+                "questions": [ask], "error": ask["question"], "variants": [], "feed": feed}
     contract = read["contract"]
     if decision:
         import contract_decision
@@ -756,6 +786,9 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
         result = contract_check.check(merged, measured or {}, recipe)
         # Phase 2 of 12 Dec 2026: each of the five designs is judged with the DFM rule the brief's process names.
         result = design_dfm.attach(result, measured or {}, merged)
+        # Phase 3 of 12 Dec 2026: only a design that passed its geometry is solved, and only when the brief has a load.
+        if result.get("done"):
+            result = design_fea.attach(result, design_fea.analyse(contract, measured or {}, material))
         _add_assumed_rejections(result, assumed_rejected)
         png = (measured or {}).get("png") or {}
         rows.append({"variant": i, "recipe": recipe, "state": "done" if result.get("done") else "not_finished",

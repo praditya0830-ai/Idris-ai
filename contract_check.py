@@ -1089,6 +1089,10 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
                 # X46: a standard is quoted, not measured. The row is shown with its own label and it does not
                 # decide `done`; a number that comes from that standard is a `dimension` item with its own label.
                 rows.append(_cited(row, "the standard is cited, not measured: a build cannot measure a citation"))
+            elif kind in ("load", "safety_factor"):
+                # Phase 3 of 12 Dec 2026: a load and a safety factor are what the strength analysis is asked for,
+                # not sizes of the solid. They are shown as cited here, and `design_fea` is what judges them.
+                rows.append(_cited(row, "the load is the input of the strength analysis, not a size of the part"))
             elif kind == "report":
                 rows.append(_reported(row, str(item.get("reason") or "an instruction to report, not a property of "
                                                            "the part")))
