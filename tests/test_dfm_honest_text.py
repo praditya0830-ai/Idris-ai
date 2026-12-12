@@ -16,42 +16,44 @@ import ai_budget
 import design_gate
 import design_pipeline
 
-BRIEF = "bracket 80x50x8 mm, CNC"
-MEASURED = {"state": "ok", "bounds": [80.0, 50.0, 8.0], "solids": 1,
-            "shells": 1, "inner_shells": 0, "watertight": True,
-            "volume": 32000.0}
+BRIEF = "bracket aluminium 80 x 60 x 10 mm, empat lubang diameter 8 mm, CNC"
+MEASURED = {"volume": 42000.0, "bounds": [[0, 0, 0], [80, 60, 10]],
+            "solid_count": 1}
 
 
 @pytest.fixture(autouse=True)
-def _no_budget_file(tmp_path, monkeypatch):
-    monkeypatch.setenv("AI_BUDGET_FILE", str(tmp_path / "budget.json"))
+def _clean_budget():
     ai_budget.reset()
     yield
     ai_budget.reset()
 
 
-def _contract(with_process=True, with_dfm_row=True):
-    items = [{"id": "d1", "kind": "dimension", "name": "length",
-              "target": "80 mm", "quote": "80x50x8 mm", "required": True}]
-    if with_dfm_row:
-        items.append({"id": "dfm:cavity", "kind": "dfm",
-                      "name": "closed internal cavity",
-                      "target": "process: cnc", "quote": None,
-                      "required": True})
+def _contract(with_process=True, quote="CNC"):
+    items = [
+        {"id": "d1", "kind": "dimension", "name": "length",
+         "target": "80 mm", "quote": "80 x 60 x 10 mm", "required": True},
+        {"id": "dfm:cavity", "kind": "dfm", "name": "closed internal cavity",
+         "target": "process: cnc", "quote": None, "required": True},
+    ]
     if with_process:
-        items.append({"id": "pr1", "kind": "process", "quote": "CNC",
-                      "value": "CNC"})
-    return {"state": "locked", "brief_text": BRIEF, "items": items,
-            "ignored": [], "conflicts": [], "language": "en"}
+        items.append({"id": "p1", "kind": "process", "name": "process",
+                      "target": "CNC", "quote": quote, "required": True})
+    return {"items": items, "features": []}
 
 
-def _writer(fea=None):
+def _measured(status="pass"):
+    check = {"id": "cavity", "check": "closed internal cavity",
+             "status": status, "value": 0 if status == "pass" else 1,
+             "unit": "count", "message": "no closed internal cavity",
+             "source": "design_dfm", "source_status": "checked"}
+    return {"ok": True, "files": [], "measured": MEASURED,
+            "dfm": {"checks": [check]}}
+
+
+def _writer(payload=None):
     def ask(_messages, **_kw):
-        return {"state": "ok", "recipe": {
-            "script": "box", "fea": fea, "params": {},
-            "variants": [{"name": "A", "file": "a.step",
-                          "summary": "bracket", "params": {},
-                          "measured": MEASURED}]}}
+        return payload or {"script": "box", "fea": None,
+                           "params": {}, "variants": []}
     return ask
 
 
@@ -65,27 +67,11 @@ class Build:
         return self.measured
 
 
-def _measured(inner_shells=0, solids=1):
-    measured = dict(MEASURED, inner_shells=inner_shells, solids=solids)
-    got = {"ok": True, "files": ["a.step"], "measured": measured}
-    status = "pass" if inner_shells == 0 else "fail"
-    value = inner_shells
-    message = ("no closed internal cavity" if status == "pass" else
-               f"{inner_shells} closed internal cavity: a tool cannot reach it")
-    got["dfm"] = {"checks": [{"id": "cavity", "check": "closed internal cavity",
-                               "status": status, "unit": "count",
-                               "value": value, "message": message,
-                               "source": "a workshop rule",
-                               "source_status": "guideline, source not verified"}],
-                  "asked": True}
-    return got
-
-
-def _run(measured=None, contract=None, fea=None, rounds=1):
+def _run(contract=None, build=None, rounds=1):
     contract = contract or _contract()
-    build = Build(measured)
+    build = build or Build()
     out = design_pipeline.run(BRIEF, contract=contract,
-                              ask_recipe=_writer(fea), build=build,
+                              ask_recipe=_writer(), build=build,
                               rounds=rounds)
     return out, build
 
