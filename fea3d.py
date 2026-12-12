@@ -2,17 +2,25 @@
 
 The worker is a separate service, not part of this process: it scales to zero
 between requests so it costs nothing while idle, which means the first call after a
-quiet period pays a cold start of up to ~30 s. This module therefore:
+quiet period pays a cold start. Measured on 12 Dec 2026: **12.6 s** for an idle
+container to answer, benchmark gate included. A page load used to wait only 8 s,
+so a sleeping worker was reported as "not deployed" while it was in fact starting.
 
-* reports `{"deployed": false, "reason": ...}` — never a 500 — when
-  `FEA_WORKER_URL` / `FEA_WORKER_TOKEN` are unset, when the worker cannot be
-  reached, or when it rejects the token;
-* uses a short timeout for `/capabilities` (a page load) and the long one for a
-  solve;
+This module therefore:
+
+* reports a **state**, not one `deployed: false` for every failure —
+  `not_configured` (env unset), `rejected` (`401`), and `waking` (the call timed
+  out or the host hung up: the worker is starting, try again in a few seconds).
+  A waking worker is `deployed: true`, because it is deployed;
+* waits 30 s for `/capabilities`, and asks a second time before it gives up;
+* wakes the worker with `GET /fea3d/wake`, which calls the worker's public
+  `/health` without waiting for it: a request that arrives while the container is
+  still booting is what pulls it out of sleep;
+* uses the long timeout for a solve;
 * keeps the token out of URLs and out of logs.
 
-The Studio reads these answers to decide whether a button is enabled, and shows the
-reason string next to it when it is not.
+Nothing here is a 500. The Studio reads these answers to decide whether a button is
+enabled, and shows the reason string next to it when it is not.
 """
 from __future__ import annotations
 
@@ -21,9 +29,14 @@ import os
 import urllib.error
 import urllib.request
 
-CAP_TIMEOUT_S = 8.0
+# A sleeping Cloud Run container took 12.6 s to answer on 12 Dec 2026, benchmark gate included (F1 of that day).
+CAP_TIMEOUT_S = 30.0
+CAP_ATTEMPTS = 2             # a first call that times out on a cold start usually answers the second
+WAKE_TIMEOUT_S = 3.0         # /wake must answer a page load quickly: it asks, it does not wait
 RUN_TIMEOUT_S = 300.0        # the worker's own ccx limit is 240 s
-NOT_DEPLOYED = "the FEA worker is not deployed yet"
+NOT_CONFIGURED = ("the FEA worker is not configured: set FEA_WORKER_URL and FEA_WORKER_TOKEN")
+WAKING = "the FEA worker is starting (cold start); retry in a few seconds"
+NOT_DEPLOYED = NOT_CONFIGURED      # the old name, kept for the callers that import it
 
 
 def worker_config():
@@ -32,54 +45,98 @@ def worker_config():
     return url, token
 
 
-def _not_deployed(reason):
-    return {"deployed": False, "reason": reason}
+def _status(state, reason=None):
+    """One answer shape for every state: `deployed` is true while the worker is only waking."""
+    out = {"deployed": state in ("waking", "ok"), "state": "ok" if state == "ok" else state}
+    if reason:
+        out["reason"] = reason
+    return out
 
 
-def _call(path, payload=None, timeout=CAP_TIMEOUT_S):
+def _not_configured():
+    return _status("not_configured", NOT_CONFIGURED)
+
+
+def _waking():
+    return _status("waking", WAKING)
+
+
+def _rejected(reason):
+    return _status("rejected", reason)
+
+
+def _call(path, payload=None, timeout=None, attempts=1):
     """(status_code, body_dict). Never raises: every failure becomes a reason string."""
     url, token = worker_config()
     if not url or not token:
-        return 200, _not_deployed(NOT_DEPLOYED)
+        return 200, _not_configured()
     req = urllib.request.Request(url + path, method="POST" if payload is not None else "GET")
     req.add_header("Authorization", "Bearer " + token)
     data = None
     if payload is not None:
         data = json.dumps(payload, separators=(",", ":")).encode()
         req.add_header("Content-Type", "application/json")
+    limit = CAP_TIMEOUT_S if timeout is None else timeout
     try:
-        with urllib.request.urlopen(req, data=data, timeout=timeout) as r:
-            return r.status, json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as ex:
-        detail = ""
-        try:
-            detail = json.loads(ex.read().decode() or "{}").get("error", "")
-        except Exception:
-            pass
-        if ex.code == 401:
-            return 200, _not_deployed("the FEA worker rejected the token (401) - check FEA_WORKER_TOKEN")
-        return ex.code, {"deployed": True, "error": detail or f"the FEA worker answered {ex.code}"}
-    except Exception as ex:
-        return 200, _not_deployed(f"the FEA worker is not reachable: {type(ex).__name__}")
+        for attempt in range(max(1, int(attempts))):
+            try:
+                with urllib.request.urlopen(req, data=data, timeout=limit) as r:
+                    return r.status, json.loads(r.read().decode() or "{}")
+            except urllib.error.HTTPError as ex:
+                detail = ""
+                try:
+                    detail = json.loads(ex.read().decode() or "{}").get("error", "")
+                except Exception:
+                    pass
+                if ex.code == 401:
+                    return 200, _rejected("the FEA worker rejected the token (401) - check FEA_WORKER_TOKEN")
+                return ex.code, {"deployed": True, "error": detail or f"the FEA worker answered {ex.code}"}
+            except Exception:
+                # A timeout or a dropped connection from a cold container: try once more, then say it is waking.
+                if attempt + 1 >= max(1, int(attempts)):
+                    return 200, _waking()
+        return 200, _waking()
     finally:
         del data
 
 
 def capabilities():
-    """What the deployed worker can actually run, or why it cannot be used."""
-    code, body = _call("/capabilities")
-    if body.get("deployed") is False:
+    """What the deployed worker can actually run, or the state it is in."""
+    code, body = _call("/capabilities", attempts=CAP_ATTEMPTS)
+    if body.get("state") == "waking" or body.get("deployed") is False:
         return body
     if code != 200:
-        return _not_deployed(body.get("error") or f"the FEA worker answered {code}")
-    return {"deployed": True, **body}
+        return _rejected(body.get("error") or f"the FEA worker answered {code}")
+    return {"deployed": True, "state": "ok", **body}
+
+
+def wake():
+    """Ask the worker's public `/health` and return at once: this is what wakes a sleeping container.
+
+    The Studio calls it before asking for capabilities, so the container starts booting while the page is still
+    drawing. It waits 3 s at most, and a cold worker that does not answer in that time is `waking`, not an error.
+    """
+    url, token = worker_config()
+    if not url or not token:
+        return _not_configured()
+    req = urllib.request.Request(url + "/health")
+    try:
+        with urllib.request.urlopen(req, timeout=WAKE_TIMEOUT_S) as r:
+            json.loads(r.read().decode() or "{}")
+        return {"deployed": True, "state": "ok"}
+    except urllib.error.HTTPError as ex:
+        if ex.code == 401:
+            return _rejected("the FEA worker rejected the token (401) - check FEA_WORKER_TOKEN")
+        return _waking()
+    except Exception:
+        return _waking()
 
 
 def verify():
     code, body = _call("/verify")
     if body.get("deployed") is False:
         return body
-    return body if code == 200 else _not_deployed(body.get("error") or f"the FEA worker answered {code}")
+    return body if code == 200 else _rejected(body.get("error") or f"the FEA worker answered {code}")
 
 
 def static_analysis(payload):
@@ -87,12 +144,14 @@ def static_analysis(payload):
 
     A solve is long: the worker meshes, runs CalculiX at two element sizes and
     writes the surface field back, so this call uses the run timeout, not the
-    capability one. An undeployed worker is still a 200 with `deployed: false`:
-    the Studio greys the button out instead of showing a failed request.
+    capability one. A worker that is not usable is still a 200 with
+    `deployed: false` (or `deployed: true, state: "waking"`): the Studio greys the
+    button out instead of showing a failed request.
     """
     code, body = _call("/fea/static", payload or {}, timeout=RUN_TIMEOUT_S)
-    if body.get("deployed") is False:
-        return 200, {"deployed": False, "ok": False, "reason": body.get("reason", NOT_DEPLOYED)}
+    if body.get("deployed") is False or body.get("state") == "waking":
+        return 200, {"deployed": bool(body.get("deployed")), "state": body.get("state"), "ok": False,
+                     "reason": body.get("reason", NOT_CONFIGURED)}
     if code == 200 and body.get("ok", True):
         return 200, {"deployed": True, "ok": True, **body}
     return (code if code != 200 else 400), {"deployed": True, "ok": False, **body}
@@ -101,12 +160,14 @@ def static_analysis(payload):
 def thermal_analysis(payload):
     """POST /fea/thermal on the worker: steady conduction, flux, film, generation.
 
-    Same contract as `static_analysis`: an undeployed worker is a 200 with
-    `deployed: false` and the reason the Studio shows next to a greyed button.
+    Same contract as `static_analysis`: a worker that is not usable is a 200 with
+    `deployed: false` (or `state: "waking"`) and the reason the Studio shows next to
+    a greyed button.
     """
     code, body = _call("/fea/thermal", payload or {}, timeout=RUN_TIMEOUT_S)
-    if body.get("deployed") is False:
-        return 200, {"deployed": False, "ok": False, "reason": body.get("reason", NOT_DEPLOYED)}
+    if body.get("deployed") is False or body.get("state") == "waking":
+        return 200, {"deployed": bool(body.get("deployed")), "state": body.get("state"), "ok": False,
+                     "reason": body.get("reason", NOT_CONFIGURED)}
     if code == 200 and body.get("ok", True):
         return 200, {"deployed": True, "ok": True, **body}
     return (code if code != 200 else 400), {"deployed": True, "ok": False, **body}
@@ -117,6 +178,8 @@ def handle_get(path):
     base = path.split("?")[0].rstrip("/")
     if base == "/fea3d/capabilities":
         return 200, capabilities()
+    if base == "/fea3d/wake":
+        return 200, wake()
     if base == "/fea3d/verify":
         return 200, verify()
     return None

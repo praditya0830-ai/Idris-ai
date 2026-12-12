@@ -170,3 +170,31 @@ def test_missing_binaries_report_null_versions(monkeypatch):
     body = capabilities.build(Config({"FEA_RUN_BENCHMARKS": "0"}))
     assert body["ccx_version"] is None and body["gmsh_version"] is None
     assert body["binaries"] == {"ccx": False, "gmsh": False}
+
+
+# --- F3 of 12 Dec 2026: a version is a version, an error message is not one -----
+def test_an_error_message_is_not_a_version():
+    """`gmsh --version` runs a Python script; an image without python answers "No such file or directory"."""
+    assert capabilities.version_from("python3: not found\nNo such file or directory") is None
+    assert capabilities.version_from("4.8.4\n") == "4.8.4"
+    assert capabilities.version_from("") is None
+
+
+def test_a_missing_python_does_not_become_the_gmsh_version(monkeypatch):
+    class Done:
+        stdout = ""
+        stderr = "/usr/bin/gmsh: 1: python: not found\nNo such file or directory\n"
+
+    monkeypatch.setattr(capabilities, "module_version", lambda _name: None)
+    monkeypatch.setattr(capabilities.shutil, "which", lambda _name: "/usr/bin/gmsh")
+    monkeypatch.setattr(capabilities.subprocess, "run", lambda *a, **k: Done())
+    ver, note = capabilities.gmsh_version()
+    assert ver is None and note and "python" in note
+    body = capabilities.build(Config({"FEA_RUN_BENCHMARKS": "0"}))
+    assert body["gmsh_version"] is None
+    assert body["gmsh_version_note"] == note
+
+
+def test_the_gmsh_version_comes_from_the_module_the_worker_has(monkeypatch):
+    monkeypatch.setattr(capabilities, "module_version", lambda name: "4.13.1" if name == "gmsh" else None)
+    assert capabilities.gmsh_version() == ("4.13.1", None)
