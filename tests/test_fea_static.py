@@ -245,7 +245,7 @@ def test_static_without_a_worker_is_a_reason_not_a_500(monkeypatch):
     monkeypatch.delenv("FEA_WORKER_TOKEN", raising=False)
     code, body = fea3d.handle_post("/fea3d/static", {"a": 1})
     assert code == 200 and body["deployed"] is False and body["ok"] is False
-    assert "not deployed yet" in body["reason"]
+    assert body.get("state") == "not_configured" and "not configured" in body["reason"]
 
 
 def test_route_is_registered_through_the_small_module_hook(monkeypatch):
