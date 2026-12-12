@@ -4,16 +4,225 @@
  "case": "k6",
  "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
  "job": {
-  "answer": "Built and judged: 0 of 1 contract items pass after 12 round(s).\nNot passing:\n- - (recipe): None - the recipe was rejected before a build",
+  "answer": "Built and judged: 9 of 9 contract items pass after 1 round(s). All contract items pass. DFM: not checked (no DFM check has run) \u00b7 Strength: not checked (no strength analysis ran).",
   "assembly": null,
   "built": 1,
   "changed": [],
   "checks": [
    {
-    "id": "-",
-    "kind": "recipe",
-    "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-    "reason": "the recipe was rejected before a build"
+    "assumed_source": null,
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+    "check": "shape flange",
+    "counted": true,
+    "how": "a cylindrical face as wide as the part's own box",
+    "id": "s1",
+    "kind": "shape",
+    "label": "assumed",
+    "observed": {
+     "diameter": 110,
+     "from": "largest bbox side"
+    },
+    "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+    "quote": "flange",
+    "reason": null,
+    "state": "pass",
+    "target": "part",
+    "unit": null,
+    "unlabelled": true,
+    "value": null,
+    "value_deg": null,
+    "value_mm": null
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": null,
+    "check": "dimension",
+    "counted": true,
+    "how": "bbox y",
+    "id": "d1",
+    "kind": "dimension",
+    "label": "given",
+    "observed": {
+     "from": "bbox y",
+     "value": 110.0
+    },
+    "observed_display": "110 mm \u00b7 bbox y",
+    "quote": "\u00d8110 mm",
+    "reason": null,
+    "state": "pass",
+    "target": "flange outer diameter",
+    "unit": "mm",
+    "unlabelled": false,
+    "value": 110,
+    "value_deg": null,
+    "value_mm": 110.0
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": null,
+    "check": "dimension",
+    "counted": true,
+    "how": "thinnest bbox side",
+    "id": "d2",
+    "kind": "dimension",
+    "label": "given",
+    "observed": {
+     "from": "thinnest bbox side",
+     "value": 8.0
+    },
+    "observed_display": "8 mm \u00b7 thinnest bbox side",
+    "quote": "8 mm thick",
+    "reason": null,
+    "state": "pass",
+    "target": "flange thickness",
+    "unit": "mm",
+    "unlabelled": false,
+    "value": 8,
+    "value_deg": null,
+    "value_mm": 8.0
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": null,
+    "check": "count",
+    "counted": true,
+    "how": "holes of that bolt clearance",
+    "id": "c1",
+    "kind": "count",
+    "label": "given",
+    "observed": {
+     "count": 8,
+     "diameter": 6.6
+    },
+    "observed_display": "8 \u00b7 \u00d86.6 mm",
+    "quote": "8 x M6 holes",
+    "reason": null,
+    "state": "pass",
+    "target": "holes",
+    "unit": null,
+    "unlabelled": false,
+    "value": 8,
+    "value_deg": null,
+    "value_mm": null
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+    "check": "dimension",
+    "counted": true,
+    "how": "cylinder \u00d86.6 (hole)",
+    "id": "b1",
+    "kind": "dimension",
+    "label": "assumed",
+    "observed": {
+     "from": "cylinder \u00d86.6 (hole)",
+     "value": 6.6
+    },
+    "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+    "quote": "M6",
+    "reason": null,
+    "state": "pass",
+    "target": "bolt hole size",
+    "unit": null,
+    "unlabelled": false,
+    "value": "M6",
+    "value_deg": null,
+    "value_mm": 6.6
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": null,
+    "check": "dimension",
+    "counted": true,
+    "how": "bolt circle PCD 95 (8 holes)",
+    "id": "d3",
+    "kind": "dimension",
+    "label": "given",
+    "observed": {
+     "from": "bolt circle PCD 95 (8 holes)",
+     "value": 95.0
+    },
+    "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+    "quote": "\u00d895 mm circle",
+    "reason": null,
+    "state": "pass",
+    "target": "bolt circle diameter",
+    "unit": "mm",
+    "unlabelled": false,
+    "value": 95,
+    "value_deg": null,
+    "value_mm": 95.0
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": null,
+    "check": "position",
+    "counted": true,
+    "how": "the bolt circle the holes really sit on",
+    "id": "p1",
+    "kind": "position",
+    "label": "given",
+    "observed": {
+     "count": 8,
+     "diameter": 6.6,
+     "pcd": 95
+    },
+    "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+    "quote": "8 x M6 holes on a \u00d895 mm circle",
+    "reason": null,
+    "state": "pass",
+    "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+    "unit": "mm",
+    "unlabelled": false,
+    "value": 95,
+    "value_deg": null,
+    "value_mm": 95.0
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": null,
+    "check": "material",
+    "counted": true,
+    "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+    "id": "m1",
+    "kind": "material",
+    "label": "given",
+    "observed": {
+     "recipe": "stainless"
+    },
+    "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+    "quote": "stainless steel",
+    "reason": null,
+    "state": "pass",
+    "target": "flange",
+    "unit": null,
+    "unlabelled": false,
+    "value": null,
+    "value_deg": null,
+    "value_mm": null
+   },
+   {
+    "assumed_source": null,
+    "assumed_why": null,
+    "check": "process",
+    "counted": true,
+    "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+    "id": "pr1",
+    "kind": "process",
+    "label": "given",
+    "observed": {
+     "recipe": "cnc"
+    },
+    "observed_display": null,
+    "quote": "CNC",
+    "reason": null,
+    "state": "pass",
+    "target": "manufacturing",
+    "unit": null,
+    "unlabelled": false,
+    "value": null,
+    "value_deg": null,
+    "value_mm": null
    }
   ],
   "concepts": [
@@ -45,17 +254,242 @@
       ]
      ],
      "check": {
+      "cited": [],
+      "counts": {
+       "cited": 0,
+       "conflict": 0,
+       "fail": 0,
+       "items": 9,
+       "missing": 0,
+       "named": 0,
+       "not_checked": 0,
+       "pass": 9,
+       "reported": 0
+      },
+      "done": true,
       "failed": [],
       "items": [
        {
-        "id": "-",
-        "kind": "recipe",
-        "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-        "reason": "the recipe was rejected before a build"
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+        "check": "shape flange",
+        "counted": true,
+        "how": "a cylindrical face as wide as the part's own box",
+        "id": "s1",
+        "kind": "shape",
+        "label": "assumed",
+        "observed": {
+         "diameter": 110,
+         "from": "largest bbox side"
+        },
+        "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+        "quote": "flange",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
+        "unit": null,
+        "unlabelled": true,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox y",
+        "id": "d1",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "bbox y",
+         "value": 110.0
+        },
+        "observed_display": "110 mm \u00b7 bbox y",
+        "quote": "\u00d8110 mm",
+        "reason": null,
+        "state": "pass",
+        "target": "flange outer diameter",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 110,
+        "value_deg": null,
+        "value_mm": 110.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "dimension",
+        "counted": true,
+        "how": "thinnest bbox side",
+        "id": "d2",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "thinnest bbox side",
+         "value": 8.0
+        },
+        "observed_display": "8 mm \u00b7 thinnest bbox side",
+        "quote": "8 mm thick",
+        "reason": null,
+        "state": "pass",
+        "target": "flange thickness",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 8,
+        "value_deg": null,
+        "value_mm": 8.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "count",
+        "counted": true,
+        "how": "holes of that bolt clearance",
+        "id": "c1",
+        "kind": "count",
+        "label": "given",
+        "observed": {
+         "count": 8,
+         "diameter": 6.6
+        },
+        "observed_display": "8 \u00b7 \u00d86.6 mm",
+        "quote": "8 x M6 holes",
+        "reason": null,
+        "state": "pass",
+        "target": "holes",
+        "unit": null,
+        "unlabelled": false,
+        "value": 8,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+        "check": "dimension",
+        "counted": true,
+        "how": "cylinder \u00d86.6 (hole)",
+        "id": "b1",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "cylinder \u00d86.6 (hole)",
+         "value": 6.6
+        },
+        "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+        "quote": "M6",
+        "reason": null,
+        "state": "pass",
+        "target": "bolt hole size",
+        "unit": null,
+        "unlabelled": false,
+        "value": "M6",
+        "value_deg": null,
+        "value_mm": 6.6
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "dimension",
+        "counted": true,
+        "how": "bolt circle PCD 95 (8 holes)",
+        "id": "d3",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "bolt circle PCD 95 (8 holes)",
+         "value": 95.0
+        },
+        "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+        "quote": "\u00d895 mm circle",
+        "reason": null,
+        "state": "pass",
+        "target": "bolt circle diameter",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 95,
+        "value_deg": null,
+        "value_mm": 95.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "position",
+        "counted": true,
+        "how": "the bolt circle the holes really sit on",
+        "id": "p1",
+        "kind": "position",
+        "label": "given",
+        "observed": {
+         "count": 8,
+         "diameter": 6.6,
+         "pcd": 95
+        },
+        "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+        "quote": "8 x M6 holes on a \u00d895 mm circle",
+        "reason": null,
+        "state": "pass",
+        "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 95,
+        "value_deg": null,
+        "value_mm": 95.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "material",
+        "counted": true,
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+        "id": "m1",
+        "kind": "material",
+        "label": "given",
+        "observed": {
+         "recipe": "stainless"
+        },
+        "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+        "quote": "stainless steel",
+        "reason": null,
+        "state": "pass",
+        "target": "flange",
+        "unit": null,
+        "unlabelled": false,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "process",
+        "counted": true,
+        "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+        "id": "pr1",
+        "kind": "process",
+        "label": "given",
+        "observed": {
+         "recipe": "cnc"
+        },
+        "observed_display": null,
+        "quote": "CNC",
+        "reason": null,
+        "state": "pass",
+        "target": "manufacturing",
+        "unit": null,
+        "unlabelled": false,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
        }
       ],
+      "named": [],
+      "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "reported": [],
       "unchecked": [],
-      "verdict": "rejected"
+      "verdict": "pass"
      },
      "contract": {
       "brief_text": "Design a flange \u00d8110 mm, 8 mm thick, 8 x M6 holes on a \u00d895 mm circle, stainless steel, CNC",
@@ -216,60 +650,43 @@
       {
        "id": "s1",
        "p": {
-        "closed": true,
-        "plane": "XZ",
-        "points": [
-         [
-          0,
-          0
-         ],
-         [
-          55,
-          0
-         ],
-         [
-          55,
-          8
-         ],
-         [
-          0,
-          8
-         ]
-        ]
+        "at": [
+         0,
+         0
+        ],
+        "d": 110,
+        "shape": "circle"
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d1"
        ],
        "type": "sketch"
       },
       {
        "id": "s2",
        "p": {
-        "angle": 360,
-        "axis": [
-         0,
-         0,
-         1
-        ],
+        "depth": 8,
         "op": "add"
        },
        "satisfies": [
-        "s1",
-        "d1",
         "d2"
        ],
-       "type": "revolve"
+       "type": "push"
       },
       {
        "id": "s3",
        "p": {
         "at": [
-         43.884,
-         18.178
+         0,
+         0
         ],
+        "axis": "z",
+        "count": 8,
         "d": 6.6,
+        "kind": "circle",
+        "pcd": 95,
+        "start_deg": 0,
         "thru": true
        },
        "satisfies": [
@@ -278,133 +695,7 @@
         "d3",
         "p1"
        ],
-       "type": "hole"
-      },
-      {
-       "id": "s4",
-       "p": {
-        "at": [
-         18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
-       "p": {
-        "at": [
-         -18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s6",
-       "p": {
-        "at": [
-         -43.884,
-         18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s7",
-       "p": {
-        "at": [
-         -43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s8",
-       "p": {
-        "at": [
-         -18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s9",
-       "p": {
-        "at": [
-         18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s10",
-       "p": {
-        "at": [
-         43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
+       "type": "pattern"
       }
      ],
      "material": "stainless",
@@ -496,8 +787,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -18.1775,
-         43.8843,
+         -33.5876,
+         33.5876,
          4
         ],
         "diameter": 6.6,
@@ -513,8 +804,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -43.8843,
-         18.1775,
+         0,
+         47.5,
          4
         ],
         "diameter": 6.6,
@@ -530,8 +821,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         18.1775,
-         43.8843,
+         33.5876,
+         33.5876,
          4
         ],
         "diameter": 6.6,
@@ -547,8 +838,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         43.8843,
-         18.1775,
+         -47.5,
+         0,
          4
         ],
         "diameter": 6.6,
@@ -564,8 +855,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -43.8843,
-         -18.1775,
+         -33.5876,
+         -33.5876,
          4
         ],
         "diameter": 6.6,
@@ -581,8 +872,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -18.1775,
-         -43.8843,
+         47.5,
+         0,
          4
         ],
         "diameter": 6.6,
@@ -598,8 +889,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         43.8843,
-         -18.1775,
+         0,
+         -47.5,
          4
         ],
         "diameter": 6.6,
@@ -615,8 +906,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         18.1775,
-         -43.8843,
+         33.5876,
+         -33.5876,
          4
         ],
         "diameter": 6.6,
@@ -686,8 +977,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -18.1775,
-          43.8843,
+          -33.5876,
+          33.5876,
           4
          ],
          "diameter": 6.6,
@@ -703,8 +994,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -43.8843,
-          18.1775,
+          0,
+          47.5,
           4
          ],
          "diameter": 6.6,
@@ -720,8 +1011,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          18.1775,
-          43.8843,
+          33.5876,
+          33.5876,
           4
          ],
          "diameter": 6.6,
@@ -737,8 +1028,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          43.8843,
-          18.1775,
+          -47.5,
+          0,
           4
          ],
          "diameter": 6.6,
@@ -754,8 +1045,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -43.8843,
-          -18.1775,
+          -33.5876,
+          -33.5876,
           4
          ],
          "diameter": 6.6,
@@ -771,8 +1062,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -18.1775,
-          -43.8843,
+          47.5,
+          0,
           4
          ],
          "diameter": 6.6,
@@ -788,8 +1079,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          43.8843,
-          -18.1775,
+          0,
+          -47.5,
           4
          ],
          "diameter": 6.6,
@@ -805,8 +1096,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          18.1775,
-          -43.8843,
+          33.5876,
+          -33.5876,
           4
          ],
          "diameter": 6.6,
@@ -906,13 +1197,13 @@
         {
          "bbox": [
           [
-           14.585,
-           40.146,
+           30.206,
+           30.206,
            0
           ],
           [
-           21.685,
-           47.247,
+           37.306,
+           37.306,
            8.521
           ]
          ],
@@ -925,18 +1216,18 @@
           8.521
          ],
          "step": 1.42,
-         "volume": 309.296
+         "volume": 326.48
         },
         {
          "bbox": [
           [
-           40.146,
-           14.585,
+           -50.74,
+           -3.877,
            0
           ],
           [
-           47.247,
-           21.685,
+           -43.639,
+           3.224,
            8.521
           ]
          ],
@@ -949,18 +1240,18 @@
           8.521
          ],
          "step": 1.42,
-         "volume": 309.296
+         "volume": 292.113
         },
         {
          "bbox": [
           [
-           -46.479,
-           -20.918,
+           -3.877,
+           -50.74,
            0
           ],
           [
-           -40.799,
-           -15.237,
+           3.224,
+           -43.639,
            8.521
           ]
          ],
@@ -968,47 +1259,23 @@
          "method": "complement of the solid inside its bounding box, scanned in columns along z",
          "open": true,
          "size": [
-          5.68,
-          5.68,
-          8.521
-         ],
-         "step": 1.42,
-         "volume": 274.93
-        },
-        {
-         "bbox": [
-          [
-           -46.479,
-           14.585,
-           0
-          ],
-          [
-           -40.799,
-           21.685,
-           8.521
-          ]
-         ],
-         "enclosed": false,
-         "method": "complement of the solid inside its bounding box, scanned in columns along z",
-         "open": true,
-         "size": [
-          5.68,
+          7.1,
           7.1,
           8.521
          ],
          "step": 1.42,
-         "volume": 274.93
+         "volume": 292.113
         },
         {
          "bbox": [
           [
-           -20.918,
-           -46.479,
+           -36.539,
+           -36.539,
            0
           ],
           [
-           -15.237,
-           -40.799,
+           -30.858,
+           -30.858,
            8.521
           ]
          ],
@@ -1026,13 +1293,13 @@
         {
          "bbox": [
           [
-           -20.918,
-           40.146,
+           -36.539,
+           30.206,
            0
           ],
           [
-           -15.237,
-           47.247,
+           -30.858,
+           37.306,
            8.521
           ]
          ],
@@ -1050,13 +1317,13 @@
         {
          "bbox": [
           [
-           14.585,
-           -46.479,
+           -3.877,
+           44.407,
            0
           ],
           [
-           21.685,
-           -40.799,
+           3.224,
+           50.087,
            8.521
           ]
          ],
@@ -1074,13 +1341,13 @@
         {
          "bbox": [
           [
-           40.146,
-           -20.918,
+           30.206,
+           -36.539,
            0
           ],
           [
-           47.247,
-           -15.237,
+           37.306,
+           -30.858,
            8.521
           ]
          ],
@@ -1090,6 +1357,30 @@
          "size": [
           7.1,
           5.68,
+          8.521
+         ],
+         "step": 1.42,
+         "volume": 274.93
+        },
+        {
+         "bbox": [
+          [
+           44.407,
+           -3.877,
+           0
+          ],
+          [
+           50.087,
+           3.224,
+           8.521
+          ]
+         ],
+         "enclosed": false,
+         "method": "complement of the solid inside its bounding box, scanned in columns along z",
+         "open": true,
+         "size": [
+          5.68,
+          7.1,
           8.521
          ],
          "step": 1.42,
@@ -1108,8 +1399,8 @@
       "holes": [
        {
         "at": [
-         43.884278,
-         18.177463
+         47.5,
+         0
         ],
         "axis": "z",
         "d": 6.6,
@@ -1118,8 +1409,8 @@
        },
        {
         "at": [
-         18.177463,
-         43.884278
+         33.587572,
+         33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -1128,8 +1419,8 @@
        },
        {
         "at": [
-         -18.177463,
-         43.884278
+         0,
+         47.5
         ],
         "axis": "z",
         "d": 6.6,
@@ -1138,8 +1429,8 @@
        },
        {
         "at": [
-         -43.884278,
-         18.177463
+         -33.587572,
+         33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -1148,8 +1439,8 @@
        },
        {
         "at": [
-         -43.884278,
-         -18.177463
+         -47.5,
+         0
         ],
         "axis": "z",
         "d": 6.6,
@@ -1158,8 +1449,8 @@
        },
        {
         "at": [
-         -18.177463,
-         -43.884278
+         -33.587572,
+         -33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -1168,8 +1459,8 @@
        },
        {
         "at": [
-         18.177463,
-         -43.884278
+         0,
+         -47.5
         ],
         "axis": "z",
         "d": 6.6,
@@ -1178,8 +1469,8 @@
        },
        {
         "at": [
-         43.884278,
-         -18.177463
+         33.587572,
+         -33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -1195,7 +1486,7 @@
        "stripped": true,
        "triangles": 1992
       },
-      "ms": 196,
+      "ms": 245,
       "ok": true,
       "planes": [
        {
@@ -1285,13 +1576,13 @@
        {
         "bbox": [
          [
-          14.585,
-          40.146,
+          30.206,
+          30.206,
           0
          ],
          [
-          21.685,
-          47.247,
+          37.306,
+          37.306,
           8.521
          ]
         ],
@@ -1304,18 +1595,18 @@
          8.521
         ],
         "step": 1.42,
-        "volume": 309.296
+        "volume": 326.48
        },
        {
         "bbox": [
          [
-          40.146,
-          14.585,
+          -50.74,
+          -3.877,
           0
          ],
          [
-          47.247,
-          21.685,
+          -43.639,
+          3.224,
           8.521
          ]
         ],
@@ -1328,18 +1619,18 @@
          8.521
         ],
         "step": 1.42,
-        "volume": 309.296
+        "volume": 292.113
        },
        {
         "bbox": [
          [
-          -46.479,
-          -20.918,
+          -3.877,
+          -50.74,
           0
          ],
          [
-          -40.799,
-          -15.237,
+          3.224,
+          -43.639,
           8.521
          ]
         ],
@@ -1347,47 +1638,23 @@
         "method": "complement of the solid inside its bounding box, scanned in columns along z",
         "open": true,
         "size": [
-         5.68,
-         5.68,
-         8.521
-        ],
-        "step": 1.42,
-        "volume": 274.93
-       },
-       {
-        "bbox": [
-         [
-          -46.479,
-          14.585,
-          0
-         ],
-         [
-          -40.799,
-          21.685,
-          8.521
-         ]
-        ],
-        "enclosed": false,
-        "method": "complement of the solid inside its bounding box, scanned in columns along z",
-        "open": true,
-        "size": [
-         5.68,
+         7.1,
          7.1,
          8.521
         ],
         "step": 1.42,
-        "volume": 274.93
+        "volume": 292.113
        },
        {
         "bbox": [
          [
-          -20.918,
-          -46.479,
+          -36.539,
+          -36.539,
           0
          ],
          [
-          -15.237,
-          -40.799,
+          -30.858,
+          -30.858,
           8.521
          ]
         ],
@@ -1405,13 +1672,13 @@
        {
         "bbox": [
          [
-          -20.918,
-          40.146,
+          -36.539,
+          30.206,
           0
          ],
          [
-          -15.237,
-          47.247,
+          -30.858,
+          37.306,
           8.521
          ]
         ],
@@ -1429,13 +1696,13 @@
        {
         "bbox": [
          [
-          14.585,
-          -46.479,
+          -3.877,
+          44.407,
           0
          ],
          [
-          21.685,
-          -40.799,
+          3.224,
+          50.087,
           8.521
          ]
         ],
@@ -1453,13 +1720,13 @@
        {
         "bbox": [
          [
-          40.146,
-          -20.918,
+          30.206,
+          -36.539,
           0
          ],
          [
-          47.247,
-          -15.237,
+          37.306,
+          -30.858,
           8.521
          ]
         ],
@@ -1469,6 +1736,30 @@
         "size": [
          7.1,
          5.68,
+         8.521
+        ],
+        "step": 1.42,
+        "volume": 274.93
+       },
+       {
+        "bbox": [
+         [
+          44.407,
+          -3.877,
+          0
+         ],
+         [
+          50.087,
+          3.224,
+          8.521
+         ]
+        ],
+        "enclosed": false,
+        "method": "complement of the solid inside its bounding box, scanned in columns along z",
+        "open": true,
+        "size": [
+         5.68,
+         7.1,
          8.521
         ],
         "step": 1.42,
@@ -1492,60 +1783,43 @@
       {
        "id": "s1",
        "p": {
-        "closed": true,
-        "plane": "XZ",
-        "points": [
-         [
-          0,
-          0
-         ],
-         [
-          55,
-          0
-         ],
-         [
-          55,
-          8
-         ],
-         [
-          0,
-          8
-         ]
-        ]
+        "at": [
+         0,
+         0
+        ],
+        "d": 110,
+        "shape": "circle"
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d1"
        ],
        "type": "sketch"
       },
       {
        "id": "s2",
        "p": {
-        "angle": 360,
-        "axis": [
-         0,
-         0,
-         1
-        ],
+        "depth": 8,
         "op": "add"
        },
        "satisfies": [
-        "s1",
-        "d1",
         "d2"
        ],
-       "type": "revolve"
+       "type": "push"
       },
       {
        "id": "s3",
        "p": {
         "at": [
-         43.884,
-         18.178
+         0,
+         0
         ],
+        "axis": "z",
+        "count": 8,
         "d": 6.6,
+        "kind": "circle",
+        "pcd": 95,
+        "start_deg": 0,
         "thru": true
        },
        "satisfies": [
@@ -1554,156 +1828,464 @@
         "d3",
         "p1"
        ],
-       "type": "hole"
-      },
-      {
-       "id": "s4",
-       "p": {
-        "at": [
-         18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
-       "p": {
-        "at": [
-         -18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s6",
-       "p": {
-        "at": [
-         -43.884,
-         18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s7",
-       "p": {
-        "at": [
-         -43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s8",
-       "p": {
-        "at": [
-         -18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s9",
-       "p": {
-        "at": [
-         18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s10",
-       "p": {
-        "at": [
-         43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
+       "type": "pattern"
       }
      ],
-     "title": "Flange made by revolving a 55 x 8 mm half-section 360\u00b0 about Z into a \u00d8110 x 8 d"
+     "title": "Flat circular flange: a \u00d8110 disc extruded 8 mm, then 8 clearance holes of \u00d86.6 "
     },
     "check": {
+     "cited": [],
+     "counts": {
+      "cited": 0,
+      "conflict": 0,
+      "fail": 0,
+      "items": 9,
+      "missing": 0,
+      "named": 0,
+      "not_checked": 0,
+      "pass": 9,
+      "reported": 0
+     },
+     "done": true,
      "failed": [],
      "items": [
       {
-       "id": "-",
-       "kind": "recipe",
-       "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-       "reason": "the recipe was rejected before a build"
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+       "check": "shape flange",
+       "counted": true,
+       "how": "a cylindrical face as wide as the part's own box",
+       "id": "s1",
+       "kind": "shape",
+       "label": "assumed",
+       "observed": {
+        "diameter": 110,
+        "from": "largest bbox side"
+       },
+       "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+       "quote": "flange",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
+       "unit": null,
+       "unlabelled": true,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox y",
+       "id": "d1",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "bbox y",
+        "value": 110.0
+       },
+       "observed_display": "110 mm \u00b7 bbox y",
+       "quote": "\u00d8110 mm",
+       "reason": null,
+       "state": "pass",
+       "target": "flange outer diameter",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 110,
+       "value_deg": null,
+       "value_mm": 110.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "dimension",
+       "counted": true,
+       "how": "thinnest bbox side",
+       "id": "d2",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "thinnest bbox side",
+        "value": 8.0
+       },
+       "observed_display": "8 mm \u00b7 thinnest bbox side",
+       "quote": "8 mm thick",
+       "reason": null,
+       "state": "pass",
+       "target": "flange thickness",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 8,
+       "value_deg": null,
+       "value_mm": 8.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "count",
+       "counted": true,
+       "how": "holes of that bolt clearance",
+       "id": "c1",
+       "kind": "count",
+       "label": "given",
+       "observed": {
+        "count": 8,
+        "diameter": 6.6
+       },
+       "observed_display": "8 \u00b7 \u00d86.6 mm",
+       "quote": "8 x M6 holes",
+       "reason": null,
+       "state": "pass",
+       "target": "holes",
+       "unit": null,
+       "unlabelled": false,
+       "value": 8,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+       "check": "dimension",
+       "counted": true,
+       "how": "cylinder \u00d86.6 (hole)",
+       "id": "b1",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "cylinder \u00d86.6 (hole)",
+        "value": 6.6
+       },
+       "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+       "quote": "M6",
+       "reason": null,
+       "state": "pass",
+       "target": "bolt hole size",
+       "unit": null,
+       "unlabelled": false,
+       "value": "M6",
+       "value_deg": null,
+       "value_mm": 6.6
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "dimension",
+       "counted": true,
+       "how": "bolt circle PCD 95 (8 holes)",
+       "id": "d3",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "bolt circle PCD 95 (8 holes)",
+        "value": 95.0
+       },
+       "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+       "quote": "\u00d895 mm circle",
+       "reason": null,
+       "state": "pass",
+       "target": "bolt circle diameter",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 95,
+       "value_deg": null,
+       "value_mm": 95.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "position",
+       "counted": true,
+       "how": "the bolt circle the holes really sit on",
+       "id": "p1",
+       "kind": "position",
+       "label": "given",
+       "observed": {
+        "count": 8,
+        "diameter": 6.6,
+        "pcd": 95
+       },
+       "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+       "quote": "8 x M6 holes on a \u00d895 mm circle",
+       "reason": null,
+       "state": "pass",
+       "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 95,
+       "value_deg": null,
+       "value_mm": 95.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "material",
+       "counted": true,
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+       "id": "m1",
+       "kind": "material",
+       "label": "given",
+       "observed": {
+        "recipe": "stainless"
+       },
+       "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+       "quote": "stainless steel",
+       "reason": null,
+       "state": "pass",
+       "target": "flange",
+       "unit": null,
+       "unlabelled": false,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "process",
+       "counted": true,
+       "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+       "id": "pr1",
+       "kind": "process",
+       "label": "given",
+       "observed": {
+        "recipe": "cnc"
+       },
+       "observed_display": null,
+       "quote": "CNC",
+       "reason": null,
+       "state": "pass",
+       "target": "manufacturing",
+       "unit": null,
+       "unlabelled": false,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
       }
      ],
+     "named": [],
+     "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "reported": [],
      "unchecked": [],
-     "verdict": "rejected"
+     "verdict": "pass"
     },
     "checks": [
      {
-      "id": "-",
-      "kind": "recipe",
-      "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-      "reason": "the recipe was rejected before a build"
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+      "check": "shape flange",
+      "counted": true,
+      "how": "a cylindrical face as wide as the part's own box",
+      "id": "s1",
+      "kind": "shape",
+      "label": "assumed",
+      "observed": {
+       "diameter": 110,
+       "from": "largest bbox side"
+      },
+      "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+      "quote": "flange",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": null,
+      "unlabelled": true,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox y",
+      "id": "d1",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "bbox y",
+       "value": 110.0
+      },
+      "observed_display": "110 mm \u00b7 bbox y",
+      "quote": "\u00d8110 mm",
+      "reason": null,
+      "state": "pass",
+      "target": "flange outer diameter",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 110,
+      "value_deg": null,
+      "value_mm": 110.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "thinnest bbox side",
+      "id": "d2",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "thinnest bbox side",
+       "value": 8.0
+      },
+      "observed_display": "8 mm \u00b7 thinnest bbox side",
+      "quote": "8 mm thick",
+      "reason": null,
+      "state": "pass",
+      "target": "flange thickness",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 8,
+      "value_deg": null,
+      "value_mm": 8.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "count",
+      "counted": true,
+      "how": "holes of that bolt clearance",
+      "id": "c1",
+      "kind": "count",
+      "label": "given",
+      "observed": {
+       "count": 8,
+       "diameter": 6.6
+      },
+      "observed_display": "8 \u00b7 \u00d86.6 mm",
+      "quote": "8 x M6 holes",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "unlabelled": false,
+      "value": 8,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+      "check": "dimension",
+      "counted": true,
+      "how": "cylinder \u00d86.6 (hole)",
+      "id": "b1",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "cylinder \u00d86.6 (hole)",
+       "value": 6.6
+      },
+      "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+      "quote": "M6",
+      "reason": null,
+      "state": "pass",
+      "target": "bolt hole size",
+      "unit": null,
+      "unlabelled": false,
+      "value": "M6",
+      "value_deg": null,
+      "value_mm": 6.6
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "bolt circle PCD 95 (8 holes)",
+      "id": "d3",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "bolt circle PCD 95 (8 holes)",
+       "value": 95.0
+      },
+      "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+      "quote": "\u00d895 mm circle",
+      "reason": null,
+      "state": "pass",
+      "target": "bolt circle diameter",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 95,
+      "value_deg": null,
+      "value_mm": 95.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "position",
+      "counted": true,
+      "how": "the bolt circle the holes really sit on",
+      "id": "p1",
+      "kind": "position",
+      "label": "given",
+      "observed": {
+       "count": 8,
+       "diameter": 6.6,
+       "pcd": 95
+      },
+      "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+      "quote": "8 x M6 holes on a \u00d895 mm circle",
+      "reason": null,
+      "state": "pass",
+      "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 95,
+      "value_deg": null,
+      "value_mm": 95.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "material",
+      "counted": true,
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+      "id": "m1",
+      "kind": "material",
+      "label": "given",
+      "observed": {
+       "recipe": "stainless"
+      },
+      "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+      "quote": "stainless steel",
+      "reason": null,
+      "state": "pass",
+      "target": "flange",
+      "unit": null,
+      "unlabelled": false,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "process",
+      "counted": true,
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+      "id": "pr1",
+      "kind": "process",
+      "label": "given",
+      "observed": {
+       "recipe": "cnc"
+      },
+      "observed_display": null,
+      "quote": "CNC",
+      "reason": null,
+      "state": "pass",
+      "target": "manufacturing",
+      "unit": null,
+      "unlabelled": false,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
      }
     ],
     "code_reason": null,
@@ -1863,7 +2445,7 @@
      "unread_shapes": []
     },
     "dfm_status": "not_checked",
-    "exportable": false,
+    "exportable": true,
     "fea_status": "not_checked",
     "geometry_built": true,
     "geometry_measured": true,
@@ -1885,7 +2467,7 @@
      "state": "ok",
      "volume_mm3": 73836.97780102708
     },
-    "label": "not finished",
+    "label": "judged by the contract",
     "measure": {
      "kernel": {
       "bounds": [
@@ -1914,12 +2496,12 @@
      "stripped": true,
      "triangles": 1992
     },
-    "name": "Flange made by revolving a 55 x 8 mm half-section 360\u00b0 about Z into a \u00d8110 x 8 disc, then drilling the eight \u00d86.6 M6 cle",
-    "ok": false,
+    "name": "Flat circular flange: a \u00d8110 disc extruded 8 mm, then 8 clearance holes of \u00d86.6 evenly spaced on a \u00d895 pitch circle cent",
+    "ok": true,
     "one_status": {
      "built": 1,
      "dfm_status": "not_checked",
-     "done_variants": 0,
+     "done_variants": 1,
      "fea_status": "not_checked",
      "geometry_built": true,
      "geometry_measured": true,
@@ -1928,9 +2510,9 @@
       "strength: not_checked (no strength analysis ran)"
      ],
      "preview_ready": true,
-     "reason": "1 of 1 variants were built and measured, and none passed every contract item",
+     "reason": null,
      "recipe_validated": true,
-     "state": "not_finished",
+     "state": "done",
      "variants": 1,
      "why": {}
     },
@@ -1941,8 +2523,8 @@
     },
     "recipe_validated": true,
     "rung": "contract pipeline",
-    "status": "not_finished",
-    "status_reason": "1 of 1 variants were built and measured, and none passed every contract item",
+    "status": "done",
+    "status_reason": null,
     "status_why": {
      "dfm_status": "no DFM check has run",
      "fea_status": "no strength analysis ran"
@@ -1951,60 +2533,43 @@
      {
       "id": "s1",
       "p": {
-       "closed": true,
-       "plane": "XZ",
-       "points": [
-        [
-         0,
-         0
-        ],
-        [
-         55,
-         0
-        ],
-        [
-         55,
-         8
-        ],
-        [
-         0,
-         8
-        ]
-       ]
+       "at": [
+        0,
+        0
+       ],
+       "d": 110,
+       "shape": "circle"
       },
       "satisfies": [
        "s1",
-       "d1",
-       "d2"
+       "d1"
       ],
       "type": "sketch"
      },
      {
       "id": "s2",
       "p": {
-       "angle": 360,
-       "axis": [
-        0,
-        0,
-        1
-       ],
+       "depth": 8,
        "op": "add"
       },
       "satisfies": [
-       "s1",
-       "d1",
        "d2"
       ],
-      "type": "revolve"
+      "type": "push"
      },
      {
       "id": "s3",
       "p": {
        "at": [
-        43.884,
-        18.178
+        0,
+        0
        ],
+       "axis": "z",
+       "count": 8,
        "d": 6.6,
+       "kind": "circle",
+       "pcd": 95,
+       "start_deg": 0,
        "thru": true
       },
       "satisfies": [
@@ -2013,133 +2578,7 @@
        "d3",
        "p1"
       ],
-      "type": "hole"
-     },
-     {
-      "id": "s4",
-      "p": {
-       "at": [
-        18.178,
-        43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s5",
-      "p": {
-       "at": [
-        -18.178,
-        43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s6",
-      "p": {
-       "at": [
-        -43.884,
-        18.178
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s7",
-      "p": {
-       "at": [
-        -43.884,
-        -18.178
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s8",
-      "p": {
-       "at": [
-        -18.178,
-        -43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s9",
-      "p": {
-       "at": [
-        18.178,
-        -43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s10",
-      "p": {
-       "at": [
-        43.884,
-        -18.178
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
+      "type": "pattern"
      }
     ]
    }
@@ -2147,18 +2586,243 @@
   "contract": {
    "brief_text": "Design a flange \u00d8110 mm, 8 mm thick, 8 x M6 holes on a \u00d895 mm circle, stainless steel, CNC",
    "check": {
+    "cited": [],
+    "counts": {
+     "cited": 0,
+     "conflict": 0,
+     "fail": 0,
+     "items": 9,
+     "missing": 0,
+     "named": 0,
+     "not_checked": 0,
+     "pass": 9,
+     "reported": 0
+    },
+    "done": true,
     "failed": [],
     "items": [
      {
-      "id": "-",
-      "kind": "recipe",
-      "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-      "reason": "the recipe was rejected before a build"
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+      "check": "shape flange",
+      "counted": true,
+      "how": "a cylindrical face as wide as the part's own box",
+      "id": "s1",
+      "kind": "shape",
+      "label": "assumed",
+      "observed": {
+       "diameter": 110,
+       "from": "largest bbox side"
+      },
+      "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+      "quote": "flange",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": null,
+      "unlabelled": true,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox y",
+      "id": "d1",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "bbox y",
+       "value": 110.0
+      },
+      "observed_display": "110 mm \u00b7 bbox y",
+      "quote": "\u00d8110 mm",
+      "reason": null,
+      "state": "pass",
+      "target": "flange outer diameter",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 110,
+      "value_deg": null,
+      "value_mm": 110.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "thinnest bbox side",
+      "id": "d2",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "thinnest bbox side",
+       "value": 8.0
+      },
+      "observed_display": "8 mm \u00b7 thinnest bbox side",
+      "quote": "8 mm thick",
+      "reason": null,
+      "state": "pass",
+      "target": "flange thickness",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 8,
+      "value_deg": null,
+      "value_mm": 8.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "count",
+      "counted": true,
+      "how": "holes of that bolt clearance",
+      "id": "c1",
+      "kind": "count",
+      "label": "given",
+      "observed": {
+       "count": 8,
+       "diameter": 6.6
+      },
+      "observed_display": "8 \u00b7 \u00d86.6 mm",
+      "quote": "8 x M6 holes",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "unlabelled": false,
+      "value": 8,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+      "check": "dimension",
+      "counted": true,
+      "how": "cylinder \u00d86.6 (hole)",
+      "id": "b1",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "cylinder \u00d86.6 (hole)",
+       "value": 6.6
+      },
+      "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+      "quote": "M6",
+      "reason": null,
+      "state": "pass",
+      "target": "bolt hole size",
+      "unit": null,
+      "unlabelled": false,
+      "value": "M6",
+      "value_deg": null,
+      "value_mm": 6.6
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "bolt circle PCD 95 (8 holes)",
+      "id": "d3",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "bolt circle PCD 95 (8 holes)",
+       "value": 95.0
+      },
+      "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+      "quote": "\u00d895 mm circle",
+      "reason": null,
+      "state": "pass",
+      "target": "bolt circle diameter",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 95,
+      "value_deg": null,
+      "value_mm": 95.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "position",
+      "counted": true,
+      "how": "the bolt circle the holes really sit on",
+      "id": "p1",
+      "kind": "position",
+      "label": "given",
+      "observed": {
+       "count": 8,
+       "diameter": 6.6,
+       "pcd": 95
+      },
+      "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+      "quote": "8 x M6 holes on a \u00d895 mm circle",
+      "reason": null,
+      "state": "pass",
+      "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 95,
+      "value_deg": null,
+      "value_mm": 95.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "material",
+      "counted": true,
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+      "id": "m1",
+      "kind": "material",
+      "label": "given",
+      "observed": {
+       "recipe": "stainless"
+      },
+      "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+      "quote": "stainless steel",
+      "reason": null,
+      "state": "pass",
+      "target": "flange",
+      "unit": null,
+      "unlabelled": false,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "process",
+      "counted": true,
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+      "id": "pr1",
+      "kind": "process",
+      "label": "given",
+      "observed": {
+       "recipe": "cnc"
+      },
+      "observed_display": null,
+      "quote": "CNC",
+      "reason": null,
+      "state": "pass",
+      "target": "manufacturing",
+      "unit": null,
+      "unlabelled": false,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
      }
     ],
+    "named": [],
+    "note": "done only when every contract item passed; a not_checked item is never a pass",
+    "reported": [],
     "source": "the contract check of this job",
     "unchecked": [],
-    "verdict": "rejected"
+    "verdict": "pass"
    },
    "conflicts": [],
    "counts": {
@@ -2314,8 +2978,8 @@
    "unread_shapes": []
   },
   "decision": null,
-  "design_state": "not_finished",
-  "elapsed_s": 1.1,
+  "design_state": "done",
+  "elapsed_s": 0.3,
   "events": [
    {
     "message": "read",
@@ -2323,135 +2987,23 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022156.44
+    "t": 1797049807.54
    },
    {
-    "message": "the contract states a process and the recipe states none: write the contract's process word in `process`",
+    "message": "features",
     "round": 1,
     "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "features",
-    "round": 2,
-    "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797022156.44
+    "t": 1797049807.54
    },
    {
     "message": "check",
-    "round": 2,
+    "round": 1,
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797022156.44
-   },
-   {
-    "message": "features",
-    "round": 3,
-    "stage": "round",
-    "status": "done",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "check",
-    "round": 3,
-    "stage": "check",
-    "status": "done",
-    "step": "check",
-    "t": 1797022156.44
-   },
-   {
-    "message": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-    "round": 4,
-    "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "features",
-    "round": 5,
-    "stage": "round",
-    "status": "done",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "check",
-    "round": 5,
-    "stage": "check",
-    "status": "done",
-    "step": "check",
-    "t": 1797022156.44
-   },
-   {
-    "message": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-    "round": 6,
-    "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "features",
-    "round": 7,
-    "stage": "round",
-    "status": "done",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "check",
-    "round": 7,
-    "stage": "check",
-    "status": "done",
-    "step": "check",
-    "t": 1797022156.44
-   },
-   {
-    "message": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-    "round": 8,
-    "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "round 9 is the same recipe as round 5; use another way",
-    "round": 9,
-    "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-    "round": 10,
-    "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "round 11 is the same recipe as round 5; use another way",
-    "round": 11,
-    "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
-   },
-   {
-    "message": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-    "round": 12,
-    "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022156.44
+    "t": 1797049807.54
    },
    {
     "message": "stage read done",
@@ -2459,7 +3011,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022156.44
+    "t": 1797049807.54
    },
    {
     "message": "stage concept done",
@@ -2467,7 +3019,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1797022156.44
+    "t": 1797049807.54
    },
    {
     "message": "stage variants done",
@@ -2475,7 +3027,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1797022156.44
+    "t": 1797049807.54
    },
    {
     "message": "stage show_and_choose done",
@@ -2483,7 +3035,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1797022156.44
+    "t": 1797049807.54
    }
   ],
   "feed": [
@@ -2494,138 +3046,27 @@
     "state": "locked"
    },
    {
+    "approach": "Flat circular flange: a \u00d8110 disc extruded 8 mm, then 8 clearance holes of \u00d86.6 evenly spaced on a \u00d895 pitch circle centred on the disc.",
+    "path": "features",
     "round": 1,
     "stage": "round",
-    "state": "rejected",
-    "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
-   },
-   {
-    "approach": "Flat circular flange: a \u00d8110 disc extruded 8 mm, with 8 \u00d86.6 clearance holes (ISO 273, for M6) evenly spaced on a \u00d895 pitch circle.",
-    "path": "features",
-    "round": 2,
-    "stage": "round",
     "state": "built",
     "steps": 3
    },
    {
-    "done": false,
-    "failed": [
-     "p1"
-    ],
-    "round": 2,
+    "done": true,
+    "failed": [],
+    "round": 1,
     "stage": "check",
     "unchecked": [],
-    "verdict": "fail",
+    "verdict": "pass",
     "views": "ok"
-   },
-   {
-    "approach": "\u00d8110 x 8 disc centred at (55,55) so its edge is at x=0, with 8 x \u00d86.6 through holes evenly on a \u00d895 PCD about the disc centre; the first hole is rotated so it sits 95 mm from the x datum",
-    "path": "features",
-    "round": 3,
-    "stage": "round",
-    "state": "built",
-    "steps": 3
-   },
-   {
-    "done": false,
-    "failed": [
-     "m1"
-    ],
-    "round": 3,
-    "stage": "check",
-    "unchecked": [],
-    "verdict": "fail",
-    "views": "ok"
-   },
-   {
-    "round": 4,
-    "stage": "round",
-    "state": "rejected",
-    "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
-   },
-   {
-    "approach": "Flat round flange: a \u00d8110 circle on XY centred at the origin, extruded 8 mm, then 8 \u00d7 \u00d86.6 M6 clearance holes evenly spaced on a \u00d895 bolt circle about the centre.",
-    "path": "features",
-    "round": 5,
-    "stage": "round",
-    "state": "built",
-    "steps": 3
-   },
-   {
-    "done": false,
-    "failed": [
-     "p1",
-     "m1"
-    ],
-    "round": 5,
-    "stage": "check",
-    "unchecked": [],
-    "verdict": "fail",
-    "views": "ok"
-   },
-   {
-    "round": 6,
-    "stage": "round",
-    "state": "rejected",
-    "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
-   },
-   {
-    "approach": "\u00d8110 disc extruded 8 mm thick, with 8 \u00d86.6 M6 clearance holes drilled through on a \u00d895 bolt circle about the centre, 45\u00b0 apart. The only change from round 6 is the added process and material.",
-    "path": "features",
-    "round": 7,
-    "stage": "round",
-    "state": "built",
-    "steps": 3
-   },
-   {
-    "done": false,
-    "failed": [
-     "p1",
-     "m1"
-    ],
-    "round": 7,
-    "stage": "check",
-    "unchecked": [],
-    "verdict": "fail",
-    "views": "ok"
-   },
-   {
-    "round": 8,
-    "stage": "round",
-    "state": "rejected",
-    "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
-   },
-   {
-    "round": 9,
-    "same_as": 5,
-    "stage": "round",
-    "state": "rejected",
-    "why": "round 9 is the same recipe as round 5; use another way"
-   },
-   {
-    "round": 10,
-    "stage": "round",
-    "state": "rejected",
-    "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
-   },
-   {
-    "round": 11,
-    "same_as": 5,
-    "stage": "round",
-    "state": "rejected",
-    "why": "round 11 is the same recipe as round 5; use another way"
-   },
-   {
-    "round": 12,
-    "stage": "round",
-    "state": "rejected",
-    "why": "the contract states a process and the recipe states none: write the contract's process word in `process`"
    }
   ],
-  "job_reason": "12 rounds done and these items are still red: ",
-  "job_reason_code": "not_finished",
-  "job_status": "not_finished",
-  "label": "Not validated",
+  "job_reason": null,
+  "job_reason_code": null,
+  "job_status": "done",
+  "label": "Validated",
   "measured": {
    "angles": [
     {
@@ -2714,8 +3155,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      -18.1775,
-      43.8843,
+      -33.5876,
+      33.5876,
       4
      ],
      "diameter": 6.6,
@@ -2731,8 +3172,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      -43.8843,
-      18.1775,
+      0,
+      47.5,
       4
      ],
      "diameter": 6.6,
@@ -2748,8 +3189,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      18.1775,
-      43.8843,
+      33.5876,
+      33.5876,
       4
      ],
      "diameter": 6.6,
@@ -2765,8 +3206,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      43.8843,
-      18.1775,
+      -47.5,
+      0,
       4
      ],
      "diameter": 6.6,
@@ -2782,8 +3223,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      -43.8843,
-      -18.1775,
+      -33.5876,
+      -33.5876,
       4
      ],
      "diameter": 6.6,
@@ -2799,8 +3240,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      -18.1775,
-      -43.8843,
+      47.5,
+      0,
       4
      ],
      "diameter": 6.6,
@@ -2816,8 +3257,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      43.8843,
-      -18.1775,
+      0,
+      -47.5,
       4
      ],
      "diameter": 6.6,
@@ -2833,8 +3274,8 @@
      "area": 165.876,
      "axis": "z",
      "center": [
-      18.1775,
-      -43.8843,
+      33.5876,
+      -33.5876,
       4
      ],
      "diameter": 6.6,
@@ -2904,8 +3345,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       -18.1775,
-       43.8843,
+       -33.5876,
+       33.5876,
        4
       ],
       "diameter": 6.6,
@@ -2921,8 +3362,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       -43.8843,
-       18.1775,
+       0,
+       47.5,
        4
       ],
       "diameter": 6.6,
@@ -2938,8 +3379,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       18.1775,
-       43.8843,
+       33.5876,
+       33.5876,
        4
       ],
       "diameter": 6.6,
@@ -2955,8 +3396,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       43.8843,
-       18.1775,
+       -47.5,
+       0,
        4
       ],
       "diameter": 6.6,
@@ -2972,8 +3413,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       -43.8843,
-       -18.1775,
+       -33.5876,
+       -33.5876,
        4
       ],
       "diameter": 6.6,
@@ -2989,8 +3430,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       -18.1775,
-       -43.8843,
+       47.5,
+       0,
        4
       ],
       "diameter": 6.6,
@@ -3006,8 +3447,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       43.8843,
-       -18.1775,
+       0,
+       -47.5,
        4
       ],
       "diameter": 6.6,
@@ -3023,8 +3464,8 @@
       "area": 165.876,
       "axis": "z",
       "center": [
-       18.1775,
-       -43.8843,
+       33.5876,
+       -33.5876,
        4
       ],
       "diameter": 6.6,
@@ -3124,13 +3565,13 @@
      {
       "bbox": [
        [
-        14.585,
-        40.146,
+        30.206,
+        30.206,
         0
        ],
        [
-        21.685,
-        47.247,
+        37.306,
+        37.306,
         8.521
        ]
       ],
@@ -3143,18 +3584,18 @@
        8.521
       ],
       "step": 1.42,
-      "volume": 309.296
+      "volume": 326.48
      },
      {
       "bbox": [
        [
-        40.146,
-        14.585,
+        -50.74,
+        -3.877,
         0
        ],
        [
-        47.247,
-        21.685,
+        -43.639,
+        3.224,
         8.521
        ]
       ],
@@ -3167,18 +3608,18 @@
        8.521
       ],
       "step": 1.42,
-      "volume": 309.296
+      "volume": 292.113
      },
      {
       "bbox": [
        [
-        -46.479,
-        -20.918,
+        -3.877,
+        -50.74,
         0
        ],
        [
-        -40.799,
-        -15.237,
+        3.224,
+        -43.639,
         8.521
        ]
       ],
@@ -3186,47 +3627,23 @@
       "method": "complement of the solid inside its bounding box, scanned in columns along z",
       "open": true,
       "size": [
-       5.68,
-       5.68,
-       8.521
-      ],
-      "step": 1.42,
-      "volume": 274.93
-     },
-     {
-      "bbox": [
-       [
-        -46.479,
-        14.585,
-        0
-       ],
-       [
-        -40.799,
-        21.685,
-        8.521
-       ]
-      ],
-      "enclosed": false,
-      "method": "complement of the solid inside its bounding box, scanned in columns along z",
-      "open": true,
-      "size": [
-       5.68,
+       7.1,
        7.1,
        8.521
       ],
       "step": 1.42,
-      "volume": 274.93
+      "volume": 292.113
      },
      {
       "bbox": [
        [
-        -20.918,
-        -46.479,
+        -36.539,
+        -36.539,
         0
        ],
        [
-        -15.237,
-        -40.799,
+        -30.858,
+        -30.858,
         8.521
        ]
       ],
@@ -3244,13 +3661,13 @@
      {
       "bbox": [
        [
-        -20.918,
-        40.146,
+        -36.539,
+        30.206,
         0
        ],
        [
-        -15.237,
-        47.247,
+        -30.858,
+        37.306,
         8.521
        ]
       ],
@@ -3268,13 +3685,13 @@
      {
       "bbox": [
        [
-        14.585,
-        -46.479,
+        -3.877,
+        44.407,
         0
        ],
        [
-        21.685,
-        -40.799,
+        3.224,
+        50.087,
         8.521
        ]
       ],
@@ -3292,13 +3709,13 @@
      {
       "bbox": [
        [
-        40.146,
-        -20.918,
+        30.206,
+        -36.539,
         0
        ],
        [
-        47.247,
-        -15.237,
+        37.306,
+        -30.858,
         8.521
        ]
       ],
@@ -3308,6 +3725,30 @@
       "size": [
        7.1,
        5.68,
+       8.521
+      ],
+      "step": 1.42,
+      "volume": 274.93
+     },
+     {
+      "bbox": [
+       [
+        44.407,
+        -3.877,
+        0
+       ],
+       [
+        50.087,
+        3.224,
+        8.521
+       ]
+      ],
+      "enclosed": false,
+      "method": "complement of the solid inside its bounding box, scanned in columns along z",
+      "open": true,
+      "size": [
+       5.68,
+       7.1,
        8.521
       ],
       "step": 1.42,
@@ -3326,8 +3767,8 @@
    "holes": [
     {
      "at": [
-      43.884278,
-      18.177463
+      47.5,
+      0
      ],
      "axis": "z",
      "d": 6.6,
@@ -3336,8 +3777,8 @@
     },
     {
      "at": [
-      18.177463,
-      43.884278
+      33.587572,
+      33.587572
      ],
      "axis": "z",
      "d": 6.6,
@@ -3346,8 +3787,8 @@
     },
     {
      "at": [
-      -18.177463,
-      43.884278
+      0,
+      47.5
      ],
      "axis": "z",
      "d": 6.6,
@@ -3356,8 +3797,8 @@
     },
     {
      "at": [
-      -43.884278,
-      18.177463
+      -33.587572,
+      33.587572
      ],
      "axis": "z",
      "d": 6.6,
@@ -3366,8 +3807,8 @@
     },
     {
      "at": [
-      -43.884278,
-      -18.177463
+      -47.5,
+      0
      ],
      "axis": "z",
      "d": 6.6,
@@ -3376,8 +3817,8 @@
     },
     {
      "at": [
-      -18.177463,
-      -43.884278
+      -33.587572,
+      -33.587572
      ],
      "axis": "z",
      "d": 6.6,
@@ -3386,8 +3827,8 @@
     },
     {
      "at": [
-      18.177463,
-      -43.884278
+      0,
+      -47.5
      ],
      "axis": "z",
      "d": 6.6,
@@ -3396,8 +3837,8 @@
     },
     {
      "at": [
-      43.884278,
-      -18.177463
+      33.587572,
+      -33.587572
      ],
      "axis": "z",
      "d": 6.6,
@@ -3413,7 +3854,7 @@
     "stripped": true,
     "triangles": 1992
    },
-   "ms": 196,
+   "ms": 245,
    "ok": true,
    "planes": [
     {
@@ -3503,13 +3944,13 @@
     {
      "bbox": [
       [
-       14.585,
-       40.146,
+       30.206,
+       30.206,
        0
       ],
       [
-       21.685,
-       47.247,
+       37.306,
+       37.306,
        8.521
       ]
      ],
@@ -3522,18 +3963,18 @@
       8.521
      ],
      "step": 1.42,
-     "volume": 309.296
+     "volume": 326.48
     },
     {
      "bbox": [
       [
-       40.146,
-       14.585,
+       -50.74,
+       -3.877,
        0
       ],
       [
-       47.247,
-       21.685,
+       -43.639,
+       3.224,
        8.521
       ]
      ],
@@ -3546,18 +3987,18 @@
       8.521
      ],
      "step": 1.42,
-     "volume": 309.296
+     "volume": 292.113
     },
     {
      "bbox": [
       [
-       -46.479,
-       -20.918,
+       -3.877,
+       -50.74,
        0
       ],
       [
-       -40.799,
-       -15.237,
+       3.224,
+       -43.639,
        8.521
       ]
      ],
@@ -3565,47 +4006,23 @@
      "method": "complement of the solid inside its bounding box, scanned in columns along z",
      "open": true,
      "size": [
-      5.68,
-      5.68,
-      8.521
-     ],
-     "step": 1.42,
-     "volume": 274.93
-    },
-    {
-     "bbox": [
-      [
-       -46.479,
-       14.585,
-       0
-      ],
-      [
-       -40.799,
-       21.685,
-       8.521
-      ]
-     ],
-     "enclosed": false,
-     "method": "complement of the solid inside its bounding box, scanned in columns along z",
-     "open": true,
-     "size": [
-      5.68,
+      7.1,
       7.1,
       8.521
      ],
      "step": 1.42,
-     "volume": 274.93
+     "volume": 292.113
     },
     {
      "bbox": [
       [
-       -20.918,
-       -46.479,
+       -36.539,
+       -36.539,
        0
       ],
       [
-       -15.237,
-       -40.799,
+       -30.858,
+       -30.858,
        8.521
       ]
      ],
@@ -3623,13 +4040,13 @@
     {
      "bbox": [
       [
-       -20.918,
-       40.146,
+       -36.539,
+       30.206,
        0
       ],
       [
-       -15.237,
-       47.247,
+       -30.858,
+       37.306,
        8.521
       ]
      ],
@@ -3647,13 +4064,13 @@
     {
      "bbox": [
       [
-       14.585,
-       -46.479,
+       -3.877,
+       44.407,
        0
       ],
       [
-       21.685,
-       -40.799,
+       3.224,
+       50.087,
        8.521
       ]
      ],
@@ -3671,13 +4088,13 @@
     {
      "bbox": [
       [
-       40.146,
-       -20.918,
+       30.206,
+       -36.539,
        0
       ],
       [
-       47.247,
-       -15.237,
+       37.306,
+       -30.858,
        8.521
       ]
      ],
@@ -3687,6 +4104,30 @@
      "size": [
       7.1,
       5.68,
+      8.521
+     ],
+     "step": 1.42,
+     "volume": 274.93
+    },
+    {
+     "bbox": [
+      [
+       44.407,
+       -3.877,
+       0
+      ],
+      [
+       50.087,
+       3.224,
+       8.521
+      ]
+     ],
+     "enclosed": false,
+     "method": "complement of the solid inside its bounding box, scanned in columns along z",
+     "open": true,
+     "size": [
+      5.68,
+      7.1,
       8.521
      ],
      "step": 1.42,
@@ -3703,7 +4144,7 @@
   "one_status": {
    "built": 1,
    "dfm_status": "not_checked",
-   "done_variants": 0,
+   "done_variants": 1,
    "fea_status": "not_checked",
    "geometry_built": true,
    "geometry_measured": true,
@@ -3712,95 +4153,62 @@
     "strength: not_checked (no strength analysis ran)"
    ],
    "preview_ready": true,
-   "reason": "1 of 1 variants were built and measured, and none passed every contract item",
+   "reason": null,
    "recipe_validated": true,
-   "state": "not_finished",
+   "state": "done",
    "variants": 1,
    "why": {}
   },
   "path": "design_gate",
   "questions": [],
   "recipe": {
-   "approach": "Flange made by revolving a 55 x 8 mm half-section 360\u00b0 about Z into a \u00d8110 x 8 disc, then drilling the eight \u00d86.6 M6 clearance holes one by one at 45\u00b0 spacing on the \u00d895 circle, starting at 22.5\u00b0 as the views show.",
+   "approach": "Flat circular flange: a \u00d8110 disc extruded 8 mm, then 8 clearance holes of \u00d86.6 evenly spaced on a \u00d895 pitch circle centred on the disc.",
    "assumed": [],
-   "derived": [
-    {
-     "value": 55,
-     "why": "half-section radius = \u00d8110 / 2, revolved 360\u00b0 about Z gives the \u00d8110 outer diameter"
-    },
-    {
-     "value": 47.5,
-     "why": "bolt circle radius = \u00d895 / 2"
-    },
-    {
-     "value": 43.884,
-     "why": "hole coordinate = 47.5 \u00b7 cos 22.5\u00b0"
-    },
-    {
-     "value": 18.178,
-     "why": "hole coordinate = 47.5 \u00b7 sin 22.5\u00b0"
-    }
-   ],
+   "derived": [],
    "material": "stainless",
-   "notes": "A different way from rounds 5 and 11. The disc is a revolved rectangular half-section instead of an extruded circle. The 8 holes are eight separate hole steps on the \u00d895 circle at 22.5\u00b0 + k\u00b745\u00b0 instead of one circular pattern step. Hole diameter is the contract's b1 value_mm, 6.6 mm (ISO 273 medium clearance for M6). The contract states no material or process item, so both are left empty.",
+   "notes": "The contract states no material or process, so those fields are empty. It also states no centre bore, so none is added; the flange is a solid disc with the bolt holes only. The hole diameter 6.6 is the contract's b1 value (ISO 273 medium clearance for M6). The holes are evenly spaced at 45 degrees, starting at 0 degrees.",
+   "process": "CNC",
    "steps": [
     {
      "id": "s1",
      "p": {
-      "closed": true,
-      "plane": "XZ",
-      "points": [
-       [
-        0,
-        0
-       ],
-       [
-        55,
-        0
-       ],
-       [
-        55,
-        8
-       ],
-       [
-        0,
-        8
-       ]
-      ]
+      "at": [
+       0,
+       0
+      ],
+      "d": 110,
+      "shape": "circle"
      },
      "satisfies": [
       "s1",
-      "d1",
-      "d2"
+      "d1"
      ],
      "type": "sketch"
     },
     {
      "id": "s2",
      "p": {
-      "angle": 360,
-      "axis": [
-       0,
-       0,
-       1
-      ],
+      "depth": 8,
       "op": "add"
      },
      "satisfies": [
-      "s1",
-      "d1",
       "d2"
      ],
-     "type": "revolve"
+     "type": "push"
     },
     {
      "id": "s3",
      "p": {
       "at": [
-       43.884,
-       18.178
+       0,
+       0
       ],
+      "axis": "z",
+      "count": 8,
       "d": 6.6,
+      "kind": "circle",
+      "pcd": 95,
+      "start_deg": 0,
       "thru": true
      },
      "satisfies": [
@@ -3809,154 +4217,253 @@
       "d3",
       "p1"
      ],
-     "type": "hole"
-    },
-    {
-     "id": "s4",
-     "p": {
-      "at": [
-       18.178,
-       43.884
-      ],
-      "d": 6.6,
-      "thru": true
-     },
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "p1"
-     ],
-     "type": "hole"
-    },
-    {
-     "id": "s5",
-     "p": {
-      "at": [
-       -18.178,
-       43.884
-      ],
-      "d": 6.6,
-      "thru": true
-     },
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "p1"
-     ],
-     "type": "hole"
-    },
-    {
-     "id": "s6",
-     "p": {
-      "at": [
-       -43.884,
-       18.178
-      ],
-      "d": 6.6,
-      "thru": true
-     },
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "p1"
-     ],
-     "type": "hole"
-    },
-    {
-     "id": "s7",
-     "p": {
-      "at": [
-       -43.884,
-       -18.178
-      ],
-      "d": 6.6,
-      "thru": true
-     },
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "p1"
-     ],
-     "type": "hole"
-    },
-    {
-     "id": "s8",
-     "p": {
-      "at": [
-       -18.178,
-       -43.884
-      ],
-      "d": 6.6,
-      "thru": true
-     },
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "p1"
-     ],
-     "type": "hole"
-    },
-    {
-     "id": "s9",
-     "p": {
-      "at": [
-       18.178,
-       -43.884
-      ],
-      "d": 6.6,
-      "thru": true
-     },
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "p1"
-     ],
-     "type": "hole"
-    },
-    {
-     "id": "s10",
-     "p": {
-      "at": [
-       43.884,
-       -18.178
-      ],
-      "d": 6.6,
-      "thru": true
-     },
-     "satisfies": [
-      "c1",
-      "b1",
-      "d3",
-      "p1"
-     ],
-     "type": "hole"
+     "type": "pattern"
     }
    ]
   },
   "result": {
+   "cited": [],
+   "counts": {
+    "cited": 0,
+    "conflict": 0,
+    "fail": 0,
+    "items": 9,
+    "missing": 0,
+    "named": 0,
+    "not_checked": 0,
+    "pass": 9,
+    "reported": 0
+   },
+   "done": true,
    "failed": [],
    "items": [
     {
-     "id": "-",
-     "kind": "recipe",
-     "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-     "reason": "the recipe was rejected before a build"
+     "assumed_source": null,
+     "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+     "check": "shape flange",
+     "counted": true,
+     "how": "a cylindrical face as wide as the part's own box",
+     "id": "s1",
+     "kind": "shape",
+     "label": "assumed",
+     "observed": {
+      "diameter": 110,
+      "from": "largest bbox side"
+     },
+     "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+     "quote": "flange",
+     "reason": null,
+     "state": "pass",
+     "target": "part",
+     "unit": null,
+     "unlabelled": true,
+     "value": null,
+     "value_deg": null,
+     "value_mm": null
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": null,
+     "check": "dimension",
+     "counted": true,
+     "how": "bbox y",
+     "id": "d1",
+     "kind": "dimension",
+     "label": "given",
+     "observed": {
+      "from": "bbox y",
+      "value": 110.0
+     },
+     "observed_display": "110 mm \u00b7 bbox y",
+     "quote": "\u00d8110 mm",
+     "reason": null,
+     "state": "pass",
+     "target": "flange outer diameter",
+     "unit": "mm",
+     "unlabelled": false,
+     "value": 110,
+     "value_deg": null,
+     "value_mm": 110.0
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": null,
+     "check": "dimension",
+     "counted": true,
+     "how": "thinnest bbox side",
+     "id": "d2",
+     "kind": "dimension",
+     "label": "given",
+     "observed": {
+      "from": "thinnest bbox side",
+      "value": 8.0
+     },
+     "observed_display": "8 mm \u00b7 thinnest bbox side",
+     "quote": "8 mm thick",
+     "reason": null,
+     "state": "pass",
+     "target": "flange thickness",
+     "unit": "mm",
+     "unlabelled": false,
+     "value": 8,
+     "value_deg": null,
+     "value_mm": 8.0
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": null,
+     "check": "count",
+     "counted": true,
+     "how": "holes of that bolt clearance",
+     "id": "c1",
+     "kind": "count",
+     "label": "given",
+     "observed": {
+      "count": 8,
+      "diameter": 6.6
+     },
+     "observed_display": "8 \u00b7 \u00d86.6 mm",
+     "quote": "8 x M6 holes",
+     "reason": null,
+     "state": "pass",
+     "target": "holes",
+     "unit": null,
+     "unlabelled": false,
+     "value": 8,
+     "value_deg": null,
+     "value_mm": null
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+     "check": "dimension",
+     "counted": true,
+     "how": "cylinder \u00d86.6 (hole)",
+     "id": "b1",
+     "kind": "dimension",
+     "label": "assumed",
+     "observed": {
+      "from": "cylinder \u00d86.6 (hole)",
+      "value": 6.6
+     },
+     "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+     "quote": "M6",
+     "reason": null,
+     "state": "pass",
+     "target": "bolt hole size",
+     "unit": null,
+     "unlabelled": false,
+     "value": "M6",
+     "value_deg": null,
+     "value_mm": 6.6
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": null,
+     "check": "dimension",
+     "counted": true,
+     "how": "bolt circle PCD 95 (8 holes)",
+     "id": "d3",
+     "kind": "dimension",
+     "label": "given",
+     "observed": {
+      "from": "bolt circle PCD 95 (8 holes)",
+      "value": 95.0
+     },
+     "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+     "quote": "\u00d895 mm circle",
+     "reason": null,
+     "state": "pass",
+     "target": "bolt circle diameter",
+     "unit": "mm",
+     "unlabelled": false,
+     "value": 95,
+     "value_deg": null,
+     "value_mm": 95.0
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": null,
+     "check": "position",
+     "counted": true,
+     "how": "the bolt circle the holes really sit on",
+     "id": "p1",
+     "kind": "position",
+     "label": "given",
+     "observed": {
+      "count": 8,
+      "diameter": 6.6,
+      "pcd": 95
+     },
+     "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+     "quote": "8 x M6 holes on a \u00d895 mm circle",
+     "reason": null,
+     "state": "pass",
+     "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+     "unit": "mm",
+     "unlabelled": false,
+     "value": 95,
+     "value_deg": null,
+     "value_mm": 95.0
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": null,
+     "check": "material",
+     "counted": true,
+     "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+     "id": "m1",
+     "kind": "material",
+     "label": "given",
+     "observed": {
+      "recipe": "stainless"
+     },
+     "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+     "quote": "stainless steel",
+     "reason": null,
+     "state": "pass",
+     "target": "flange",
+     "unit": null,
+     "unlabelled": false,
+     "value": null,
+     "value_deg": null,
+     "value_mm": null
+    },
+    {
+     "assumed_source": null,
+     "assumed_why": null,
+     "check": "process",
+     "counted": true,
+     "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+     "id": "pr1",
+     "kind": "process",
+     "label": "given",
+     "observed": {
+      "recipe": "cnc"
+     },
+     "observed_display": null,
+     "quote": "CNC",
+     "reason": null,
+     "state": "pass",
+     "target": "manufacturing",
+     "unit": null,
+     "unlabelled": false,
+     "value": null,
+     "value_deg": null,
+     "value_mm": null
     }
    ],
+   "named": [],
+   "note": "done only when every contract item passed; a not_checked item is never a pass",
+   "reported": [],
    "unchecked": [],
-   "verdict": "rejected"
+   "verdict": "pass"
   },
   "revert": {
    "brief": "Design a flange \u00d8110 mm, 8 mm thick, 8 x M6 holes on a \u00d895 mm circle, stainless steel, CNC\n",
    "how": "run this brief again with no decision"
   },
-  "rounds": 12,
+  "rounds": 1,
   "rule": "one door: contract -> recipe -> worker -> judge",
   "stage": null,
   "stages": [
@@ -3990,65 +4497,48 @@
     "why": null
    }
   ],
-  "state": "not_finished",
+  "state": "done",
   "steps": [
    {
     "id": "s1",
     "p": {
-     "closed": true,
-     "plane": "XZ",
-     "points": [
-      [
-       0,
-       0
-      ],
-      [
-       55,
-       0
-      ],
-      [
-       55,
-       8
-      ],
-      [
-       0,
-       8
-      ]
-     ]
+     "at": [
+      0,
+      0
+     ],
+     "d": 110,
+     "shape": "circle"
     },
     "satisfies": [
      "s1",
-     "d1",
-     "d2"
+     "d1"
     ],
     "type": "sketch"
    },
    {
     "id": "s2",
     "p": {
-     "angle": 360,
-     "axis": [
-      0,
-      0,
-      1
-     ],
+     "depth": 8,
      "op": "add"
     },
     "satisfies": [
-     "s1",
-     "d1",
      "d2"
     ],
-    "type": "revolve"
+    "type": "push"
    },
    {
     "id": "s3",
     "p": {
      "at": [
-      43.884,
-      18.178
+      0,
+      0
      ],
+     "axis": "z",
+     "count": 8,
      "d": 6.6,
+     "kind": "circle",
+     "pcd": 95,
+     "start_deg": 0,
      "thru": true
     },
     "satisfies": [
@@ -4057,133 +4547,7 @@
      "d3",
      "p1"
     ],
-    "type": "hole"
-   },
-   {
-    "id": "s4",
-    "p": {
-     "at": [
-      18.178,
-      43.884
-     ],
-     "d": 6.6,
-     "thru": true
-    },
-    "satisfies": [
-     "c1",
-     "b1",
-     "d3",
-     "p1"
-    ],
-    "type": "hole"
-   },
-   {
-    "id": "s5",
-    "p": {
-     "at": [
-      -18.178,
-      43.884
-     ],
-     "d": 6.6,
-     "thru": true
-    },
-    "satisfies": [
-     "c1",
-     "b1",
-     "d3",
-     "p1"
-    ],
-    "type": "hole"
-   },
-   {
-    "id": "s6",
-    "p": {
-     "at": [
-      -43.884,
-      18.178
-     ],
-     "d": 6.6,
-     "thru": true
-    },
-    "satisfies": [
-     "c1",
-     "b1",
-     "d3",
-     "p1"
-    ],
-    "type": "hole"
-   },
-   {
-    "id": "s7",
-    "p": {
-     "at": [
-      -43.884,
-      -18.178
-     ],
-     "d": 6.6,
-     "thru": true
-    },
-    "satisfies": [
-     "c1",
-     "b1",
-     "d3",
-     "p1"
-    ],
-    "type": "hole"
-   },
-   {
-    "id": "s8",
-    "p": {
-     "at": [
-      -18.178,
-      -43.884
-     ],
-     "d": 6.6,
-     "thru": true
-    },
-    "satisfies": [
-     "c1",
-     "b1",
-     "d3",
-     "p1"
-    ],
-    "type": "hole"
-   },
-   {
-    "id": "s9",
-    "p": {
-     "at": [
-      18.178,
-      -43.884
-     ],
-     "d": 6.6,
-     "thru": true
-    },
-    "satisfies": [
-     "c1",
-     "b1",
-     "d3",
-     "p1"
-    ],
-    "type": "hole"
-   },
-   {
-    "id": "s10",
-    "p": {
-     "at": [
-      43.884,
-      -18.178
-     ],
-     "d": 6.6,
-     "thru": true
-    },
-    "satisfies": [
-     "c1",
-     "b1",
-     "d3",
-     "p1"
-    ],
-    "type": "hole"
+    "type": "pattern"
    }
   ],
   "variants": [
@@ -4215,17 +4579,242 @@
       ]
      ],
      "check": {
+      "cited": [],
+      "counts": {
+       "cited": 0,
+       "conflict": 0,
+       "fail": 0,
+       "items": 9,
+       "missing": 0,
+       "named": 0,
+       "not_checked": 0,
+       "pass": 9,
+       "reported": 0
+      },
+      "done": true,
       "failed": [],
       "items": [
        {
-        "id": "-",
-        "kind": "recipe",
-        "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-        "reason": "the recipe was rejected before a build"
+        "assumed_source": null,
+        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+        "check": "shape flange",
+        "counted": true,
+        "how": "a cylindrical face as wide as the part's own box",
+        "id": "s1",
+        "kind": "shape",
+        "label": "assumed",
+        "observed": {
+         "diameter": 110,
+         "from": "largest bbox side"
+        },
+        "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+        "quote": "flange",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
+        "unit": null,
+        "unlabelled": true,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox y",
+        "id": "d1",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "bbox y",
+         "value": 110.0
+        },
+        "observed_display": "110 mm \u00b7 bbox y",
+        "quote": "\u00d8110 mm",
+        "reason": null,
+        "state": "pass",
+        "target": "flange outer diameter",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 110,
+        "value_deg": null,
+        "value_mm": 110.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "dimension",
+        "counted": true,
+        "how": "thinnest bbox side",
+        "id": "d2",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "thinnest bbox side",
+         "value": 8.0
+        },
+        "observed_display": "8 mm \u00b7 thinnest bbox side",
+        "quote": "8 mm thick",
+        "reason": null,
+        "state": "pass",
+        "target": "flange thickness",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 8,
+        "value_deg": null,
+        "value_mm": 8.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "count",
+        "counted": true,
+        "how": "holes of that bolt clearance",
+        "id": "c1",
+        "kind": "count",
+        "label": "given",
+        "observed": {
+         "count": 8,
+         "diameter": 6.6
+        },
+        "observed_display": "8 \u00b7 \u00d86.6 mm",
+        "quote": "8 x M6 holes",
+        "reason": null,
+        "state": "pass",
+        "target": "holes",
+        "unit": null,
+        "unlabelled": false,
+        "value": 8,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+        "check": "dimension",
+        "counted": true,
+        "how": "cylinder \u00d86.6 (hole)",
+        "id": "b1",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "cylinder \u00d86.6 (hole)",
+         "value": 6.6
+        },
+        "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+        "quote": "M6",
+        "reason": null,
+        "state": "pass",
+        "target": "bolt hole size",
+        "unit": null,
+        "unlabelled": false,
+        "value": "M6",
+        "value_deg": null,
+        "value_mm": 6.6
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "dimension",
+        "counted": true,
+        "how": "bolt circle PCD 95 (8 holes)",
+        "id": "d3",
+        "kind": "dimension",
+        "label": "given",
+        "observed": {
+         "from": "bolt circle PCD 95 (8 holes)",
+         "value": 95.0
+        },
+        "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+        "quote": "\u00d895 mm circle",
+        "reason": null,
+        "state": "pass",
+        "target": "bolt circle diameter",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 95,
+        "value_deg": null,
+        "value_mm": 95.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "position",
+        "counted": true,
+        "how": "the bolt circle the holes really sit on",
+        "id": "p1",
+        "kind": "position",
+        "label": "given",
+        "observed": {
+         "count": 8,
+         "diameter": 6.6,
+         "pcd": 95
+        },
+        "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+        "quote": "8 x M6 holes on a \u00d895 mm circle",
+        "reason": null,
+        "state": "pass",
+        "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 95,
+        "value_deg": null,
+        "value_mm": 95.0
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "material",
+        "counted": true,
+        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+        "id": "m1",
+        "kind": "material",
+        "label": "given",
+        "observed": {
+         "recipe": "stainless"
+        },
+        "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+        "quote": "stainless steel",
+        "reason": null,
+        "state": "pass",
+        "target": "flange",
+        "unit": null,
+        "unlabelled": false,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
+       },
+       {
+        "assumed_source": null,
+        "assumed_why": null,
+        "check": "process",
+        "counted": true,
+        "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+        "id": "pr1",
+        "kind": "process",
+        "label": "given",
+        "observed": {
+         "recipe": "cnc"
+        },
+        "observed_display": null,
+        "quote": "CNC",
+        "reason": null,
+        "state": "pass",
+        "target": "manufacturing",
+        "unit": null,
+        "unlabelled": false,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
        }
       ],
+      "named": [],
+      "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "reported": [],
       "unchecked": [],
-      "verdict": "rejected"
+      "verdict": "pass"
      },
      "contract": {
       "brief_text": "Design a flange \u00d8110 mm, 8 mm thick, 8 x M6 holes on a \u00d895 mm circle, stainless steel, CNC",
@@ -4386,60 +4975,43 @@
       {
        "id": "s1",
        "p": {
-        "closed": true,
-        "plane": "XZ",
-        "points": [
-         [
-          0,
-          0
-         ],
-         [
-          55,
-          0
-         ],
-         [
-          55,
-          8
-         ],
-         [
-          0,
-          8
-         ]
-        ]
+        "at": [
+         0,
+         0
+        ],
+        "d": 110,
+        "shape": "circle"
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d1"
        ],
        "type": "sketch"
       },
       {
        "id": "s2",
        "p": {
-        "angle": 360,
-        "axis": [
-         0,
-         0,
-         1
-        ],
+        "depth": 8,
         "op": "add"
        },
        "satisfies": [
-        "s1",
-        "d1",
         "d2"
        ],
-       "type": "revolve"
+       "type": "push"
       },
       {
        "id": "s3",
        "p": {
         "at": [
-         43.884,
-         18.178
+         0,
+         0
         ],
+        "axis": "z",
+        "count": 8,
         "d": 6.6,
+        "kind": "circle",
+        "pcd": 95,
+        "start_deg": 0,
         "thru": true
        },
        "satisfies": [
@@ -4448,133 +5020,7 @@
         "d3",
         "p1"
        ],
-       "type": "hole"
-      },
-      {
-       "id": "s4",
-       "p": {
-        "at": [
-         18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
-       "p": {
-        "at": [
-         -18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s6",
-       "p": {
-        "at": [
-         -43.884,
-         18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s7",
-       "p": {
-        "at": [
-         -43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s8",
-       "p": {
-        "at": [
-         -18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s9",
-       "p": {
-        "at": [
-         18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s10",
-       "p": {
-        "at": [
-         43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
+       "type": "pattern"
       }
      ],
      "material": "stainless",
@@ -4666,8 +5112,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -18.1775,
-         43.8843,
+         -33.5876,
+         33.5876,
          4
         ],
         "diameter": 6.6,
@@ -4683,8 +5129,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -43.8843,
-         18.1775,
+         0,
+         47.5,
          4
         ],
         "diameter": 6.6,
@@ -4700,8 +5146,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         18.1775,
-         43.8843,
+         33.5876,
+         33.5876,
          4
         ],
         "diameter": 6.6,
@@ -4717,8 +5163,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         43.8843,
-         18.1775,
+         -47.5,
+         0,
          4
         ],
         "diameter": 6.6,
@@ -4734,8 +5180,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -43.8843,
-         -18.1775,
+         -33.5876,
+         -33.5876,
          4
         ],
         "diameter": 6.6,
@@ -4751,8 +5197,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         -18.1775,
-         -43.8843,
+         47.5,
+         0,
          4
         ],
         "diameter": 6.6,
@@ -4768,8 +5214,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         43.8843,
-         -18.1775,
+         0,
+         -47.5,
          4
         ],
         "diameter": 6.6,
@@ -4785,8 +5231,8 @@
         "area": 165.876,
         "axis": "z",
         "center": [
-         18.1775,
-         -43.8843,
+         33.5876,
+         -33.5876,
          4
         ],
         "diameter": 6.6,
@@ -4856,8 +5302,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -18.1775,
-          43.8843,
+          -33.5876,
+          33.5876,
           4
          ],
          "diameter": 6.6,
@@ -4873,8 +5319,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -43.8843,
-          18.1775,
+          0,
+          47.5,
           4
          ],
          "diameter": 6.6,
@@ -4890,8 +5336,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          18.1775,
-          43.8843,
+          33.5876,
+          33.5876,
           4
          ],
          "diameter": 6.6,
@@ -4907,8 +5353,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          43.8843,
-          18.1775,
+          -47.5,
+          0,
           4
          ],
          "diameter": 6.6,
@@ -4924,8 +5370,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -43.8843,
-          -18.1775,
+          -33.5876,
+          -33.5876,
           4
          ],
          "diameter": 6.6,
@@ -4941,8 +5387,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          -18.1775,
-          -43.8843,
+          47.5,
+          0,
           4
          ],
          "diameter": 6.6,
@@ -4958,8 +5404,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          43.8843,
-          -18.1775,
+          0,
+          -47.5,
           4
          ],
          "diameter": 6.6,
@@ -4975,8 +5421,8 @@
          "area": 165.876,
          "axis": "z",
          "center": [
-          18.1775,
-          -43.8843,
+          33.5876,
+          -33.5876,
           4
          ],
          "diameter": 6.6,
@@ -5076,13 +5522,13 @@
         {
          "bbox": [
           [
-           14.585,
-           40.146,
+           30.206,
+           30.206,
            0
           ],
           [
-           21.685,
-           47.247,
+           37.306,
+           37.306,
            8.521
           ]
          ],
@@ -5095,18 +5541,18 @@
           8.521
          ],
          "step": 1.42,
-         "volume": 309.296
+         "volume": 326.48
         },
         {
          "bbox": [
           [
-           40.146,
-           14.585,
+           -50.74,
+           -3.877,
            0
           ],
           [
-           47.247,
-           21.685,
+           -43.639,
+           3.224,
            8.521
           ]
          ],
@@ -5119,18 +5565,18 @@
           8.521
          ],
          "step": 1.42,
-         "volume": 309.296
+         "volume": 292.113
         },
         {
          "bbox": [
           [
-           -46.479,
-           -20.918,
+           -3.877,
+           -50.74,
            0
           ],
           [
-           -40.799,
-           -15.237,
+           3.224,
+           -43.639,
            8.521
           ]
          ],
@@ -5138,47 +5584,23 @@
          "method": "complement of the solid inside its bounding box, scanned in columns along z",
          "open": true,
          "size": [
-          5.68,
-          5.68,
-          8.521
-         ],
-         "step": 1.42,
-         "volume": 274.93
-        },
-        {
-         "bbox": [
-          [
-           -46.479,
-           14.585,
-           0
-          ],
-          [
-           -40.799,
-           21.685,
-           8.521
-          ]
-         ],
-         "enclosed": false,
-         "method": "complement of the solid inside its bounding box, scanned in columns along z",
-         "open": true,
-         "size": [
-          5.68,
+          7.1,
           7.1,
           8.521
          ],
          "step": 1.42,
-         "volume": 274.93
+         "volume": 292.113
         },
         {
          "bbox": [
           [
-           -20.918,
-           -46.479,
+           -36.539,
+           -36.539,
            0
           ],
           [
-           -15.237,
-           -40.799,
+           -30.858,
+           -30.858,
            8.521
           ]
          ],
@@ -5196,13 +5618,13 @@
         {
          "bbox": [
           [
-           -20.918,
-           40.146,
+           -36.539,
+           30.206,
            0
           ],
           [
-           -15.237,
-           47.247,
+           -30.858,
+           37.306,
            8.521
           ]
          ],
@@ -5220,13 +5642,13 @@
         {
          "bbox": [
           [
-           14.585,
-           -46.479,
+           -3.877,
+           44.407,
            0
           ],
           [
-           21.685,
-           -40.799,
+           3.224,
+           50.087,
            8.521
           ]
          ],
@@ -5244,13 +5666,13 @@
         {
          "bbox": [
           [
-           40.146,
-           -20.918,
+           30.206,
+           -36.539,
            0
           ],
           [
-           47.247,
-           -15.237,
+           37.306,
+           -30.858,
            8.521
           ]
          ],
@@ -5260,6 +5682,30 @@
          "size": [
           7.1,
           5.68,
+          8.521
+         ],
+         "step": 1.42,
+         "volume": 274.93
+        },
+        {
+         "bbox": [
+          [
+           44.407,
+           -3.877,
+           0
+          ],
+          [
+           50.087,
+           3.224,
+           8.521
+          ]
+         ],
+         "enclosed": false,
+         "method": "complement of the solid inside its bounding box, scanned in columns along z",
+         "open": true,
+         "size": [
+          5.68,
+          7.1,
           8.521
          ],
          "step": 1.42,
@@ -5278,8 +5724,8 @@
       "holes": [
        {
         "at": [
-         43.884278,
-         18.177463
+         47.5,
+         0
         ],
         "axis": "z",
         "d": 6.6,
@@ -5288,8 +5734,8 @@
        },
        {
         "at": [
-         18.177463,
-         43.884278
+         33.587572,
+         33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -5298,8 +5744,8 @@
        },
        {
         "at": [
-         -18.177463,
-         43.884278
+         0,
+         47.5
         ],
         "axis": "z",
         "d": 6.6,
@@ -5308,8 +5754,8 @@
        },
        {
         "at": [
-         -43.884278,
-         18.177463
+         -33.587572,
+         33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -5318,8 +5764,8 @@
        },
        {
         "at": [
-         -43.884278,
-         -18.177463
+         -47.5,
+         0
         ],
         "axis": "z",
         "d": 6.6,
@@ -5328,8 +5774,8 @@
        },
        {
         "at": [
-         -18.177463,
-         -43.884278
+         -33.587572,
+         -33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -5338,8 +5784,8 @@
        },
        {
         "at": [
-         18.177463,
-         -43.884278
+         0,
+         -47.5
         ],
         "axis": "z",
         "d": 6.6,
@@ -5348,8 +5794,8 @@
        },
        {
         "at": [
-         43.884278,
-         -18.177463
+         33.587572,
+         -33.587572
         ],
         "axis": "z",
         "d": 6.6,
@@ -5365,7 +5811,7 @@
        "stripped": true,
        "triangles": 1992
       },
-      "ms": 196,
+      "ms": 245,
       "ok": true,
       "planes": [
        {
@@ -5455,13 +5901,13 @@
        {
         "bbox": [
          [
-          14.585,
-          40.146,
+          30.206,
+          30.206,
           0
          ],
          [
-          21.685,
-          47.247,
+          37.306,
+          37.306,
           8.521
          ]
         ],
@@ -5474,18 +5920,18 @@
          8.521
         ],
         "step": 1.42,
-        "volume": 309.296
+        "volume": 326.48
        },
        {
         "bbox": [
          [
-          40.146,
-          14.585,
+          -50.74,
+          -3.877,
           0
          ],
          [
-          47.247,
-          21.685,
+          -43.639,
+          3.224,
           8.521
          ]
         ],
@@ -5498,18 +5944,18 @@
          8.521
         ],
         "step": 1.42,
-        "volume": 309.296
+        "volume": 292.113
        },
        {
         "bbox": [
          [
-          -46.479,
-          -20.918,
+          -3.877,
+          -50.74,
           0
          ],
          [
-          -40.799,
-          -15.237,
+          3.224,
+          -43.639,
           8.521
          ]
         ],
@@ -5517,47 +5963,23 @@
         "method": "complement of the solid inside its bounding box, scanned in columns along z",
         "open": true,
         "size": [
-         5.68,
-         5.68,
-         8.521
-        ],
-        "step": 1.42,
-        "volume": 274.93
-       },
-       {
-        "bbox": [
-         [
-          -46.479,
-          14.585,
-          0
-         ],
-         [
-          -40.799,
-          21.685,
-          8.521
-         ]
-        ],
-        "enclosed": false,
-        "method": "complement of the solid inside its bounding box, scanned in columns along z",
-        "open": true,
-        "size": [
-         5.68,
+         7.1,
          7.1,
          8.521
         ],
         "step": 1.42,
-        "volume": 274.93
+        "volume": 292.113
        },
        {
         "bbox": [
          [
-          -20.918,
-          -46.479,
+          -36.539,
+          -36.539,
           0
          ],
          [
-          -15.237,
-          -40.799,
+          -30.858,
+          -30.858,
           8.521
          ]
         ],
@@ -5575,13 +5997,13 @@
        {
         "bbox": [
          [
-          -20.918,
-          40.146,
+          -36.539,
+          30.206,
           0
          ],
          [
-          -15.237,
-          47.247,
+          -30.858,
+          37.306,
           8.521
          ]
         ],
@@ -5599,13 +6021,13 @@
        {
         "bbox": [
          [
-          14.585,
-          -46.479,
+          -3.877,
+          44.407,
           0
          ],
          [
-          21.685,
-          -40.799,
+          3.224,
+          50.087,
           8.521
          ]
         ],
@@ -5623,13 +6045,13 @@
        {
         "bbox": [
          [
-          40.146,
-          -20.918,
+          30.206,
+          -36.539,
           0
          ],
          [
-          47.247,
-          -15.237,
+          37.306,
+          -30.858,
           8.521
          ]
         ],
@@ -5639,6 +6061,30 @@
         "size": [
          7.1,
          5.68,
+         8.521
+        ],
+        "step": 1.42,
+        "volume": 274.93
+       },
+       {
+        "bbox": [
+         [
+          44.407,
+          -3.877,
+          0
+         ],
+         [
+          50.087,
+          3.224,
+          8.521
+         ]
+        ],
+        "enclosed": false,
+        "method": "complement of the solid inside its bounding box, scanned in columns along z",
+        "open": true,
+        "size": [
+         5.68,
+         7.1,
          8.521
         ],
         "step": 1.42,
@@ -5662,60 +6108,43 @@
       {
        "id": "s1",
        "p": {
-        "closed": true,
-        "plane": "XZ",
-        "points": [
-         [
-          0,
-          0
-         ],
-         [
-          55,
-          0
-         ],
-         [
-          55,
-          8
-         ],
-         [
-          0,
-          8
-         ]
-        ]
+        "at": [
+         0,
+         0
+        ],
+        "d": 110,
+        "shape": "circle"
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d1"
        ],
        "type": "sketch"
       },
       {
        "id": "s2",
        "p": {
-        "angle": 360,
-        "axis": [
-         0,
-         0,
-         1
-        ],
+        "depth": 8,
         "op": "add"
        },
        "satisfies": [
-        "s1",
-        "d1",
         "d2"
        ],
-       "type": "revolve"
+       "type": "push"
       },
       {
        "id": "s3",
        "p": {
         "at": [
-         43.884,
-         18.178
+         0,
+         0
         ],
+        "axis": "z",
+        "count": 8,
         "d": 6.6,
+        "kind": "circle",
+        "pcd": 95,
+        "start_deg": 0,
         "thru": true
        },
        "satisfies": [
@@ -5724,156 +6153,464 @@
         "d3",
         "p1"
        ],
-       "type": "hole"
-      },
-      {
-       "id": "s4",
-       "p": {
-        "at": [
-         18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
-       "p": {
-        "at": [
-         -18.178,
-         43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s6",
-       "p": {
-        "at": [
-         -43.884,
-         18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s7",
-       "p": {
-        "at": [
-         -43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s8",
-       "p": {
-        "at": [
-         -18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s9",
-       "p": {
-        "at": [
-         18.178,
-         -43.884
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s10",
-       "p": {
-        "at": [
-         43.884,
-         -18.178
-        ],
-        "d": 6.6,
-        "thru": true
-       },
-       "satisfies": [
-        "c1",
-        "b1",
-        "d3",
-        "p1"
-       ],
-       "type": "hole"
+       "type": "pattern"
       }
      ],
-     "title": "Flange made by revolving a 55 x 8 mm half-section 360\u00b0 about Z into a \u00d8110 x 8 d"
+     "title": "Flat circular flange: a \u00d8110 disc extruded 8 mm, then 8 clearance holes of \u00d86.6 "
     },
     "check": {
+     "cited": [],
+     "counts": {
+      "cited": 0,
+      "conflict": 0,
+      "fail": 0,
+      "items": 9,
+      "missing": 0,
+      "named": 0,
+      "not_checked": 0,
+      "pass": 9,
+      "reported": 0
+     },
+     "done": true,
      "failed": [],
      "items": [
       {
-       "id": "-",
-       "kind": "recipe",
-       "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-       "reason": "the recipe was rejected before a build"
+       "assumed_source": null,
+       "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+       "check": "shape flange",
+       "counted": true,
+       "how": "a cylindrical face as wide as the part's own box",
+       "id": "s1",
+       "kind": "shape",
+       "label": "assumed",
+       "observed": {
+        "diameter": 110,
+        "from": "largest bbox side"
+       },
+       "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+       "quote": "flange",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
+       "unit": null,
+       "unlabelled": true,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox y",
+       "id": "d1",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "bbox y",
+        "value": 110.0
+       },
+       "observed_display": "110 mm \u00b7 bbox y",
+       "quote": "\u00d8110 mm",
+       "reason": null,
+       "state": "pass",
+       "target": "flange outer diameter",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 110,
+       "value_deg": null,
+       "value_mm": 110.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "dimension",
+       "counted": true,
+       "how": "thinnest bbox side",
+       "id": "d2",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "thinnest bbox side",
+        "value": 8.0
+       },
+       "observed_display": "8 mm \u00b7 thinnest bbox side",
+       "quote": "8 mm thick",
+       "reason": null,
+       "state": "pass",
+       "target": "flange thickness",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 8,
+       "value_deg": null,
+       "value_mm": 8.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "count",
+       "counted": true,
+       "how": "holes of that bolt clearance",
+       "id": "c1",
+       "kind": "count",
+       "label": "given",
+       "observed": {
+        "count": 8,
+        "diameter": 6.6
+       },
+       "observed_display": "8 \u00b7 \u00d86.6 mm",
+       "quote": "8 x M6 holes",
+       "reason": null,
+       "state": "pass",
+       "target": "holes",
+       "unit": null,
+       "unlabelled": false,
+       "value": 8,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+       "check": "dimension",
+       "counted": true,
+       "how": "cylinder \u00d86.6 (hole)",
+       "id": "b1",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "cylinder \u00d86.6 (hole)",
+        "value": 6.6
+       },
+       "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+       "quote": "M6",
+       "reason": null,
+       "state": "pass",
+       "target": "bolt hole size",
+       "unit": null,
+       "unlabelled": false,
+       "value": "M6",
+       "value_deg": null,
+       "value_mm": 6.6
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "dimension",
+       "counted": true,
+       "how": "bolt circle PCD 95 (8 holes)",
+       "id": "d3",
+       "kind": "dimension",
+       "label": "given",
+       "observed": {
+        "from": "bolt circle PCD 95 (8 holes)",
+        "value": 95.0
+       },
+       "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+       "quote": "\u00d895 mm circle",
+       "reason": null,
+       "state": "pass",
+       "target": "bolt circle diameter",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 95,
+       "value_deg": null,
+       "value_mm": 95.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "position",
+       "counted": true,
+       "how": "the bolt circle the holes really sit on",
+       "id": "p1",
+       "kind": "position",
+       "label": "given",
+       "observed": {
+        "count": 8,
+        "diameter": 6.6,
+        "pcd": 95
+       },
+       "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+       "quote": "8 x M6 holes on a \u00d895 mm circle",
+       "reason": null,
+       "state": "pass",
+       "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 95,
+       "value_deg": null,
+       "value_mm": 95.0
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "material",
+       "counted": true,
+       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+       "id": "m1",
+       "kind": "material",
+       "label": "given",
+       "observed": {
+        "recipe": "stainless"
+       },
+       "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+       "quote": "stainless steel",
+       "reason": null,
+       "state": "pass",
+       "target": "flange",
+       "unit": null,
+       "unlabelled": false,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
+      },
+      {
+       "assumed_source": null,
+       "assumed_why": null,
+       "check": "process",
+       "counted": true,
+       "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+       "id": "pr1",
+       "kind": "process",
+       "label": "given",
+       "observed": {
+        "recipe": "cnc"
+       },
+       "observed_display": null,
+       "quote": "CNC",
+       "reason": null,
+       "state": "pass",
+       "target": "manufacturing",
+       "unit": null,
+       "unlabelled": false,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
       }
      ],
+     "named": [],
+     "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "reported": [],
      "unchecked": [],
-     "verdict": "rejected"
+     "verdict": "pass"
     },
     "checks": [
      {
-      "id": "-",
-      "kind": "recipe",
-      "quote": "the contract states a process and the recipe states none: write the contract's process word in `process`",
-      "reason": "the recipe was rejected before a build"
+      "assumed_source": null,
+      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+      "check": "shape flange",
+      "counted": true,
+      "how": "a cylindrical face as wide as the part's own box",
+      "id": "s1",
+      "kind": "shape",
+      "label": "assumed",
+      "observed": {
+       "diameter": 110,
+       "from": "largest bbox side"
+      },
+      "observed_display": "\u00d8110 mm \u00b7 largest bbox side",
+      "quote": "flange",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": null,
+      "unlabelled": true,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox y",
+      "id": "d1",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "bbox y",
+       "value": 110.0
+      },
+      "observed_display": "110 mm \u00b7 bbox y",
+      "quote": "\u00d8110 mm",
+      "reason": null,
+      "state": "pass",
+      "target": "flange outer diameter",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 110,
+      "value_deg": null,
+      "value_mm": 110.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "thinnest bbox side",
+      "id": "d2",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "thinnest bbox side",
+       "value": 8.0
+      },
+      "observed_display": "8 mm \u00b7 thinnest bbox side",
+      "quote": "8 mm thick",
+      "reason": null,
+      "state": "pass",
+      "target": "flange thickness",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 8,
+      "value_deg": null,
+      "value_mm": 8.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "count",
+      "counted": true,
+      "how": "holes of that bolt clearance",
+      "id": "c1",
+      "kind": "count",
+      "label": "given",
+      "observed": {
+       "count": 8,
+       "diameter": 6.6
+      },
+      "observed_display": "8 \u00b7 \u00d86.6 mm",
+      "quote": "8 x M6 holes",
+      "reason": null,
+      "state": "pass",
+      "target": "holes",
+      "unit": null,
+      "unlabelled": false,
+      "value": 8,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": "the brief names a bolt (M6), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d86.6 mm - not the bolt's own \u00d86 and not a tap drill",
+      "check": "dimension",
+      "counted": true,
+      "how": "cylinder \u00d86.6 (hole)",
+      "id": "b1",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "cylinder \u00d86.6 (hole)",
+       "value": 6.6
+      },
+      "observed_display": "6.6 mm \u00b7 cylinder \u00d86.6 (hole)",
+      "quote": "M6",
+      "reason": null,
+      "state": "pass",
+      "target": "bolt hole size",
+      "unit": null,
+      "unlabelled": false,
+      "value": "M6",
+      "value_deg": null,
+      "value_mm": 6.6
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "dimension",
+      "counted": true,
+      "how": "bolt circle PCD 95 (8 holes)",
+      "id": "d3",
+      "kind": "dimension",
+      "label": "given",
+      "observed": {
+       "from": "bolt circle PCD 95 (8 holes)",
+       "value": 95.0
+      },
+      "observed_display": "95 mm \u00b7 bolt circle PCD 95 (8 holes)",
+      "quote": "\u00d895 mm circle",
+      "reason": null,
+      "state": "pass",
+      "target": "bolt circle diameter",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 95,
+      "value_deg": null,
+      "value_mm": 95.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "position",
+      "counted": true,
+      "how": "the bolt circle the holes really sit on",
+      "id": "p1",
+      "kind": "position",
+      "label": "given",
+      "observed": {
+       "count": 8,
+       "diameter": 6.6,
+       "pcd": 95
+      },
+      "observed_display": "95 mm \u00b7 8 \u00b7 \u00d86.6 mm",
+      "quote": "8 x M6 holes on a \u00d895 mm circle",
+      "reason": null,
+      "state": "pass",
+      "target": "8 holes evenly on a \u00d895 bolt circle, datum: flange centre",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 95,
+      "value_deg": null,
+      "value_mm": 95.0
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "material",
+      "counted": true,
+      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
+      "id": "m1",
+      "kind": "material",
+      "label": "given",
+      "observed": {
+       "recipe": "stainless"
+      },
+      "observed_display": "stainless steel \u2192 Stainless 304 (resep: stainless)",
+      "quote": "stainless steel",
+      "reason": null,
+      "state": "pass",
+      "target": "flange",
+      "unit": null,
+      "unlabelled": false,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": null,
+      "assumed_why": null,
+      "check": "process",
+      "counted": true,
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+      "id": "pr1",
+      "kind": "process",
+      "label": "given",
+      "observed": {
+       "recipe": "cnc"
+      },
+      "observed_display": null,
+      "quote": "CNC",
+      "reason": null,
+      "state": "pass",
+      "target": "manufacturing",
+      "unit": null,
+      "unlabelled": false,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
      }
     ],
     "code_reason": null,
@@ -6033,7 +6770,7 @@
      "unread_shapes": []
     },
     "dfm_status": "not_checked",
-    "exportable": false,
+    "exportable": true,
     "fea_status": "not_checked",
     "geometry_built": true,
     "geometry_measured": true,
@@ -6055,7 +6792,7 @@
      "state": "ok",
      "volume_mm3": 73836.97780102708
     },
-    "label": "not finished",
+    "label": "judged by the contract",
     "measure": {
      "kernel": {
       "bounds": [
@@ -6084,12 +6821,12 @@
      "stripped": true,
      "triangles": 1992
     },
-    "name": "Flange made by revolving a 55 x 8 mm half-section 360\u00b0 about Z into a \u00d8110 x 8 disc, then drilling the eight \u00d86.6 M6 cle",
-    "ok": false,
+    "name": "Flat circular flange: a \u00d8110 disc extruded 8 mm, then 8 clearance holes of \u00d86.6 evenly spaced on a \u00d895 pitch circle cent",
+    "ok": true,
     "one_status": {
      "built": 1,
      "dfm_status": "not_checked",
-     "done_variants": 0,
+     "done_variants": 1,
      "fea_status": "not_checked",
      "geometry_built": true,
      "geometry_measured": true,
@@ -6098,9 +6835,9 @@
       "strength: not_checked (no strength analysis ran)"
      ],
      "preview_ready": true,
-     "reason": "1 of 1 variants were built and measured, and none passed every contract item",
+     "reason": null,
      "recipe_validated": true,
-     "state": "not_finished",
+     "state": "done",
      "variants": 1,
      "why": {}
     },
@@ -6111,8 +6848,8 @@
     },
     "recipe_validated": true,
     "rung": "contract pipeline",
-    "status": "not_finished",
-    "status_reason": "1 of 1 variants were built and measured, and none passed every contract item",
+    "status": "done",
+    "status_reason": null,
     "status_why": {
      "dfm_status": "no DFM check has run",
      "fea_status": "no strength analysis ran"
@@ -6121,60 +6858,43 @@
      {
       "id": "s1",
       "p": {
-       "closed": true,
-       "plane": "XZ",
-       "points": [
-        [
-         0,
-         0
-        ],
-        [
-         55,
-         0
-        ],
-        [
-         55,
-         8
-        ],
-        [
-         0,
-         8
-        ]
-       ]
+       "at": [
+        0,
+        0
+       ],
+       "d": 110,
+       "shape": "circle"
       },
       "satisfies": [
        "s1",
-       "d1",
-       "d2"
+       "d1"
       ],
       "type": "sketch"
      },
      {
       "id": "s2",
       "p": {
-       "angle": 360,
-       "axis": [
-        0,
-        0,
-        1
-       ],
+       "depth": 8,
        "op": "add"
       },
       "satisfies": [
-       "s1",
-       "d1",
        "d2"
       ],
-      "type": "revolve"
+      "type": "push"
      },
      {
       "id": "s3",
       "p": {
        "at": [
-        43.884,
-        18.178
+        0,
+        0
        ],
+       "axis": "z",
+       "count": 8,
        "d": 6.6,
+       "kind": "circle",
+       "pcd": 95,
+       "start_deg": 0,
        "thru": true
       },
       "satisfies": [
@@ -6183,133 +6903,7 @@
        "d3",
        "p1"
       ],
-      "type": "hole"
-     },
-     {
-      "id": "s4",
-      "p": {
-       "at": [
-        18.178,
-        43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s5",
-      "p": {
-       "at": [
-        -18.178,
-        43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s6",
-      "p": {
-       "at": [
-        -43.884,
-        18.178
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s7",
-      "p": {
-       "at": [
-        -43.884,
-        -18.178
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s8",
-      "p": {
-       "at": [
-        -18.178,
-        -43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s9",
-      "p": {
-       "at": [
-        18.178,
-        -43.884
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s10",
-      "p": {
-       "at": [
-        43.884,
-        -18.178
-       ],
-       "d": 6.6,
-       "thru": true
-      },
-      "satisfies": [
-       "c1",
-       "b1",
-       "d3",
-       "p1"
-      ],
-      "type": "hole"
+      "type": "pattern"
      }
     ]
    }

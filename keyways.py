@@ -81,8 +81,14 @@ def _close(a, b, tol: float) -> bool:
 def match(sizes, shaft_mm: float | None, inch_shaft: float | None = None) -> dict:
     """-> {ok, source, why} for the keyway sizes the recipe chose on this shaft.
 
-    `sizes` is the pair (width, height) in mm the recipe assumed. The table row for the shaft is the only size
-    accepted; anything else fails with the row it should have used.
+    `sizes` is every keyway size in mm the recipe assumed, in one set: P2 of 12 Dec 2026, a recipe that writes the
+    width and the depth on two `assumed` rows is one keyway, not two wrong ones. The table row for the shaft is the
+    only size accepted; anything else fails with the row it should have used.
+
+    The two columns are the table's own key: width = `width_mm`, and depth = either the key's height (`height_mm`,
+    6.35 mm for a 1/2 x 1/4 in key) or the keyseat depth cut into the shaft, which DIN 6885-1 / ANSI B17.1 define as
+    half of that height (3.175 mm for the same key). Both spellings are accepted, because a recipe may write either
+    one; the source line always names the table row.
     """
     got = None
     if inch_shaft:
@@ -97,7 +103,8 @@ def match(sizes, shaft_mm: float | None, inch_shaft: float | None = None) -> dic
         return {"ok": False, "source": got["source"],
                 "why": "the recipe states no keyway width and height, so the table cannot be matched"}
     has_w = any(_close(v, got["width_mm"], 0.05) for v in pair)
-    has_h = any(_close(v, got["height_mm"], 0.05) for v in pair)
+    # the key's height, or the keyseat depth in the shaft (half of it): the same keyway, two ways to write it
+    has_h = any(_close(v, got["height_mm"], 0.05) or _close(v, got["height_mm"] / 2, 0.05) for v in pair)
     if has_w and has_h:
         return {"ok": True, "source": got["source"], "why": None, "label": got["label"]}
     return {"ok": False, "source": got["source"],

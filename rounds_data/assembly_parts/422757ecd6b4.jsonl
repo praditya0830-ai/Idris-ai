@@ -1,3 +1,0 @@
-{"saved_at": "2026-12-11T20:53:13Z", "job_id": "422757ecd6b4", "part_id": "frame", "name": "Frame", "status": "done", "fidelity": "full", "cad": {"title": "part", "code": "return { body };", "params": []}, "error": null}
-{"saved_at": "2026-12-11T20:53:13Z", "job_id": "422757ecd6b4", "part_id": "fork", "name": "Fork", "status": "done", "fidelity": "full", "cad": {"title": "part", "code": "return { body };", "params": []}, "error": null}
-{"saved_at": "2026-12-11T20:53:13Z", "job_id": "422757ecd6b4", "part_id": "wheel", "name": "Wheel", "status": "done", "fidelity": "full", "cad": {"title": "part", "code": "return { body };", "params": []}, "error": null}

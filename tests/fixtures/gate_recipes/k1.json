@@ -344,7 +344,7 @@
  "recorded_models": [
   "claude-sonnet-5-5"
  ],
- "recorded_at": "2026-12-11T20:46:05Z",
+ "recorded_at": "2026-12-12T03:53:47Z",
  "recorded_mode": "live Sonnet run of 2026-12-11: the read and every recipe are the model's own; the expect is that run replayed on the same worker",
  "seconds": 17.7,
  "cost_usd": 0.003,

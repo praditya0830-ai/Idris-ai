@@ -37,6 +37,23 @@ def test_haiku_is_never_a_design_model(monkeypatch):
     assert "haiku" not in llm.design_model("claude", hard=True)
 
 
+def _refused_differently_then_ok(tdp, payload: dict) -> dict:
+    """Two refusals with two different reasons, then a recipe.
+
+    P5 of 12 Dec 2026 stops a job at the second *identical* refusal (that is not fixable by asking again), so the
+    escalation this file is about needs two refusals the writer can tell apart: round 1 has no steps at all, round 2
+    names an id that is not in the contract.
+    """
+    rnd = payload.get("round") or 0
+    if rnd == 1:
+        return {"steps": []}
+    if rnd == 2:
+        recipe = tdp.a_recipe(["d1"], rnd)
+        recipe["steps"][0]["satisfies"] = ["d99"]
+        return recipe
+    return tdp.a_recipe(["d1"], rnd)
+
+
 def test_the_writer_is_swapped_to_the_hard_model_on_the_third_round(monkeypatch):
     """Two rejected rounds on the same part -> round 3 is written by the hard model, and the feed says so."""
     import tests.test_design_pipeline as tdp
@@ -46,7 +63,7 @@ def test_the_writer_is_swapped_to_the_hard_model_on_the_third_round(monkeypatch)
     def factory(provider=None, hard=False):
         def ask(payload):
             seen.append(("hard" if hard else "normal", payload.get("round")))
-            return tdp.a_recipe(["d1"], payload.get("round") or 0)
+            return _refused_differently_then_ok(tdp, payload)
         ask.default = True
         ask.hard = bool(hard)
         return ask
@@ -70,7 +87,7 @@ def test_a_writer_a_test_injected_is_never_swapped(monkeypatch):
 
     def ask(payload):
         seen.append(payload.get("round"))
-        return tdp.a_recipe(["d1"], payload.get("round") or 0)
+        return _refused_differently_then_ok(tdp, payload)
 
     monkeypatch.setattr(design_pipeline.read_contract, "read",
                         lambda *a, **k: {"state": "locked", "contract": json.loads(json.dumps(CONTRACT)), "calls": 1})

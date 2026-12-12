@@ -157,6 +157,14 @@ def test_a_brief_from_main_reaches_the_real_kernel(monkeypatch, name, capsys):
     assert res.get("state") == expect["state"], f"{name}: {res.get('state')}, recorded {expect['state']}"
     assert res.get("label") == expect["label"]
 
+    if [i for i in expect["items"] if i.get("state") == "reported"]:
+        # A.7 of 11 Dec 2026, and P3 of 12 Dec 2026: a brief that asks for a report is answered with the three lists,
+        # so a `report` row that does not decide `done` is still not left unanswered.
+        text = str(res.get("answer") or "")
+        assert "Dimensions measured on the part:" in text, text
+        assert "Dimensions assumed, with their source:" in text, text
+        assert "DFM:" in text and "FEA:" in text, text
+
     items = res.get("checks") or []
     failed = [i for i in items if i.get("state") == "fail"]
     unchecked = [i for i in items if i.get("state") == "not_checked"]
@@ -210,13 +218,14 @@ def test_the_enclosure_recording_builds_the_features_the_brief_asked_for():
 
     A `done` that does not show these on the solid would be a pass the part does not deserve, so the sizes are read
     from the recording's own measurement and from the worker, not from the recipe. The 11 Dec 2026 live run built
-    this solid and still ended `not_finished`, because three contract items are not about the solid (`f1`, `r1`)
-    or name a material IDRIS cannot resolve (`a1`); the recording keeps that verdict and this test keeps both facts.
+    this solid and still ended `not_finished`; P3 of 12 Dec 2026 answered the three rows that kept it red - the
+    report sentence is a `report` row, "editable" is an `output` row that passes on the feature tree, and the
+    material resolves - so the same recording is now `done`, and this test keeps both facts.
     """
     import cad_worker_client
 
     doc = fixture("enclosure")
-    assert doc["expect"]["state"] == "not_finished", doc["expect"]["state"]
+    assert doc["expect"]["state"] == "done", doc["expect"]["state"]
     measured = cad_worker_client.build(doc["recipes"][0]["steps"])
     assert measured.get("state") == "ok", measured.get("error")
     faces = measured.get("faces") or {}
@@ -233,10 +242,12 @@ def test_the_enclosure_recording_builds_the_features_the_brief_asked_for():
     assert len(small) == 4, cylinders
     pocket = [r for r in faces.get("removed") or [] if min(r.get("size") or [0]) >= 10]
     assert pocket, faces.get("removed")
-    # every feature the brief asked for is on the solid, yet the job is not done: the recording names the three
-    # items that keep it red, and none of them is a size the worker measured
-    red = {i["id"]: i["state"] for i in doc["expect"]["items"] if i.get("state") != "pass"}
-    assert red == {"f1": "not_checked", "r1": "not_checked", "a1": "fail"}, red
+    # every feature the brief asked for is on the solid, and the three rows that are not sizes the worker measures
+    # are answered: `f1` (editable) passes on the variant's feature tree, `r1` is a report row that is shown and not
+    # counted, and `a1` (the material) resolves to the brief's own AlMgSi 1 F31
+    states = {i["id"]: i["state"] for i in doc["expect"]["items"]}
+    assert states["f1"] == "pass" and states["r1"] == "reported" and states["a1"] == "pass", states
+    assert "fail" not in states.values() and "not_checked" not in states.values(), states
 
 
 def test_the_recorded_s1_parts_are_put_together_with_a_3_mm_gap():

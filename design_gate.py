@@ -336,7 +336,8 @@ def _answer(out: dict, brief: str = "") -> str:
         return ("This part needs a feature the worker does not have: " + str(out.get("needs_feature") or "") +
                 ". IDRIS says so instead of building a different part.")
     items = result.get("items") or []
-    judged = [r for r in items if r.get("state") not in ("cited", "named")]
+    # P3 of 12 Dec 2026: a report instruction is answered by the three lists below, so it is not a red item.
+    judged = [r for r in items if r.get("state") not in ("cited", "named", "reported")]
     passed = [r for r in judged if r.get("state") == "pass"]
     failed = [r for r in judged if r.get("state") != "pass"]
     head = (f"Built and judged: {len(passed)} of {len(judged)} contract items pass"
@@ -380,7 +381,8 @@ def _answer_id(out: dict, brief: str = "") -> str:
         return ("Part ini butuh fitur yang belum ada di worker: " + str(out.get("needs_feature") or "") +
                 ". IDRIS mengatakannya, bukan membangun part lain.")
     items = result.get("items") or []
-    judged = [r for r in items if r.get("state") not in ("cited", "named")]
+    # P3 of 12 Dec 2026: a report instruction is answered by the three lists below, so it is not a red item.
+    judged = [r for r in items if r.get("state") not in ("cited", "named", "reported")]
     passed = [r for r in judged if r.get("state") == "pass"]
     rest = [r for r in judged if r.get("state") != "pass"]
     head = (f"Sudah dibangun dan dinilai: {len(passed)} dari {len(items)} butir kontrak lolos"

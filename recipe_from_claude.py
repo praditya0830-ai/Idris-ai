@@ -281,6 +281,20 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
     # asked for. Before this the recorded enclosure recipe was refused ("satisfies ids that are not in the contract").
     names = {str(i.get("id")) for i in (contract or {}).get("items") or []
              if isinstance(i, dict) and i.get("kind") == "name"}
+    # P4 of 12 Dec 2026: the recipe's own `assumed` rows are in the contract before this check (the pipeline merges
+    # them first), so a step may name one in `satisfies` (s2 round 2 named `a1` and was refused). They are allowed,
+    # and a row the steps never name is not asked for: the recipe chose it, it is not a brief size.
+    # A row the recipe chose is `source: recipe` after the merge. The label alone is not enough: the reader also
+    # labels a brief-side row `assumed` (the L bracket's shape, the M8 mapped to its clearance hole), and those are
+    # still sizes the steps have to name.
+    assumed_ids = {str(i.get("id")) for i in (contract or {}).get("items") or []
+                   if isinstance(i, dict) and str(i.get("source") or "") == "recipe"}
+    assumed_ids |= {str(r.get("id")) for r in (recipe.get("assumed") or []) if isinstance(r, dict)}
+    # P3 of 12 Dec 2026: a row that is not a size (the part's name, an instruction to report, a property of the
+    # output) is still a contract row, so a step may name it and it is not asked for. Before this the recorded
+    # enclosure recipe was refused for naming `f1` and `r1`, which had become `output` and `report` rows.
+    allowed_extra = {str(i.get("id")) for i in (contract or {}).get("items") or []
+                     if isinstance(i, dict) and str(i.get("id")) not in items}
     unsatisfied, unknown_satisfies, unsupported, bad_steps = [], [], [], []
     satisfied = set()
     for n, step in enumerate(steps):
@@ -303,8 +317,8 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
             continue
         for sid in ids:
             sid = str(sid)
-            if sid in names:
-                continue                    # the part's name: nothing to build for it
+            if sid in names or sid in assumed_ids or sid in allowed_extra:
+                continue                    # the part's name, the recipe's own assumed row, a report/output row
             if sid not in items:
                 unknown_satisfies.append({"step": step.get("id") or n, "id": sid})
             else:
@@ -327,7 +341,11 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
                 by_param.setdefault(sid, []).append(step.get("id") or n)
     satisfied |= set(by_param)
 
-    missing = [i for i in items if i not in satisfied]
+    # A row the recipe chose (merged from `assumed`, `source: recipe`) is not a size the brief states, so the steps
+    # need not name it. A row the brief itself states - even one the reader labelled `assumed` (the M8 mapped to its
+    # ISO 273 hole) - is still required.
+    required = {i for i in items if items[i].get("source") != "recipe"}
+    missing = [i for i in required if i not in satisfied]
 
     # A.5 of 11 Dec 2026: a brief that states a process needs a recipe that states it. Without it the process row was
     # skipped and the job could still be done without the process the brief asked for.
@@ -441,7 +459,10 @@ def with_contract_words(recipe: dict, contract: dict) -> dict:
             if not isinstance(item, dict) or item.get("kind") != kind:
                 continue
             resolved = item.get("resolved") or {}
-            word = resolved.get("family") or item.get("value")
+            # P1 of 12 Dec 2026: the contract's own word is in `value`, or - when the reader left `value` empty -
+            # in `quote` (k6's process row is {quote: "CNC", value: null}). Reading only `value` copied nothing, so
+            # "CNC" never reached the recipe and the recipe was refused twelve times.
+            word = resolved.get("family") or item.get("value") or item.get("quote")
             if word:
                 out[kind] = word
             break

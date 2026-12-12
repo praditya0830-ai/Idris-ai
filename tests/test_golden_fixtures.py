@@ -7,8 +7,8 @@ and measured by the real worker (`tools/capture_golden.py`). The states the Stud
     k1-not-finished.json  a job that is `not_finished`, with one red item and the reason
     k4.json               a job that stopped at a conflict (`needs_input`) with its question
     k1-five.json          five designs of one brief, each with its own status
-    k6.json               the 11 Dec 2026 live flange run: built and measured, and still `not_finished`
-    s2.json               the 11 Dec 2026 live `bikin braket` run: a done job with seven assumed rows
+    k6.json               the 11 Dec 2026 live flange run, `done` after the P1 fix of 12 Dec 2026
+    s2.json               the 11 Dec 2026 live `bikin braket` run: a done job with assumed rows
 
 What this test holds:
 
@@ -18,8 +18,9 @@ What this test holds:
 3. a done job carries `contract.check.items` (the panel reads it) and its variant carries `status` + `exportable`;
 4. the not_finished job names the item that did not pass.
 
-The files were captured again on 11 Dec 2026 from the live recordings of that day (`tools/capture_golden.py`), so
-K6 and S2 are the flange and the `bikin braket` brief as the live run really ended them, not the 9 Dec runs.
+The files were captured from the live recordings of 11 Dec 2026 (`tools/capture_golden.py`) and captured again on
+12 Dec 2026, after the seven fixes of that day, without a model call: the same read and the same recipes, on the
+same worker and the same judge. The states here are what the fixed code really returns.
 """
 from __future__ import annotations
 
@@ -46,9 +47,9 @@ def test_the_manifest_matches_the_files_it_lists():
 
 def test_the_states_the_studio_must_draw_are_all_captured():
     assert _doc("k1")["state"] == "done"
-    # 11 Dec 2026: the live flange run built and measured the part and still ended not_finished (the contract's
-    # process item was written with a null value). The fixture keeps that state; it is not bent to `done`.
-    assert _doc("k6")["state"] == "not_finished"
+    # 12 Dec 2026: the live flange run is `done`. It ended `not_finished` on 11 Dec only because the contract's
+    # process word ("CNC") lived in `quote` with a null `value`, and `with_contract_words` read only `value` (P1).
+    assert _doc("k6")["state"] == "done"
     assert _doc("k6")["built"] == 1
     assert _doc("s2")["state"] == "done"
     assert _doc("k1-not-finished")["state"] == "not_finished"

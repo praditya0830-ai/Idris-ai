@@ -4,6 +4,9 @@ Perintah susulan 11 Des 2026 meminta rekaman live untuk brief 1, 2, 3, 4, 6 dan 
 dan biaya per brief. Dokumen ini adalah rekaman itu. Angka di bawah adalah hasil run, bukan target. Rekaman yang
 dipakai gerbang sekarang ada di `tests/fixtures/gate_recipes/` (enam berkas diganti, `s1` tidak disentuh).
 
+> **12 Des 2026:** sebab teknis brief 2, 4 dan 7 di bawah sudah diperbaiki (P1-P7), dan rekaman yang sama sekarang
+> berakhir `done` untuk keenam brief tanpa satu pun panggilan Claude. Lihat `docs/s3-fix-12des.md`.
+
 ## Cara run
 
 ```

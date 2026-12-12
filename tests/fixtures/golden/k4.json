@@ -179,7 +179,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022155.31
+    "t": 1797049807.2
    },
    {
     "message": "conflict",
@@ -187,7 +187,7 @@
     "stage": "conflict",
     "status": "done",
     "step": "conflict",
-    "t": 1797022155.31
+    "t": 1797049807.2
    },
    {
     "message": "stage read done",
@@ -195,7 +195,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022155.31
+    "t": 1797049807.2
    },
    {
     "message": "Claude wrote no recipe that the worker could build",
@@ -203,7 +203,7 @@
     "stage": "variants",
     "status": "failed",
     "step": "variants",
-    "t": 1797022155.31
+    "t": 1797049807.2
    }
   ],
   "feed": [

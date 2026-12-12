@@ -4,7 +4,7 @@
  "case": "s2",
  "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
  "job": {
-  "answer": "Sudah dibangun dan dinilai: 8 dari 8 butir kontrak lolos setelah 5 putaran. Semua item kontrak lolos. DFM: belum dicek (no DFM check has run) \u00b7 Kekuatan: belum dicek (no strength analysis ran).",
+  "answer": "Sudah dibangun dan dinilai: 9 dari 9 butir kontrak lolos setelah 3 putaran. Semua item kontrak lolos. DFM: belum dicek (no DFM check has run) \u00b7 Kekuatan: belum dicek (no strength analysis ran).",
   "assembly": null,
   "built": 1,
   "changed": [],
@@ -26,7 +26,7 @@
      ],
      "envelope": 96000.0,
      "filled": 0.115,
-     "volume": 11067.444738883261
+     "volume": 11067.444738883252
     },
     "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
     "quote": "braket",
@@ -40,8 +40,8 @@
     "value_mm": null
    },
    {
-    "assumed_source": "proven L-bracket recipe on the worker",
-    "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+    "assumed_source": "designer choice, typical small L bracket proportions",
+    "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
     "check": "dimension",
     "counted": true,
     "how": "bbox x",
@@ -53,7 +53,7 @@
      "value": 60.0
     },
     "observed_display": "60 mm \u00b7 bbox x",
-    "quote": "braket kaki panjang",
+    "quote": "long leg length",
     "reason": null,
     "state": "pass",
     "target": "part",
@@ -64,20 +64,20 @@
     "value_mm": 60.0
    },
    {
-    "assumed_source": "proven L-bracket recipe on the worker",
-    "assumed_why": "Short leg height; the brief gives no size.",
+    "assumed_source": "designer choice, typical small L bracket proportions",
+    "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
     "check": "dimension",
     "counted": true,
-    "how": "bbox z",
+    "how": "bbox y",
     "id": "a2",
     "kind": "dimension",
     "label": "assumed",
     "observed": {
-     "from": "bbox z",
+     "from": "bbox y",
      "value": 40.0
     },
-    "observed_display": "40 mm \u00b7 bbox z",
-    "quote": "braket kaki pendek",
+    "observed_display": "40 mm \u00b7 bbox y",
+    "quote": "short leg length",
     "reason": null,
     "state": "pass",
     "target": "part",
@@ -88,8 +88,8 @@
     "value_mm": 40.0
    },
    {
-    "assumed_source": "proven L-bracket recipe on the worker",
-    "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+    "assumed_source": "common stock plate thickness",
+    "assumed_why": "3 mm plate is stiff enough for a small bracket.",
     "check": "dimension",
     "counted": true,
     "how": "gap between parallel faces",
@@ -101,7 +101,7 @@
      "value": 3.0
     },
     "observed_display": "3 mm \u00b7 gap between parallel faces",
-    "quote": "braket tebal",
+    "quote": "bracket thickness",
     "reason": null,
     "state": "pass",
     "target": "part",
@@ -112,8 +112,8 @@
     "value_mm": 3.0
    },
    {
-    "assumed_source": "proven L-bracket recipe on the worker",
-    "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+    "assumed_source": "designer choice",
+    "assumed_why": "A 40 mm width fits the hole layout with margin.",
     "check": "dimension",
     "counted": true,
     "how": "bbox z",
@@ -125,7 +125,7 @@
      "value": 40.0
     },
     "observed_display": "40 mm \u00b7 bbox z",
-    "quote": "braket lebar",
+    "quote": "bracket width",
     "reason": null,
     "state": "pass",
     "target": "part",
@@ -137,7 +137,7 @@
    },
    {
     "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-    "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+    "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
     "check": "dimension",
     "counted": true,
     "how": "cylinder \u00d89 (hole)",
@@ -149,7 +149,7 @@
      "value": 9.0
     },
     "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-    "quote": "diameter lubang braket",
+    "quote": "hole diameter",
     "reason": null,
     "state": "pass",
     "target": "part",
@@ -160,8 +160,8 @@
     "value_mm": 9.0
    },
    {
-    "assumed_source": "proven L-bracket recipe on the worker",
-    "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+    "assumed_source": "designer choice",
+    "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
     "check": "count",
     "counted": true,
     "how": "holes no other contract item names",
@@ -175,19 +175,19 @@
      ]
     },
     "observed_display": "3",
-    "quote": "jumlah lubang braket (total)",
+    "quote": "holes in bracket (total, part)",
     "reason": null,
     "state": "pass",
     "target": "part",
-    "unit": "count",
+    "unit": "pcs",
     "unlabelled": false,
     "value": 3,
     "value_deg": null,
     "value_mm": 3.0
    },
    {
-    "assumed_source": "general practice for sheet/plate brackets",
-    "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+    "assumed_source": "designer choice",
+    "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
     "check": "material",
     "counted": true,
     "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -197,14 +197,37 @@
     "observed": {
      "recipe": "steel"
     },
-    "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-    "quote": "material braket",
+    "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+    "quote": "material",
     "reason": null,
     "state": "pass",
     "target": "part",
     "unit": "mm",
     "unlabelled": false,
     "value": "steel",
+    "value_deg": null,
+    "value_mm": null
+   },
+   {
+    "assumed_source": "designer choice",
+    "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+    "check": "process",
+    "counted": true,
+    "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+    "id": "a8",
+    "kind": "process",
+    "label": "assumed",
+    "observed": {
+     "recipe": "machining"
+    },
+    "observed_display": null,
+    "quote": "process",
+    "reason": null,
+    "state": "pass",
+    "target": "part",
+    "unit": "mm",
+    "unlabelled": false,
+    "value": null,
     "value_deg": null,
     "value_mm": null
    }
@@ -243,11 +266,12 @@
        "cited": 0,
        "conflict": 0,
        "fail": 0,
-       "items": 8,
+       "items": 9,
        "missing": 0,
        "named": 0,
        "not_checked": 0,
-       "pass": 8
+       "pass": 9,
+       "reported": 0
       },
       "done": true,
       "failed": [],
@@ -269,7 +293,7 @@
          ],
          "envelope": 96000.0,
          "filled": 0.115,
-         "volume": 11067.444738883261
+         "volume": 11067.444738883252
         },
         "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
         "quote": "braket",
@@ -283,8 +307,8 @@
         "value_mm": null
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+        "assumed_source": "designer choice, typical small L bracket proportions",
+        "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
@@ -296,7 +320,7 @@
          "value": 60.0
         },
         "observed_display": "60 mm \u00b7 bbox x",
-        "quote": "braket kaki panjang",
+        "quote": "long leg length",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -307,20 +331,20 @@
         "value_mm": 60.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "Short leg height; the brief gives no size.",
+        "assumed_source": "designer choice, typical small L bracket proportions",
+        "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
         "check": "dimension",
         "counted": true,
-        "how": "bbox z",
+        "how": "bbox y",
         "id": "a2",
         "kind": "dimension",
         "label": "assumed",
         "observed": {
-         "from": "bbox z",
+         "from": "bbox y",
          "value": 40.0
         },
-        "observed_display": "40 mm \u00b7 bbox z",
-        "quote": "braket kaki pendek",
+        "observed_display": "40 mm \u00b7 bbox y",
+        "quote": "short leg length",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -331,8 +355,8 @@
         "value_mm": 40.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+        "assumed_source": "common stock plate thickness",
+        "assumed_why": "3 mm plate is stiff enough for a small bracket.",
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -344,7 +368,7 @@
          "value": 3.0
         },
         "observed_display": "3 mm \u00b7 gap between parallel faces",
-        "quote": "braket tebal",
+        "quote": "bracket thickness",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -355,8 +379,8 @@
         "value_mm": 3.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+        "assumed_source": "designer choice",
+        "assumed_why": "A 40 mm width fits the hole layout with margin.",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
@@ -368,7 +392,7 @@
          "value": 40.0
         },
         "observed_display": "40 mm \u00b7 bbox z",
-        "quote": "braket lebar",
+        "quote": "bracket width",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -380,7 +404,7 @@
        },
        {
         "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-        "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+        "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
         "check": "dimension",
         "counted": true,
         "how": "cylinder \u00d89 (hole)",
@@ -392,7 +416,7 @@
          "value": 9.0
         },
         "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-        "quote": "diameter lubang braket",
+        "quote": "hole diameter",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -403,8 +427,8 @@
         "value_mm": 9.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+        "assumed_source": "designer choice",
+        "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
         "check": "count",
         "counted": true,
         "how": "holes no other contract item names",
@@ -418,19 +442,19 @@
          ]
         },
         "observed_display": "3",
-        "quote": "jumlah lubang braket (total)",
+        "quote": "holes in bracket (total, part)",
         "reason": null,
         "state": "pass",
         "target": "part",
-        "unit": "count",
+        "unit": "pcs",
         "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_source": "general practice for sheet/plate brackets",
-        "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+        "assumed_source": "designer choice",
+        "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
         "check": "material",
         "counted": true,
         "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -440,8 +464,8 @@
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-        "quote": "material braket",
+        "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+        "quote": "material",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -450,10 +474,34 @@
         "value": "steel",
         "value_deg": null,
         "value_mm": null
+       },
+       {
+        "assumed_source": "designer choice",
+        "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+        "check": "process",
+        "counted": true,
+        "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+        "id": "a8",
+        "kind": "process",
+        "label": "assumed",
+        "observed": {
+         "recipe": "machining"
+        },
+        "observed_display": null,
+        "quote": "process",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
        }
       ],
       "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "reported": [],
       "unchecked": [],
       "verdict": "pass"
      },
@@ -543,7 +591,10 @@
         ]
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a1",
+        "a2",
+        "a3"
        ],
        "type": "sketch"
       },
@@ -553,7 +604,8 @@
         "depth": 40
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a4"
        ],
        "type": "push"
       },
@@ -561,36 +613,25 @@
        "id": "s3",
        "p": {
         "at": [
-         25,
-         20
+         30,
+         15
         ],
         "axis": "z",
+        "count": 2,
         "d": 9,
+        "dx": 15,
+        "kind": "linear",
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
-       "type": "hole"
+       "type": "pattern"
       },
       {
        "id": "s4",
-       "p": {
-        "at": [
-         45,
-         20
-        ],
-        "axis": "z",
-        "d": 9,
-        "thru": true
-       },
-       "satisfies": [
-        "s1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
        "p": {
         "at": [
          20,
@@ -601,7 +642,9 @@
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
        "type": "hole"
       }
@@ -833,29 +876,24 @@
        },
        {
         "id": "s3",
-        "summary": "hole \u00d89 at (25, 20) axis z, 1 hole through",
-        "type": "hole"
+        "summary": "pattern linear: 2 \u00d7 \u00d89 axis z, 2 holes through",
+        "type": "pattern"
        },
        {
         "id": "s4",
-        "summary": "hole \u00d89 at (45, 20) axis z, 1 hole through",
-        "type": "hole"
-       },
-       {
-        "id": "s5",
         "summary": "hole \u00d89 at (20, 25) axis x, 1 hole through",
         "type": "hole"
        }
       ],
-      "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 hole: hole \u00d89 at (25, 20) axis z, 1 hole through; s4 hole: hole \u00d89 at (45, 20) axis z, 1 hole through; s5 hole: hole \u00d89 at (20, 25) axis x, 1 hole through",
+      "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 pattern: pattern linear: 2 \u00d7 \u00d89 axis z, 2 holes through; s4 hole: hole \u00d89 at (20, 25) axis x, 1 hole through",
       "commit": "dev",
       "cylinders": [
        {
         "area": 84.823,
         "axis": "z",
         "center": [
-         25,
-         20,
+         30,
+         15,
          1.5
         ],
         "diameter": 9,
@@ -872,7 +910,7 @@
         "axis": "z",
         "center": [
          45,
-         20,
+         15,
          1.5
         ],
         "diameter": 9,
@@ -1108,8 +1146,8 @@
          "area": 84.823,
          "axis": "z",
          "center": [
-          25,
-          20,
+          30,
+          15,
           1.5
          ],
          "diameter": 9,
@@ -1126,7 +1164,7 @@
          "axis": "z",
          "center": [
           45,
-          20,
+          15,
           1.5
          ],
          "diameter": 9,
@@ -1167,8 +1205,8 @@
         {
          "area": 2272.765,
          "center": [
-          29.72,
-          20,
+          29.58,
+          20.28,
           0
          ],
          "normal": [
@@ -1245,8 +1283,8 @@
         {
          "area": 2152.765,
          "center": [
-          31.293,
-          20,
+          31.145,
+          20.296,
           3
          ],
          "normal": [
@@ -1307,22 +1345,22 @@
       "holes": [
        {
         "at": [
-         25,
-         20
+         30,
+         15
         ],
         "axis": "z",
         "d": 9,
-        "depth": 42,
+        "depth": null,
         "thru": true
        },
        {
         "at": [
          45,
-         20
+         15
         ],
         "axis": "z",
         "d": 9,
-        "depth": 42,
+        "depth": null,
         "thru": true
        },
        {
@@ -1344,14 +1382,14 @@
        "stripped": true,
        "triangles": 644
       },
-      "ms": 294,
+      "ms": 317,
       "ok": true,
       "planes": [
        {
         "area": 2272.765,
         "center": [
-         29.72,
-         20,
+         29.58,
+         20.28,
          0
         ],
         "normal": [
@@ -1428,8 +1466,8 @@
        {
         "area": 2152.765,
         "center": [
-         31.293,
-         20,
+         31.145,
+         20.296,
          3
         ],
         "normal": [
@@ -1489,7 +1527,7 @@
       "sections": {},
       "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
       "state": "ok",
-      "volume": 11067.444738883261
+      "volume": 11067.444738883252
      },
      "mesh": {
       "b64": "",
@@ -1538,7 +1576,10 @@
         ]
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a1",
+        "a2",
+        "a3"
        ],
        "type": "sketch"
       },
@@ -1548,7 +1589,8 @@
         "depth": 40
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a4"
        ],
        "type": "push"
       },
@@ -1556,36 +1598,25 @@
        "id": "s3",
        "p": {
         "at": [
-         25,
-         20
+         30,
+         15
         ],
         "axis": "z",
+        "count": 2,
         "d": 9,
+        "dx": 15,
+        "kind": "linear",
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
-       "type": "hole"
+       "type": "pattern"
       },
       {
        "id": "s4",
-       "p": {
-        "at": [
-         45,
-         20
-        ],
-        "axis": "z",
-        "d": 9,
-        "thru": true
-       },
-       "satisfies": [
-        "s1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
        "p": {
         "at": [
          20,
@@ -1596,12 +1627,14 @@
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
        "type": "hole"
       }
      ],
-     "title": "L bracket made as one 6-point L profile on XZ, extruded 40 mm wide. Two separate"
+     "title": "L bracket: one 6-point L profile on XZ, extruded 40 mm wide, with three \u00d89 throu"
     },
     "check": {
      "cited": [],
@@ -1609,11 +1642,12 @@
       "cited": 0,
       "conflict": 0,
       "fail": 0,
-      "items": 8,
+      "items": 9,
       "missing": 0,
       "named": 0,
       "not_checked": 0,
-      "pass": 8
+      "pass": 9,
+      "reported": 0
      },
      "done": true,
      "failed": [],
@@ -1635,7 +1669,7 @@
         ],
         "envelope": 96000.0,
         "filled": 0.115,
-        "volume": 11067.444738883261
+        "volume": 11067.444738883252
        },
        "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
        "quote": "braket",
@@ -1649,8 +1683,8 @@
        "value_mm": null
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+       "assumed_source": "designer choice, typical small L bracket proportions",
+       "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
@@ -1662,7 +1696,7 @@
         "value": 60.0
        },
        "observed_display": "60 mm \u00b7 bbox x",
-       "quote": "braket kaki panjang",
+       "quote": "long leg length",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -1673,20 +1707,20 @@
        "value_mm": 60.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "Short leg height; the brief gives no size.",
+       "assumed_source": "designer choice, typical small L bracket proportions",
+       "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
        "check": "dimension",
        "counted": true,
-       "how": "bbox z",
+       "how": "bbox y",
        "id": "a2",
        "kind": "dimension",
        "label": "assumed",
        "observed": {
-        "from": "bbox z",
+        "from": "bbox y",
         "value": 40.0
        },
-       "observed_display": "40 mm \u00b7 bbox z",
-       "quote": "braket kaki pendek",
+       "observed_display": "40 mm \u00b7 bbox y",
+       "quote": "short leg length",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -1697,8 +1731,8 @@
        "value_mm": 40.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+       "assumed_source": "common stock plate thickness",
+       "assumed_why": "3 mm plate is stiff enough for a small bracket.",
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -1710,7 +1744,7 @@
         "value": 3.0
        },
        "observed_display": "3 mm \u00b7 gap between parallel faces",
-       "quote": "braket tebal",
+       "quote": "bracket thickness",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -1721,8 +1755,8 @@
        "value_mm": 3.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+       "assumed_source": "designer choice",
+       "assumed_why": "A 40 mm width fits the hole layout with margin.",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
@@ -1734,7 +1768,7 @@
         "value": 40.0
        },
        "observed_display": "40 mm \u00b7 bbox z",
-       "quote": "braket lebar",
+       "quote": "bracket width",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -1746,7 +1780,7 @@
       },
       {
        "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-       "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+       "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
        "check": "dimension",
        "counted": true,
        "how": "cylinder \u00d89 (hole)",
@@ -1758,7 +1792,7 @@
         "value": 9.0
        },
        "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-       "quote": "diameter lubang braket",
+       "quote": "hole diameter",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -1769,8 +1803,8 @@
        "value_mm": 9.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+       "assumed_source": "designer choice",
+       "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
        "check": "count",
        "counted": true,
        "how": "holes no other contract item names",
@@ -1784,19 +1818,19 @@
         ]
        },
        "observed_display": "3",
-       "quote": "jumlah lubang braket (total)",
+       "quote": "holes in bracket (total, part)",
        "reason": null,
        "state": "pass",
        "target": "part",
-       "unit": "count",
+       "unit": "pcs",
        "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_source": "general practice for sheet/plate brackets",
-       "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+       "assumed_source": "designer choice",
+       "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
        "check": "material",
        "counted": true,
        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -1806,8 +1840,8 @@
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-       "quote": "material braket",
+       "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+       "quote": "material",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -1816,10 +1850,34 @@
        "value": "steel",
        "value_deg": null,
        "value_mm": null
+      },
+      {
+       "assumed_source": "designer choice",
+       "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+       "check": "process",
+       "counted": true,
+       "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+       "id": "a8",
+       "kind": "process",
+       "label": "assumed",
+       "observed": {
+        "recipe": "machining"
+       },
+       "observed_display": null,
+       "quote": "process",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
       }
      ],
      "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "reported": [],
      "unchecked": [],
      "verdict": "pass"
     },
@@ -1841,7 +1899,7 @@
        ],
        "envelope": 96000.0,
        "filled": 0.115,
-       "volume": 11067.444738883261
+       "volume": 11067.444738883252
       },
       "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
       "quote": "braket",
@@ -1855,8 +1913,8 @@
       "value_mm": null
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+      "assumed_source": "designer choice, typical small L bracket proportions",
+      "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
@@ -1868,7 +1926,7 @@
        "value": 60.0
       },
       "observed_display": "60 mm \u00b7 bbox x",
-      "quote": "braket kaki panjang",
+      "quote": "long leg length",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -1879,20 +1937,20 @@
       "value_mm": 60.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Short leg height; the brief gives no size.",
+      "assumed_source": "designer choice, typical small L bracket proportions",
+      "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
       "check": "dimension",
       "counted": true,
-      "how": "bbox z",
+      "how": "bbox y",
       "id": "a2",
       "kind": "dimension",
       "label": "assumed",
       "observed": {
-       "from": "bbox z",
+       "from": "bbox y",
        "value": 40.0
       },
-      "observed_display": "40 mm \u00b7 bbox z",
-      "quote": "braket kaki pendek",
+      "observed_display": "40 mm \u00b7 bbox y",
+      "quote": "short leg length",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -1903,8 +1961,8 @@
       "value_mm": 40.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+      "assumed_source": "common stock plate thickness",
+      "assumed_why": "3 mm plate is stiff enough for a small bracket.",
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -1916,7 +1974,7 @@
        "value": 3.0
       },
       "observed_display": "3 mm \u00b7 gap between parallel faces",
-      "quote": "braket tebal",
+      "quote": "bracket thickness",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -1927,8 +1985,8 @@
       "value_mm": 3.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+      "assumed_source": "designer choice",
+      "assumed_why": "A 40 mm width fits the hole layout with margin.",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
@@ -1940,7 +1998,7 @@
        "value": 40.0
       },
       "observed_display": "40 mm \u00b7 bbox z",
-      "quote": "braket lebar",
+      "quote": "bracket width",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -1952,7 +2010,7 @@
      },
      {
       "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-      "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+      "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
       "check": "dimension",
       "counted": true,
       "how": "cylinder \u00d89 (hole)",
@@ -1964,7 +2022,7 @@
        "value": 9.0
       },
       "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-      "quote": "diameter lubang braket",
+      "quote": "hole diameter",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -1975,8 +2033,8 @@
       "value_mm": 9.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+      "assumed_source": "designer choice",
+      "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
       "check": "count",
       "counted": true,
       "how": "holes no other contract item names",
@@ -1990,19 +2048,19 @@
        ]
       },
       "observed_display": "3",
-      "quote": "jumlah lubang braket (total)",
+      "quote": "holes in bracket (total, part)",
       "reason": null,
       "state": "pass",
       "target": "part",
-      "unit": "count",
+      "unit": "pcs",
       "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_source": "general practice for sheet/plate brackets",
-      "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+      "assumed_source": "designer choice",
+      "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
       "check": "material",
       "counted": true,
       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -2012,14 +2070,37 @@
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-      "quote": "material braket",
+      "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+      "quote": "material",
       "reason": null,
       "state": "pass",
       "target": "part",
       "unit": "mm",
       "unlabelled": false,
       "value": "steel",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": "designer choice",
+      "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+      "check": "process",
+      "counted": true,
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+      "id": "a8",
+      "kind": "process",
+      "label": "assumed",
+      "observed": {
+       "recipe": "machining"
+      },
+      "observed_display": null,
+      "quote": "process",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": null,
       "value_deg": null,
       "value_mm": null
      }
@@ -2093,7 +2174,7 @@
      ],
      "solid": true,
      "state": "ok",
-     "volume_mm3": 11067.444738883261
+     "volume_mm3": 11067.444738883252
     },
     "label": "judged by the contract",
     "measure": {
@@ -2112,7 +2193,7 @@
       ],
       "solid": true,
       "state": "ok",
-      "volume_mm3": 11067.444738883261
+      "volume_mm3": 11067.444738883252
      },
      "measured": true,
      "numbers": null
@@ -2124,7 +2205,7 @@
      "stripped": true,
      "triangles": 644
     },
-    "name": "L bracket made as one 6-point L profile on XZ, extruded 40 mm wide. Two separate \u00d89 through holes go in the long leg alo",
+    "name": "L bracket: one 6-point L profile on XZ, extruded 40 mm wide, with three \u00d89 through holes in total (2 in the long leg, 1 ",
     "ok": true,
     "one_status": {
      "built": 1,
@@ -2196,7 +2277,10 @@
        ]
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a1",
+       "a2",
+       "a3"
       ],
       "type": "sketch"
      },
@@ -2206,7 +2290,8 @@
        "depth": 40
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a4"
       ],
       "type": "push"
      },
@@ -2214,36 +2299,25 @@
       "id": "s3",
       "p": {
        "at": [
-        25,
-        20
+        30,
+        15
        ],
        "axis": "z",
+       "count": 2,
        "d": 9,
+       "dx": 15,
+       "kind": "linear",
        "thru": true
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a5",
+       "a6"
       ],
-      "type": "hole"
+      "type": "pattern"
      },
      {
       "id": "s4",
-      "p": {
-       "at": [
-        45,
-        20
-       ],
-       "axis": "z",
-       "d": 9,
-       "thru": true
-      },
-      "satisfies": [
-       "s1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s5",
       "p": {
        "at": [
         20,
@@ -2254,7 +2328,9 @@
        "thru": true
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a5",
+       "a6"
       ],
       "type": "hole"
      }
@@ -2269,11 +2345,12 @@
      "cited": 0,
      "conflict": 0,
      "fail": 0,
-     "items": 8,
+     "items": 9,
      "missing": 0,
      "named": 0,
      "not_checked": 0,
-     "pass": 8
+     "pass": 9,
+     "reported": 0
     },
     "done": true,
     "failed": [],
@@ -2295,7 +2372,7 @@
        ],
        "envelope": 96000.0,
        "filled": 0.115,
-       "volume": 11067.444738883261
+       "volume": 11067.444738883252
       },
       "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
       "quote": "braket",
@@ -2309,8 +2386,8 @@
       "value_mm": null
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+      "assumed_source": "designer choice, typical small L bracket proportions",
+      "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
@@ -2322,7 +2399,7 @@
        "value": 60.0
       },
       "observed_display": "60 mm \u00b7 bbox x",
-      "quote": "braket kaki panjang",
+      "quote": "long leg length",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -2333,20 +2410,20 @@
       "value_mm": 60.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Short leg height; the brief gives no size.",
+      "assumed_source": "designer choice, typical small L bracket proportions",
+      "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
       "check": "dimension",
       "counted": true,
-      "how": "bbox z",
+      "how": "bbox y",
       "id": "a2",
       "kind": "dimension",
       "label": "assumed",
       "observed": {
-       "from": "bbox z",
+       "from": "bbox y",
        "value": 40.0
       },
-      "observed_display": "40 mm \u00b7 bbox z",
-      "quote": "braket kaki pendek",
+      "observed_display": "40 mm \u00b7 bbox y",
+      "quote": "short leg length",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -2357,8 +2434,8 @@
       "value_mm": 40.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+      "assumed_source": "common stock plate thickness",
+      "assumed_why": "3 mm plate is stiff enough for a small bracket.",
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -2370,7 +2447,7 @@
        "value": 3.0
       },
       "observed_display": "3 mm \u00b7 gap between parallel faces",
-      "quote": "braket tebal",
+      "quote": "bracket thickness",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -2381,8 +2458,8 @@
       "value_mm": 3.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+      "assumed_source": "designer choice",
+      "assumed_why": "A 40 mm width fits the hole layout with margin.",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
@@ -2394,7 +2471,7 @@
        "value": 40.0
       },
       "observed_display": "40 mm \u00b7 bbox z",
-      "quote": "braket lebar",
+      "quote": "bracket width",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -2406,7 +2483,7 @@
      },
      {
       "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-      "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+      "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
       "check": "dimension",
       "counted": true,
       "how": "cylinder \u00d89 (hole)",
@@ -2418,7 +2495,7 @@
        "value": 9.0
       },
       "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-      "quote": "diameter lubang braket",
+      "quote": "hole diameter",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -2429,8 +2506,8 @@
       "value_mm": 9.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+      "assumed_source": "designer choice",
+      "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
       "check": "count",
       "counted": true,
       "how": "holes no other contract item names",
@@ -2444,19 +2521,19 @@
        ]
       },
       "observed_display": "3",
-      "quote": "jumlah lubang braket (total)",
+      "quote": "holes in bracket (total, part)",
       "reason": null,
       "state": "pass",
       "target": "part",
-      "unit": "count",
+      "unit": "pcs",
       "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_source": "general practice for sheet/plate brackets",
-      "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+      "assumed_source": "designer choice",
+      "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
       "check": "material",
       "counted": true,
       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -2466,8 +2543,8 @@
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-      "quote": "material braket",
+      "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+      "quote": "material",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -2476,10 +2553,34 @@
       "value": "steel",
       "value_deg": null,
       "value_mm": null
+     },
+     {
+      "assumed_source": "designer choice",
+      "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+      "check": "process",
+      "counted": true,
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+      "id": "a8",
+      "kind": "process",
+      "label": "assumed",
+      "observed": {
+       "recipe": "machining"
+      },
+      "observed_display": null,
+      "quote": "process",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": null,
+      "value_deg": null,
+      "value_mm": null
      }
     ],
     "named": [],
     "note": "done only when every contract item passed; a not_checked item is never a pass",
+    "reported": [],
     "source": "the contract check of this job",
     "unchecked": [],
     "verdict": "pass"
@@ -2531,7 +2632,7 @@
   },
   "decision": null,
   "design_state": "done",
-  "elapsed_s": 1.5,
+  "elapsed_s": 1.2,
   "events": [
    {
     "message": "read",
@@ -2539,7 +2640,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "features",
@@ -2547,7 +2648,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "check",
@@ -2555,7 +2656,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "features",
@@ -2563,7 +2664,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "check",
@@ -2571,47 +2672,23 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
-    "message": "satisfies ids that are not in the contract: a1, a2, a3, a4, a5, a6",
+    "message": "features",
     "round": 3,
     "stage": "round",
-    "status": "failed",
-    "step": "round",
-    "t": 1797022157.94
-   },
-   {
-    "message": "features",
-    "round": 4,
-    "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "check",
-    "round": 4,
+    "round": 3,
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797022157.94
-   },
-   {
-    "message": "features",
-    "round": 5,
-    "stage": "round",
-    "status": "done",
-    "step": "round",
-    "t": 1797022157.94
-   },
-   {
-    "message": "check",
-    "round": 5,
-    "stage": "check",
-    "status": "done",
-    "step": "check",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "stage read done",
@@ -2619,7 +2696,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "stage concept done",
@@ -2627,7 +2704,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "stage variants done",
@@ -2635,7 +2712,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1797022157.94
+    "t": 1797049808.8
    },
    {
     "message": "stage show_and_choose done",
@@ -2643,7 +2720,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1797022157.94
+    "t": 1797049808.8
    }
   ],
   "feed": [
@@ -2694,48 +2771,17 @@
     "views": "ok"
    },
    {
-    "round": 3,
-    "stage": "round",
-    "state": "rejected",
-    "why": "satisfies ids that are not in the contract: a1, a2, a3, a4, a5, a6"
-   },
-   {
-    "approach": "Steel L bracket: an L profile (60 mm long leg, 40 mm short leg, 3 mm thick) sketched on XZ and extruded 40 mm wide, with two \u00d89 through holes in the long leg and one \u00d89 through hole in the short leg.",
+    "approach": "L bracket: one 6-point L profile on XZ, extruded 40 mm wide, with three \u00d89 through holes in total (2 in the long leg, 1 in the short leg) and one hole diameter, so the part-level hole count is 3",
     "path": "features",
-    "round": 4,
+    "round": 3,
     "stage": "round",
     "state": "built",
     "steps": 4
    },
    {
-    "done": false,
-    "failed": [
-     "a6",
-     "a7",
-     "a8",
-     "a9"
-    ],
-    "round": 4,
-    "stage": "check",
-    "unchecked": [
-     "a3",
-     "a5"
-    ],
-    "verdict": "fail",
-    "views": "ok"
-   },
-   {
-    "approach": "L bracket made as one 6-point L profile on XZ, extruded 40 mm wide. Two separate \u00d89 through holes go in the long leg along z and one \u00d89 through hole in the short leg along x. Holes are placed by position, so there is no spacing size to measure.",
-    "path": "features",
-    "round": 5,
-    "stage": "round",
-    "state": "built",
-    "steps": 5
-   },
-   {
     "done": true,
     "failed": [],
-    "round": 5,
+    "round": 3,
     "stage": "check",
     "unchecked": [],
     "verdict": "pass",
@@ -2972,29 +3018,24 @@
     },
     {
      "id": "s3",
-     "summary": "hole \u00d89 at (25, 20) axis z, 1 hole through",
-     "type": "hole"
+     "summary": "pattern linear: 2 \u00d7 \u00d89 axis z, 2 holes through",
+     "type": "pattern"
     },
     {
      "id": "s4",
-     "summary": "hole \u00d89 at (45, 20) axis z, 1 hole through",
-     "type": "hole"
-    },
-    {
-     "id": "s5",
      "summary": "hole \u00d89 at (20, 25) axis x, 1 hole through",
      "type": "hole"
     }
    ],
-   "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 hole: hole \u00d89 at (25, 20) axis z, 1 hole through; s4 hole: hole \u00d89 at (45, 20) axis z, 1 hole through; s5 hole: hole \u00d89 at (20, 25) axis x, 1 hole through",
+   "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 pattern: pattern linear: 2 \u00d7 \u00d89 axis z, 2 holes through; s4 hole: hole \u00d89 at (20, 25) axis x, 1 hole through",
    "commit": "dev",
    "cylinders": [
     {
      "area": 84.823,
      "axis": "z",
      "center": [
-      25,
-      20,
+      30,
+      15,
       1.5
      ],
      "diameter": 9,
@@ -3011,7 +3052,7 @@
      "axis": "z",
      "center": [
       45,
-      20,
+      15,
       1.5
      ],
      "diameter": 9,
@@ -3247,8 +3288,8 @@
       "area": 84.823,
       "axis": "z",
       "center": [
-       25,
-       20,
+       30,
+       15,
        1.5
       ],
       "diameter": 9,
@@ -3265,7 +3306,7 @@
       "axis": "z",
       "center": [
        45,
-       20,
+       15,
        1.5
       ],
       "diameter": 9,
@@ -3306,8 +3347,8 @@
      {
       "area": 2272.765,
       "center": [
-       29.72,
-       20,
+       29.58,
+       20.28,
        0
       ],
       "normal": [
@@ -3384,8 +3425,8 @@
      {
       "area": 2152.765,
       "center": [
-       31.293,
-       20,
+       31.145,
+       20.296,
        3
       ],
       "normal": [
@@ -3446,22 +3487,22 @@
    "holes": [
     {
      "at": [
-      25,
-      20
+      30,
+      15
      ],
      "axis": "z",
      "d": 9,
-     "depth": 42,
+     "depth": null,
      "thru": true
     },
     {
      "at": [
       45,
-      20
+      15
      ],
      "axis": "z",
      "d": 9,
-     "depth": 42,
+     "depth": null,
      "thru": true
     },
     {
@@ -3483,14 +3524,14 @@
     "stripped": true,
     "triangles": 644
    },
-   "ms": 294,
+   "ms": 317,
    "ok": true,
    "planes": [
     {
      "area": 2272.765,
      "center": [
-      29.72,
-      20,
+      29.58,
+      20.28,
       0
      ],
      "normal": [
@@ -3567,8 +3608,8 @@
     {
      "area": 2152.765,
      "center": [
-      31.293,
-      20,
+      31.145,
+      20.296,
       3
      ],
      "normal": [
@@ -3628,7 +3669,7 @@
    "sections": {},
    "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
    "state": "ok",
-   "volume": 11067.444738883261
+   "volume": 11067.444738883252
   },
   "not_checked": [],
   "ok": true,
@@ -3653,76 +3694,94 @@
   "path": "design_gate",
   "questions": [],
   "recipe": {
-   "approach": "L bracket made as one 6-point L profile on XZ, extruded 40 mm wide. Two separate \u00d89 through holes go in the long leg along z and one \u00d89 through hole in the short leg along x. Holes are placed by position, so there is no spacing size to measure.",
+   "approach": "L bracket: one 6-point L profile on XZ, extruded 40 mm wide, with three \u00d89 through holes in total (2 in the long leg, 1 in the short leg) and one hole diameter, so the part-level hole count is 3",
    "assumed": [
     {
      "id": "a1",
      "kind": "dimension",
-     "quote_or_name": "braket kaki panjang",
-     "source": "proven L-bracket recipe on the worker",
+     "quote_or_name": "long leg length",
+     "source": "designer choice, typical small L bracket proportions",
      "unit": "mm",
      "value": 60,
-     "why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket."
+     "why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size."
     },
     {
      "id": "a2",
      "kind": "dimension",
-     "quote_or_name": "braket kaki pendek",
-     "source": "proven L-bracket recipe on the worker",
+     "quote_or_name": "short leg length",
+     "source": "designer choice, typical small L bracket proportions",
      "unit": "mm",
      "value": 40,
-     "why": "Short leg height; the brief gives no size."
+     "why": "A 40 mm upright leg gives a 60 x 40 L."
     },
     {
      "id": "a3",
      "kind": "dimension",
-     "quote_or_name": "braket tebal",
-     "source": "proven L-bracket recipe on the worker",
+     "quote_or_name": "bracket thickness",
+     "source": "common stock plate thickness",
      "unit": "mm",
      "value": 3,
-     "why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces."
+     "why": "3 mm plate is stiff enough for a small bracket."
     },
     {
      "id": "a4",
      "kind": "dimension",
-     "quote_or_name": "braket lebar",
-     "source": "proven L-bracket recipe on the worker",
+     "quote_or_name": "bracket width",
+     "source": "designer choice",
      "unit": "mm",
      "value": 40,
-     "why": "Bracket width (extrude depth); the brief gives no size."
+     "why": "A 40 mm width fits the hole layout with margin."
     },
     {
      "id": "a5",
      "kind": "dimension",
-     "quote_or_name": "diameter lubang braket",
+     "quote_or_name": "hole diameter",
      "source": "ISO 273 medium clearance for M8 = 9 mm",
      "unit": "mm",
      "value": 9,
-     "why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter."
+     "why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter."
     },
     {
      "id": "a6",
      "kind": "count",
-     "quote_or_name": "jumlah lubang braket (total)",
-     "source": "proven L-bracket recipe on the worker",
-     "unit": "count",
+     "quote_or_name": "holes in bracket (total, part)",
+     "source": "designer choice",
+     "unit": "pcs",
      "value": 3,
-     "why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3."
+     "why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2."
     },
     {
      "id": "a7",
      "kind": "material",
-     "quote_or_name": "material braket",
-     "source": "general practice for sheet/plate brackets",
+     "quote_or_name": "material",
+     "source": "designer choice",
      "unit": null,
-     "value": "steel",
-     "why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade."
+     "value": null,
+     "why": "The brief states no material. Steel is the usual choice for a bracket."
+    },
+    {
+     "id": "a8",
+     "kind": "process",
+     "quote_or_name": "process",
+     "source": "designer choice",
+     "unit": null,
+     "value": null,
+     "why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius."
     }
    ],
-   "derived": [],
+   "derived": [
+    {
+     "value": 2,
+     "why": "holes in the long leg = 3 total - 1 in the short leg"
+    },
+    {
+     "value": 15,
+     "why": "spacing of the long-leg holes: holes at x = 30 and x = 45 on the 60 leg, 15 mm from the free end"
+    }
+   ],
    "material": "steel",
-   "notes": "Round 5 fixes: the per-leg hole counts (2 and 1) are replaced by one total count of 3, which is what the kernel measures for all \u00d89 holes. The 15 mm hole spacing is dropped: the holes are now separate hole steps placed by 'at', which is a placement and not a measurable size. Thickness and hole diameter are recorded as kind 'dimension' so a defined check applies. The material is now a resolvable family ('steel') instead of the unresolvable 'braket material'.",
-   "process": null,
+   "notes": "Round 2 counted all holes on the part against each per-leg count and found two diameters (8 and 9). This recipe uses one hole diameter (\u00d89) and one part-level count of 3 holes, which matches what the kernel measures.",
+   "process": "machining",
    "steps": [
     {
      "id": "s1",
@@ -3762,7 +3821,10 @@
       ]
      },
      "satisfies": [
-      "s1"
+      "s1",
+      "a1",
+      "a2",
+      "a3"
      ],
      "type": "sketch"
     },
@@ -3772,7 +3834,8 @@
       "depth": 40
      },
      "satisfies": [
-      "s1"
+      "s1",
+      "a4"
      ],
      "type": "push"
     },
@@ -3780,36 +3843,25 @@
      "id": "s3",
      "p": {
       "at": [
-       25,
-       20
+       30,
+       15
       ],
       "axis": "z",
+      "count": 2,
       "d": 9,
+      "dx": 15,
+      "kind": "linear",
       "thru": true
      },
      "satisfies": [
-      "s1"
+      "s1",
+      "a5",
+      "a6"
      ],
-     "type": "hole"
+     "type": "pattern"
     },
     {
      "id": "s4",
-     "p": {
-      "at": [
-       45,
-       20
-      ],
-      "axis": "z",
-      "d": 9,
-      "thru": true
-     },
-     "satisfies": [
-      "s1"
-     ],
-     "type": "hole"
-    },
-    {
-     "id": "s5",
      "p": {
       "at": [
        20,
@@ -3820,7 +3872,9 @@
       "thru": true
      },
      "satisfies": [
-      "s1"
+      "s1",
+      "a5",
+      "a6"
      ],
      "type": "hole"
     }
@@ -3832,11 +3886,12 @@
     "cited": 0,
     "conflict": 0,
     "fail": 0,
-    "items": 8,
+    "items": 9,
     "missing": 0,
     "named": 0,
     "not_checked": 0,
-    "pass": 8
+    "pass": 9,
+    "reported": 0
    },
    "done": true,
    "failed": [],
@@ -3858,7 +3913,7 @@
       ],
       "envelope": 96000.0,
       "filled": 0.115,
-      "volume": 11067.444738883261
+      "volume": 11067.444738883252
      },
      "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
      "quote": "braket",
@@ -3872,8 +3927,8 @@
      "value_mm": null
     },
     {
-     "assumed_source": "proven L-bracket recipe on the worker",
-     "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+     "assumed_source": "designer choice, typical small L bracket proportions",
+     "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
      "check": "dimension",
      "counted": true,
      "how": "bbox x",
@@ -3885,7 +3940,7 @@
       "value": 60.0
      },
      "observed_display": "60 mm \u00b7 bbox x",
-     "quote": "braket kaki panjang",
+     "quote": "long leg length",
      "reason": null,
      "state": "pass",
      "target": "part",
@@ -3896,20 +3951,20 @@
      "value_mm": 60.0
     },
     {
-     "assumed_source": "proven L-bracket recipe on the worker",
-     "assumed_why": "Short leg height; the brief gives no size.",
+     "assumed_source": "designer choice, typical small L bracket proportions",
+     "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
      "check": "dimension",
      "counted": true,
-     "how": "bbox z",
+     "how": "bbox y",
      "id": "a2",
      "kind": "dimension",
      "label": "assumed",
      "observed": {
-      "from": "bbox z",
+      "from": "bbox y",
       "value": 40.0
      },
-     "observed_display": "40 mm \u00b7 bbox z",
-     "quote": "braket kaki pendek",
+     "observed_display": "40 mm \u00b7 bbox y",
+     "quote": "short leg length",
      "reason": null,
      "state": "pass",
      "target": "part",
@@ -3920,8 +3975,8 @@
      "value_mm": 40.0
     },
     {
-     "assumed_source": "proven L-bracket recipe on the worker",
-     "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+     "assumed_source": "common stock plate thickness",
+     "assumed_why": "3 mm plate is stiff enough for a small bracket.",
      "check": "dimension",
      "counted": true,
      "how": "gap between parallel faces",
@@ -3933,7 +3988,7 @@
       "value": 3.0
      },
      "observed_display": "3 mm \u00b7 gap between parallel faces",
-     "quote": "braket tebal",
+     "quote": "bracket thickness",
      "reason": null,
      "state": "pass",
      "target": "part",
@@ -3944,8 +3999,8 @@
      "value_mm": 3.0
     },
     {
-     "assumed_source": "proven L-bracket recipe on the worker",
-     "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+     "assumed_source": "designer choice",
+     "assumed_why": "A 40 mm width fits the hole layout with margin.",
      "check": "dimension",
      "counted": true,
      "how": "bbox z",
@@ -3957,7 +4012,7 @@
       "value": 40.0
      },
      "observed_display": "40 mm \u00b7 bbox z",
-     "quote": "braket lebar",
+     "quote": "bracket width",
      "reason": null,
      "state": "pass",
      "target": "part",
@@ -3969,7 +4024,7 @@
     },
     {
      "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-     "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+     "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
      "check": "dimension",
      "counted": true,
      "how": "cylinder \u00d89 (hole)",
@@ -3981,7 +4036,7 @@
       "value": 9.0
      },
      "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-     "quote": "diameter lubang braket",
+     "quote": "hole diameter",
      "reason": null,
      "state": "pass",
      "target": "part",
@@ -3992,8 +4047,8 @@
      "value_mm": 9.0
     },
     {
-     "assumed_source": "proven L-bracket recipe on the worker",
-     "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+     "assumed_source": "designer choice",
+     "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
      "check": "count",
      "counted": true,
      "how": "holes no other contract item names",
@@ -4007,19 +4062,19 @@
       ]
      },
      "observed_display": "3",
-     "quote": "jumlah lubang braket (total)",
+     "quote": "holes in bracket (total, part)",
      "reason": null,
      "state": "pass",
      "target": "part",
-     "unit": "count",
+     "unit": "pcs",
      "unlabelled": false,
      "value": 3,
      "value_deg": null,
      "value_mm": 3.0
     },
     {
-     "assumed_source": "general practice for sheet/plate brackets",
-     "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+     "assumed_source": "designer choice",
+     "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
      "check": "material",
      "counted": true,
      "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -4029,8 +4084,8 @@
      "observed": {
       "recipe": "steel"
      },
-     "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-     "quote": "material braket",
+     "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+     "quote": "material",
      "reason": null,
      "state": "pass",
      "target": "part",
@@ -4039,10 +4094,34 @@
      "value": "steel",
      "value_deg": null,
      "value_mm": null
+    },
+    {
+     "assumed_source": "designer choice",
+     "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+     "check": "process",
+     "counted": true,
+     "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+     "id": "a8",
+     "kind": "process",
+     "label": "assumed",
+     "observed": {
+      "recipe": "machining"
+     },
+     "observed_display": null,
+     "quote": "process",
+     "reason": null,
+     "state": "pass",
+     "target": "part",
+     "unit": "mm",
+     "unlabelled": false,
+     "value": null,
+     "value_deg": null,
+     "value_mm": null
     }
    ],
    "named": [],
    "note": "done only when every contract item passed; a not_checked item is never a pass",
+   "reported": [],
    "unchecked": [],
    "verdict": "pass"
   },
@@ -4050,7 +4129,7 @@
    "brief": "bikin braket\n",
    "how": "run this brief again with no decision"
   },
-  "rounds": 5,
+  "rounds": 3,
   "rule": "one door: contract -> recipe -> worker -> judge",
   "stage": null,
   "stages": [
@@ -4124,7 +4203,10 @@
      ]
     },
     "satisfies": [
-     "s1"
+     "s1",
+     "a1",
+     "a2",
+     "a3"
     ],
     "type": "sketch"
    },
@@ -4134,7 +4216,8 @@
      "depth": 40
     },
     "satisfies": [
-     "s1"
+     "s1",
+     "a4"
     ],
     "type": "push"
    },
@@ -4142,36 +4225,25 @@
     "id": "s3",
     "p": {
      "at": [
-      25,
-      20
+      30,
+      15
      ],
      "axis": "z",
+     "count": 2,
      "d": 9,
+     "dx": 15,
+     "kind": "linear",
      "thru": true
     },
     "satisfies": [
-     "s1"
+     "s1",
+     "a5",
+     "a6"
     ],
-    "type": "hole"
+    "type": "pattern"
    },
    {
     "id": "s4",
-    "p": {
-     "at": [
-      45,
-      20
-     ],
-     "axis": "z",
-     "d": 9,
-     "thru": true
-    },
-    "satisfies": [
-     "s1"
-    ],
-    "type": "hole"
-   },
-   {
-    "id": "s5",
     "p": {
      "at": [
       20,
@@ -4182,7 +4254,9 @@
      "thru": true
     },
     "satisfies": [
-     "s1"
+     "s1",
+     "a5",
+     "a6"
     ],
     "type": "hole"
    }
@@ -4221,11 +4295,12 @@
        "cited": 0,
        "conflict": 0,
        "fail": 0,
-       "items": 8,
+       "items": 9,
        "missing": 0,
        "named": 0,
        "not_checked": 0,
-       "pass": 8
+       "pass": 9,
+       "reported": 0
       },
       "done": true,
       "failed": [],
@@ -4247,7 +4322,7 @@
          ],
          "envelope": 96000.0,
          "filled": 0.115,
-         "volume": 11067.444738883261
+         "volume": 11067.444738883252
         },
         "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
         "quote": "braket",
@@ -4261,8 +4336,8 @@
         "value_mm": null
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+        "assumed_source": "designer choice, typical small L bracket proportions",
+        "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
@@ -4274,7 +4349,7 @@
          "value": 60.0
         },
         "observed_display": "60 mm \u00b7 bbox x",
-        "quote": "braket kaki panjang",
+        "quote": "long leg length",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -4285,20 +4360,20 @@
         "value_mm": 60.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "Short leg height; the brief gives no size.",
+        "assumed_source": "designer choice, typical small L bracket proportions",
+        "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
         "check": "dimension",
         "counted": true,
-        "how": "bbox z",
+        "how": "bbox y",
         "id": "a2",
         "kind": "dimension",
         "label": "assumed",
         "observed": {
-         "from": "bbox z",
+         "from": "bbox y",
          "value": 40.0
         },
-        "observed_display": "40 mm \u00b7 bbox z",
-        "quote": "braket kaki pendek",
+        "observed_display": "40 mm \u00b7 bbox y",
+        "quote": "short leg length",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -4309,8 +4384,8 @@
         "value_mm": 40.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+        "assumed_source": "common stock plate thickness",
+        "assumed_why": "3 mm plate is stiff enough for a small bracket.",
         "check": "dimension",
         "counted": true,
         "how": "gap between parallel faces",
@@ -4322,7 +4397,7 @@
          "value": 3.0
         },
         "observed_display": "3 mm \u00b7 gap between parallel faces",
-        "quote": "braket tebal",
+        "quote": "bracket thickness",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -4333,8 +4408,8 @@
         "value_mm": 3.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+        "assumed_source": "designer choice",
+        "assumed_why": "A 40 mm width fits the hole layout with margin.",
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
@@ -4346,7 +4421,7 @@
          "value": 40.0
         },
         "observed_display": "40 mm \u00b7 bbox z",
-        "quote": "braket lebar",
+        "quote": "bracket width",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -4358,7 +4433,7 @@
        },
        {
         "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-        "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+        "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
         "check": "dimension",
         "counted": true,
         "how": "cylinder \u00d89 (hole)",
@@ -4370,7 +4445,7 @@
          "value": 9.0
         },
         "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-        "quote": "diameter lubang braket",
+        "quote": "hole diameter",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -4381,8 +4456,8 @@
         "value_mm": 9.0
        },
        {
-        "assumed_source": "proven L-bracket recipe on the worker",
-        "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+        "assumed_source": "designer choice",
+        "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
         "check": "count",
         "counted": true,
         "how": "holes no other contract item names",
@@ -4396,19 +4471,19 @@
          ]
         },
         "observed_display": "3",
-        "quote": "jumlah lubang braket (total)",
+        "quote": "holes in bracket (total, part)",
         "reason": null,
         "state": "pass",
         "target": "part",
-        "unit": "count",
+        "unit": "pcs",
         "unlabelled": false,
         "value": 3,
         "value_deg": null,
         "value_mm": 3.0
        },
        {
-        "assumed_source": "general practice for sheet/plate brackets",
-        "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+        "assumed_source": "designer choice",
+        "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
         "check": "material",
         "counted": true,
         "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -4418,8 +4493,8 @@
         "observed": {
          "recipe": "steel"
         },
-        "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-        "quote": "material braket",
+        "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+        "quote": "material",
         "reason": null,
         "state": "pass",
         "target": "part",
@@ -4428,10 +4503,34 @@
         "value": "steel",
         "value_deg": null,
         "value_mm": null
+       },
+       {
+        "assumed_source": "designer choice",
+        "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+        "check": "process",
+        "counted": true,
+        "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+        "id": "a8",
+        "kind": "process",
+        "label": "assumed",
+        "observed": {
+         "recipe": "machining"
+        },
+        "observed_display": null,
+        "quote": "process",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": null,
+        "value_deg": null,
+        "value_mm": null
        }
       ],
       "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "reported": [],
       "unchecked": [],
       "verdict": "pass"
      },
@@ -4521,7 +4620,10 @@
         ]
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a1",
+        "a2",
+        "a3"
        ],
        "type": "sketch"
       },
@@ -4531,7 +4633,8 @@
         "depth": 40
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a4"
        ],
        "type": "push"
       },
@@ -4539,36 +4642,25 @@
        "id": "s3",
        "p": {
         "at": [
-         25,
-         20
+         30,
+         15
         ],
         "axis": "z",
+        "count": 2,
         "d": 9,
+        "dx": 15,
+        "kind": "linear",
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
-       "type": "hole"
+       "type": "pattern"
       },
       {
        "id": "s4",
-       "p": {
-        "at": [
-         45,
-         20
-        ],
-        "axis": "z",
-        "d": 9,
-        "thru": true
-       },
-       "satisfies": [
-        "s1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
        "p": {
         "at": [
          20,
@@ -4579,7 +4671,9 @@
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
        "type": "hole"
       }
@@ -4811,29 +4905,24 @@
        },
        {
         "id": "s3",
-        "summary": "hole \u00d89 at (25, 20) axis z, 1 hole through",
-        "type": "hole"
+        "summary": "pattern linear: 2 \u00d7 \u00d89 axis z, 2 holes through",
+        "type": "pattern"
        },
        {
         "id": "s4",
-        "summary": "hole \u00d89 at (45, 20) axis z, 1 hole through",
-        "type": "hole"
-       },
-       {
-        "id": "s5",
         "summary": "hole \u00d89 at (20, 25) axis x, 1 hole through",
         "type": "hole"
        }
       ],
-      "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 hole: hole \u00d89 at (25, 20) axis z, 1 hole through; s4 hole: hole \u00d89 at (45, 20) axis z, 1 hole through; s5 hole: hole \u00d89 at (20, 25) axis x, 1 hole through",
+      "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 pattern: pattern linear: 2 \u00d7 \u00d89 axis z, 2 holes through; s4 hole: hole \u00d89 at (20, 25) axis x, 1 hole through",
       "commit": "dev",
       "cylinders": [
        {
         "area": 84.823,
         "axis": "z",
         "center": [
-         25,
-         20,
+         30,
+         15,
          1.5
         ],
         "diameter": 9,
@@ -4850,7 +4939,7 @@
         "axis": "z",
         "center": [
          45,
-         20,
+         15,
          1.5
         ],
         "diameter": 9,
@@ -5086,8 +5175,8 @@
          "area": 84.823,
          "axis": "z",
          "center": [
-          25,
-          20,
+          30,
+          15,
           1.5
          ],
          "diameter": 9,
@@ -5104,7 +5193,7 @@
          "axis": "z",
          "center": [
           45,
-          20,
+          15,
           1.5
          ],
          "diameter": 9,
@@ -5145,8 +5234,8 @@
         {
          "area": 2272.765,
          "center": [
-          29.72,
-          20,
+          29.58,
+          20.28,
           0
          ],
          "normal": [
@@ -5223,8 +5312,8 @@
         {
          "area": 2152.765,
          "center": [
-          31.293,
-          20,
+          31.145,
+          20.296,
           3
          ],
          "normal": [
@@ -5285,22 +5374,22 @@
       "holes": [
        {
         "at": [
-         25,
-         20
+         30,
+         15
         ],
         "axis": "z",
         "d": 9,
-        "depth": 42,
+        "depth": null,
         "thru": true
        },
        {
         "at": [
          45,
-         20
+         15
         ],
         "axis": "z",
         "d": 9,
-        "depth": 42,
+        "depth": null,
         "thru": true
        },
        {
@@ -5322,14 +5411,14 @@
        "stripped": true,
        "triangles": 644
       },
-      "ms": 294,
+      "ms": 317,
       "ok": true,
       "planes": [
        {
         "area": 2272.765,
         "center": [
-         29.72,
-         20,
+         29.58,
+         20.28,
          0
         ],
         "normal": [
@@ -5406,8 +5495,8 @@
        {
         "area": 2152.765,
         "center": [
-         31.293,
-         20,
+         31.145,
+         20.296,
          3
         ],
         "normal": [
@@ -5467,7 +5556,7 @@
       "sections": {},
       "source": "kernel mesh (replicad/OpenCascade) in IDRIS's CAD worker",
       "state": "ok",
-      "volume": 11067.444738883261
+      "volume": 11067.444738883252
      },
      "mesh": {
       "b64": "",
@@ -5516,7 +5605,10 @@
         ]
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a1",
+        "a2",
+        "a3"
        ],
        "type": "sketch"
       },
@@ -5526,7 +5618,8 @@
         "depth": 40
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a4"
        ],
        "type": "push"
       },
@@ -5534,36 +5627,25 @@
        "id": "s3",
        "p": {
         "at": [
-         25,
-         20
+         30,
+         15
         ],
         "axis": "z",
+        "count": 2,
         "d": 9,
+        "dx": 15,
+        "kind": "linear",
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
-       "type": "hole"
+       "type": "pattern"
       },
       {
        "id": "s4",
-       "p": {
-        "at": [
-         45,
-         20
-        ],
-        "axis": "z",
-        "d": 9,
-        "thru": true
-       },
-       "satisfies": [
-        "s1"
-       ],
-       "type": "hole"
-      },
-      {
-       "id": "s5",
        "p": {
         "at": [
          20,
@@ -5574,12 +5656,14 @@
         "thru": true
        },
        "satisfies": [
-        "s1"
+        "s1",
+        "a5",
+        "a6"
        ],
        "type": "hole"
       }
      ],
-     "title": "L bracket made as one 6-point L profile on XZ, extruded 40 mm wide. Two separate"
+     "title": "L bracket: one 6-point L profile on XZ, extruded 40 mm wide, with three \u00d89 throu"
     },
     "check": {
      "cited": [],
@@ -5587,11 +5671,12 @@
       "cited": 0,
       "conflict": 0,
       "fail": 0,
-      "items": 8,
+      "items": 9,
       "missing": 0,
       "named": 0,
       "not_checked": 0,
-      "pass": 8
+      "pass": 9,
+      "reported": 0
      },
      "done": true,
      "failed": [],
@@ -5613,7 +5698,7 @@
         ],
         "envelope": 96000.0,
         "filled": 0.115,
-        "volume": 11067.444738883261
+        "volume": 11067.444738883252
        },
        "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
        "quote": "braket",
@@ -5627,8 +5712,8 @@
        "value_mm": null
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+       "assumed_source": "designer choice, typical small L bracket proportions",
+       "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
@@ -5640,7 +5725,7 @@
         "value": 60.0
        },
        "observed_display": "60 mm \u00b7 bbox x",
-       "quote": "braket kaki panjang",
+       "quote": "long leg length",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -5651,20 +5736,20 @@
        "value_mm": 60.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "Short leg height; the brief gives no size.",
+       "assumed_source": "designer choice, typical small L bracket proportions",
+       "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
        "check": "dimension",
        "counted": true,
-       "how": "bbox z",
+       "how": "bbox y",
        "id": "a2",
        "kind": "dimension",
        "label": "assumed",
        "observed": {
-        "from": "bbox z",
+        "from": "bbox y",
         "value": 40.0
        },
-       "observed_display": "40 mm \u00b7 bbox z",
-       "quote": "braket kaki pendek",
+       "observed_display": "40 mm \u00b7 bbox y",
+       "quote": "short leg length",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -5675,8 +5760,8 @@
        "value_mm": 40.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+       "assumed_source": "common stock plate thickness",
+       "assumed_why": "3 mm plate is stiff enough for a small bracket.",
        "check": "dimension",
        "counted": true,
        "how": "gap between parallel faces",
@@ -5688,7 +5773,7 @@
         "value": 3.0
        },
        "observed_display": "3 mm \u00b7 gap between parallel faces",
-       "quote": "braket tebal",
+       "quote": "bracket thickness",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -5699,8 +5784,8 @@
        "value_mm": 3.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+       "assumed_source": "designer choice",
+       "assumed_why": "A 40 mm width fits the hole layout with margin.",
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
@@ -5712,7 +5797,7 @@
         "value": 40.0
        },
        "observed_display": "40 mm \u00b7 bbox z",
-       "quote": "braket lebar",
+       "quote": "bracket width",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -5724,7 +5809,7 @@
       },
       {
        "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-       "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+       "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
        "check": "dimension",
        "counted": true,
        "how": "cylinder \u00d89 (hole)",
@@ -5736,7 +5821,7 @@
         "value": 9.0
        },
        "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-       "quote": "diameter lubang braket",
+       "quote": "hole diameter",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -5747,8 +5832,8 @@
        "value_mm": 9.0
       },
       {
-       "assumed_source": "proven L-bracket recipe on the worker",
-       "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+       "assumed_source": "designer choice",
+       "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
        "check": "count",
        "counted": true,
        "how": "holes no other contract item names",
@@ -5762,19 +5847,19 @@
         ]
        },
        "observed_display": "3",
-       "quote": "jumlah lubang braket (total)",
+       "quote": "holes in bracket (total, part)",
        "reason": null,
        "state": "pass",
        "target": "part",
-       "unit": "count",
+       "unit": "pcs",
        "unlabelled": false,
        "value": 3,
        "value_deg": null,
        "value_mm": 3.0
       },
       {
-       "assumed_source": "general practice for sheet/plate brackets",
-       "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+       "assumed_source": "designer choice",
+       "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
        "check": "material",
        "counted": true,
        "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -5784,8 +5869,8 @@
        "observed": {
         "recipe": "steel"
        },
-       "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-       "quote": "material braket",
+       "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+       "quote": "material",
        "reason": null,
        "state": "pass",
        "target": "part",
@@ -5794,10 +5879,34 @@
        "value": "steel",
        "value_deg": null,
        "value_mm": null
+      },
+      {
+       "assumed_source": "designer choice",
+       "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+       "check": "process",
+       "counted": true,
+       "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+       "id": "a8",
+       "kind": "process",
+       "label": "assumed",
+       "observed": {
+        "recipe": "machining"
+       },
+       "observed_display": null,
+       "quote": "process",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": null,
+       "value_deg": null,
+       "value_mm": null
       }
      ],
      "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "reported": [],
      "unchecked": [],
      "verdict": "pass"
     },
@@ -5819,7 +5928,7 @@
        ],
        "envelope": 96000.0,
        "filled": 0.115,
-       "volume": 11067.444738883261
+       "volume": 11067.444738883252
       },
       "observed_display": "3 x 60/40/40 mm \u00b7 11067.4 mm3",
       "quote": "braket",
@@ -5833,8 +5942,8 @@
       "value_mm": null
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "The brief gives no size; 60 mm is a common long leg for a small mounting angle bracket.",
+      "assumed_source": "designer choice, typical small L bracket proportions",
+      "assumed_why": "The brief names only 'braket'. A 60 mm base leg is a common small angle-bracket size.",
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
@@ -5846,7 +5955,7 @@
        "value": 60.0
       },
       "observed_display": "60 mm \u00b7 bbox x",
-      "quote": "braket kaki panjang",
+      "quote": "long leg length",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -5857,20 +5966,20 @@
       "value_mm": 60.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Short leg height; the brief gives no size.",
+      "assumed_source": "designer choice, typical small L bracket proportions",
+      "assumed_why": "A 40 mm upright leg gives a 60 x 40 L.",
       "check": "dimension",
       "counted": true,
-      "how": "bbox z",
+      "how": "bbox y",
       "id": "a2",
       "kind": "dimension",
       "label": "assumed",
       "observed": {
-       "from": "bbox z",
+       "from": "bbox y",
        "value": 40.0
       },
-      "observed_display": "40 mm \u00b7 bbox z",
-      "quote": "braket kaki pendek",
+      "observed_display": "40 mm \u00b7 bbox y",
+      "quote": "short leg length",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -5881,8 +5990,8 @@
       "value_mm": 40.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "A plate thickness typical for a light steel bracket, not a process minimum. Recorded as a dimension so it is measured as the 3 mm gap between the leg faces.",
+      "assumed_source": "common stock plate thickness",
+      "assumed_why": "3 mm plate is stiff enough for a small bracket.",
       "check": "dimension",
       "counted": true,
       "how": "gap between parallel faces",
@@ -5894,7 +6003,7 @@
        "value": 3.0
       },
       "observed_display": "3 mm \u00b7 gap between parallel faces",
-      "quote": "braket tebal",
+      "quote": "bracket thickness",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -5905,8 +6014,8 @@
       "value_mm": 3.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Bracket width (extrude depth); the brief gives no size.",
+      "assumed_source": "designer choice",
+      "assumed_why": "A 40 mm width fits the hole layout with margin.",
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
@@ -5918,7 +6027,7 @@
        "value": 40.0
       },
       "observed_display": "40 mm \u00b7 bbox z",
-      "quote": "braket lebar",
+      "quote": "bracket width",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -5930,7 +6039,7 @@
      },
      {
       "assumed_source": "ISO 273 medium clearance for M8 = 9 mm",
-      "assumed_why": "Clearance hole for M8 fasteners, medium fit. All three holes use this one diameter.",
+      "assumed_why": "One clearance size for all holes (M8 normal clearance), so every hole has the same diameter.",
       "check": "dimension",
       "counted": true,
       "how": "cylinder \u00d89 (hole)",
@@ -5942,7 +6051,7 @@
        "value": 9.0
       },
       "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
-      "quote": "diameter lubang braket",
+      "quote": "hole diameter",
       "reason": null,
       "state": "pass",
       "target": "part",
@@ -5953,8 +6062,8 @@
       "value_mm": 9.0
      },
      {
-      "assumed_source": "proven L-bracket recipe on the worker",
-      "assumed_why": "Two holes in the long leg plus one in the short leg, all \u00d89. The kernel counts every \u00d89 hole on the part, so the count is stated as the total of 3.",
+      "assumed_source": "designer choice",
+      "assumed_why": "The kernel counts holes over the whole part: 2 in the long leg + 1 in the short leg = 3. One part-level count replaces the per-leg counts that failed in round 2.",
       "check": "count",
       "counted": true,
       "how": "holes no other contract item names",
@@ -5968,19 +6077,19 @@
        ]
       },
       "observed_display": "3",
-      "quote": "jumlah lubang braket (total)",
+      "quote": "holes in bracket (total, part)",
       "reason": null,
       "state": "pass",
       "target": "part",
-      "unit": "count",
+      "unit": "pcs",
       "unlabelled": false,
       "value": 3,
       "value_deg": null,
       "value_mm": 3.0
      },
      {
-      "assumed_source": "general practice for sheet/plate brackets",
-      "assumed_why": "The brief names no material; steel is the usual family for a bent or cut plate bracket. Only the family is given, no grade.",
+      "assumed_source": "designer choice",
+      "assumed_why": "The brief states no material. Steel is the usual choice for a bracket.",
       "check": "material",
       "counted": true,
       "how": "the recipe's material (sesuai resep, tidak diukur di part)",
@@ -5990,14 +6099,37 @@
       "observed": {
        "recipe": "steel"
       },
-      "observed_display": "material braket \u2192 EN 10025-2 (resep: steel)",
-      "quote": "material braket",
+      "observed_display": "material \u2192 EN 10025-2 (resep: steel)",
+      "quote": "material",
       "reason": null,
       "state": "pass",
       "target": "part",
       "unit": "mm",
       "unlabelled": false,
       "value": "steel",
+      "value_deg": null,
+      "value_mm": null
+     },
+     {
+      "assumed_source": "designer choice",
+      "assumed_why": "The brief states no process. A machined solid L, with a sharp inside corner and no bend radius.",
+      "check": "process",
+      "counted": true,
+      "how": "sesuai resep: the recipe states this process; it is not measured on the part",
+      "id": "a8",
+      "kind": "process",
+      "label": "assumed",
+      "observed": {
+       "recipe": "machining"
+      },
+      "observed_display": null,
+      "quote": "process",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": null,
       "value_deg": null,
       "value_mm": null
      }
@@ -6071,7 +6203,7 @@
      ],
      "solid": true,
      "state": "ok",
-     "volume_mm3": 11067.444738883261
+     "volume_mm3": 11067.444738883252
     },
     "label": "judged by the contract",
     "measure": {
@@ -6090,7 +6222,7 @@
       ],
       "solid": true,
       "state": "ok",
-      "volume_mm3": 11067.444738883261
+      "volume_mm3": 11067.444738883252
      },
      "measured": true,
      "numbers": null
@@ -6102,7 +6234,7 @@
      "stripped": true,
      "triangles": 644
     },
-    "name": "L bracket made as one 6-point L profile on XZ, extruded 40 mm wide. Two separate \u00d89 through holes go in the long leg alo",
+    "name": "L bracket: one 6-point L profile on XZ, extruded 40 mm wide, with three \u00d89 through holes in total (2 in the long leg, 1 ",
     "ok": true,
     "one_status": {
      "built": 1,
@@ -6174,7 +6306,10 @@
        ]
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a1",
+       "a2",
+       "a3"
       ],
       "type": "sketch"
      },
@@ -6184,7 +6319,8 @@
        "depth": 40
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a4"
       ],
       "type": "push"
      },
@@ -6192,36 +6328,25 @@
       "id": "s3",
       "p": {
        "at": [
-        25,
-        20
+        30,
+        15
        ],
        "axis": "z",
+       "count": 2,
        "d": 9,
+       "dx": 15,
+       "kind": "linear",
        "thru": true
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a5",
+       "a6"
       ],
-      "type": "hole"
+      "type": "pattern"
      },
      {
       "id": "s4",
-      "p": {
-       "at": [
-        45,
-        20
-       ],
-       "axis": "z",
-       "d": 9,
-       "thru": true
-      },
-      "satisfies": [
-       "s1"
-      ],
-      "type": "hole"
-     },
-     {
-      "id": "s5",
       "p": {
        "at": [
         20,
@@ -6232,7 +6357,9 @@
        "thru": true
       },
       "satisfies": [
-       "s1"
+       "s1",
+       "a5",
+       "a6"
       ],
       "type": "hole"
      }

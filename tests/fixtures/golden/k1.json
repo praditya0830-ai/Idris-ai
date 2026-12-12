@@ -248,7 +248,8 @@
        "missing": 0,
        "named": 0,
        "not_checked": 0,
-       "pass": 8
+       "pass": 8,
+       "reported": 0
       },
       "done": true,
       "failed": [],
@@ -456,6 +457,7 @@
       ],
       "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "reported": [],
       "unchecked": [],
       "verdict": "pass"
      },
@@ -1372,7 +1374,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 221,
+      "ms": 289,
       "ok": true,
       "planes": [
        {
@@ -1629,7 +1631,8 @@
       "missing": 0,
       "named": 0,
       "not_checked": 0,
-      "pass": 8
+      "pass": 8,
+      "reported": 0
      },
      "done": true,
      "failed": [],
@@ -1837,6 +1840,7 @@
      ],
      "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "reported": [],
      "unchecked": [],
      "verdict": "pass"
     },
@@ -2366,7 +2370,8 @@
      "missing": 0,
      "named": 0,
      "not_checked": 0,
-     "pass": 8
+     "pass": 8,
+     "reported": 0
     },
     "done": true,
     "failed": [],
@@ -2574,6 +2579,7 @@
     ],
     "named": [],
     "note": "done only when every contract item passed; a not_checked item is never a pass",
+    "reported": [],
     "source": "the contract check of this job",
     "unchecked": [],
     "verdict": "pass"
@@ -2712,7 +2718,7 @@
   },
   "decision": null,
   "design_state": "done",
-  "elapsed_s": 0.3,
+  "elapsed_s": 0.4,
   "events": [
    {
     "message": "read",
@@ -2720,7 +2726,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022155.29
+    "t": 1797049807.18
    },
    {
     "message": "features",
@@ -2728,7 +2734,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797022155.29
+    "t": 1797049807.18
    },
    {
     "message": "check",
@@ -2736,7 +2742,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797022155.29
+    "t": 1797049807.18
    },
    {
     "message": "stage read done",
@@ -2744,7 +2750,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797022155.29
+    "t": 1797049807.18
    },
    {
     "message": "stage concept done",
@@ -2752,7 +2758,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1797022155.29
+    "t": 1797049807.18
    },
    {
     "message": "stage variants done",
@@ -2760,7 +2766,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1797022155.29
+    "t": 1797049807.18
    },
    {
     "message": "stage show_and_choose done",
@@ -2768,7 +2774,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1797022155.29
+    "t": 1797049807.18
    }
   ],
   "feed": [
@@ -3488,7 +3494,7 @@
     "stripped": true,
     "triangles": 436
    },
-   "ms": 221,
+   "ms": 289,
    "ok": true,
    "planes": [
     {
@@ -3788,7 +3794,8 @@
     "missing": 0,
     "named": 0,
     "not_checked": 0,
-    "pass": 8
+    "pass": 8,
+    "reported": 0
    },
    "done": true,
    "failed": [],
@@ -3996,6 +4003,7 @@
    ],
    "named": [],
    "note": "done only when every contract item passed; a not_checked item is never a pass",
+   "reported": [],
    "unchecked": [],
    "verdict": "pass"
   },
@@ -4166,7 +4174,8 @@
        "missing": 0,
        "named": 0,
        "not_checked": 0,
-       "pass": 8
+       "pass": 8,
+       "reported": 0
       },
       "done": true,
       "failed": [],
@@ -4374,6 +4383,7 @@
       ],
       "named": [],
       "note": "done only when every contract item passed; a not_checked item is never a pass",
+      "reported": [],
       "unchecked": [],
       "verdict": "pass"
      },
@@ -5290,7 +5300,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 221,
+      "ms": 289,
       "ok": true,
       "planes": [
        {
@@ -5547,7 +5557,8 @@
       "missing": 0,
       "named": 0,
       "not_checked": 0,
-      "pass": 8
+      "pass": 8,
+      "reported": 0
      },
      "done": true,
      "failed": [],
@@ -5755,6 +5766,7 @@
      ],
      "named": [],
      "note": "done only when every contract item passed; a not_checked item is never a pass",
+     "reported": [],
      "unchecked": [],
      "verdict": "pass"
     },

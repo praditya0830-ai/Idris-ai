@@ -1360,18 +1360,173 @@
   }
  ],
  "expect": {
-  "state": "not_finished",
-  "label": "Not validated",
-  "rounds": 12,
-  "built": 0,
-  "job_status": "not_finished",
+  "state": "done",
+  "label": "Validated",
+  "rounds": 2,
+  "built": 1,
+  "job_status": "done",
   "measured": {},
   "items": [
    {
-    "id": "-",
-    "kind": "recipe",
-    "quote": "the keyway [12.7] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [6.35] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [50.8] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft",
-    "reason": "an assumed row is not a contract row"
+    "id": "s1",
+    "kind": "shape",
+    "quote": "Design a shaft",
+    "value": null,
+    "value_mm": null,
+    "value_deg": null,
+    "unit": null,
+    "label": "assumed",
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+    "assumed_source": null,
+    "unlabelled": true,
+    "target": "shaft",
+    "counted": true,
+    "state": "pass",
+    "observed": {
+     "diameter": 50.8,
+     "length": 254,
+     "bbox": [
+      50.8,
+      50.8,
+      254.0
+     ]
+    },
+    "observed_display": "Ø50.8 mm · 254 mm · 3 x 50.8/50.8/254 mm",
+    "reason": null,
+    "check": "shape shaft",
+    "how": "a convex cylinder whose diameter is the box across and whose length is the box along"
+   },
+   {
+    "id": "d1",
+    "kind": "dimension",
+    "quote": "2 inch diameter",
+    "value": 2,
+    "value_mm": 50.8,
+    "value_deg": null,
+    "unit": "inch",
+    "label": "given",
+    "assumed_why": null,
+    "assumed_source": null,
+    "unlabelled": false,
+    "target": "shaft diameter",
+    "counted": true,
+    "state": "pass",
+    "observed": {
+     "value": 50.8,
+     "from": "bbox y"
+    },
+    "observed_display": "50.8 mm · bbox y",
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox y"
+   },
+   {
+    "id": "d2",
+    "kind": "dimension",
+    "quote": "10 inch long",
+    "value": 10,
+    "value_mm": 254.0,
+    "value_deg": null,
+    "unit": "inch",
+    "label": "given",
+    "assumed_why": null,
+    "assumed_source": null,
+    "unlabelled": false,
+    "target": "shaft length",
+    "counted": true,
+    "state": "pass",
+    "observed": {
+     "value": 254.0,
+     "from": "bbox z"
+    },
+    "observed_display": "254 mm · bbox z",
+    "reason": null,
+    "check": "dimension",
+    "how": "bbox z"
+   },
+   {
+    "id": "f1",
+    "kind": "feature",
+    "quote": "a keyway",
+    "value": null,
+    "value_mm": null,
+    "value_deg": null,
+    "unit": null,
+    "label": "assumed",
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+    "assumed_source": null,
+    "unlabelled": true,
+    "target": "shaft",
+    "counted": true,
+    "state": "pass",
+    "observed": {
+     "size": [
+      12.7,
+      6.35,
+      127
+     ],
+     "volume": 8425.206
+    },
+    "observed_display": "3 x 12.7/6.35/127 mm · 8425.21 mm3",
+    "reason": null,
+    "check": "feature keyway",
+    "how": "an open cut, narrow in two directions and long in one"
+   },
+   {
+    "id": "a1",
+    "kind": "feature",
+    "quote": "keyway width",
+    "value": "keyway",
+    "value_mm": null,
+    "value_deg": null,
+    "unit": "mm",
+    "label": "assumed",
+    "assumed_why": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in",
+    "assumed_source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in",
+    "unlabelled": false,
+    "target": "part",
+    "counted": true,
+    "state": "pass",
+    "observed": {
+     "size": [
+      12.7,
+      6.35,
+      127
+     ],
+     "volume": 8425.206
+    },
+    "observed_display": "3 x 12.7/6.35/127 mm · 8425.21 mm3",
+    "reason": null,
+    "check": "feature keyway",
+    "how": "an open cut, narrow in two directions and long in one"
+   },
+   {
+    "id": "a2",
+    "kind": "feature",
+    "quote": "keyway depth",
+    "value": "keyway",
+    "value_mm": null,
+    "value_deg": null,
+    "unit": "mm",
+    "label": "assumed",
+    "assumed_why": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in",
+    "assumed_source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in",
+    "unlabelled": false,
+    "target": "part",
+    "counted": true,
+    "state": "pass",
+    "observed": {
+     "size": [
+      12.7,
+      6.35,
+      127
+     ],
+     "volume": 8425.206
+    },
+    "observed_display": "3 x 12.7/6.35/127 mm · 8425.21 mm3",
+    "reason": null,
+    "check": "feature keyway",
+    "how": "an open cut, narrow in two directions and long in one"
    }
   ],
   "path": "design_gate",
@@ -1384,7 +1539,7 @@
   "claude-opus-5-5",
   "claude-sonnet-5-5"
  ],
- "recorded_at": "2026-12-11T20:46:05Z",
+ "recorded_at": "2026-12-12T03:53:47Z",
  "recorded_mode": "live Sonnet run of 2026-12-11: the read and every recipe are the model's own; the expect is that run replayed on the same worker",
  "seconds": 347.0,
  "cost_usd": 0.002,

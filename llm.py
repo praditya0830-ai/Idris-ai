@@ -570,6 +570,16 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
     pieces: list = []
     block, thinking = None, []
     saw_thinking, stop_reason = False, None
+    # S3 of 11 Dec 2026: the streaming reply carries its own token counts (message_start for the input,
+    # message_delta for the output). Without them a whole brief was counted as $0.00, so the monthly budget and
+    # the per-brief cap read far too low.
+    pin, pout = 0, 0
+
+    def _int(x) -> int:
+        try:
+            return max(0, int(x))
+        except (TypeError, ValueError):
+            return 0
     try:
         with urllib.request.urlopen(req, timeout=max(1.0, min(stall, cap))) as r:
             for raw in r:
@@ -588,7 +598,11 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
                     continue
                 if isinstance(ev, dict):
                     kind = ev.get("type")
-                    if kind == "content_block_start":
+                    if kind == "message_start":
+                        u = ((ev.get("message") or {}).get("usage") or {})
+                        pin = max(pin, _int(u.get("input_tokens")))
+                        pout = max(pout, _int(u.get("output_tokens")))
+                    elif kind == "content_block_start":
                         block = str((ev.get("content_block") or {}).get("type") or "")
                         if block in ("thinking", "redacted_thinking"):
                             saw_thinking = True
@@ -601,6 +615,8 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
                         d = ev.get("delta") or {}
                         if d.get("stop_reason"):
                             stop_reason = d["stop_reason"]
+                        u = ev.get("usage") or {}
+                        pout = max(pout, _int(u.get("output_tokens")))
                     elif kind == "content_block_stop":
                         if thinking:
                             _emit_thinking("".join(thinking))
@@ -627,7 +643,8 @@ def _claude_stream(url: str, headers: dict, body: dict, stall: float, provider: 
         if saw_thinking or stop_reason == "max_tokens":
             raise _thinking_used_it_all(provider, model, stop_reason, saw_thinking)
         raise LLMError(f"empty answer from {provider} ({model}, streaming)")
-    ai_budget.record(url, body, {"content": [{"type": "text", "text": text}]})
+    ai_budget.record(url, body, {"content": [{"type": "text", "text": text}],
+                                "usage": {"input_tokens": pin, "output_tokens": pout}})
     # the stop reason travels back too: `max_tokens` is how a caller learns its JSON was cut off (Bagian 0)
     _note(provider, model, stop_reason or "stream")
     return text

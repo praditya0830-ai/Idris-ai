@@ -1,2 +1,0 @@
-{"saved_at": "2026-12-07T03:05:30Z", "job_id": "gate-1796612730628819096", "part_id": "frame", "name": "Frame", "status": "done", "fidelity": "features", "cad": {"feature_tree": [{"type": "sketch"}, {"type": "push"}], "code": "const body = null;"}, "error": null}
-{"saved_at": "2026-12-07T03:05:30Z", "job_id": "gate-1796612730628819096", "part_id": "bracket", "name": "Bracket", "status": "done", "fidelity": "features", "cad": {"feature_tree": [{"type": "sketch"}, {"type": "push"}], "code": "const body = null;"}, "error": null}
