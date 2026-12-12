@@ -1374,7 +1374,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 301,
+      "ms": 357,
       "ok": true,
       "planes": [
        {
@@ -3523,7 +3523,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 266,
+      "ms": 387,
       "ok": true,
       "planes": [
        {
@@ -5674,7 +5674,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 307,
+      "ms": 405,
       "ok": true,
       "planes": [
        {
@@ -7825,7 +7825,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 309,
+      "ms": 406,
       "ok": true,
       "planes": [
        {
@@ -9976,7 +9976,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 308,
+      "ms": 357,
       "ok": true,
       "planes": [
        {
@@ -11324,7 +11324,7 @@
   },
   "decision": null,
   "design_state": "done",
-  "elapsed_s": 1.9,
+  "elapsed_s": 2.4,
   "events": [
    {
     "message": "read",
@@ -11332,7 +11332,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "variant",
@@ -11340,7 +11340,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "variant",
@@ -11348,7 +11348,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "variant",
@@ -11356,7 +11356,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "variant",
@@ -11364,7 +11364,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "variant",
@@ -11372,7 +11372,7 @@
     "stage": "variant",
     "status": "done",
     "step": "variant",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "stage read done",
@@ -11380,7 +11380,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "stage concept done",
@@ -11388,7 +11388,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "stage variants done",
@@ -11396,7 +11396,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1797049814.81
+    "t": 1797057617.2
    },
    {
     "message": "stage show_and_choose done",
@@ -11404,7 +11404,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1797049814.81
+    "t": 1797057617.2
    }
   ],
   "feed": [
@@ -12142,7 +12142,7 @@
     "stripped": true,
     "triangles": 436
    },
-   "ms": 301,
+   "ms": 357,
    "ok": true,
    "planes": [
     {
@@ -13956,7 +13956,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 301,
+      "ms": 357,
       "ok": true,
       "planes": [
        {
@@ -16105,7 +16105,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 266,
+      "ms": 387,
       "ok": true,
       "planes": [
        {
@@ -18256,7 +18256,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 307,
+      "ms": 405,
       "ok": true,
       "planes": [
        {
@@ -20407,7 +20407,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 309,
+      "ms": 406,
       "ok": true,
       "planes": [
        {
@@ -22558,7 +22558,7 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 308,
+      "ms": 357,
       "ok": true,
       "planes": [
        {

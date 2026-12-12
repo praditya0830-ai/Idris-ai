@@ -220,7 +220,7 @@
     "observed": {
      "recipe": "machining"
     },
-    "observed_display": null,
+    "observed_display": "machining",
     "quote": "process",
     "reason": null,
     "state": "pass",
@@ -487,7 +487,7 @@
         "observed": {
          "recipe": "machining"
         },
-        "observed_display": null,
+        "observed_display": "machining",
         "quote": "process",
         "reason": null,
         "state": "pass",
@@ -1382,7 +1382,7 @@
        "stripped": true,
        "triangles": 644
       },
-      "ms": 317,
+      "ms": 333,
       "ok": true,
       "planes": [
        {
@@ -1863,7 +1863,7 @@
        "observed": {
         "recipe": "machining"
        },
-       "observed_display": null,
+       "observed_display": "machining",
        "quote": "process",
        "reason": null,
        "state": "pass",
@@ -2093,7 +2093,7 @@
       "observed": {
        "recipe": "machining"
       },
-      "observed_display": null,
+      "observed_display": "machining",
       "quote": "process",
       "reason": null,
       "state": "pass",
@@ -2566,7 +2566,7 @@
       "observed": {
        "recipe": "machining"
       },
-      "observed_display": null,
+      "observed_display": "machining",
       "quote": "process",
       "reason": null,
       "state": "pass",
@@ -2632,7 +2632,7 @@
   },
   "decision": null,
   "design_state": "done",
-  "elapsed_s": 1.2,
+  "elapsed_s": 1.3,
   "events": [
    {
     "message": "read",
@@ -2640,7 +2640,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "features",
@@ -2648,7 +2648,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "check",
@@ -2656,7 +2656,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "features",
@@ -2664,7 +2664,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "check",
@@ -2672,7 +2672,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "features",
@@ -2680,7 +2680,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "check",
@@ -2688,7 +2688,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "stage read done",
@@ -2696,7 +2696,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "stage concept done",
@@ -2704,7 +2704,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "stage variants done",
@@ -2712,7 +2712,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1797049808.8
+    "t": 1797057610.13
    },
    {
     "message": "stage show_and_choose done",
@@ -2720,7 +2720,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1797049808.8
+    "t": 1797057610.13
    }
   ],
   "feed": [
@@ -3524,7 +3524,7 @@
     "stripped": true,
     "triangles": 644
    },
-   "ms": 317,
+   "ms": 333,
    "ok": true,
    "planes": [
     {
@@ -4107,7 +4107,7 @@
      "observed": {
       "recipe": "machining"
      },
-     "observed_display": null,
+     "observed_display": "machining",
      "quote": "process",
      "reason": null,
      "state": "pass",
@@ -4516,7 +4516,7 @@
         "observed": {
          "recipe": "machining"
         },
-        "observed_display": null,
+        "observed_display": "machining",
         "quote": "process",
         "reason": null,
         "state": "pass",
@@ -5411,7 +5411,7 @@
        "stripped": true,
        "triangles": 644
       },
-      "ms": 317,
+      "ms": 333,
       "ok": true,
       "planes": [
        {
@@ -5892,7 +5892,7 @@
        "observed": {
         "recipe": "machining"
        },
-       "observed_display": null,
+       "observed_display": "machining",
        "quote": "process",
        "reason": null,
        "state": "pass",
@@ -6122,7 +6122,7 @@
       "observed": {
        "recipe": "machining"
       },
-      "observed_display": null,
+      "observed_display": "machining",
       "quote": "process",
       "reason": null,
       "state": "pass",

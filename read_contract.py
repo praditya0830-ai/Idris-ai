@@ -327,12 +327,19 @@ def _settle_labels(items: list[dict], brief_text: str) -> list[dict]:
     `assumed`, with a reason and a `source`; an item that states no number at all ("keyway", "bracket") is a choice,
     so it is `assumed` too and the panel marks it as a number with no source. This closes the keyway labelled `given`
     (brief 2) and the brief's own 60 / 40 labelled `assumed` (brief 1).
+
+    K3 of 12 Dec 2026: the one exception is a feature the brief names **and** sizes in another of its own rows. "a
+    Ø15 mm through hole" is read as a Ø15 row and a "through hole" row; the Ø15 is the brief's own number, and it is
+    the size that feature has, so the second row is `given` too, not a choice. A feature with no sized row behind it
+    (brief 2's "keyway") is still the recipe's choice, so it stays `assumed`.
     """
     brief_nums = set(numbers_in(brief_text))
+    sized: list[dict] = []
     for it in items:
         if str(it.get("kind")) not in SIZED or it.get("bolt"):
             continue                    # a bolt size is mapped to its ISO 273 hole below, and stays `assumed`
         nums = numbers_in(str(it.get("value") or ""))
+        sized.append(it)
         if nums and all(n in brief_nums for n in nums):
             it["label"] = "given"
             it.pop("unlabelled", None)
@@ -342,6 +349,16 @@ def _settle_labels(items: list[dict], brief_text: str) -> list[dict]:
             it["assumed_why"] = "Chosen by Claude; no source was stated" if nums else (
                 "A name with no number: the size is chosen by Claude and no source is stated")
             it["unlabelled"] = True
+    given_quotes = [str(it.get("quote") or "").strip().lower() for it in sized
+                    if it.get("label") == "given" and numbers_in(str(it.get("value") or ""))]
+    for it in sized:
+        quote = str(it.get("quote") or "").strip().lower()
+        if it.get("label") != "assumed" or numbers_in(str(it.get("value") or "")) or not quote:
+            continue
+        if any(quote != q and quote in q for q in given_quotes):
+            it["label"] = "given"
+            it.pop("unlabelled", None)
+            it.pop("assumed_why", None)
     return items
 
 

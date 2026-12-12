@@ -337,7 +337,10 @@ def _named(row: dict, reason: str) -> dict:
 _DISPLAY_UNITS = {"value": "mm", "value_mm": "mm", "diameter": "mm", "radius": "mm", "size": "mm",
                   "gap": "mm", "pcd": "mm", "length": "mm", "volume": "mm3", "bbox": "mm",
                   "angle_deg": "deg", "angles": "deg", "angles_deg": "deg", "radii": "mm",
-                  "measured": "mm", "teeth": "", "count": "", "from": "", "faces": ""}
+                  "measured": "mm", "teeth": "", "count": "", "from": "", "faces": "",
+                  # K3 of 12 Dec 2026: a through hole is shown with the span it was measured over and the
+                  # thickness it had to cross, not only a count and a diameter.
+                  "span": "mm", "thickness": "mm", "through": ""}
 
 
 def display(observed) -> str | None:
@@ -355,6 +358,11 @@ def display(observed) -> str | None:
     bits = []
     for k, v in observed.items():
         if v is None or v == [] or v == {} or k not in _DISPLAY_UNITS:
+            continue
+        if isinstance(v, bool):
+            bits.append(f"{k}: {'yes' if v else 'no'}")
+            if len(bits) >= 3:
+                break
             continue
         unit = _DISPLAY_UNITS[k]
         if isinstance(v, (list, tuple)):
@@ -590,17 +598,34 @@ def _feature(row, item, contract, measured):
                   if isinstance(i, dict) and _num(i.get("value_mm")) is not None
                   and re.search(r"[Ø⌀]", " ".join(str(i.get(k) or "") for k in ("quote", "value")))
                   and "hole" in " ".join(str(i.get(k) or "") for k in ("quote", "target", "note")).lower()]
-        got = [h for h in through_holes(measured)
-               if not stated or any(_close(h.get("diameter"), s, 0.3) for s in stated)]
         ext = extents(measured)
-        if got:
-            return _pass(row, {"count": len(got), "diameters": sorted({round(float(h.get("diameter") or 0), 3)
-                                                                       for h in got})}, "feature through hole",
-                         "a hole whose length is the part's own extent along its axis")
-        return _fail(row, {"holes": [{"diameter": h.get("diameter"), "length": h.get("length"),
-                                      "axis": h.get("axis")} for h in holes(measured)][:6], "extents": ext},
-                     "feature through hole", "a hole whose length is the part's own extent along its axis",
-                     "no measured hole runs through the part on the axis the brief states")
+        cand = [h for h in holes(measured)
+                if not stated or any(_close(h.get("diameter"), s, 0.3) for s in stated)]
+        # K3 of 12 Dec 2026: "through" is a claim about the hole's length against the part it sits in, and the
+        # row has to show both numbers. A hole whose cylinder stops inside the part (a blind hole) is not one.
+        spans = []
+        for h in cand:
+            i, length = _axis_index(h.get("axis")), _num(h.get("length"))
+            thick = ext[i] if (i is not None and len(ext) == 3) else None
+            through = bool(length is not None and thick is not None and length >= thick - 0.6)
+            spans.append({"diameter": round(float(h.get("diameter") or 0), 3), "span": length,
+                          "thickness": thick, "axis": h.get("axis"), "through": through})
+        good = [s for s in spans if s["through"]]
+        if good:
+            return _pass(row, {"span": good[0]["span"], "thickness": good[0]["thickness"], "through": True,
+                               "count": len(good),
+                               "diameters": sorted({s["diameter"] for s in good})}, "feature through hole",
+                         "the hole's cylinder spans the part's whole thickness on its axis")
+        if spans:
+            worst = max(spans, key=lambda s: s["span"] or 0)
+            return _fail(row, {"through": False, "span": worst["span"], "thickness": worst["thickness"],
+                               "holes": spans[:6]}, "feature through hole",
+                         "the hole's cylinder spans the part's whole thickness on its axis",
+                         (f"the hole stops inside the part: it spans {worst['span']} mm of a "
+                          f"{worst['thickness']} mm part, so it is blind, not through"))
+        return _fail(row, {"through": False, "holes": [], "extents": ext}, "feature through hole",
+                     "the hole's cylinder spans the part's whole thickness on its axis",
+                     "no measured hole of the stated size was found, so nothing can go through the part")
     if "chamfer" in words or "chamfer" in words or "champer" in words:
         got = inclined_planes(measured)
         if got:
@@ -927,17 +952,72 @@ def _material(row, item, recipe):
     return _pass(row, {"recipe": used}, "material", "the recipe's material (sesuai resep, tidak diukur di part)")
 
 
+# K2 of 12 Dec 2026: a process is a word, not a substring. The enclosure's `p1` says "3-axis CNC" and the recipe
+# says "3-axis CNC machining"; both are read as the words they name, so a brief "3" (the number the reader kept in
+# `value`) can no longer pass against any process that happens to hold a 3.
+_PROCESS_WORDS = (
+    ("3-axis", r"\b3[\s-]?axis\b"),
+    ("4-axis", r"\b4[\s-]?axis\b"),
+    ("5-axis", r"\b5[\s-]?axis\b"),
+    ("cnc", r"\bcnc\b"),
+    ("milling", r"\bmill(?:ing|ed)?\b|\bfrais\b|\bfreis\b"),
+    ("turning", r"\bturn(?:ing|ed|s)?\b|\blathe(?:d)?\b|\bbubut\b"),
+    ("drilling", r"\bdrill(?:ing|ed)?\b|\bbor\b"),
+    ("grinding", r"\bgrind(?:ing)?\b|\bgerinda\b"),
+    ("edm", r"\bedm\b|electrical discharge"),
+    ("sheet metal", r"\bsheet[\s-]?metal\b|\bplat\b|\bpelat\b"),
+    ("3d printing", r"\b3[\s-]?d[\s-]?print(?:ing|ed)?\b|\badditive manufactur\w*\b|\bfdm\b|\bsls\b|\bfilament\b"),
+    ("casting", r"\bcast(?:ing)?\b|\bcor\b"),
+    ("forging", r"\bforg(?:ing|ed)\b|\btempa\b"),
+    ("laser cutting", r"\blaser\b"),
+    ("waterjet", r"\bwater[\s-]?jet\b"),
+    ("injection moulding", r"\binjection[\s-]?mould\w*\b|\binjection[\s-]?mold\w*\b"),
+    ("welding", r"\bweld(?:ing|ed)?\b|\blas\b"),
+)
+
+
+def _process_words(text) -> set:
+    """The process keywords a text names: "3-axis CNC machining" -> {"3-axis", "cnc"}."""
+    low = str(text or "").lower()
+    return {name for name, pattern in _PROCESS_WORDS if re.search(pattern, low)}
+
+
 def _process(row, item, recipe):
-    want = str(item.get("value") or "").strip().lower()
-    have = str((recipe or {}).get("process") or "").strip().lower()
+    have = str((recipe or {}).get("process") or "").strip()
     if not have:
         return _skip(row, "the recipe states no process")
-    if want and have and want not in have and have not in want:
-        return _fail(row, {"recipe": have, "brief": want}, "process", "the recipe's process",
-                     f"the brief asks for {want}; the recipe used {have}")
-    # A.5: a process is a recipe word, not a measurement of the part. The row says which of the two it is.
-    return _pass(row, {"recipe": have}, "process",
-                 "sesuai resep: the recipe states this process; it is not measured on the part")
+    # The brief's own words are its `quote` and `target`; `value` is often the number the reader kept ("3"). The
+    # `note` is the reason the row exists, not a process the brief asks for, so it is not read here.
+    value = item.get("value")
+    value_text = str(value).strip() if isinstance(value, str) else ""
+    words = " ".join(x for x in (str(item.get("quote") or "").strip(),
+                                 str(item.get("target") or "").strip(), value_text) if x).strip()
+    want, got = _process_words(words), _process_words(have)
+    if not want:
+        # Nothing here names a process the table knows. A row whose name is only "process" and that states no
+        # word makes no claim, so the recipe's own word stands; a word the table does not know is still compared.
+        low = value_text.lower()
+        out = _pass(row, {"recipe": have}, "process",
+                    "sesuai resep: the recipe states this process; it is not measured on the part")
+        if low and low not in have.lower() and have.lower() not in low:
+            out = _fail(row, {"recipe": have, "brief": value_text}, "process", "the recipe's process",
+                        f"the brief asks for {value_text}; the recipe states {have}")
+        out["observed_display"] = have
+        return out
+    missing = sorted(want - got)
+    if missing:
+        out = _fail(row, {"recipe": have, "brief": words, "missing": missing}, "process",
+                    "the recipe's process",
+                    f"the brief asks for {', '.join(sorted(want))}; the recipe states {have}, which is not "
+                    f"{', '.join(missing)}")
+        out["observed_display"] = have
+        return out
+    # A.5: a process is a recipe word, not a measurement of the part. The row says which of the two it is, and the
+    # panel shows the recipe's whole process, not a piece of it.
+    out = _pass(row, {"recipe": have}, "process",
+                "sesuai resep: the recipe states this process; it is not measured on the part")
+    out["observed_display"] = have
+    return out
 
 
 def from_worker(payload: dict) -> dict:

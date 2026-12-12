@@ -1399,9 +1399,9 @@
     "counted": true,
     "state": "pass",
     "observed": {
-     "recipe": "cnc"
+     "recipe": "CNC"
     },
-    "observed_display": null,
+    "observed_display": "CNC",
     "reason": null,
     "check": "process",
     "how": "sesuai resep: the recipe states this process; it is not measured on the part"

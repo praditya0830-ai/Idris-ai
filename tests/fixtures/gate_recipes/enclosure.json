@@ -2151,9 +2151,9 @@
     "counted": true,
     "state": "pass",
     "observed": {
-     "recipe": "3"
+     "recipe": "3-axis CNC"
     },
-    "observed_display": null,
+    "observed_display": "3-axis CNC",
     "reason": null,
     "check": "process",
     "how": "sesuai resep: the recipe states this process; it is not measured on the part"
@@ -2313,23 +2313,26 @@
     "value_mm": null,
     "value_deg": null,
     "unit": null,
-    "label": "assumed",
-    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+    "label": "given",
+    "assumed_why": null,
     "assumed_source": null,
-    "unlabelled": true,
+    "unlabelled": false,
     "target": "enclosure",
     "counted": true,
     "state": "pass",
     "observed": {
+     "span": 30.0,
+     "thickness": 30.0,
+     "through": true,
      "count": 1,
      "diameters": [
       15.0
      ]
     },
-    "observed_display": "1",
+    "observed_display": "30 mm · 30 mm · through: yes",
     "reason": null,
     "check": "feature through hole",
-    "how": "a hole whose length is the part's own extent along its axis"
+    "how": "the hole's cylinder spans the part's whole thickness on its axis"
    },
    {
     "id": "pos1",
