@@ -213,7 +213,8 @@ def _dfm_checked_text(out: dict, indonesian: bool = False) -> str:
     in IDRIS yet.' -- or '' when no DFM row ran."""
     result = out.get("result") or {}
     rows = [r for r in (result.get("items") or [])
-            if isinstance(r, dict) and r.get("kind") == "dfm"]
+            if isinstance(r, dict) and r.get("kind") == "dfm"
+            and r.get("state") in ("pass", "fail")]
     if not rows:
         return ""
     names: list[str] = []
