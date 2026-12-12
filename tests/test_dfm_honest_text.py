@@ -16,7 +16,10 @@ import ai_budget
 import design_gate
 import design_pipeline
 
-BRIEF = "Bracket 80x50x8 mm for a CNC machined aluminium plate with two 6 mm holes."
+BRIEF = "bracket 80x50x8 mm, CNC"
+MEASURED = {"state": "ok", "bounds": [80.0, 50.0, 8.0], "solids": 1,
+            "shells": 1, "inner_shells": 0, "watertight": True,
+            "volume": 32000.0}
 
 
 @pytest.fixture(autouse=True)
@@ -28,8 +31,8 @@ def _no_budget_file(tmp_path, monkeypatch):
 
 
 def _contract(with_process=True, with_dfm_row=True):
-    items = [{"id": "d1", "kind": "dimension", "name": "length",
-              "target": "80 mm", "quote": "80x50x8 mm", "required": True}]
+    items = [{"id": "d1", "kind": "dimension", "quote": "80 mm",
+              "value": 80.0, "unit": "mm"}]
     if with_dfm_row:
         items.append({"id": "dfm:cavity", "kind": "dfm",
                       "name": "closed internal cavity",
@@ -38,14 +41,13 @@ def _contract(with_process=True, with_dfm_row=True):
     if with_process:
         items.append({"id": "pr1", "kind": "process", "quote": "CNC",
                       "value": "CNC"})
-    return {"items": items}
+    return {"state": "locked", "brief_text": BRIEF, "items": items,
+            "ignored": [], "conflicts": [], "language": "en"}
 
 
 def _measured(inner_shells=0, solids=1):
-    got = {"ok": True, "files": [],
-           "measured": {"bbox": [80.0, 50.0, 8.0], "solids": solids,
-                        "shells": 1, "inner_shells": inner_shells,
-                        "watertight": True}}
+    measured = dict(MEASURED, inner_shells=inner_shells, solids=solids)
+    got = {"ok": True, "files": ["a.step"], "measured": measured}
     status = "pass" if inner_shells == 0 else "fail"
     value = inner_shells
     message = ("no closed internal cavity" if status == "pass" else
@@ -59,36 +61,32 @@ def _measured(inner_shells=0, solids=1):
     return got
 
 
-def _writer(brief, variants, engine, **kw):
-    return {"ok": True, "variants": [{
-        "name": "a", "label": "A", "file": "a.step", "summary": "bracket",
-        "params": {}, "measured": _measured()["measured"],
-    }]}
+def _writer():
+    def ask(brief, variants, engine, **kw):
+        return {"variants": [{"name": "A", "description": "plate",
+                              "script": "box", "params": {},
+                              "notes": []}],
+                "assumptions": []}
+    return ask
 
 
 class Build:
-    def __init__(self, measured):
-        self.measured = measured
+    def __init__(self, measured=None):
+        self.measured = measured or _measured()
         self.steps = []
 
-    def __call__(self, script):
+    def __call__(self, script, **kw):
         self.steps.append(script)
         return self.measured
 
 
 def _run(measured=None, contract=None, fea=None):
     contract = contract or _contract()
-    build = Build(measured or _measured())
+    build = Build(measured)
     out = design_pipeline.run(
-        BRIEF,
-        call_model=lambda _p: "x",
-        generate_cad=build,
-        extract=lambda _b, **_k: contract,
-        measure=lambda _f: _measured()["measured"],
-        write_variants=_writer,
-        fea_run=fea,
-        max_rounds=1,
-    )
+        BRIEF, ask=_writer(), generate_cad=build,
+        extract_contract=lambda *a, **k: contract,
+        budget=ai_budget.Budget(10, 10), max_rounds=1, fea=fea)
     return out, build
 
 
