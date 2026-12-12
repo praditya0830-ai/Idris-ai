@@ -201,6 +201,58 @@ def _wants_report(brief: str) -> bool:
     return bool(re.search(r"\breport\b|\blaporkan\b|\bsebutkan\b|\blaporan\b", str(brief or ""), re.I))
 
 
+# DFM display names by rule id (the suffix of a contract row's "dfm:<rule>" id).
+# Which rules were checked always comes from the kind:"dfm" rows themselves;
+# this map only labels a rule already in those rows, so the reply never
+# claims a rule IDRIS does not have.
+_DFM_RULE_LABELS = {"cavity": ("enclosed cavity", "rongga tertutup")}
+
+
+def _dfm_checked_text(out: dict, indonesian: bool = False) -> str:
+    """'1 rule checked (enclosed cavity). Other CNC rules (...) do not exist
+    in IDRIS yet.' -- or '' when no DFM row ran."""
+    result = out.get("result") or {}
+    rows = [r for r in (result.get("items") or [])
+            if isinstance(r, dict) and r.get("kind") == "dfm"]
+    if not rows:
+        return ""
+    names: list[str] = []
+    for row in rows:
+        rule = str(row.get("id") or "").split(":")[-1]
+        label = _DFM_RULE_LABELS.get(rule)
+        name = label[1 if indonesian else 0] if label else str(row.get("name") or rule)
+        if name and name not in names:
+            names.append(name)
+    if not names:
+        return ""
+    process = str((result.get("dfm") or {}).get("process") or "")
+    if not process:
+        for row in rows:
+            target = str(row.get("target") or "")
+            if target.startswith("process:"):
+                process = target.split(":", 1)[1].strip()
+                break
+    machining = any(k in process.lower()
+                    for k in ("cnc", "mill", "turn", "drill", "machin"))
+    if indonesian:
+        other = ("Aturan CNC lain (radius sudut dalam, akses tool) "
+                 "belum ada di IDRIS." if machining else
+                 f"Aturan {process or 'DFM'} lain belum ada di IDRIS.")
+        return f"{len(names)} aturan dicek ({', '.join(names)}). {other}"
+    other = ("Other CNC rules (internal corner radius, tool access) "
+             "do not exist in IDRIS yet." if machining else
+             f"Other {process or 'DFM'} rules do not exist in IDRIS yet.")
+    noun = "rule" if len(names) == 1 else "rules"
+    return f"{len(names)} {noun} checked ({', '.join(names)}). {other}"
+
+
+def _dfm_separator(out: dict, indonesian: bool, code: str) -> str:
+    """' -- 1 rule checked (...). Other ... yet. ' after a DFM verdict,
+    or the plain ' \u00b7 ' separator when no DFM row ran."""
+    checked = _dfm_checked_text(out, indonesian) if code in ("pass", "fail") else ""
+    return f" \u2014 {checked} " if checked else " \u00b7 "
+
+
 def _report(out: dict, brief: str) -> str:
     """A.7 of 11 Dec 2026: the three lists a brief that asks for a report gets, from the contract rows.
 
@@ -221,8 +273,10 @@ def _report(out: dict, brief: str) -> str:
               for r in assumed[:12]] or ["- none"]
     dfm = str(out.get("dfm_status") or "not_run")
     fea = str(out.get("fea_status") or "not_run")
-    lines.append(f"DFM: {'ran' if dfm in ('done', 'pass') else 'did not run'} ({dfm}). "
-                 f"FEA: {'ran' if fea in ('done', 'pass') else 'did not run'} ({fea}).")
+    checked = _dfm_checked_text(out) if dfm in ("done", "pass") else ""
+    lines.append(f"DFM: {'ran' if dfm in ('done', 'pass') else 'did not run'} ({dfm})"
+                 + (f" \u2014 {checked} " if checked else ". ")
+                 + f"FEA: {'ran' if fea in ('done', 'pass') else 'did not run'} ({fea}).")
     return "\n".join(lines)
 
 
@@ -313,7 +367,7 @@ def _dfm_fea(out: dict, indonesian: bool = False) -> str:
         reason = str(why.get(key) or "").strip()
         return f"{label}: {word(code)}" + (f" ({reason[:120]})" if reason and code != "pass" else "")
 
-    return one("DFM", dfm, "dfm_status") + " · " + one("Strength" if not indonesian else "Kekuatan", fea,
+    return one("DFM", dfm, "dfm_status") + _dfm_separator(out, indonesian, dfm) + one("Strength" if not indonesian else "Kekuatan", fea,
                                                           "fea_status")
 
 
