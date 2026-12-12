@@ -15,6 +15,7 @@ calls a variant done: `contract_check.check()` is the only thing that can say th
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import os
 import time
@@ -22,6 +23,7 @@ import time
 import assembly_contract
 import contract_assumed
 import contract_check
+import design_dfm
 import recipe_from_claude as rfc
 import read_contract
 
@@ -91,7 +93,7 @@ def want_mesh() -> bool:
     return (os.environ.get(MESH_ENV, "1") or "1").strip().lower() not in ("0", "false", "no")
 
 
-def default_build(steps, sections=None, render=None, mesh=None) -> dict:
+def default_build(steps, sections=None, render=None, mesh=None, dfm=None) -> dict:
     """The real worker, through the solver's own client.
 
     A dict payload is a code part (`{"code": ..., "params": {...}}`): it goes to `POST /code`, where the isolated
@@ -104,7 +106,23 @@ def default_build(steps, sections=None, render=None, mesh=None) -> dict:
     if isinstance(steps, dict) and steps.get("code"):
         return cad_worker_client.code(steps.get("code"), steps.get("params"), render=render)
     return cad_worker_client.build(steps, sections=sections, render=render,
-                                   mesh=(want_mesh() if mesh is None else bool(mesh)))
+                                   mesh=(want_mesh() if mesh is None else bool(mesh)), dfm=dfm)
+
+
+def _takes_dfm(fn) -> bool:
+    """Does this build accept the worker's DFM request? A test's own build has the older three arguments."""
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return "dfm" in params or any(p.kind == p.VAR_KEYWORD for p in params.values())
+
+
+def _build_with_dfm(build, steps, render, dfm) -> dict:
+    """Build with the DFM request when this build takes one; without a process word nothing is asked for."""
+    if dfm and _takes_dfm(build):
+        return build(steps, {}, list(render), dfm=dfm)
+    return build(steps, {}, list(render))
 
 
 def capabilities_schema() -> dict:
@@ -359,6 +377,8 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     """
     caps = list(capabilities or default_capabilities(schema))
     feed = feed if isinstance(feed, list) else []
+    # Phase 2 of 12 Dec 2026: the brief's own process word decides whether the worker runs a DFM rule at all.
+    dfm_req = design_dfm.request(contract)
     tried, used_code, code_reason = {}, False, None
     last = None
     measured = None
@@ -567,7 +587,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             try:
                 # the worker's own spelling (see `recipe_from_claude.worker_steps`): a name difference is not a
                 # failed design
-                measured = build(rfc.worker_steps(recipe["steps"]), {}, list(VIEWS))
+                measured = _build_with_dfm(build, rfc.worker_steps(recipe["steps"]), VIEWS, dfm_req)
             except Exception as e:
                 _say(feed, stage="round", round=round_no, state="build_failed", error=str(e)[:300])
                 last = {"verdict": "build_failed", "failed": [], "unchecked": [], "items": [
@@ -581,6 +601,13 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
         # brief with no sizes ("bikin braket") is measured on the sizes the recipe really used. The merge happens
         # before the build (S1); a red keyway row is still listed here.
         result = contract_check.check(merged, measured or {}, recipe)
+        # Phase 2 of 12 Dec 2026: every rule the worker judged becomes a row of this round, and a failed rule makes
+        # the round red; a rule nobody could judge is `not_checked` and does not decide `done`.
+        result = design_dfm.attach(result, measured or {}, merged, request_sent=not used_code)
+        if dfm_req:
+            _say(feed, stage="dfm", round=round_no, state=(result.get("dfm") or {}).get("state"),
+                 process=(result.get("dfm") or {}).get("process"),
+                 failed=[r.get("id") for r in (result.get("dfm") or {}).get("failed") or []])
         _add_assumed_rejections(result, assumed_rejected)
         views = contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed")
         _say(feed, stage="check", round=round_no, verdict=result["verdict"], done=result["done"],
@@ -717,7 +744,7 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
             continue
         tried.add(h)
         try:
-            measured = build(recipe["steps"], {}, list(VIEWS))
+            measured = _build_with_dfm(build, recipe["steps"], VIEWS, design_dfm.request(merged))
         except Exception as e:
             _say(feed, stage="variant", variant=i, state="build_failed", error=str(e)[:300])
             rows.append({"variant": i, "recipe": recipe, "state": "build_failed", "measured": None, "result": None,
@@ -727,6 +754,8 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
         recipe = {**recipe, "material": recipe.get("material") or material,
                   "process": recipe.get("process") or process}
         result = contract_check.check(merged, measured or {}, recipe)
+        # Phase 2 of 12 Dec 2026: each of the five designs is judged with the DFM rule the brief's process names.
+        result = design_dfm.attach(result, measured or {}, merged)
         _add_assumed_rejections(result, assumed_rejected)
         png = (measured or {}).get("png") or {}
         rows.append({"variant": i, "recipe": recipe, "state": "done" if result.get("done") else "not_finished",

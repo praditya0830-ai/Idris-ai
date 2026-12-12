@@ -168,6 +168,10 @@ def _variant(out: dict, brief: str) -> dict:
         "preview": {"state": "ok" if (measured.get("png") or {}).get("iso") else "unavailable",
                     "reason": None if (measured.get("png") or {}).get("iso") else "the worker supplied no view"},
         "checks": result.get("items") or [],
+        # Phase 2 of 12 Dec 2026: the DFM evidence travels with the variant, so `variant_status.dfm_status` reads what
+        # really ran instead of a constant "not checked", and the card and the answer say the same word.
+        "dfm": result.get("dfm") if isinstance(result.get("dfm"), dict) else None,
+        "fea": result.get("fea") if isinstance(result.get("fea"), dict) else None,
         "status_why": {}, "recipe_validated": bool(steps) and not out.get("code_path"),
         "geometry_built": built, "geometry_measured": built and measured.get("volume") is not None,
         "dfm_status": "not_checked", "fea_status": "not_checked",
