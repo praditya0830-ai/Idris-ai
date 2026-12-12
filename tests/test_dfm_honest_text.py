@@ -99,5 +99,5 @@ def test_dfm_text_names_the_one_rule_checked():
     indonesian = design_gate._dfm_fea(gate_out, indonesian=True)
     assert "1 aturan dicek (rongga tertutup)" in indonesian
     assert "belum ada di IDRIS" in indonesian
-    report = design_gate._report({**gate_out, "rows": [], "summary": {}}, BRIEF)
+    report = design_gate._report({**gate_out, "rows": [], "summary": {}}, BRIEF + " -- report")
     assert "DFM: ran (pass) \u2014 1 rule checked (enclosed cavity)" in report
