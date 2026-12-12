@@ -1,92 +1,7 @@
 {
  "brief": "Design a bracket: plate 100x60x5 mm with a Ø200 mm hole in the middle",
  "brief_file": "tests/fixtures/briefs/bughunt-6des-k4.txt",
- "read_answer": {
-  "language": "en",
-  "items": [
-   {
-    "id": "s1",
-    "kind": "shape",
-    "quote": "bracket",
-    "value": "bracket",
-    "unit": null,
-    "target": "part",
-    "note": ""
-   },
-   {
-    "id": "s2",
-    "kind": "shape",
-    "quote": "plate",
-    "value": "plate",
-    "unit": null,
-    "target": "bracket",
-    "note": ""
-   },
-   {
-    "id": "d1",
-    "kind": "dimension",
-    "quote": "100x60x5 mm",
-    "value": 100,
-    "unit": "mm",
-    "target": "plate length",
-    "note": "first of three plate dimensions 100 x 60 x 5"
-   },
-   {
-    "id": "d2",
-    "kind": "dimension",
-    "quote": "100x60x5 mm",
-    "value": 60,
-    "unit": "mm",
-    "target": "plate width",
-    "note": ""
-   },
-   {
-    "id": "d3",
-    "kind": "dimension",
-    "quote": "100x60x5 mm",
-    "value": 5,
-    "unit": "mm",
-    "target": "plate thickness",
-    "note": ""
-   },
-   {
-    "id": "d4",
-    "kind": "dimension",
-    "quote": "Ø200 mm",
-    "value": 200,
-    "unit": "mm",
-    "target": "hole diameter",
-    "note": ""
-   },
-   {
-    "id": "f1",
-    "kind": "feature",
-    "quote": "hole",
-    "value": "hole",
-    "unit": null,
-    "target": "plate",
-    "note": ""
-   },
-   {
-    "id": "p1",
-    "kind": "position",
-    "quote": "in the middle",
-    "value": "center of plate",
-    "unit": null,
-    "target": "hole centered on plate",
-    "note": ""
-   }
-  ],
-  "ignored": [],
-  "conflict": {
-   "items": [
-    "d1",
-    "d2",
-    "d4"
-   ],
-   "why": "A Ø200 mm hole cannot fit in a 100 x 60 mm plate."
-  }
- },
+ "read_answer": "{\"language\":\"en\",\"items\":[{\"id\":\"s1\",\"kind\":\"shape\",\"quote\":\"bracket\",\"value\":null,\"unit\":null,\"target\":\"bracket\",\"note\":\"the part to be designed\"},{\"id\":\"s2\",\"kind\":\"shape\",\"quote\":\"plate\",\"value\":null,\"unit\":null,\"target\":\"bracket\",\"note\":\"the bracket is a plate\"},{\"id\":\"d1\",\"kind\":\"dimension\",\"quote\":\"100x60x5 mm\",\"value\":100,\"unit\":\"mm\",\"target\":\"plate length\",\"note\":\"first of the three plate dimensions, 100 x 60 x 5 mm\"},{\"id\":\"d2\",\"kind\":\"dimension\",\"quote\":\"100x60x5 mm\",\"value\":60,\"unit\":\"mm\",\"target\":\"plate width\",\"note\":\"second of the three plate dimensions\"},{\"id\":\"d3\",\"kind\":\"dimension\",\"quote\":\"100x60x5 mm\",\"value\":5,\"unit\":\"mm\",\"target\":\"plate thickness\",\"note\":\"third of the three plate dimensions\"},{\"id\":\"d4\",\"kind\":\"dimension\",\"quote\":\"Ø200 mm\",\"value\":200,\"unit\":\"mm\",\"target\":\"hole diameter\",\"note\":\"diameter of the hole\"},{\"id\":\"f1\",\"kind\":\"feature\",\"quote\":\"hole\",\"value\":null,\"unit\":null,\"target\":\"plate\",\"note\":\"one hole, Ø200 mm\"},{\"id\":\"p1\",\"kind\":\"position\",\"quote\":\"in the middle\",\"value\":null,\"unit\":null,\"target\":\"hole centred on the plate\",\"note\":\"centred, no numeric coordinates given\"}],\"ignored\":[],\"conflict\":{\"items\":[\"d4\",\"d1\",\"d2\"],\"why\":\"A Ø200 mm hole cannot fit in a 100 x 60 mm plate: 200 mm is larger than both the 100 mm length and the 60 mm width.\"}}",
  "read_calls_replayed": 1,
  "recipes": [],
  "expect": {
@@ -100,10 +15,15 @@
   "path": "design_gate",
   "code_reason": null
  },
- "recorded_at": "2026-12-08T02:01:57Z",
- "seconds": 0.0,
+ "recorded_live": true,
+ "recorded_date": "2026-12-11",
+ "recorded_model": "claude-sonnet-5-5",
+ "recorded_models": [],
+ "recorded_at": "2026-12-11T20:46:05Z",
+ "recorded_mode": "live Sonnet run of 2026-12-11: the read and every recipe are the model's own; the expect is that run replayed on the same worker",
+ "seconds": 4.9,
+ "cost_usd": 0.0038,
  "previews": 1,
- "rounds_budget": 4,
- "recorded_from": "k4.json",
- "recorded_mode": "replay of a live run"
+ "rounds_budget": 12,
+ "recorded_from": "k4.json"
 }

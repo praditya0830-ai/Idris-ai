@@ -1,10 +1,10 @@
 {
  "brief": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40\n",
- "captured": "10 Dec 2026",
+ "captured": "11 Dec 2026",
  "case": "k1",
  "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
  "job": {
-  "answer": "Sudah dibangun dan dinilai: 7 dari 7 butir kontrak lolos setelah 1 putaran. Semua item kontrak lolos. DFM: belum dicek \u00b7 Kekuatan: belum dicek (keduanya tidak dijalankan).",
+  "answer": "Sudah dibangun dan dinilai: 8 dari 8 butir kontrak lolos setelah 1 putaran. Semua item kontrak lolos. DFM: belum dicek (no DFM check has run) \u00b7 Kekuatan: belum dicek (no strength analysis ran).",
   "assembly": null,
   "built": 1,
   "changed": [],
@@ -38,7 +38,7 @@
     "target": "bracket",
     "unit": null,
     "unlabelled": true,
-    "value": "L bracket",
+    "value": null,
     "value_deg": null,
     "value_mm": null
    },
@@ -61,7 +61,7 @@
     "target": "bracket",
     "unit": null,
     "unlabelled": false,
-    "value": "steel plate",
+    "value": null,
     "value_deg": null,
     "value_mm": null
    },
@@ -116,17 +116,17 @@
    {
     "assumed_source": null,
     "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-    "check": "feature",
+    "check": "dimension",
     "counted": true,
-    "how": "holes of the stated diameter",
-    "id": "f1",
-    "kind": "feature",
+    "how": "cylinder \u00d89 (hole)",
+    "id": "d2",
+    "kind": "dimension",
     "label": "assumed",
     "observed": {
-     "count": 2,
-     "diameter": 9.0
+     "from": "cylinder \u00d89 (hole)",
+     "value": 9.0
     },
-    "observed_display": "2 \u00b7 \u00d89 mm",
+    "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
     "quote": "M8",
     "reason": null,
     "state": "pass",
@@ -143,7 +143,7 @@
     "check": "dimension",
     "counted": true,
     "how": "bbox z",
-    "id": "d2",
+    "id": "d3",
     "kind": "dimension",
     "label": "given",
     "observed": {
@@ -167,7 +167,7 @@
     "check": "dimension",
     "counted": true,
     "how": "bbox x",
-    "id": "d3",
+    "id": "d4",
     "kind": "dimension",
     "label": "given",
     "observed": {
@@ -179,6 +179,30 @@
     "reason": null,
     "state": "pass",
     "target": "width",
+    "unit": "mm",
+    "unlabelled": false,
+    "value": 40,
+    "value_deg": null,
+    "value_mm": 40.0
+   },
+   {
+    "assumed_source": "assumed by the recipe; the brief states no base leg length",
+    "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+    "check": "dimension",
+    "counted": true,
+    "how": "bbox y",
+    "id": "a1",
+    "kind": "dimension",
+    "label": "assumed",
+    "observed": {
+     "from": "bbox y",
+     "value": 40.0
+    },
+    "observed_display": "40 mm \u00b7 bbox y",
+    "quote": "base leg length",
+    "reason": null,
+    "state": "pass",
+    "target": "part",
     "unit": "mm",
     "unlabelled": false,
     "value": 40,
@@ -220,11 +244,11 @@
        "cited": 0,
        "conflict": 0,
        "fail": 0,
-       "items": 7,
+       "items": 8,
        "missing": 0,
        "named": 0,
        "not_checked": 0,
-       "pass": 7
+       "pass": 8
       },
       "done": true,
       "failed": [],
@@ -258,7 +282,7 @@
         "target": "bracket",
         "unit": null,
         "unlabelled": true,
-        "value": "L bracket",
+        "value": null,
         "value_deg": null,
         "value_mm": null
        },
@@ -281,7 +305,7 @@
         "target": "bracket",
         "unit": null,
         "unlabelled": false,
-        "value": "steel plate",
+        "value": null,
         "value_deg": null,
         "value_mm": null
        },
@@ -336,17 +360,17 @@
        {
         "assumed_source": null,
         "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-        "check": "feature",
+        "check": "dimension",
         "counted": true,
-        "how": "holes of the stated diameter",
-        "id": "f1",
-        "kind": "feature",
+        "how": "cylinder \u00d89 (hole)",
+        "id": "d2",
+        "kind": "dimension",
         "label": "assumed",
         "observed": {
-         "count": 2,
-         "diameter": 9.0
+         "from": "cylinder \u00d89 (hole)",
+         "value": 9.0
         },
-        "observed_display": "2 \u00b7 \u00d89 mm",
+        "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
         "quote": "M8",
         "reason": null,
         "state": "pass",
@@ -363,7 +387,7 @@
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
-        "id": "d2",
+        "id": "d3",
         "kind": "dimension",
         "label": "given",
         "observed": {
@@ -387,7 +411,7 @@
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
-        "id": "d3",
+        "id": "d4",
         "kind": "dimension",
         "label": "given",
         "observed": {
@@ -399,6 +423,30 @@
         "reason": null,
         "state": "pass",
         "target": "width",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 40,
+        "value_deg": null,
+        "value_mm": 40.0
+       },
+       {
+        "assumed_source": "assumed by the recipe; the brief states no base leg length",
+        "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox y",
+        "id": "a1",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "bbox y",
+         "value": 40.0
+        },
+        "observed_display": "40 mm \u00b7 bbox y",
+        "quote": "base leg length",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
         "unit": "mm",
         "unlabelled": false,
         "value": 40,
@@ -421,21 +469,22 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "4cd739dc316bd28a9051bcfae885c79a",
+      "hash": "4c83d643a6a0796a7e2859feab88f14a",
       "ignored": [],
       "items": [
        {
         "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+        "checked_from_quote": true,
         "id": "s1",
         "kind": "shape",
         "label": "assumed",
-        "note": "",
+        "note": "L bracket",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
         "unlabelled": true,
-        "value": "L bracket",
+        "value": null,
         "value_mm": null
        },
        {
@@ -443,7 +492,7 @@
         "kind": "material",
         "known": true,
         "label": "given",
-        "note": "grade not stated",
+        "note": "steel plate; no grade stated",
         "quote": "pelat baja",
         "resolved": {
          "family": "steel",
@@ -457,7 +506,7 @@
         "source": "claude",
         "target": "bracket",
         "unit": null,
-        "value": "steel plate"
+        "value": null
        },
        {
         "id": "d1",
@@ -475,7 +524,7 @@
         "id": "c1",
         "kind": "count",
         "label": "given",
-        "note": "two holes",
+        "note": "two holes; the brief writes the count as the word 'dua'",
         "quote": "dua lubang",
         "source": "claude",
         "target": "holes",
@@ -487,8 +536,8 @@
         "bolt": "M8",
         "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
         "hole_kind": "clearance",
-        "id": "f1",
-        "kind": "feature",
+        "id": "d2",
+        "kind": "dimension",
         "label": "assumed",
         "note": "bolt size; code maps to ISO 273 clearance hole",
         "quote": "M8",
@@ -501,10 +550,10 @@
        },
        {
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
-        "id": "d2",
+        "id": "d3",
         "kind": "dimension",
         "label": "given",
-        "note": "unit not stated in brief, presumably mm",
+        "note": "no unit stated in the brief",
         "quote": "tinggi 60",
         "source": "claude",
         "target": "height",
@@ -514,10 +563,10 @@
        },
        {
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
-        "id": "d3",
+        "id": "d4",
         "kind": "dimension",
         "label": "given",
-        "note": "unit not stated in brief, presumably mm",
+        "note": "no unit stated in the brief",
         "quote": "lebar 40",
         "source": "claude",
         "target": "width",
@@ -546,7 +595,7 @@
      },
      "feature_tree": [
       {
-       "id": "st1",
+       "id": "s1",
        "p": {
         "closed": true,
         "origin": [
@@ -584,26 +633,26 @@
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d3",
+        "d1"
        ],
        "type": "sketch"
       },
       {
-       "id": "st2",
+       "id": "s2",
        "p": {
         "depth": 40
        },
        "satisfies": [
-        "d3"
+        "d4"
        ],
        "type": "push"
       },
       {
-       "id": "st3",
+       "id": "s3",
        "p": {
         "at": [
-         22,
+         25,
          20
         ],
         "axis": "z",
@@ -612,16 +661,16 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       },
       {
-       "id": "st4",
+       "id": "s4",
        "p": {
         "at": [
          20,
-         35
+         40
         ],
         "axis": "x",
         "d": 9,
@@ -629,7 +678,7 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       }
@@ -850,34 +899,34 @@
       ],
       "built": [
        {
-        "id": "st1",
+        "id": "s1",
         "summary": "sketch 6 points on XZ offset -40",
         "type": "sketch"
        },
        {
-        "id": "st2",
+        "id": "s2",
         "summary": "add extrude 40 mm",
         "type": "push"
        },
        {
-        "id": "st3",
-        "summary": "hole \u00d89 at (22, 20) axis z, 1 hole through",
+        "id": "s3",
+        "summary": "hole \u00d89 at (25, 20) axis z, 1 hole through",
         "type": "hole"
        },
        {
-        "id": "st4",
-        "summary": "hole \u00d89 at (20, 35) axis x, 1 hole through",
+        "id": "s4",
+        "summary": "hole \u00d89 at (20, 40) axis x, 1 hole through",
         "type": "hole"
        }
       ],
-      "built_summary": "st1 sketch: sketch 6 points on XZ offset -40; st2 push: add extrude 40 mm; st3 hole: hole \u00d89 at (22, 20) axis z, 1 hole through; st4 hole: hole \u00d89 at (20, 35) axis x, 1 hole through",
+      "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 hole: hole \u00d89 at (25, 20) axis z, 1 hole through; s4 hole: hole \u00d89 at (20, 40) axis x, 1 hole through",
       "commit": "dev",
       "cylinders": [
        {
         "area": 84.823,
         "axis": "z",
         "center": [
-         22,
+         25,
          20,
          1.5
         ],
@@ -896,7 +945,7 @@
         "center": [
          1.5,
          20,
-         35
+         40
         ],
         "diameter": 9,
         "diameter_from_area": 3,
@@ -1114,7 +1163,7 @@
          "area": 84.823,
          "axis": "z",
          "center": [
-          22,
+          25,
           20,
           1.5
          ],
@@ -1133,7 +1182,7 @@
          "center": [
           1.5,
           20,
-          35
+          40
          ],
          "diameter": 9,
          "diameter_from_area": 3,
@@ -1156,7 +1205,7 @@
         {
          "area": 1536.383,
          "center": [
-          19.917,
+          19.793,
           20,
           0
          ],
@@ -1171,7 +1220,7 @@
          "center": [
           0,
           20,
-          29.864
+          29.728
          ],
          "normal": [
           -1,
@@ -1234,7 +1283,7 @@
         {
          "area": 1416.383,
          "center": [
-          21.478,
+          21.343,
           20,
           3
          ],
@@ -1249,7 +1298,7 @@
          "center": [
           3,
           20,
-          31.4
+          31.256
          ],
          "normal": [
           1,
@@ -1296,7 +1345,7 @@
       "holes": [
        {
         "at": [
-         22,
+         25,
          20
         ],
         "axis": "z",
@@ -1307,7 +1356,7 @@
        {
         "at": [
          20,
-         35
+         40
         ],
         "axis": "x",
         "d": 9,
@@ -1323,13 +1372,13 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 279,
+      "ms": 221,
       "ok": true,
       "planes": [
        {
         "area": 1536.383,
         "center": [
-         19.917,
+         19.793,
          20,
          0
         ],
@@ -1344,7 +1393,7 @@
         "center": [
          0,
          20,
-         29.864
+         29.728
         ],
         "normal": [
          -1,
@@ -1407,7 +1456,7 @@
        {
         "area": 1416.383,
         "center": [
-         21.478,
+         21.343,
          20,
          3
         ],
@@ -1422,7 +1471,7 @@
         "center": [
          3,
          20,
-         31.4
+         31.256
         ],
         "normal": [
          1,
@@ -1480,7 +1529,7 @@
      "numbers": [],
      "steps": [
       {
-       "id": "st1",
+       "id": "s1",
        "p": {
         "closed": true,
         "origin": [
@@ -1518,26 +1567,26 @@
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d3",
+        "d1"
        ],
        "type": "sketch"
       },
       {
-       "id": "st2",
+       "id": "s2",
        "p": {
         "depth": 40
        },
        "satisfies": [
-        "d3"
+        "d4"
        ],
        "type": "push"
       },
       {
-       "id": "st3",
+       "id": "s3",
        "p": {
         "at": [
-         22,
+         25,
          20
         ],
         "axis": "z",
@@ -1546,16 +1595,16 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       },
       {
-       "id": "st4",
+       "id": "s4",
        "p": {
         "at": [
          20,
-         35
+         40
         ],
         "axis": "x",
         "d": 9,
@@ -1563,12 +1612,12 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       }
      ],
-     "title": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) ske"
+     "title": "L bracket: an L-shaped profile (60 tall leg, 3 mm thick, base leg 40 long) in th"
     },
     "check": {
      "cited": [],
@@ -1576,11 +1625,11 @@
       "cited": 0,
       "conflict": 0,
       "fail": 0,
-      "items": 7,
+      "items": 8,
       "missing": 0,
       "named": 0,
       "not_checked": 0,
-      "pass": 7
+      "pass": 8
      },
      "done": true,
      "failed": [],
@@ -1614,7 +1663,7 @@
        "target": "bracket",
        "unit": null,
        "unlabelled": true,
-       "value": "L bracket",
+       "value": null,
        "value_deg": null,
        "value_mm": null
       },
@@ -1637,7 +1686,7 @@
        "target": "bracket",
        "unit": null,
        "unlabelled": false,
-       "value": "steel plate",
+       "value": null,
        "value_deg": null,
        "value_mm": null
       },
@@ -1692,17 +1741,17 @@
       {
        "assumed_source": null,
        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-       "check": "feature",
+       "check": "dimension",
        "counted": true,
-       "how": "holes of the stated diameter",
-       "id": "f1",
-       "kind": "feature",
+       "how": "cylinder \u00d89 (hole)",
+       "id": "d2",
+       "kind": "dimension",
        "label": "assumed",
        "observed": {
-        "count": 2,
-        "diameter": 9.0
+        "from": "cylinder \u00d89 (hole)",
+        "value": 9.0
        },
-       "observed_display": "2 \u00b7 \u00d89 mm",
+       "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
        "quote": "M8",
        "reason": null,
        "state": "pass",
@@ -1719,7 +1768,7 @@
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
-       "id": "d2",
+       "id": "d3",
        "kind": "dimension",
        "label": "given",
        "observed": {
@@ -1743,7 +1792,7 @@
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
-       "id": "d3",
+       "id": "d4",
        "kind": "dimension",
        "label": "given",
        "observed": {
@@ -1755,6 +1804,30 @@
        "reason": null,
        "state": "pass",
        "target": "width",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 40,
+       "value_deg": null,
+       "value_mm": 40.0
+      },
+      {
+       "assumed_source": "assumed by the recipe; the brief states no base leg length",
+       "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox y",
+       "id": "a1",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "bbox y",
+        "value": 40.0
+       },
+       "observed_display": "40 mm \u00b7 bbox y",
+       "quote": "base leg length",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
        "unit": "mm",
        "unlabelled": false,
        "value": 40,
@@ -1797,7 +1870,7 @@
       "target": "bracket",
       "unit": null,
       "unlabelled": true,
-      "value": "L bracket",
+      "value": null,
       "value_deg": null,
       "value_mm": null
      },
@@ -1820,7 +1893,7 @@
       "target": "bracket",
       "unit": null,
       "unlabelled": false,
-      "value": "steel plate",
+      "value": null,
       "value_deg": null,
       "value_mm": null
      },
@@ -1875,17 +1948,17 @@
      {
       "assumed_source": null,
       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-      "check": "feature",
+      "check": "dimension",
       "counted": true,
-      "how": "holes of the stated diameter",
-      "id": "f1",
-      "kind": "feature",
+      "how": "cylinder \u00d89 (hole)",
+      "id": "d2",
+      "kind": "dimension",
       "label": "assumed",
       "observed": {
-       "count": 2,
-       "diameter": 9.0
+       "from": "cylinder \u00d89 (hole)",
+       "value": 9.0
       },
-      "observed_display": "2 \u00b7 \u00d89 mm",
+      "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
       "quote": "M8",
       "reason": null,
       "state": "pass",
@@ -1902,7 +1975,7 @@
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
-      "id": "d2",
+      "id": "d3",
       "kind": "dimension",
       "label": "given",
       "observed": {
@@ -1926,7 +1999,7 @@
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
-      "id": "d3",
+      "id": "d4",
       "kind": "dimension",
       "label": "given",
       "observed": {
@@ -1938,6 +2011,30 @@
       "reason": null,
       "state": "pass",
       "target": "width",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 40,
+      "value_deg": null,
+      "value_mm": 40.0
+     },
+     {
+      "assumed_source": "assumed by the recipe; the brief states no base leg length",
+      "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox y",
+      "id": "a1",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox y",
+       "value": 40.0
+      },
+      "observed_display": "40 mm \u00b7 bbox y",
+      "quote": "base leg length",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
       "unit": "mm",
       "unlabelled": false,
       "value": 40,
@@ -1956,21 +2053,22 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "4cd739dc316bd28a9051bcfae885c79a",
+     "hash": "4c83d643a6a0796a7e2859feab88f14a",
      "ignored": [],
      "items": [
       {
        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+       "checked_from_quote": true,
        "id": "s1",
        "kind": "shape",
        "label": "assumed",
-       "note": "",
+       "note": "L bracket",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
        "unlabelled": true,
-       "value": "L bracket",
+       "value": null,
        "value_mm": null
       },
       {
@@ -1978,7 +2076,7 @@
        "kind": "material",
        "known": true,
        "label": "given",
-       "note": "grade not stated",
+       "note": "steel plate; no grade stated",
        "quote": "pelat baja",
        "resolved": {
         "family": "steel",
@@ -1992,7 +2090,7 @@
        "source": "claude",
        "target": "bracket",
        "unit": null,
-       "value": "steel plate"
+       "value": null
       },
       {
        "id": "d1",
@@ -2010,7 +2108,7 @@
        "id": "c1",
        "kind": "count",
        "label": "given",
-       "note": "two holes",
+       "note": "two holes; the brief writes the count as the word 'dua'",
        "quote": "dua lubang",
        "source": "claude",
        "target": "holes",
@@ -2022,8 +2120,8 @@
        "bolt": "M8",
        "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
        "hole_kind": "clearance",
-       "id": "f1",
-       "kind": "feature",
+       "id": "d2",
+       "kind": "dimension",
        "label": "assumed",
        "note": "bolt size; code maps to ISO 273 clearance hole",
        "quote": "M8",
@@ -2036,10 +2134,10 @@
       },
       {
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
-       "id": "d2",
+       "id": "d3",
        "kind": "dimension",
        "label": "given",
-       "note": "unit not stated in brief, presumably mm",
+       "note": "no unit stated in the brief",
        "quote": "tinggi 60",
        "source": "claude",
        "target": "height",
@@ -2049,10 +2147,10 @@
       },
       {
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
-       "id": "d3",
+       "id": "d4",
        "kind": "dimension",
        "label": "given",
-       "note": "unit not stated in brief, presumably mm",
+       "note": "no unit stated in the brief",
        "quote": "lebar 40",
        "source": "claude",
        "target": "width",
@@ -2131,7 +2229,7 @@
      "stripped": true,
      "triangles": 436
     },
-    "name": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm",
+    "name": "L bracket: an L-shaped profile (60 tall leg, 3 mm thick, base leg 40 long) in the XZ plane, extruded 40 mm wide, then on",
     "ok": true,
     "one_status": {
      "built": 1,
@@ -2160,10 +2258,13 @@
     "rung": "contract pipeline",
     "status": "done",
     "status_reason": null,
-    "status_why": {},
+    "status_why": {
+     "dfm_status": "no DFM check has run",
+     "fea_status": "no strength analysis ran"
+    },
     "steps": [
      {
-      "id": "st1",
+      "id": "s1",
       "p": {
        "closed": true,
        "origin": [
@@ -2201,26 +2302,26 @@
       },
       "satisfies": [
        "s1",
-       "d1",
-       "d2"
+       "d3",
+       "d1"
       ],
       "type": "sketch"
      },
      {
-      "id": "st2",
+      "id": "s2",
       "p": {
        "depth": 40
       },
       "satisfies": [
-       "d3"
+       "d4"
       ],
       "type": "push"
      },
      {
-      "id": "st3",
+      "id": "s3",
       "p": {
        "at": [
-        22,
+        25,
         20
        ],
        "axis": "z",
@@ -2229,16 +2330,16 @@
       },
       "satisfies": [
        "c1",
-       "f1"
+       "d2"
       ],
       "type": "hole"
      },
      {
-      "id": "st4",
+      "id": "s4",
       "p": {
        "at": [
         20,
-        35
+        40
        ],
        "axis": "x",
        "d": 9,
@@ -2246,7 +2347,7 @@
       },
       "satisfies": [
        "c1",
-       "f1"
+       "d2"
       ],
       "type": "hole"
      }
@@ -2261,11 +2362,11 @@
      "cited": 0,
      "conflict": 0,
      "fail": 0,
-     "items": 7,
+     "items": 8,
      "missing": 0,
      "named": 0,
      "not_checked": 0,
-     "pass": 7
+     "pass": 8
     },
     "done": true,
     "failed": [],
@@ -2299,7 +2400,7 @@
       "target": "bracket",
       "unit": null,
       "unlabelled": true,
-      "value": "L bracket",
+      "value": null,
       "value_deg": null,
       "value_mm": null
      },
@@ -2322,7 +2423,7 @@
       "target": "bracket",
       "unit": null,
       "unlabelled": false,
-      "value": "steel plate",
+      "value": null,
       "value_deg": null,
       "value_mm": null
      },
@@ -2377,17 +2478,17 @@
      {
       "assumed_source": null,
       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-      "check": "feature",
+      "check": "dimension",
       "counted": true,
-      "how": "holes of the stated diameter",
-      "id": "f1",
-      "kind": "feature",
+      "how": "cylinder \u00d89 (hole)",
+      "id": "d2",
+      "kind": "dimension",
       "label": "assumed",
       "observed": {
-       "count": 2,
-       "diameter": 9.0
+       "from": "cylinder \u00d89 (hole)",
+       "value": 9.0
       },
-      "observed_display": "2 \u00b7 \u00d89 mm",
+      "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
       "quote": "M8",
       "reason": null,
       "state": "pass",
@@ -2404,7 +2505,7 @@
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
-      "id": "d2",
+      "id": "d3",
       "kind": "dimension",
       "label": "given",
       "observed": {
@@ -2428,7 +2529,7 @@
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
-      "id": "d3",
+      "id": "d4",
       "kind": "dimension",
       "label": "given",
       "observed": {
@@ -2440,6 +2541,30 @@
       "reason": null,
       "state": "pass",
       "target": "width",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 40,
+      "value_deg": null,
+      "value_mm": 40.0
+     },
+     {
+      "assumed_source": "assumed by the recipe; the brief states no base leg length",
+      "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox y",
+      "id": "a1",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox y",
+       "value": 40.0
+      },
+      "observed_display": "40 mm \u00b7 bbox y",
+      "quote": "base leg length",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
       "unit": "mm",
       "unlabelled": false,
       "value": 40,
@@ -2461,21 +2586,22 @@
     "uncovered": 0
    },
    "errors": null,
-   "hash": "4cd739dc316bd28a9051bcfae885c79a",
+   "hash": "4c83d643a6a0796a7e2859feab88f14a",
    "ignored": [],
    "items": [
     {
      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+     "checked_from_quote": true,
      "id": "s1",
      "kind": "shape",
      "label": "assumed",
-     "note": "",
+     "note": "L bracket",
      "quote": "braket L",
      "source": "claude",
      "target": "bracket",
      "unit": null,
      "unlabelled": true,
-     "value": "L bracket",
+     "value": null,
      "value_mm": null
     },
     {
@@ -2483,7 +2609,7 @@
      "kind": "material",
      "known": true,
      "label": "given",
-     "note": "grade not stated",
+     "note": "steel plate; no grade stated",
      "quote": "pelat baja",
      "resolved": {
       "family": "steel",
@@ -2497,7 +2623,7 @@
      "source": "claude",
      "target": "bracket",
      "unit": null,
-     "value": "steel plate"
+     "value": null
     },
     {
      "id": "d1",
@@ -2515,7 +2641,7 @@
      "id": "c1",
      "kind": "count",
      "label": "given",
-     "note": "two holes",
+     "note": "two holes; the brief writes the count as the word 'dua'",
      "quote": "dua lubang",
      "source": "claude",
      "target": "holes",
@@ -2527,8 +2653,8 @@
      "bolt": "M8",
      "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
      "hole_kind": "clearance",
-     "id": "f1",
-     "kind": "feature",
+     "id": "d2",
+     "kind": "dimension",
      "label": "assumed",
      "note": "bolt size; code maps to ISO 273 clearance hole",
      "quote": "M8",
@@ -2541,10 +2667,10 @@
     },
     {
      "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
-     "id": "d2",
+     "id": "d3",
      "kind": "dimension",
      "label": "given",
-     "note": "unit not stated in brief, presumably mm",
+     "note": "no unit stated in the brief",
      "quote": "tinggi 60",
      "source": "claude",
      "target": "height",
@@ -2554,10 +2680,10 @@
     },
     {
      "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
-     "id": "d3",
+     "id": "d4",
      "kind": "dimension",
      "label": "given",
-     "note": "unit not stated in brief, presumably mm",
+     "note": "no unit stated in the brief",
      "quote": "lebar 40",
      "source": "claude",
      "target": "width",
@@ -2586,7 +2712,7 @@
   },
   "decision": null,
   "design_state": "done",
-  "elapsed_s": 0.4,
+  "elapsed_s": 0.3,
   "events": [
    {
     "message": "read",
@@ -2594,7 +2720,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796965864.57
+    "t": 1797022155.29
    },
    {
     "message": "features",
@@ -2602,7 +2728,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1796965864.57
+    "t": 1797022155.29
    },
    {
     "message": "check",
@@ -2610,7 +2736,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1796965864.57
+    "t": 1797022155.29
    },
    {
     "message": "stage read done",
@@ -2618,7 +2744,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796965864.57
+    "t": 1797022155.29
    },
    {
     "message": "stage concept done",
@@ -2626,7 +2752,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1796965864.57
+    "t": 1797022155.29
    },
    {
     "message": "stage variants done",
@@ -2634,7 +2760,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1796965864.57
+    "t": 1797022155.29
    },
    {
     "message": "stage show_and_choose done",
@@ -2642,7 +2768,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1796965864.57
+    "t": 1797022155.29
    }
   ],
   "feed": [
@@ -2653,7 +2779,7 @@
     "state": "locked"
    },
    {
-    "approach": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm wide, then one \u00d89 hole through each leg.",
+    "approach": "L bracket: an L-shaped profile (60 tall leg, 3 mm thick, base leg 40 long) in the XZ plane, extruded 40 mm wide, then one \u00d89 through hole in each leg.",
     "path": "features",
     "round": 1,
     "stage": "round",
@@ -2889,34 +3015,34 @@
    ],
    "built": [
     {
-     "id": "st1",
+     "id": "s1",
      "summary": "sketch 6 points on XZ offset -40",
      "type": "sketch"
     },
     {
-     "id": "st2",
+     "id": "s2",
      "summary": "add extrude 40 mm",
      "type": "push"
     },
     {
-     "id": "st3",
-     "summary": "hole \u00d89 at (22, 20) axis z, 1 hole through",
+     "id": "s3",
+     "summary": "hole \u00d89 at (25, 20) axis z, 1 hole through",
      "type": "hole"
     },
     {
-     "id": "st4",
-     "summary": "hole \u00d89 at (20, 35) axis x, 1 hole through",
+     "id": "s4",
+     "summary": "hole \u00d89 at (20, 40) axis x, 1 hole through",
      "type": "hole"
     }
    ],
-   "built_summary": "st1 sketch: sketch 6 points on XZ offset -40; st2 push: add extrude 40 mm; st3 hole: hole \u00d89 at (22, 20) axis z, 1 hole through; st4 hole: hole \u00d89 at (20, 35) axis x, 1 hole through",
+   "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 hole: hole \u00d89 at (25, 20) axis z, 1 hole through; s4 hole: hole \u00d89 at (20, 40) axis x, 1 hole through",
    "commit": "dev",
    "cylinders": [
     {
      "area": 84.823,
      "axis": "z",
      "center": [
-      22,
+      25,
       20,
       1.5
      ],
@@ -2935,7 +3061,7 @@
      "center": [
       1.5,
       20,
-      35
+      40
      ],
      "diameter": 9,
      "diameter_from_area": 3,
@@ -3153,7 +3279,7 @@
       "area": 84.823,
       "axis": "z",
       "center": [
-       22,
+       25,
        20,
        1.5
       ],
@@ -3172,7 +3298,7 @@
       "center": [
        1.5,
        20,
-       35
+       40
       ],
       "diameter": 9,
       "diameter_from_area": 3,
@@ -3195,7 +3321,7 @@
      {
       "area": 1536.383,
       "center": [
-       19.917,
+       19.793,
        20,
        0
       ],
@@ -3210,7 +3336,7 @@
       "center": [
        0,
        20,
-       29.864
+       29.728
       ],
       "normal": [
        -1,
@@ -3273,7 +3399,7 @@
      {
       "area": 1416.383,
       "center": [
-       21.478,
+       21.343,
        20,
        3
       ],
@@ -3288,7 +3414,7 @@
       "center": [
        3,
        20,
-       31.4
+       31.256
       ],
       "normal": [
        1,
@@ -3335,7 +3461,7 @@
    "holes": [
     {
      "at": [
-      22,
+      25,
       20
      ],
      "axis": "z",
@@ -3346,7 +3472,7 @@
     {
      "at": [
       20,
-      35
+      40
      ],
      "axis": "x",
      "d": 9,
@@ -3362,13 +3488,13 @@
     "stripped": true,
     "triangles": 436
    },
-   "ms": 279,
+   "ms": 221,
    "ok": true,
    "planes": [
     {
      "area": 1536.383,
      "center": [
-      19.917,
+      19.793,
       20,
       0
      ],
@@ -3383,7 +3509,7 @@
      "center": [
       0,
       20,
-      29.864
+      29.728
      ],
      "normal": [
       -1,
@@ -3446,7 +3572,7 @@
     {
      "area": 1416.383,
      "center": [
-      21.478,
+      21.343,
       20,
       3
      ],
@@ -3461,7 +3587,7 @@
      "center": [
       3,
       20,
-      31.4
+      31.256
      ],
      "normal": [
       1,
@@ -3532,49 +3658,38 @@
   "path": "design_gate",
   "questions": [],
   "recipe": {
-   "approach": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm wide, then one \u00d89 hole through each leg.",
+   "approach": "L bracket: an L-shaped profile (60 tall leg, 3 mm thick, base leg 40 long) in the XZ plane, extruded 40 mm wide, then one \u00d89 through hole in each leg.",
    "assumed": [
     {
-     "field": "base_leg_length_mm",
-     "label": "assumed",
-     "source": "brief gives no second leg length; chosen equal to the stated width",
+     "id": "a1",
+     "kind": "dimension",
+     "quote_or_name": "base leg length",
+     "source": "assumed by the recipe; the brief states no base leg length",
+     "unit": "mm",
      "value": 40,
-     "why": "the brief gives the height (60) and width (40) but not the length of the second leg; 40 mm matches the width"
+     "why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width."
+    }
+   ],
+   "derived": [
+    {
+     "value": 25,
+     "why": "base hole x position: 25 mm from the back face, leaving 10.5 mm of material to the free end"
     },
     {
-     "field": "hole_distribution",
-     "label": "assumed",
-     "source": "brief does not place the holes",
-     "value": "one \u00d89 hole in each leg",
-     "why": "the brief says two holes but not which leg they are in; one per leg lets the bracket be bolted to two surfaces"
+     "value": 20,
+     "why": "hole position across the width = half of the 40 mm width, so both holes are centred"
     },
     {
-     "field": "base_hole_position_mm",
-     "label": "assumed",
-     "source": "brief does not give hole positions",
-     "value": [
-      22,
-      20
-     ],
-     "why": "centred across the 40 mm width and roughly mid-way along the flat of the base leg, with the hole edge more than 13 mm from every leg edge"
-    },
-    {
-     "field": "upright_hole_position_mm",
-     "label": "assumed",
-     "source": "brief does not give hole positions",
-     "value": [
-      20,
-      35
-     ],
-     "why": "centred across the 40 mm width and about mid-height of the upright leg, clear of the bend and the free edge"
+     "value": 40,
+     "why": "vertical leg hole height: 40 mm up from the base, leaving 15.5 mm of material to the top edge"
     }
    ],
    "material": "steel",
-   "notes": "The contract has no material or process item, so both are left empty. The hole diameter is \u00d89, the contract's clearance hole for M8. The bend has no inner or outer radius because the brief does not give one.",
+   "notes": "The contract has no material or process item, so both are left empty and will be not_checked; I did not choose them. The brief does not say where the two holes go, so I put one in each leg, both centred across the 40 mm width. The base leg length is not in the brief and is listed as an assumption.",
    "process": null,
    "steps": [
     {
-     "id": "st1",
+     "id": "s1",
      "p": {
       "closed": true,
       "origin": [
@@ -3612,26 +3727,26 @@
      },
      "satisfies": [
       "s1",
-      "d1",
-      "d2"
+      "d3",
+      "d1"
      ],
      "type": "sketch"
     },
     {
-     "id": "st2",
+     "id": "s2",
      "p": {
       "depth": 40
      },
      "satisfies": [
-      "d3"
+      "d4"
      ],
      "type": "push"
     },
     {
-     "id": "st3",
+     "id": "s3",
      "p": {
       "at": [
-       22,
+       25,
        20
       ],
       "axis": "z",
@@ -3640,16 +3755,16 @@
      },
      "satisfies": [
       "c1",
-      "f1"
+      "d2"
      ],
      "type": "hole"
     },
     {
-     "id": "st4",
+     "id": "s4",
      "p": {
       "at": [
        20,
-       35
+       40
       ],
       "axis": "x",
       "d": 9,
@@ -3657,7 +3772,7 @@
      },
      "satisfies": [
       "c1",
-      "f1"
+      "d2"
      ],
      "type": "hole"
     }
@@ -3669,11 +3784,11 @@
     "cited": 0,
     "conflict": 0,
     "fail": 0,
-    "items": 7,
+    "items": 8,
     "missing": 0,
     "named": 0,
     "not_checked": 0,
-    "pass": 7
+    "pass": 8
    },
    "done": true,
    "failed": [],
@@ -3707,7 +3822,7 @@
      "target": "bracket",
      "unit": null,
      "unlabelled": true,
-     "value": "L bracket",
+     "value": null,
      "value_deg": null,
      "value_mm": null
     },
@@ -3730,7 +3845,7 @@
      "target": "bracket",
      "unit": null,
      "unlabelled": false,
-     "value": "steel plate",
+     "value": null,
      "value_deg": null,
      "value_mm": null
     },
@@ -3785,17 +3900,17 @@
     {
      "assumed_source": null,
      "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-     "check": "feature",
+     "check": "dimension",
      "counted": true,
-     "how": "holes of the stated diameter",
-     "id": "f1",
-     "kind": "feature",
+     "how": "cylinder \u00d89 (hole)",
+     "id": "d2",
+     "kind": "dimension",
      "label": "assumed",
      "observed": {
-      "count": 2,
-      "diameter": 9.0
+      "from": "cylinder \u00d89 (hole)",
+      "value": 9.0
      },
-     "observed_display": "2 \u00b7 \u00d89 mm",
+     "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
      "quote": "M8",
      "reason": null,
      "state": "pass",
@@ -3812,7 +3927,7 @@
      "check": "dimension",
      "counted": true,
      "how": "bbox z",
-     "id": "d2",
+     "id": "d3",
      "kind": "dimension",
      "label": "given",
      "observed": {
@@ -3836,7 +3951,7 @@
      "check": "dimension",
      "counted": true,
      "how": "bbox x",
-     "id": "d3",
+     "id": "d4",
      "kind": "dimension",
      "label": "given",
      "observed": {
@@ -3848,6 +3963,30 @@
      "reason": null,
      "state": "pass",
      "target": "width",
+     "unit": "mm",
+     "unlabelled": false,
+     "value": 40,
+     "value_deg": null,
+     "value_mm": 40.0
+    },
+    {
+     "assumed_source": "assumed by the recipe; the brief states no base leg length",
+     "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+     "check": "dimension",
+     "counted": true,
+     "how": "bbox y",
+     "id": "a1",
+     "kind": "dimension",
+     "label": "assumed",
+     "observed": {
+      "from": "bbox y",
+      "value": 40.0
+     },
+     "observed_display": "40 mm \u00b7 bbox y",
+     "quote": "base leg length",
+     "reason": null,
+     "state": "pass",
+     "target": "part",
      "unit": "mm",
      "unlabelled": false,
      "value": 40,
@@ -3901,7 +4040,7 @@
   "state": "done",
   "steps": [
    {
-    "id": "st1",
+    "id": "s1",
     "p": {
      "closed": true,
      "origin": [
@@ -3939,26 +4078,26 @@
     },
     "satisfies": [
      "s1",
-     "d1",
-     "d2"
+     "d3",
+     "d1"
     ],
     "type": "sketch"
    },
    {
-    "id": "st2",
+    "id": "s2",
     "p": {
      "depth": 40
     },
     "satisfies": [
-     "d3"
+     "d4"
     ],
     "type": "push"
    },
    {
-    "id": "st3",
+    "id": "s3",
     "p": {
      "at": [
-      22,
+      25,
       20
      ],
      "axis": "z",
@@ -3967,16 +4106,16 @@
     },
     "satisfies": [
      "c1",
-     "f1"
+     "d2"
     ],
     "type": "hole"
    },
    {
-    "id": "st4",
+    "id": "s4",
     "p": {
      "at": [
       20,
-      35
+      40
      ],
      "axis": "x",
      "d": 9,
@@ -3984,7 +4123,7 @@
     },
     "satisfies": [
      "c1",
-     "f1"
+     "d2"
     ],
     "type": "hole"
    }
@@ -4023,11 +4162,11 @@
        "cited": 0,
        "conflict": 0,
        "fail": 0,
-       "items": 7,
+       "items": 8,
        "missing": 0,
        "named": 0,
        "not_checked": 0,
-       "pass": 7
+       "pass": 8
       },
       "done": true,
       "failed": [],
@@ -4061,7 +4200,7 @@
         "target": "bracket",
         "unit": null,
         "unlabelled": true,
-        "value": "L bracket",
+        "value": null,
         "value_deg": null,
         "value_mm": null
        },
@@ -4084,7 +4223,7 @@
         "target": "bracket",
         "unit": null,
         "unlabelled": false,
-        "value": "steel plate",
+        "value": null,
         "value_deg": null,
         "value_mm": null
        },
@@ -4139,17 +4278,17 @@
        {
         "assumed_source": null,
         "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-        "check": "feature",
+        "check": "dimension",
         "counted": true,
-        "how": "holes of the stated diameter",
-        "id": "f1",
-        "kind": "feature",
+        "how": "cylinder \u00d89 (hole)",
+        "id": "d2",
+        "kind": "dimension",
         "label": "assumed",
         "observed": {
-         "count": 2,
-         "diameter": 9.0
+         "from": "cylinder \u00d89 (hole)",
+         "value": 9.0
         },
-        "observed_display": "2 \u00b7 \u00d89 mm",
+        "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
         "quote": "M8",
         "reason": null,
         "state": "pass",
@@ -4166,7 +4305,7 @@
         "check": "dimension",
         "counted": true,
         "how": "bbox z",
-        "id": "d2",
+        "id": "d3",
         "kind": "dimension",
         "label": "given",
         "observed": {
@@ -4190,7 +4329,7 @@
         "check": "dimension",
         "counted": true,
         "how": "bbox x",
-        "id": "d3",
+        "id": "d4",
         "kind": "dimension",
         "label": "given",
         "observed": {
@@ -4202,6 +4341,30 @@
         "reason": null,
         "state": "pass",
         "target": "width",
+        "unit": "mm",
+        "unlabelled": false,
+        "value": 40,
+        "value_deg": null,
+        "value_mm": 40.0
+       },
+       {
+        "assumed_source": "assumed by the recipe; the brief states no base leg length",
+        "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+        "check": "dimension",
+        "counted": true,
+        "how": "bbox y",
+        "id": "a1",
+        "kind": "dimension",
+        "label": "assumed",
+        "observed": {
+         "from": "bbox y",
+         "value": 40.0
+        },
+        "observed_display": "40 mm \u00b7 bbox y",
+        "quote": "base leg length",
+        "reason": null,
+        "state": "pass",
+        "target": "part",
         "unit": "mm",
         "unlabelled": false,
         "value": 40,
@@ -4224,21 +4387,22 @@
        "uncovered": 0
       },
       "errors": null,
-      "hash": "4cd739dc316bd28a9051bcfae885c79a",
+      "hash": "4c83d643a6a0796a7e2859feab88f14a",
       "ignored": [],
       "items": [
        {
         "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+        "checked_from_quote": true,
         "id": "s1",
         "kind": "shape",
         "label": "assumed",
-        "note": "",
+        "note": "L bracket",
         "quote": "braket L",
         "source": "claude",
         "target": "bracket",
         "unit": null,
         "unlabelled": true,
-        "value": "L bracket",
+        "value": null,
         "value_mm": null
        },
        {
@@ -4246,7 +4410,7 @@
         "kind": "material",
         "known": true,
         "label": "given",
-        "note": "grade not stated",
+        "note": "steel plate; no grade stated",
         "quote": "pelat baja",
         "resolved": {
          "family": "steel",
@@ -4260,7 +4424,7 @@
         "source": "claude",
         "target": "bracket",
         "unit": null,
-        "value": "steel plate"
+        "value": null
        },
        {
         "id": "d1",
@@ -4278,7 +4442,7 @@
         "id": "c1",
         "kind": "count",
         "label": "given",
-        "note": "two holes",
+        "note": "two holes; the brief writes the count as the word 'dua'",
         "quote": "dua lubang",
         "source": "claude",
         "target": "holes",
@@ -4290,8 +4454,8 @@
         "bolt": "M8",
         "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
         "hole_kind": "clearance",
-        "id": "f1",
-        "kind": "feature",
+        "id": "d2",
+        "kind": "dimension",
         "label": "assumed",
         "note": "bolt size; code maps to ISO 273 clearance hole",
         "quote": "M8",
@@ -4304,10 +4468,10 @@
        },
        {
         "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
-        "id": "d2",
+        "id": "d3",
         "kind": "dimension",
         "label": "given",
-        "note": "unit not stated in brief, presumably mm",
+        "note": "no unit stated in the brief",
         "quote": "tinggi 60",
         "source": "claude",
         "target": "height",
@@ -4317,10 +4481,10 @@
        },
        {
         "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
-        "id": "d3",
+        "id": "d4",
         "kind": "dimension",
         "label": "given",
-        "note": "unit not stated in brief, presumably mm",
+        "note": "no unit stated in the brief",
         "quote": "lebar 40",
         "source": "claude",
         "target": "width",
@@ -4349,7 +4513,7 @@
      },
      "feature_tree": [
       {
-       "id": "st1",
+       "id": "s1",
        "p": {
         "closed": true,
         "origin": [
@@ -4387,26 +4551,26 @@
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d3",
+        "d1"
        ],
        "type": "sketch"
       },
       {
-       "id": "st2",
+       "id": "s2",
        "p": {
         "depth": 40
        },
        "satisfies": [
-        "d3"
+        "d4"
        ],
        "type": "push"
       },
       {
-       "id": "st3",
+       "id": "s3",
        "p": {
         "at": [
-         22,
+         25,
          20
         ],
         "axis": "z",
@@ -4415,16 +4579,16 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       },
       {
-       "id": "st4",
+       "id": "s4",
        "p": {
         "at": [
          20,
-         35
+         40
         ],
         "axis": "x",
         "d": 9,
@@ -4432,7 +4596,7 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       }
@@ -4653,34 +4817,34 @@
       ],
       "built": [
        {
-        "id": "st1",
+        "id": "s1",
         "summary": "sketch 6 points on XZ offset -40",
         "type": "sketch"
        },
        {
-        "id": "st2",
+        "id": "s2",
         "summary": "add extrude 40 mm",
         "type": "push"
        },
        {
-        "id": "st3",
-        "summary": "hole \u00d89 at (22, 20) axis z, 1 hole through",
+        "id": "s3",
+        "summary": "hole \u00d89 at (25, 20) axis z, 1 hole through",
         "type": "hole"
        },
        {
-        "id": "st4",
-        "summary": "hole \u00d89 at (20, 35) axis x, 1 hole through",
+        "id": "s4",
+        "summary": "hole \u00d89 at (20, 40) axis x, 1 hole through",
         "type": "hole"
        }
       ],
-      "built_summary": "st1 sketch: sketch 6 points on XZ offset -40; st2 push: add extrude 40 mm; st3 hole: hole \u00d89 at (22, 20) axis z, 1 hole through; st4 hole: hole \u00d89 at (20, 35) axis x, 1 hole through",
+      "built_summary": "s1 sketch: sketch 6 points on XZ offset -40; s2 push: add extrude 40 mm; s3 hole: hole \u00d89 at (25, 20) axis z, 1 hole through; s4 hole: hole \u00d89 at (20, 40) axis x, 1 hole through",
       "commit": "dev",
       "cylinders": [
        {
         "area": 84.823,
         "axis": "z",
         "center": [
-         22,
+         25,
          20,
          1.5
         ],
@@ -4699,7 +4863,7 @@
         "center": [
          1.5,
          20,
-         35
+         40
         ],
         "diameter": 9,
         "diameter_from_area": 3,
@@ -4917,7 +5081,7 @@
          "area": 84.823,
          "axis": "z",
          "center": [
-          22,
+          25,
           20,
           1.5
          ],
@@ -4936,7 +5100,7 @@
          "center": [
           1.5,
           20,
-          35
+          40
          ],
          "diameter": 9,
          "diameter_from_area": 3,
@@ -4959,7 +5123,7 @@
         {
          "area": 1536.383,
          "center": [
-          19.917,
+          19.793,
           20,
           0
          ],
@@ -4974,7 +5138,7 @@
          "center": [
           0,
           20,
-          29.864
+          29.728
          ],
          "normal": [
           -1,
@@ -5037,7 +5201,7 @@
         {
          "area": 1416.383,
          "center": [
-          21.478,
+          21.343,
           20,
           3
          ],
@@ -5052,7 +5216,7 @@
          "center": [
           3,
           20,
-          31.4
+          31.256
          ],
          "normal": [
           1,
@@ -5099,7 +5263,7 @@
       "holes": [
        {
         "at": [
-         22,
+         25,
          20
         ],
         "axis": "z",
@@ -5110,7 +5274,7 @@
        {
         "at": [
          20,
-         35
+         40
         ],
         "axis": "x",
         "d": 9,
@@ -5126,13 +5290,13 @@
        "stripped": true,
        "triangles": 436
       },
-      "ms": 279,
+      "ms": 221,
       "ok": true,
       "planes": [
        {
         "area": 1536.383,
         "center": [
-         19.917,
+         19.793,
          20,
          0
         ],
@@ -5147,7 +5311,7 @@
         "center": [
          0,
          20,
-         29.864
+         29.728
         ],
         "normal": [
          -1,
@@ -5210,7 +5374,7 @@
        {
         "area": 1416.383,
         "center": [
-         21.478,
+         21.343,
          20,
          3
         ],
@@ -5225,7 +5389,7 @@
         "center": [
          3,
          20,
-         31.4
+         31.256
         ],
         "normal": [
          1,
@@ -5283,7 +5447,7 @@
      "numbers": [],
      "steps": [
       {
-       "id": "st1",
+       "id": "s1",
        "p": {
         "closed": true,
         "origin": [
@@ -5321,26 +5485,26 @@
        },
        "satisfies": [
         "s1",
-        "d1",
-        "d2"
+        "d3",
+        "d1"
        ],
        "type": "sketch"
       },
       {
-       "id": "st2",
+       "id": "s2",
        "p": {
         "depth": 40
        },
        "satisfies": [
-        "d3"
+        "d4"
        ],
        "type": "push"
       },
       {
-       "id": "st3",
+       "id": "s3",
        "p": {
         "at": [
-         22,
+         25,
          20
         ],
         "axis": "z",
@@ -5349,16 +5513,16 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       },
       {
-       "id": "st4",
+       "id": "s4",
        "p": {
         "at": [
          20,
-         35
+         40
         ],
         "axis": "x",
         "d": 9,
@@ -5366,12 +5530,12 @@
        },
        "satisfies": [
         "c1",
-        "f1"
+        "d2"
        ],
        "type": "hole"
       }
      ],
-     "title": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) ske"
+     "title": "L bracket: an L-shaped profile (60 tall leg, 3 mm thick, base leg 40 long) in th"
     },
     "check": {
      "cited": [],
@@ -5379,11 +5543,11 @@
       "cited": 0,
       "conflict": 0,
       "fail": 0,
-      "items": 7,
+      "items": 8,
       "missing": 0,
       "named": 0,
       "not_checked": 0,
-      "pass": 7
+      "pass": 8
      },
      "done": true,
      "failed": [],
@@ -5417,7 +5581,7 @@
        "target": "bracket",
        "unit": null,
        "unlabelled": true,
-       "value": "L bracket",
+       "value": null,
        "value_deg": null,
        "value_mm": null
       },
@@ -5440,7 +5604,7 @@
        "target": "bracket",
        "unit": null,
        "unlabelled": false,
-       "value": "steel plate",
+       "value": null,
        "value_deg": null,
        "value_mm": null
       },
@@ -5495,17 +5659,17 @@
       {
        "assumed_source": null,
        "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-       "check": "feature",
+       "check": "dimension",
        "counted": true,
-       "how": "holes of the stated diameter",
-       "id": "f1",
-       "kind": "feature",
+       "how": "cylinder \u00d89 (hole)",
+       "id": "d2",
+       "kind": "dimension",
        "label": "assumed",
        "observed": {
-        "count": 2,
-        "diameter": 9.0
+        "from": "cylinder \u00d89 (hole)",
+        "value": 9.0
        },
-       "observed_display": "2 \u00b7 \u00d89 mm",
+       "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
        "quote": "M8",
        "reason": null,
        "state": "pass",
@@ -5522,7 +5686,7 @@
        "check": "dimension",
        "counted": true,
        "how": "bbox z",
-       "id": "d2",
+       "id": "d3",
        "kind": "dimension",
        "label": "given",
        "observed": {
@@ -5546,7 +5710,7 @@
        "check": "dimension",
        "counted": true,
        "how": "bbox x",
-       "id": "d3",
+       "id": "d4",
        "kind": "dimension",
        "label": "given",
        "observed": {
@@ -5558,6 +5722,30 @@
        "reason": null,
        "state": "pass",
        "target": "width",
+       "unit": "mm",
+       "unlabelled": false,
+       "value": 40,
+       "value_deg": null,
+       "value_mm": 40.0
+      },
+      {
+       "assumed_source": "assumed by the recipe; the brief states no base leg length",
+       "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+       "check": "dimension",
+       "counted": true,
+       "how": "bbox y",
+       "id": "a1",
+       "kind": "dimension",
+       "label": "assumed",
+       "observed": {
+        "from": "bbox y",
+        "value": 40.0
+       },
+       "observed_display": "40 mm \u00b7 bbox y",
+       "quote": "base leg length",
+       "reason": null,
+       "state": "pass",
+       "target": "part",
        "unit": "mm",
        "unlabelled": false,
        "value": 40,
@@ -5600,7 +5788,7 @@
       "target": "bracket",
       "unit": null,
       "unlabelled": true,
-      "value": "L bracket",
+      "value": null,
       "value_deg": null,
       "value_mm": null
      },
@@ -5623,7 +5811,7 @@
       "target": "bracket",
       "unit": null,
       "unlabelled": false,
-      "value": "steel plate",
+      "value": null,
       "value_deg": null,
       "value_mm": null
      },
@@ -5678,17 +5866,17 @@
      {
       "assumed_source": null,
       "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, \u00d89 mm - not the bolt's own \u00d88 and not a tap drill",
-      "check": "feature",
+      "check": "dimension",
       "counted": true,
-      "how": "holes of the stated diameter",
-      "id": "f1",
-      "kind": "feature",
+      "how": "cylinder \u00d89 (hole)",
+      "id": "d2",
+      "kind": "dimension",
       "label": "assumed",
       "observed": {
-       "count": 2,
-       "diameter": 9.0
+       "from": "cylinder \u00d89 (hole)",
+       "value": 9.0
       },
-      "observed_display": "2 \u00b7 \u00d89 mm",
+      "observed_display": "9 mm \u00b7 cylinder \u00d89 (hole)",
       "quote": "M8",
       "reason": null,
       "state": "pass",
@@ -5705,7 +5893,7 @@
       "check": "dimension",
       "counted": true,
       "how": "bbox z",
-      "id": "d2",
+      "id": "d3",
       "kind": "dimension",
       "label": "given",
       "observed": {
@@ -5729,7 +5917,7 @@
       "check": "dimension",
       "counted": true,
       "how": "bbox x",
-      "id": "d3",
+      "id": "d4",
       "kind": "dimension",
       "label": "given",
       "observed": {
@@ -5741,6 +5929,30 @@
       "reason": null,
       "state": "pass",
       "target": "width",
+      "unit": "mm",
+      "unlabelled": false,
+      "value": 40,
+      "value_deg": null,
+      "value_mm": 40.0
+     },
+     {
+      "assumed_source": "assumed by the recipe; the brief states no base leg length",
+      "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+      "check": "dimension",
+      "counted": true,
+      "how": "bbox y",
+      "id": "a1",
+      "kind": "dimension",
+      "label": "assumed",
+      "observed": {
+       "from": "bbox y",
+       "value": 40.0
+      },
+      "observed_display": "40 mm \u00b7 bbox y",
+      "quote": "base leg length",
+      "reason": null,
+      "state": "pass",
+      "target": "part",
       "unit": "mm",
       "unlabelled": false,
       "value": 40,
@@ -5759,21 +5971,22 @@
       "uncovered": 0
      },
      "errors": null,
-     "hash": "4cd739dc316bd28a9051bcfae885c79a",
+     "hash": "4c83d643a6a0796a7e2859feab88f14a",
      "ignored": [],
      "items": [
       {
        "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+       "checked_from_quote": true,
        "id": "s1",
        "kind": "shape",
        "label": "assumed",
-       "note": "",
+       "note": "L bracket",
        "quote": "braket L",
        "source": "claude",
        "target": "bracket",
        "unit": null,
        "unlabelled": true,
-       "value": "L bracket",
+       "value": null,
        "value_mm": null
       },
       {
@@ -5781,7 +5994,7 @@
        "kind": "material",
        "known": true,
        "label": "given",
-       "note": "grade not stated",
+       "note": "steel plate; no grade stated",
        "quote": "pelat baja",
        "resolved": {
         "family": "steel",
@@ -5795,7 +6008,7 @@
        "source": "claude",
        "target": "bracket",
        "unit": null,
-       "value": "steel plate"
+       "value": null
       },
       {
        "id": "d1",
@@ -5813,7 +6026,7 @@
        "id": "c1",
        "kind": "count",
        "label": "given",
-       "note": "two holes",
+       "note": "two holes; the brief writes the count as the word 'dua'",
        "quote": "dua lubang",
        "source": "claude",
        "target": "holes",
@@ -5825,8 +6038,8 @@
        "bolt": "M8",
        "d_source": "ISO 273:1979 medium clearance hole (physics/catalog.py METRIC[M8])",
        "hole_kind": "clearance",
-       "id": "f1",
-       "kind": "feature",
+       "id": "d2",
+       "kind": "dimension",
        "label": "assumed",
        "note": "bolt size; code maps to ISO 273 clearance hole",
        "quote": "M8",
@@ -5839,10 +6052,10 @@
       },
       {
        "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
-       "id": "d2",
+       "id": "d3",
        "kind": "dimension",
        "label": "given",
-       "note": "unit not stated in brief, presumably mm",
+       "note": "no unit stated in the brief",
        "quote": "tinggi 60",
        "source": "claude",
        "target": "height",
@@ -5852,10 +6065,10 @@
       },
       {
        "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
-       "id": "d3",
+       "id": "d4",
        "kind": "dimension",
        "label": "given",
-       "note": "unit not stated in brief, presumably mm",
+       "note": "no unit stated in the brief",
        "quote": "lebar 40",
        "source": "claude",
        "target": "width",
@@ -5934,7 +6147,7 @@
      "stripped": true,
      "triangles": 436
     },
-    "name": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm",
+    "name": "L bracket: an L-shaped profile (60 tall leg, 3 mm thick, base leg 40 long) in the XZ plane, extruded 40 mm wide, then on",
     "ok": true,
     "one_status": {
      "built": 1,
@@ -5963,10 +6176,13 @@
     "rung": "contract pipeline",
     "status": "done",
     "status_reason": null,
-    "status_why": {},
+    "status_why": {
+     "dfm_status": "no DFM check has run",
+     "fea_status": "no strength analysis ran"
+    },
     "steps": [
      {
-      "id": "st1",
+      "id": "s1",
       "p": {
        "closed": true,
        "origin": [
@@ -6004,26 +6220,26 @@
       },
       "satisfies": [
        "s1",
-       "d1",
-       "d2"
+       "d3",
+       "d1"
       ],
       "type": "sketch"
      },
      {
-      "id": "st2",
+      "id": "s2",
       "p": {
        "depth": 40
       },
       "satisfies": [
-       "d3"
+       "d4"
       ],
       "type": "push"
      },
      {
-      "id": "st3",
+      "id": "s3",
       "p": {
        "at": [
-        22,
+        25,
         20
        ],
        "axis": "z",
@@ -6032,16 +6248,16 @@
       },
       "satisfies": [
        "c1",
-       "f1"
+       "d2"
       ],
       "type": "hole"
      },
      {
-      "id": "st4",
+      "id": "s4",
       "p": {
        "at": [
         20,
-        35
+        40
        ],
        "axis": "x",
        "d": 9,
@@ -6049,7 +6265,7 @@
       },
       "satisfies": [
        "c1",
-       "f1"
+       "d2"
       ],
       "type": "hole"
      }

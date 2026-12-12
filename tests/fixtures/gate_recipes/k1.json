@@ -1,21 +1,21 @@
 {
  "brief": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
  "brief_file": "tests/fixtures/briefs/bughunt-6des-k1.txt",
- "read_answer": "{\"language\":\"id\",\"items\":[{\"id\":\"s1\",\"kind\":\"shape\",\"quote\":\"braket L\",\"value\":\"L bracket\",\"unit\":null,\"target\":\"bracket\",\"note\":\"\"},{\"id\":\"m1\",\"kind\":\"material\",\"quote\":\"pelat baja\",\"value\":\"steel plate\",\"unit\":null,\"target\":\"bracket\",\"note\":\"grade not stated\"},{\"id\":\"d1\",\"kind\":\"dimension\",\"quote\":\"3 mm\",\"value\":3,\"unit\":\"mm\",\"target\":\"plate thickness\",\"note\":\"\"},{\"id\":\"c1\",\"kind\":\"count\",\"quote\":\"dua lubang\",\"value\":2,\"unit\":null,\"target\":\"holes\",\"note\":\"two holes\"},{\"id\":\"f1\",\"kind\":\"feature\",\"quote\":\"M8\",\"value\":\"M8\",\"unit\":null,\"target\":\"holes\",\"note\":\"bolt size; code maps to ISO 273 clearance hole\"},{\"id\":\"d2\",\"kind\":\"dimension\",\"quote\":\"tinggi 60\",\"value\":60,\"unit\":null,\"target\":\"height\",\"note\":\"unit not stated in brief, presumably mm\"},{\"id\":\"d3\",\"kind\":\"dimension\",\"quote\":\"lebar 40\",\"value\":40,\"unit\":null,\"target\":\"width\",\"note\":\"unit not stated in brief, presumably mm\"}],\"ignored\":[]}",
+ "read_answer": "{\"language\":\"id\",\"items\":[{\"id\":\"s1\",\"kind\":\"shape\",\"quote\":\"braket L\",\"value\":null,\"unit\":null,\"target\":\"bracket\",\"note\":\"L bracket\"},{\"id\":\"m1\",\"kind\":\"material\",\"quote\":\"pelat baja\",\"value\":null,\"unit\":null,\"target\":\"bracket\",\"note\":\"steel plate; no grade stated\"},{\"id\":\"d1\",\"kind\":\"dimension\",\"quote\":\"3 mm\",\"value\":3,\"unit\":\"mm\",\"target\":\"plate thickness\",\"note\":\"\"},{\"id\":\"c1\",\"kind\":\"count\",\"quote\":\"dua lubang\",\"value\":2,\"unit\":null,\"target\":\"holes\",\"note\":\"two holes; the brief writes the count as the word 'dua'\"},{\"id\":\"d2\",\"kind\":\"dimension\",\"quote\":\"M8\",\"value\":\"M8\",\"unit\":null,\"target\":\"holes\",\"note\":\"bolt size; code maps to ISO 273 clearance hole\"},{\"id\":\"d3\",\"kind\":\"dimension\",\"quote\":\"tinggi 60\",\"value\":60,\"unit\":null,\"target\":\"height\",\"note\":\"no unit stated in the brief\"},{\"id\":\"d4\",\"kind\":\"dimension\",\"quote\":\"lebar 40\",\"value\":40,\"unit\":null,\"target\":\"width\",\"note\":\"no unit stated in the brief\"}],\"ignored\":[]}",
  "read_calls_replayed": 1,
  "recipes": [
   {
-   "approach": "L bracket: one L-shaped profile (60 mm tall leg, 40 mm base leg, 3 mm thick) sketched on the XZ plane and extruded 40 mm wide, then one Ø9 hole through each leg.",
+   "approach": "L bracket: an L-shaped profile (60 tall leg, 3 mm thick, base leg 40 long) in the XZ plane, extruded 40 mm wide, then one Ø9 through hole in each leg.",
    "material": "",
    "process": "",
    "steps": [
     {
-     "id": "st1",
+     "id": "s1",
      "type": "sketch",
      "satisfies": [
       "s1",
-      "d1",
-      "d2"
+      "d3",
+      "d1"
      ],
      "p": {
       "plane": "XZ",
@@ -54,26 +54,26 @@
      }
     },
     {
-     "id": "st2",
+     "id": "s2",
      "type": "push",
      "satisfies": [
-      "d3"
+      "d4"
      ],
      "p": {
       "depth": 40
      }
     },
     {
-     "id": "st3",
+     "id": "s3",
      "type": "hole",
      "satisfies": [
       "c1",
-      "f1"
+      "d2"
      ],
      "p": {
       "d": 9,
       "at": [
-       22,
+       25,
        20
       ],
       "axis": "z",
@@ -81,17 +81,17 @@
      }
     },
     {
-     "id": "st4",
+     "id": "s4",
      "type": "hole",
      "satisfies": [
       "c1",
-      "f1"
+      "d2"
      ],
      "p": {
       "d": 9,
       "at": [
        20,
-       35
+       40
       ],
       "axis": "x",
       "thru": true
@@ -102,40 +102,28 @@
     {
      "id": "a1",
      "kind": "dimension",
-     "quote_or_name": "base_leg_length_mm",
-     "value": 40.0,
+     "quote_or_name": "base leg length",
+     "value": 40,
      "unit": "mm",
-     "why": "the brief gives the height (60) and width (40) but not the length of the second leg; 40 mm matches the width",
-     "source": "brief gives no second leg length; chosen equal to the stated width"
-    },
-    {
-     "id": "a2",
-     "kind": "feature",
-     "quote_or_name": "hole_distribution",
-     "value": 9.0,
-     "unit": "mm",
-     "why": "the brief says two holes but not which leg they are in; one per leg lets the bracket be bolted to two surfaces",
-     "source": "brief does not place the holes"
+     "why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+     "source": "assumed by the recipe; the brief states no base leg length"
     }
    ],
-   "notes": "The contract has no material or process item, so both are left empty. The hole diameter is Ø9, the contract's clearance hole for M8. The bend has no inner or outer radius because the brief does not give one.",
    "derived": [
     {
-     "numbers": [
-      22.0,
-      20.0
-     ],
-     "why": "base_hole_position_mm: centred across the 40 mm width and roughly mid-way along the flat of the base leg, with the hole edge more than 13 mm from every leg edge brief does not give hole positions"
+     "value": 25,
+     "why": "base hole x position: 25 mm from the back face, leaving 10.5 mm of material to the free end"
     },
     {
-     "numbers": [
-      20.0,
-      35.0
-     ],
-     "why": "upright_hole_position_mm: centred across the 40 mm width and about mid-height of the upright leg, clear of the bend and the free edge brief does not give hole positions"
+     "value": 20,
+     "why": "hole position across the width = half of the 40 mm width, so both holes are centred"
+    },
+    {
+     "value": 40,
+     "why": "vertical leg hole height: 40 mm up from the base, leaving 15.5 mm of material to the top edge"
     }
    ],
-   "edited_by_hand": "the `assumed` rows were rewritten to the contract-row shape of S1, 11 Dec 2026; every value is the recording's own"
+   "notes": "The contract has no material or process item, so both are left empty and will be not_checked; I did not choose them. The brief does not say where the two holes go, so I put one in each leg, both centred across the 40 mm width. The base leg length is not in the brief and is listed as an assumption."
   }
  ],
  "expect": {
@@ -150,11 +138,16 @@
     "id": "s1",
     "kind": "shape",
     "quote": "braket L",
-    "value": "L bracket",
+    "value": null,
     "value_mm": null,
+    "value_deg": null,
     "unit": null,
-    "label": "given",
+    "label": "assumed",
+    "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+    "assumed_source": null,
+    "unlabelled": true,
     "target": "bracket",
+    "counted": true,
     "state": "pass",
     "observed": {
      "faces": 4,
@@ -169,6 +162,7 @@
       60.0
      ]
     },
+    "observed_display": "4 · 3 x 90/90/90 deg · 3 x 40/40/60 mm",
     "reason": null,
     "check": "shape L",
     "how": "two large flat faces at 90 degrees"
@@ -177,18 +171,24 @@
     "id": "m1",
     "kind": "material",
     "quote": "pelat baja",
-    "value": "steel plate",
+    "value": null,
     "value_mm": null,
+    "value_deg": null,
     "unit": null,
     "label": "given",
+    "assumed_why": null,
+    "assumed_source": null,
+    "unlabelled": false,
     "target": "bracket",
+    "counted": true,
     "state": "pass",
     "observed": {
      "recipe": "steel"
     },
+    "observed_display": "pelat baja → EN 10025-2 (resep: steel)",
     "reason": null,
     "check": "material",
-    "how": "the recipe's material"
+    "how": "the recipe's material (sesuai resep, tidak diukur di part)"
    },
    {
     "id": "d1",
@@ -196,14 +196,20 @@
     "quote": "3 mm",
     "value": 3,
     "value_mm": 3.0,
+    "value_deg": null,
     "unit": "mm",
     "label": "given",
+    "assumed_why": null,
+    "assumed_source": null,
+    "unlabelled": false,
     "target": "plate thickness",
+    "counted": true,
     "state": "pass",
     "observed": {
      "value": 3.0,
      "from": "gap between parallel faces"
     },
+    "observed_display": "3 mm · gap between parallel faces",
     "reason": null,
     "check": "dimension",
     "how": "gap between parallel faces"
@@ -214,97 +220,135 @@
     "quote": "dua lubang",
     "value": 2,
     "value_mm": null,
+    "value_deg": null,
     "unit": null,
     "label": "given",
+    "assumed_why": null,
+    "assumed_source": null,
+    "unlabelled": false,
     "target": "holes",
+    "counted": true,
     "state": "pass",
     "observed": {
      "count": 2,
      "diameter": 9.0
     },
+    "observed_display": "2 · Ø9 mm",
     "reason": null,
     "check": "count",
     "how": "holes of that bolt clearance"
    },
    {
-    "id": "f1",
-    "kind": "feature",
+    "id": "d2",
+    "kind": "dimension",
     "quote": "M8",
     "value": "M8",
     "value_mm": 9.0,
+    "value_deg": null,
     "unit": null,
     "label": "assumed",
+    "assumed_why": "the brief names a bolt (M8), not a hole diameter; a bolt passes through an ISO 273 medium clearance hole, Ø9 mm - not the bolt's own Ø8 and not a tap drill",
+    "assumed_source": null,
+    "unlabelled": false,
     "target": "holes",
+    "counted": true,
     "state": "pass",
     "observed": {
-     "count": 2,
-     "diameter": 9.0
+     "value": 9.0,
+     "from": "cylinder Ø9 (hole)"
     },
+    "observed_display": "9 mm · cylinder Ø9 (hole)",
     "reason": null,
-    "check": "feature",
-    "how": "holes of the stated diameter"
+    "check": "dimension",
+    "how": "cylinder Ø9 (hole)"
    },
    {
-    "id": "d2",
+    "id": "d3",
     "kind": "dimension",
     "quote": "tinggi 60",
     "value": 60,
     "value_mm": 60.0,
+    "value_deg": null,
     "unit": "mm",
-    "label": "assumed",
+    "label": "given",
+    "assumed_why": "the brief writes 60 without a unit; its other sizes are in mm, so mm is assumed",
+    "assumed_source": null,
+    "unlabelled": false,
     "target": "height",
+    "counted": true,
     "state": "pass",
     "observed": {
      "value": 60.0,
      "from": "bbox z"
     },
+    "observed_display": "60 mm · bbox z",
     "reason": null,
     "check": "dimension",
     "how": "bbox z"
    },
    {
-    "id": "d3",
+    "id": "d4",
     "kind": "dimension",
     "quote": "lebar 40",
     "value": 40,
     "value_mm": 40.0,
+    "value_deg": null,
     "unit": "mm",
-    "label": "assumed",
+    "label": "given",
+    "assumed_why": "the brief writes 40 without a unit; its other sizes are in mm, so mm is assumed",
+    "assumed_source": null,
+    "unlabelled": false,
     "target": "width",
+    "counted": true,
     "state": "pass",
     "observed": {
      "value": 40.0,
      "from": "bbox x"
     },
+    "observed_display": "40 mm · bbox x",
     "reason": null,
     "check": "dimension",
     "how": "bbox x"
    },
    {
-    "id": "language-code",
-    "kind": "language",
-    "quote": "bikin braket L dari pelat baja 3 mm, dua lubang M8, tinggi 60 lebar 40",
-    "value": "id",
-    "value_mm": null,
-    "unit": null,
-    "label": "given",
-    "target": "reply",
+    "id": "a1",
+    "kind": "dimension",
+    "quote": "base leg length",
+    "value": 40,
+    "value_mm": 40.0,
+    "value_deg": null,
+    "unit": "mm",
+    "label": "assumed",
+    "assumed_why": "The brief gives the height (60) and width (40) but not how far the base leg extends. I made it equal to the width.",
+    "assumed_source": "assumed by the recipe; the brief states no base leg length",
+    "unlabelled": false,
+    "target": "part",
+    "counted": true,
     "state": "pass",
     "observed": {
-     "value": "id"
+     "value": 40.0,
+     "from": "bbox y"
     },
+    "observed_display": "40 mm · bbox y",
     "reason": null,
-    "check": "language",
-    "how": "the solver's reply language"
+    "check": "dimension",
+    "how": "bbox y"
    }
   ],
   "path": "design_gate",
   "code_reason": null
  },
- "recorded_at": "2026-12-09T22:00:10Z",
- "seconds": 0.3,
+ "recorded_live": true,
+ "recorded_date": "2026-12-11",
+ "recorded_model": "claude-sonnet-5-5",
+ "recorded_models": [
+  "claude-sonnet-5-5"
+ ],
+ "recorded_at": "2026-12-11T20:46:05Z",
+ "recorded_mode": "live Sonnet run of 2026-12-11: the read and every recipe are the model's own; the expect is that run replayed on the same worker",
+ "seconds": 17.7,
+ "cost_usd": 0.003,
  "previews": 1,
- "rounds_budget": 4,
- "recorded_from": "k1.json",
- "recorded_mode": "live Sonnet run, 9 Dec 2026"
+ "rounds_budget": 12,
+ "recorded_from": "k1.json"
 }

@@ -209,12 +209,14 @@ def test_the_enclosure_recording_builds_the_features_the_brief_asked_for():
     """Bagian 3.1 of 8 Dec 2026: R5 on four corners, a pocket, a Ø15 hole at (20, 25), and four corner holes.
 
     A `done` that does not show these on the solid would be a pass the part does not deserve, so the sizes are read
-    from the recording's own measurement and from the worker, not from the recipe.
+    from the recording's own measurement and from the worker, not from the recipe. The 11 Dec 2026 live run built
+    this solid and still ended `not_finished`, because three contract items are not about the solid (`f1`, `r1`)
+    or name a material IDRIS cannot resolve (`a1`); the recording keeps that verdict and this test keeps both facts.
     """
     import cad_worker_client
 
     doc = fixture("enclosure")
-    assert doc["expect"]["state"] == "done", doc["expect"]["state"]
+    assert doc["expect"]["state"] == "not_finished", doc["expect"]["state"]
     measured = cad_worker_client.build(doc["recipes"][0]["steps"])
     assert measured.get("state") == "ok", measured.get("error")
     faces = measured.get("faces") or {}
@@ -231,8 +233,10 @@ def test_the_enclosure_recording_builds_the_features_the_brief_asked_for():
     assert len(small) == 4, cylinders
     pocket = [r for r in faces.get("removed") or [] if min(r.get("size") or [0]) >= 10]
     assert pocket, faces.get("removed")
-    # the whole brief passes, item by item
-    assert [i["id"] for i in doc["expect"]["items"] if i.get("state") != "pass"] == []
+    # every feature the brief asked for is on the solid, yet the job is not done: the recording names the three
+    # items that keep it red, and none of them is a size the worker measured
+    red = {i["id"]: i["state"] for i in doc["expect"]["items"] if i.get("state") != "pass"}
+    assert red == {"f1": "not_checked", "r1": "not_checked", "a1": "fail"}, red
 
 
 def test_the_recorded_s1_parts_are_put_together_with_a_3_mm_gap():
@@ -281,8 +285,9 @@ def test_the_recordings_are_complete_before_a_run_is_believed():
         assert doc.get("expect", {}).get("items") is not None, f"{name}: no recorded checks"
         assert doc.get("previews") == 1, f"{name}: the run this replays had no recorded budget"
         # the number of rounds is the recording's own; 1 is a recipe that was right first time (the enclosure
-        # example of Bagian 3.1, 8 Dec 2026), and it may never be a number the test picked
-        assert int(doc.get("rounds_budget") or 0) in (1, 2, 3, 4), \
+        # example of Bagian 3.1, 8 Dec 2026) and 12 is a live run that used the whole budget (11 Dec 2026); it may
+        # never be a number the test picked
+        assert 1 <= int(doc.get("rounds_budget") or 0) <= 12, \
             f"{name}: the run this replays had no recorded budget"
         assert doc.get("recorded_mode"), f"{name}: the fixture does not say where its recipes came from"
         assert WORKER or True      # the skip above already handled the missing kernel

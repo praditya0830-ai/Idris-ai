@@ -1,6 +1,6 @@
 {
  "brief": "Design a bracket: plate 100x60x5 mm with a \u00d8200 mm hole in the middle\n",
- "captured": "10 Dec 2026",
+ "captured": "11 Dec 2026",
  "case": "k4",
  "how": "design_gate.run_job on the recorded Claude answer, built and measured by the real worker",
  "job": {
@@ -35,42 +35,44 @@
     "uncovered": 0
    },
    "errors": null,
-   "hash": "cad501b5781b842fc9f208073904a362",
+   "hash": "e5285b81cc9b136246adc2b2e77e6459",
    "ignored": [],
    "items": [
     {
      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+     "checked_from_quote": true,
      "id": "s1",
      "kind": "shape",
      "label": "assumed",
-     "note": "",
+     "note": "the part to be designed",
      "quote": "bracket",
      "source": "claude",
-     "target": "part",
+     "target": "bracket",
      "unit": null,
      "unlabelled": true,
-     "value": "bracket",
+     "value": null,
      "value_mm": null
     },
     {
      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+     "checked_from_quote": true,
      "id": "s2",
      "kind": "shape",
      "label": "assumed",
-     "note": "",
+     "note": "the bracket is a plate",
      "quote": "plate",
      "source": "claude",
      "target": "bracket",
      "unit": null,
      "unlabelled": true,
-     "value": "plate",
+     "value": null,
      "value_mm": null
     },
     {
      "id": "d1",
      "kind": "dimension",
      "label": "given",
-     "note": "first of three plate dimensions 100 x 60 x 5",
+     "note": "first of the three plate dimensions, 100 x 60 x 5 mm",
      "quote": "100x60x5 mm",
      "source": "claude",
      "target": "plate length",
@@ -83,7 +85,7 @@
      "id": "d2",
      "kind": "dimension",
      "label": "assumed",
-     "note": "",
+     "note": "second of the three plate dimensions",
      "quote": "100x60x5 mm",
      "source": "claude",
      "target": "plate width",
@@ -97,7 +99,7 @@
      "id": "d3",
      "kind": "dimension",
      "label": "assumed",
-     "note": "",
+     "note": "third of the three plate dimensions",
      "quote": "100x60x5 mm",
      "source": "claude",
      "target": "plate thickness",
@@ -110,7 +112,7 @@
      "id": "d4",
      "kind": "dimension",
      "label": "given",
-     "note": "",
+     "note": "diameter of the hole",
      "quote": "\u00d8200 mm",
      "source": "claude",
      "target": "hole diameter",
@@ -120,30 +122,32 @@
     },
     {
      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+     "checked_from_quote": true,
      "id": "f1",
      "kind": "feature",
      "label": "assumed",
-     "note": "",
+     "note": "one hole, \u00d8200 mm",
      "quote": "hole",
      "source": "claude",
      "target": "plate",
      "unit": null,
      "unlabelled": true,
-     "value": "hole",
+     "value": null,
      "value_mm": null
     },
     {
      "assumed_why": "A name with no number: the size is chosen by Claude and no source is stated",
+     "checked_from_quote": true,
      "id": "p1",
      "kind": "position",
      "label": "assumed",
-     "note": "",
+     "note": "centred, no numeric coordinates given",
      "quote": "in the middle",
      "source": "claude",
-     "target": "hole centered on plate",
+     "target": "hole centred on the plate",
      "unit": null,
      "unlabelled": true,
-     "value": "center of plate",
+     "value": null,
      "value_mm": null
     },
     {
@@ -175,7 +179,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796965864.59
+    "t": 1797022155.31
    },
    {
     "message": "conflict",
@@ -183,7 +187,7 @@
     "stage": "conflict",
     "status": "done",
     "step": "conflict",
-    "t": 1796965864.59
+    "t": 1797022155.31
    },
    {
     "message": "stage read done",
@@ -191,7 +195,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1796965864.59
+    "t": 1797022155.31
    },
    {
     "message": "Claude wrote no recipe that the worker could build",
@@ -199,7 +203,7 @@
     "stage": "variants",
     "status": "failed",
     "step": "variants",
-    "t": 1796965864.59
+    "t": 1797022155.31
    }
   ],
   "feed": [

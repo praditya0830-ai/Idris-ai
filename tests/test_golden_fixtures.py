@@ -7,7 +7,8 @@ and measured by the real worker (`tools/capture_golden.py`). The states the Stud
     k1-not-finished.json  a job that is `not_finished`, with one red item and the reason
     k4.json               a job that stopped at a conflict (`needs_input`) with its question
     k1-five.json          five designs of one brief, each with its own status
-    k6.json / s2.json     two more done jobs (a flange, and the two-word `bikin braket` brief)
+    k6.json               the 11 Dec 2026 live flange run: built and measured, and still `not_finished`
+    s2.json               the 11 Dec 2026 live `bikin braket` run: a done job with seven assumed rows
 
 What this test holds:
 
@@ -16,6 +17,9 @@ What this test holds:
 2. the states above really are in the fixtures (a fixture that lost its status would quietly weaken every test);
 3. a done job carries `contract.check.items` (the panel reads it) and its variant carries `status` + `exportable`;
 4. the not_finished job names the item that did not pass.
+
+The files were captured again on 11 Dec 2026 from the live recordings of that day (`tools/capture_golden.py`), so
+K6 and S2 are the flange and the `bikin braket` brief as the live run really ended them, not the 9 Dec runs.
 """
 from __future__ import annotations
 
@@ -42,7 +46,10 @@ def test_the_manifest_matches_the_files_it_lists():
 
 def test_the_states_the_studio_must_draw_are_all_captured():
     assert _doc("k1")["state"] == "done"
-    assert _doc("k6")["state"] == "done"
+    # 11 Dec 2026: the live flange run built and measured the part and still ended not_finished (the contract's
+    # process item was written with a null value). The fixture keeps that state; it is not bent to `done`.
+    assert _doc("k6")["state"] == "not_finished"
+    assert _doc("k6")["built"] == 1
     assert _doc("s2")["state"] == "done"
     assert _doc("k1-not-finished")["state"] == "not_finished"
     assert _doc("k4")["state"] == "conflict"
@@ -66,7 +73,10 @@ def test_the_not_finished_job_names_the_item_that_did_not_pass():
     job = _doc("k1-not-finished")
     red = [r for r in ((job.get("result") or {}).get("items") or []) if r.get("state") != "pass"]
     assert red, "the fixture has no red item"
-    assert any("d2" == r.get("id") for r in red), [r.get("id") for r in red]
+    # the height item is the one the recipe cut short; its id is the recording's own (d3 in the 11 Dec 2026 read)
+    height = [r for r in red if r.get("target") == "height" or "tinggi 60" in str(r.get("quote") or "")]
+    assert height, [r.get("id") for r in red]
+    assert height[0].get("state") == "fail"
     assert job["one_status"]["state"] == "not_finished"
     assert "none" in str(job["one_status"].get("reason")), job["one_status"]
 
