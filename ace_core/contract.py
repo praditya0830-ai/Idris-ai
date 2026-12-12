@@ -24,21 +24,34 @@ FIDELITY = {
 
 @dataclass
 class Check:
-    """One pass/fail engineering criterion — the UI renders these as the verdict panel."""
+    """One pass/fail engineering criterion — the UI renders these as the verdict panel.
+
+    `status` is empty for a criterion that can be decided. It is "not_checked" for a number that is shown beside
+    its limit but is not a decision, which is what a screening result is (P0-A of 12 Dec 2026): the value stays
+    visible, `pass` stays False, and the verdict is neither PASS nor FAIL.
+    """
     name: str
     value: float
     limit: float
     unit: str
     kind: str = "max"          # "max": value <= limit passes; "min": value >= limit passes
     note: str = ""
+    status: str = ""           # "" = decided (pass/fail); "not_checked" = shown, not a decision
+
+    @property
+    def decided(self) -> bool:
+        return self.status != "not_checked"
 
     @property
     def passed(self) -> bool:
+        if not self.decided:
+            return False
         return self.value <= self.limit if self.kind == "max" else self.value >= self.limit
 
     def to_dict(self):
         return {"name": self.name, "value": self.value, "limit": self.limit, "unit": self.unit,
-                "kind": self.kind, "pass": self.passed, "note": self.note}
+                "kind": self.kind, "pass": self.passed, "note": self.note,
+                "status": self.status or ("pass" if self.passed else "fail")}
 
 
 @dataclass
@@ -80,12 +93,17 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     """The ONE response shape every solver returns."""
     checks = checks or []
     cd = [c.to_dict() if isinstance(c, Check) else c for c in checks]
+    # A screening number is neither a pass nor a fail. The verdict keeps its three words: PASS only when every
+    # check decided and passed, FAIL when one decided and failed, OK when the solver ran and no check could decide.
+    status = [c.get("status") or ("pass" if c.get("pass") else "fail") for c in cd]
+    verdict = ("PASS" if ok and cd and all(c.get("pass") for c in cd) and "fail" not in status else
+               "FAIL" if ok and cd and "fail" in status else ("OK" if ok else "ERROR"))
     return {
         "contract": CONTRACT_VERSION,
         "ok": bool(ok),
         "solver": spec.name, "version": spec.version, "domain": spec.domain,
         "fidelity": spec.fidelity, "method": spec.method,
-        "verdict": ("PASS" if all(c["pass"] for c in cd) else "FAIL") if ok and cd else ("OK" if ok else "ERROR"),
+        "verdict": verdict,
         "inputs": inputs or {}, "outputs": outputs or {}, "checks": cd,
         "warnings": warnings or [], "errors": errors or [],
         "iterations": iterations or [], "limitations": spec.limitations,

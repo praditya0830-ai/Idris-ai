@@ -93,9 +93,14 @@ def _part_result(env):
                         "safety_note": o.get("safety_note"),
                         "max_displacement_mm": o["max_displacement_mm"], "min_safety_factor": o["min_safety_factor"],
                         "margin_of_safety": o["margin_of_safety"], "factor_of_safety": o["design_factor"],
-                        "mass_kg": o["mass_kg"]},
+                        "mass_kg": o["mass_kg"],
+                        # P0-A: a screening result is named in the summary, where the Studio reads it, so the SF can
+                        # never be shown green on a number that was not checked against a second mesh.
+                        "screening": bool(o.get("screening")), "screening_reason": o.get("screening_reason")},
             "volume": o["volume"], "equilibrium_error": o["equilibrium_error"],
-            "mesh_convergence": o.get("mesh_convergence"), **_common(env, o)}
+            "mesh_convergence": o.get("mesh_convergence"),
+            "screening": bool(o.get("screening")), "screening_reason": o.get("screening_reason"),
+            **_common(env, o)}
 
 
 def _weldment_result(env):

@@ -33,8 +33,21 @@ def _run(p, progress):
     warnings.append(f"Strength criterion: {crit.get('label')}; strength {o['strength_MPa']:g} MPa "
                     f"({crit.get('strength_basis')}).")
     checks = []
+    # P0-A of 12 Dec 2026: a voxel result that was never checked against a second mesh, or whose volume is off by
+    # more than 5 %, is screening. Its safety factor is shown with its limit but it is NOT a pass or a fail: the
+    # voxel model is too stiff for thin plates (measured: deflection -32 %, von Mises -41 % on a cantilever plate),
+    # so a green number here would be a false pass.
+    screen = _screening(o, bool(o.get("mesh_convergence")))
+    o["screening"] = bool(screen)
+    o["screening_reason"] = "; ".join(screen) or None
     if sf is not None:
-        checks.append(Check(f"part safety factor \u2014 {crit.get('label')}", sf, df, "-", "min"))
+        checks.append(Check(f"part safety factor \u2014 {crit.get('label')}", sf, df, "-", "min",
+                            note=("screening voxel result, not converged - not a decision number: "
+                                  + "; ".join(screen)) if screen else "",
+                            status="not_checked" if screen else ""))
+        if screen:
+            warnings.append("Safety factor SF %.3g is SCREENING, not a decision: %s. The number is shown grey, "
+                            "never green." % (sf, "; ".join(screen)))
     else:
         warnings.append(o.get("safety_note") or "no safety factor was computed for this load case")
     checks += [Check("force equilibrium error", o["equilibrium_error"], 1e-3, "-", "max", "solver self-check"),
@@ -71,6 +84,23 @@ def _run(p, progress):
         warnings.append(f"Margin of safety {o['margin_of_safety']:.2f} < 0 at design factor {df:g}.")
     progress("Post-processing", 1.0)
     return {"outputs": o, "checks": checks, "warnings": warnings}
+
+
+def _screening(o: dict, study_ran: bool) -> list:
+    """The reasons this result is screening only. Empty means the numbers can carry a pass or a fail."""
+    reasons = []
+    if not study_ran:
+        reasons.append("the convergence study did not run")
+    else:
+        for key, label in (("max_displacement_mm", "peak displacement"),
+                           ("von_mises_p995_MPa", "99.5 % von Mises")):
+            rep = (o.get("mesh_convergence") or {}).get(key) or {}
+            if not rep.get("converged"):
+                reasons.append(f"{label} did not converge between the meshes")
+    error = abs(float((o.get("volume") or {}).get("error_pct") or 0.0))
+    if error > 5.0:
+        reasons.append(f"the voxel volume is {error:.1f} % off the part")
+    return reasons
 
 
 def _box_mesh(L, W, H):
