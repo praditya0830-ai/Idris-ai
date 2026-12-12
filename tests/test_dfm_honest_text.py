@@ -31,8 +31,8 @@ def _no_budget_file(tmp_path, monkeypatch):
 
 
 def _contract(with_process=True, with_dfm_row=True):
-    items = [{"id": "d1", "kind": "dimension", "quote": "80 mm",
-              "value": 80.0, "unit": "mm"}]
+    items = [{"id": "d1", "kind": "dimension", "name": "length",
+              "target": "80 mm", "quote": "80x50x8 mm", "required": True}]
     if with_dfm_row:
         items.append({"id": "dfm:cavity", "kind": "dfm",
                       "name": "closed internal cavity",
@@ -43,6 +43,26 @@ def _contract(with_process=True, with_dfm_row=True):
                       "value": "CNC"})
     return {"state": "locked", "brief_text": BRIEF, "items": items,
             "ignored": [], "conflicts": [], "language": "en"}
+
+
+def _writer(fea=None):
+    def ask(_messages, **_kw):
+        return {"state": "ok", "recipe": {
+            "script": "box", "fea": fea, "params": {},
+            "variants": [{"name": "A", "file": "a.step",
+                          "summary": "bracket", "params": {},
+                          "measured": MEASURED}]}}
+    return ask
+
+
+class Build:
+    def __init__(self, measured=None):
+        self.measured = measured or _measured()
+        self.calls = []
+
+    def __call__(self, recipe, job, brief):
+        self.calls.append((recipe, job, brief))
+        return self.measured
 
 
 def _measured(inner_shells=0, solids=1):
@@ -61,38 +81,18 @@ def _measured(inner_shells=0, solids=1):
     return got
 
 
-def _writer():
-    def ask(brief, variants, engine, **kw):
-        return {"variants": [{"name": "A", "description": "plate",
-                              "script": "box", "params": {},
-                              "notes": []}],
-                "assumptions": []}
-    return ask
-
-
-class Build:
-    def __init__(self, measured=None):
-        self.measured = measured or _measured()
-        self.steps = []
-
-    def __call__(self, script, **kw):
-        self.steps.append(script)
-        return self.measured
-
-
-def _run(measured=None, contract=None, fea=None):
+def _run(measured=None, contract=None, fea=None, rounds=1):
     contract = contract or _contract()
     build = Build(measured)
-    out = design_pipeline.run(
-        BRIEF, ask=_writer(), generate_cad=build,
-        extract_contract=lambda *a, **k: contract,
-        budget=ai_budget.Budget(10, 10), max_rounds=1, fea=fea)
+    out = design_pipeline.run(BRIEF, contract=contract,
+                              ask_recipe=_writer(fea), build=build,
+                              rounds=rounds)
     return out, build
 
 
 def test_dfm_text_names_the_one_rule_checked():
     out, _build = _run()
-    result = out["variants"][0]["result"]
+    result = out["result"]
     rows = [r for r in result["items"] if r["kind"] == "dfm"]
     assert [r["id"] for r in rows] == ["dfm:cavity"]
     assert rows[0]["state"] == "pass"
