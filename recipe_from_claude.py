@@ -462,7 +462,11 @@ def with_contract_words(recipe: dict, contract: dict) -> dict:
             # P1 of 12 Dec 2026: the contract's own word is in `value`, or - when the reader left `value` empty -
             # in `quote` (k6's process row is {quote: "CNC", value: null}). Reading only `value` copied nothing, so
             # "CNC" never reached the recipe and the recipe was refused twelve times.
-            word = resolved.get("family") or item.get("value") or item.get("quote")
+            # K2 of 12 Dec 2026: a process row's `value` is often the number the reader kept ("3" from "3-axis CNC"),
+            # and copying that number makes the recipe say a process it never claimed. The contract's own words for
+            # a process are its quote; a material keeps its resolved family, then its value, then its quote.
+            word = (item.get("quote") or item.get("value")) if kind == "process" else (
+                resolved.get("family") or item.get("value") or item.get("quote"))
             if word:
                 out[kind] = word
             break

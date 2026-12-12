@@ -43,7 +43,7 @@ def test_the_contract_s_word_is_copied_from_quote_when_value_is_empty():
 def test_a_process_row_with_no_value_passes_on_the_recipe_s_own_word():
     row = contract_check._row({"id": "pr1", "kind": "process", "quote": "CNC", "value": None})
     item = {"id": "pr1", "kind": "process", "quote": "CNC", "value": None}
-    got = contract_check._process(row, item, {"process": "machining"})
+    got = contract_check._process(row, item, {"process": "CNC machining"})
     assert got["state"] == "pass" and "sesuai resep" in got["how"], got
 
 
@@ -68,10 +68,11 @@ def test_two_assumed_rows_of_one_keyway_are_one_keyway():
     assert all("ANSI B17.1" in str(r["assumed_source"]) for r in rows), rows
 
 
-def test_the_keyseat_depth_is_half_the_key_height_and_is_accepted():
-    """ANSI B17.1 / DIN 6885-1 cut the keyseat to half the key's height: 3.175 mm for a 1/2 x 1/4 in key."""
-    got = keyways.match([12.7, 3.175], 50.8, 2.0)
+def test_the_keyseat_depth_of_the_key_the_standard_gives_is_accepted():
+    """K1 of 12 Dec 2026: a 2 in shaft takes a 1/2 x 1/2 in key, keyseat 1/4 in = 6.35 mm, not 3.175 mm."""
+    got = keyways.match([12.7, 6.35], 50.8, 2.0)
     assert got["ok"], got
+    assert keyways.match([12.7, 3.175], 50.8, 2.0)["ok"] is False
 
 
 def test_a_keyway_off_the_table_is_still_refused_with_the_row_it_should_have_used():

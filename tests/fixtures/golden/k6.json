@@ -211,9 +211,9 @@
     "kind": "process",
     "label": "given",
     "observed": {
-     "recipe": "cnc"
+     "recipe": "CNC"
     },
-    "observed_display": null,
+    "observed_display": "CNC",
     "quote": "CNC",
     "reason": null,
     "state": "pass",
@@ -471,9 +471,9 @@
         "kind": "process",
         "label": "given",
         "observed": {
-         "recipe": "cnc"
+         "recipe": "CNC"
         },
-        "observed_display": null,
+        "observed_display": "CNC",
         "quote": "CNC",
         "reason": null,
         "state": "pass",
@@ -1486,7 +1486,7 @@
        "stripped": true,
        "triangles": 1992
       },
-      "ms": 245,
+      "ms": 269,
       "ok": true,
       "planes": [
        {
@@ -2051,9 +2051,9 @@
        "kind": "process",
        "label": "given",
        "observed": {
-        "recipe": "cnc"
+        "recipe": "CNC"
        },
-       "observed_display": null,
+       "observed_display": "CNC",
        "quote": "CNC",
        "reason": null,
        "state": "pass",
@@ -2274,9 +2274,9 @@
       "kind": "process",
       "label": "given",
       "observed": {
-       "recipe": "cnc"
+       "recipe": "CNC"
       },
-      "observed_display": null,
+      "observed_display": "CNC",
       "quote": "CNC",
       "reason": null,
       "state": "pass",
@@ -2803,9 +2803,9 @@
       "kind": "process",
       "label": "given",
       "observed": {
-       "recipe": "cnc"
+       "recipe": "CNC"
       },
-      "observed_display": null,
+      "observed_display": "CNC",
       "quote": "CNC",
       "reason": null,
       "state": "pass",
@@ -2979,7 +2979,7 @@
   },
   "decision": null,
   "design_state": "done",
-  "elapsed_s": 0.3,
+  "elapsed_s": 0.4,
   "events": [
    {
     "message": "read",
@@ -2987,7 +2987,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797049807.54
+    "t": 1797057608.81
    },
    {
     "message": "features",
@@ -2995,7 +2995,7 @@
     "stage": "round",
     "status": "done",
     "step": "round",
-    "t": 1797049807.54
+    "t": 1797057608.81
    },
    {
     "message": "check",
@@ -3003,7 +3003,7 @@
     "stage": "check",
     "status": "done",
     "step": "check",
-    "t": 1797049807.54
+    "t": 1797057608.81
    },
    {
     "message": "stage read done",
@@ -3011,7 +3011,7 @@
     "stage": "read",
     "status": "done",
     "step": "read",
-    "t": 1797049807.54
+    "t": 1797057608.81
    },
    {
     "message": "stage concept done",
@@ -3019,7 +3019,7 @@
     "stage": "concept",
     "status": "done",
     "step": "concept",
-    "t": 1797049807.54
+    "t": 1797057608.81
    },
    {
     "message": "stage variants done",
@@ -3027,7 +3027,7 @@
     "stage": "variants",
     "status": "done",
     "step": "variants",
-    "t": 1797049807.54
+    "t": 1797057608.81
    },
    {
     "message": "stage show_and_choose done",
@@ -3035,7 +3035,7 @@
     "stage": "show_and_choose",
     "status": "done",
     "step": "show_and_choose",
-    "t": 1797049807.54
+    "t": 1797057608.81
    }
   ],
   "feed": [
@@ -3854,7 +3854,7 @@
     "stripped": true,
     "triangles": 1992
    },
-   "ms": 245,
+   "ms": 269,
    "ok": true,
    "planes": [
     {
@@ -4439,9 +4439,9 @@
      "kind": "process",
      "label": "given",
      "observed": {
-      "recipe": "cnc"
+      "recipe": "CNC"
      },
-     "observed_display": null,
+     "observed_display": "CNC",
      "quote": "CNC",
      "reason": null,
      "state": "pass",
@@ -4796,9 +4796,9 @@
         "kind": "process",
         "label": "given",
         "observed": {
-         "recipe": "cnc"
+         "recipe": "CNC"
         },
-        "observed_display": null,
+        "observed_display": "CNC",
         "quote": "CNC",
         "reason": null,
         "state": "pass",
@@ -5811,7 +5811,7 @@
        "stripped": true,
        "triangles": 1992
       },
-      "ms": 245,
+      "ms": 269,
       "ok": true,
       "planes": [
        {
@@ -6376,9 +6376,9 @@
        "kind": "process",
        "label": "given",
        "observed": {
-        "recipe": "cnc"
+        "recipe": "CNC"
        },
-       "observed_display": null,
+       "observed_display": "CNC",
        "quote": "CNC",
        "reason": null,
        "state": "pass",
@@ -6599,9 +6599,9 @@
       "kind": "process",
       "label": "given",
       "observed": {
-       "recipe": "cnc"
+       "recipe": "CNC"
       },
-      "observed_display": null,
+      "observed_display": "CNC",
       "quote": "CNC",
       "reason": null,
       "state": "pass",

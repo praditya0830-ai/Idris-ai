@@ -1,5 +1,8 @@
 # S3 fix round, 12 Dec 2026: the three briefs the live run left red
 
+> Follow-up: the keyway table and the process check this round left in place were corrected on the same day, in
+> `docs/s3-truth-12des.md` (K1–K3).
+
 The 11 Dec 2026 live run (PR #130) was the first real Claude run of the new path. Six briefs, three of them red:
 brief 2 (shaft + keyway), brief 4 (flange), brief 7 (enclosure). None of the three was a design error by Claude; every
 one was a rule in this repo. This round fixes the rules and proves each fix by replaying the **same recordings**, with

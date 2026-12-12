@@ -107,7 +107,7 @@ ENCLOSURE = {
 
 def test_the_enclosure_passes_every_item_when_it_is_really_the_enclosure():
     c = contract("enclosure")
-    got = contract_check.check(c, ENCLOSURE, {"material": "aluminium", "process": "cnc"})
+    got = contract_check.check(c, ENCLOSURE, {"material": "aluminium", "process": "3-axis CNC machining"})
     assert got["done"] is True, [r for r in got["items"] if r["state"] != "pass"]
 
 
@@ -116,7 +116,7 @@ def test_a_missing_pocket_and_a_wrong_corner_radius_are_red():
     bad = json.loads(json.dumps(ENCLOSURE))
     bad["removed"] = []
     bad["cylinders"] = [x for x in bad["cylinders"] if not (x["kind"] == "convex")]
-    got = contract_check.check(c, bad, {"material": "aluminium", "process": "cnc"})
+    got = contract_check.check(c, bad, {"material": "aluminium", "process": "3-axis CNC machining"})
     assert got["done"] is False
     states = {r["id"]: r["state"] for r in got["items"]}
     # The recording states the pocket as a feature (f3) and R5 as a dimension (d4); both are red without them.
@@ -130,7 +130,7 @@ def test_k4_is_never_done_because_the_brief_itself_conflicts():
     measured = {"bounds": [[0, 0, 0], [100, 60, 5]],
                 "planes": [plane((0, 0, 1), 6000 - 31415, (50, 30, 5)), plane((0, 0, -1), 6000, (50, 30, 0))],
                 "cylinders": [cyl(200, "hole", (50, 30, 2.5))], "removed": []}
-    got = contract_check.check(c, measured, {"material": "aluminium", "process": "cnc"})
+    got = contract_check.check(c, measured, {"material": "aluminium", "process": "3-axis CNC machining"})
     assert got["done"] is False
     assert any(r["kind"] == "conflict" and r["state"] == "conflict" for r in got["items"])
     assert got["verdict"] == "conflict"
@@ -138,7 +138,7 @@ def test_k4_is_never_done_because_the_brief_itself_conflicts():
 
 def test_a_material_the_brief_names_and_the_recipe_ignored_is_red():
     c = contract("k1")
-    got = contract_check.check(c, K1_L, {"material": "aluminium", "process": "cnc"})
+    got = contract_check.check(c, K1_L, {"material": "aluminium", "process": "3-axis CNC machining"})
     assert got["done"] is False
     mat = next(r for r in got["items"] if r["kind"] == "material")
     assert mat["state"] == "fail" and "steel" in mat["reason"]

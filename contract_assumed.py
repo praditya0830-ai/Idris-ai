@@ -6,7 +6,8 @@ contract row. The recipe now writes what it chose in `assumed`, and this module 
 contract, labelled `assumed`, with a source, so the judge measures them exactly like the brief's own numbers.
 
 The keyway is the one row with a standard behind it: ANSI B17.1 for an inch shaft, DIN 6885-1 for a metric one
-(`keyways.py`). A keyway that does not match the table row for this shaft fails with the row it should have used.
+(`keyways.py`). A keyway that does not match the table row for this shaft fails with the row it should have used,
+and the row names the key and the keyseat depth the standard cuts there (K1 of 12 Dec 2026).
 Nothing is invented: a row without a reason keeps it, flagged, and the panel shows it as a warning.
 """
 from __future__ import annotations
@@ -183,8 +184,10 @@ def merge(contract: dict, recipe: dict) -> tuple:
             item["assumed_why"] = match["source"]
             item["assumed_source"] = match["source"]
             item["unlabelled"] = False
-            table = (keyways.for_shaft_inch(shaft_in) if shaft_in else keyways.for_shaft_mm(shaft_mm or 0)) or {}
-            item["keyway"] = {k: table.get(k) for k in ("width_mm", "height_mm", "label")}
+            # K1 of 12 Dec 2026: the row carries the key the standard gives for this shaft, with the keyseat depth
+            # its own table states (ANSI: half the key's height; DIN: the t1 column), not a mixed column.
+            table = match.get("keyway") or {}
+            item["keyway"] = {k: table.get(k) for k in ("width_mm", "height_mm", "keyseat_mm", "label")}
         seen.add(iid)
         added.append(item)
     out = dict(base)
