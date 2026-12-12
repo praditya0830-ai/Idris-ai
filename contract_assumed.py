@@ -36,6 +36,28 @@ def _to_mm(value, unit) -> float | None:
 
 
 DIAMETER = ("diameter", "diameter", "\u00d8", "\u2300", "dia")
+KEYWAY_WORDS = ("keyway", "key way", "key slot", "keyseat", "key seat", "alur pasak", "pasak")
+
+
+def _keyway_row(row: dict, name: str) -> bool:
+    """Is this `assumed` row part of the keyway? Its own words or its kind say so (P2 of 12 Dec 2026)."""
+    words = f"{name} {row.get('kind') or ''}".lower()
+    return any(w in words for w in KEYWAY_WORDS)
+
+
+def _material_word(contract: dict, recipe: dict) -> str | None:
+    """The material the contract states, else the word the recipe wrote in `material` (P3 of 12 Dec 2026).
+
+    An `assumed` material row may point at the part's material instead of writing it ("enclosure material" with
+    `value: null`). The designation then lives in the contract's own row, or in the recipe's `material` field, and
+    that is what the table is asked about; a placeholder name resolves to nothing.
+    """
+    for item in (contract or {}).get("items") or []:
+        if isinstance(item, dict) and item.get("kind") == "material":
+            word = str(item.get("value") or item.get("quote") or "").strip()
+            if word:
+                return word
+    return str((recipe or {}).get("material") or "").strip() or None
 
 
 def shaft_of(contract: dict) -> tuple:
@@ -90,6 +112,17 @@ def merge(contract: dict, recipe: dict) -> tuple:
     rows = (recipe or {}).get("assumed")
     rows = rows if isinstance(rows, list) else []
     shaft_mm, shaft_in = shaft_of(base)
+    # P2 of 12 Dec 2026: the keyway rows of one recipe are one keyway. k2 wrote the width on one `assumed` row and
+    # the depth on the next; matching each row on its own rejected both, though each number is the table's own.
+    keyway_rows = [(n, row) for n, row in enumerate(rows)
+                   if isinstance(row, dict) and _keyway_row(
+                       row, " ".join(str(row.get(k) or "") for k in ("quote_or_name", "name")))]
+    keyway = None
+    if keyway_rows:
+        sizes = []
+        for _n, row in keyway_rows:
+            sizes += _keyway_sizes(row)
+        keyway = keyways.match(sizes, shaft_mm, shaft_in)
     added, rejected = [], []
     for n, row in enumerate(rows):
         if not isinstance(row, dict):
@@ -126,12 +159,21 @@ def merge(contract: dict, recipe: dict) -> tuple:
                 "assumed_source": source or None,
                 "unlabelled": not (why and source)}
         if kind == "material":
-            got = materials.resolve(str(value or name))
-            item["value"] = str(value or name)
+            written = str(value or "").strip()
+            got = materials.resolve(written) if written else {"known": False}
+            if not got.get("known"):
+                # P3 of 12 Dec 2026: the row names a placeholder ("enclosure material") or nothing at all; the
+                # designation the brief states (or the recipe's own `material`) is what the table can resolve.
+                word = _material_word(base, recipe)
+                if word:
+                    alt = materials.resolve(word)
+                    if alt.get("known"):
+                        written, got = word, alt
+            item["value"] = written or str(name)
             item["resolved"] = got
             item["known"] = bool(got.get("known"))
-        if any(w in words for w in ("keyway", "alur pasak", "key seat")):
-            match = keyways.match(_keyway_sizes(row), shaft_mm, shaft_in)
+        if _keyway_row(row, name):
+            match = keyway or {"ok": False, "why": "the recipe states no keyway width and height"}
             if not match.get("ok"):
                 rejected.append({"why": match.get("why") or "the keyway is not a standard size", "row": row})
                 continue

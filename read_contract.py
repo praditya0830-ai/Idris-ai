@@ -49,7 +49,15 @@ LENGTH_UNITS = tuple(TO_MM)
 COUNT_UNITS = ("", "pcs", "pc", "piece", "pieces", "x", "off", "places", "titik")
 
 KINDS = ("dimension", "count", "feature", "shape", "position", "material", "process", "standard", "language",
-         "name")
+         "name", "report", "output")
+
+# P3 of 12 Dec 2026: two sentences a brief may hold are not sizes of the part. "Report which dimensions were
+# modeled and whether DFM or FEA ran" is an instruction to answer (kind `report`: shown, and it never decides
+# `done`; the answer carries the three lists, A.7). "Create an editable 3-axis CNC mechanical enclosure" asks for a
+# property of the output - a feature tree the engineer can edit - so it is kind `output`, and it passes when the
+# variant carries that tree. Both used to be `feature` rows with no size, so no checker could measure them.
+REPORT_ASK = re.compile(r"\b(?:report|laporkan|laporan|sebutkan)\b", re.I)
+OUTPUT_ASK = re.compile(r"\beditable\b|\bedit(?:ed|able)?\b\s+feature|\bfeature\s+tree\b", re.I)
 
 # A.4 of 11 Dec 2026: a word that names the part ("mechanical enclosure", "bracket", "braket", "shaft") is not a
 # shape the geometry can be measured against. The reader may send it as a shape or a feature; code turns it into
@@ -169,7 +177,12 @@ Rules, all checked by code after you answer:
 - The item's own number MUST appear in its quote.
 - Write the number as the brief writes it, with the brief's own unit; do not convert (code converts). "2 in" is
   value 2, unit "in". "M8" is value "M8" with unit null.
-- `kind` is one of: dimension, count, feature, shape, position, material, process, standard, language.
+- `kind` is one of: dimension, count, feature, shape, position, material, process, standard, language, report,
+  output.
+- A sentence that asks for a report ("report which dimensions were modeled and whether DFM or FEA ran") is one
+  `kind: "report"` item, not a feature: it is an instruction, not a size of the part.
+- A property of the output ("editable", "editable feature tree") is one `kind: "output"` item: it describes what
+  the design hands back, not a shape the kernel measures.
 - A `count` is how many of something (holes, pockets, parts). Its unit is null and it is never a length.
 - A bolt size ("M8", "M6") is written as the brief writes it: code maps it to the ISO 273 clearance hole and
   cites the source. The brief named the bolt, not the hole.
@@ -490,6 +503,25 @@ def _material_row(quote: str, got: dict) -> dict:
             "source_note": got.get("source")}
 
 
+def _not_a_size(it: dict) -> str | None:
+    """`report` or `output` when this row is not a size of the part, else None (P3 of 12 Dec 2026).
+
+    Only a row with no value can be one: "R5 outer corners" carries 5 and stays a feature (and "3-axis" in the
+    editable sentence is not a size, which is why the quote's own digits are not the test). A report instruction
+    ("Report which dimensions were modeled ...") is never a row that decides `done`.
+    """
+    if str(it.get("kind")) not in ("feature", "shape", "dimension", "position"):
+        return None
+    if it.get("value") not in (None, "") or it.get("value_mm") is not None:
+        return None
+    quote = str(it.get("quote") or "")
+    if REPORT_ASK.search(quote):
+        return "report"
+    if OUTPUT_ASK.search(quote):
+        return "output"
+    return None
+
+
 def _resolved_material(written: str) -> dict:
     """Resolve a material the way the brief writes it: the whole span first, then the table's own aliases."""
     got = materials.from_text(written)
@@ -525,6 +557,14 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
             it["state"] = "named"
             it["label"] = "given"
             it["reason"] = "the name of the part, not a shape that can be measured"
+        elif _not_a_size(it):
+            # P3 of 12 Dec 2026: an instruction to report, or a property of the output, is not a feature row.
+            it["kind"] = _not_a_size(it)
+            it["reason"] = ("an instruction to report, not a property of the part" if it["kind"] == "report"
+                            else "a property of the output, not a size the kernel measures")
+            if it["kind"] == "report":
+                it["state"] = "reported"
+                it["label"] = "given"
         elif it["kind"] in ("shape", "feature", "position") and it.get("value") in (None, ""):
             # K4 + A.1 of 11 Dec 2026: Read does not fail over one shape without a value, and the item is not dropped
             # from the check either. `read` asks again (twice at most); a shape still without a value is kept, and the

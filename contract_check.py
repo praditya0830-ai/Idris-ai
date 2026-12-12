@@ -286,6 +286,33 @@ def _cited(row: dict, reason: str) -> dict:
     return row
 
 
+def _reported(row: dict, reason: str) -> dict:
+    """P3 of 12 Dec 2026: an instruction to report is answered in the reply, not measured on the part.
+
+    The row is shown with its own label and it never decides `done`; the three lists the brief asks for are in the
+    answer (`design_gate._report`, A.7), so leaving the row out of `done` is not leaving it unanswered.
+    """
+    row.update(state="reported", observed=None, check="report", how=None, reason=reason, counted=False,
+               display_label="diminta laporan, bukan bagian part")
+    return row
+
+
+def _output(row: dict, item: dict, recipe: dict) -> dict:
+    """P3 of 12 Dec 2026: "editable" is a property of what the design hands back, not a size.
+
+    It passes when the variant carries the feature tree the engineer can edit (the recipe's own steps); a job with
+    no feature tree does not answer it.
+    """
+    steps = (recipe or {}).get("steps") if isinstance(recipe, dict) else None
+    tree = (recipe or {}).get("feature_tree") if isinstance(recipe, dict) else None
+    got = tree or steps
+    if isinstance(got, list) and got:
+        return _pass(row, {"feature_tree": len(got)}, "output",
+                     "the variant carries an editable feature tree (sesuai resep, tidak diukur di part)")
+    return _fail(row, {"feature_tree": 0}, "output", "the variant's feature tree",
+                 f"the brief asks for {item.get('quote') or 'an editable output'} and the design carries no feature tree")
+
+
 def _row(item: dict) -> dict:
     return {"id": item.get("id"), "kind": item.get("kind"), "quote": item.get("quote"),
             "value": item.get("value"), "value_mm": item.get("value_mm"), "value_deg": item.get("value_deg"),
@@ -640,6 +667,27 @@ def _position(row, item, measured):
     hs = holes(measured)
     if not hs:
         return _skip(row, "no hole was measured, so a position has nothing to be checked against")
+    # P1 of 12 Dec 2026: "8 x M6 holes on a Ø95 mm circle" places the holes on a bolt circle, not 95 mm from the
+    # part's edge. The worker measures that circle's own diameter (`bolt_circles[].pcd`), so the row is checked
+    # against it; the datum reading below stays the check for every other position.
+    words = " ".join(str(item.get(k) or "") for k in ("quote", "note", "target", "value")).lower()
+    if re.search(r"\bpcd\b|\bcircle\b|\bcircle\b|lingkaran|bolt circle|on a \u00f8|pada \u00f8", words):
+        circles = [c for c in (measured or {}).get("bolt_circles") or [] if isinstance(c, dict)]
+        for c in circles:
+            if _close(c.get("pcd"), want, 1.0):
+                return _pass(row, {"pcd": c.get("pcd"), "count": c.get("count"), "diameter": c.get("diameter")},
+                             "position", "the bolt circle the holes really sit on")
+        # No circle was reported: the holes that share one centre still have a radius, and that is the same check.
+        import math
+        centre = [sum(float(h.get("center", [0, 0, 0])[i]) for h in hs) / len(hs) for i in range(2)]
+        radii = [round(2 * math.hypot(float((h.get("center") or [0, 0])[0]) - centre[0],
+                                      float((h.get("center") or [0, 0])[1]) - centre[1]), 2) for h in hs]
+        if any(_close(r, want, 1.0) for r in radii):
+            return _pass(row, {"circle_diameter": sorted(set(radii))[:4]}, "position",
+                         "the holes' own circle against the brief")
+        return _fail(row, {"circles": [c.get("pcd") for c in circles][:4] or sorted(set(radii))[:4]},
+                     "position", "the bolt circle the holes really sit on",
+                     f"no bolt circle of \u00d8{want:g} mm was measured")
     hits = []
     for h in hs:
         c = h.get("center") or []
@@ -961,6 +1009,11 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
                 # X46: a standard is quoted, not measured. The row is shown with its own label and it does not
                 # decide `done`; a number that comes from that standard is a `dimension` item with its own label.
                 rows.append(_cited(row, "the standard is cited, not measured: a build cannot measure a citation"))
+            elif kind == "report":
+                rows.append(_reported(row, str(item.get("reason") or "an instruction to report, not a property of "
+                                                           "the part")))
+            elif kind == "output":
+                rows.append(_output(row, item, recipe))
             elif kind == "language":
                 # X48: the reply language is not a property of the part, so it is not a row of the part's contract.
                 continue
@@ -986,21 +1039,22 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
     # A cited standard is not a broken row: it was never going to be measured (X46). A part name is not a row of the
     # part's sizes either (A.4 of 11 Dec 2026).
     states = [r["state"] for r in rows]
-    broken = [s for s in states if s not in ("pass", "cited", "named")]
+    broken = [s for s in states if s not in ("pass", "cited", "named", "reported")]
     verdict = "pass" if rows and not broken else (
         "conflict" if "conflict" in states else ("not_checked" if measured == {} else "fail"))
     return {
         "verdict": verdict,
-        "done": bool([s for s in states if s not in ("cited", "named")]) and not broken,
+        "done": bool([s for s in states if s not in ("cited", "named", "reported")]) and not broken,
         "items": rows,
         "counts": {"items": len(rows), "pass": states.count("pass"), "fail": states.count("fail"),
                    "not_checked": states.count("not_checked"), "conflict": states.count("conflict"),
                    "missing": states.count("missing"), "cited": states.count("cited"),
-                   "named": states.count("named")},
+                   "named": states.count("named"), "reported": states.count("reported")},
         "failed": [r for r in rows if r["state"] in ("fail", "conflict")],
         "unchecked": [r for r in rows if r["state"] in ("not_checked", "missing")],
         "cited": [r for r in rows if r["state"] == "cited"],
         "named": [r for r in rows if r["state"] == "named"],
+        "reported": [r for r in rows if r["state"] == "reported"],
         "note": ("done only when every contract item passed; a not_checked item is never a pass"),
     }
 
@@ -1009,7 +1063,7 @@ def as_checks(result: dict) -> list[dict]:
     """The result as the work loop's own check rows: the red ones are what Claude is asked to fix."""
     out = []
     for r in (result or {}).get("items") or []:
-        if r["state"] == "pass":
+        if r["state"] in ("pass", "reported"):
             continue
         out.append({
             "id": f"contract:{r.get('id')}", "kind": "contract", "name": f"contract: {r.get('quote') or r.get('id')}",
