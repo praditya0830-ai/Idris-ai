@@ -49,7 +49,12 @@ LENGTH_UNITS = tuple(TO_MM)
 COUNT_UNITS = ("", "pcs", "pc", "piece", "pieces", "x", "off", "places", "titik")
 
 KINDS = ("dimension", "count", "feature", "shape", "position", "material", "process", "standard", "language",
-         "name", "report", "output")
+         "name", "report", "output", "load", "safety_factor")
+
+# Phase 3 of 12 Dec 2026: a load is a force the brief states, in the brief's own unit. A torque (Nm) is read as a
+# load too - the static solver takes a force on a face, so `design_fea` reports a torque `not_checked` with that
+# reason instead of turning it into a force nobody stated.
+LOAD_UNITS = ("n", "newton", "newtons", "kn", "kilo newton", "kg", "kgf", "nm", "n m", "n.m")
 
 # P3 of 12 Dec 2026: two sentences a brief may hold are not sizes of the part. "Report which dimensions were
 # modeled and whether DFM or FEA ran" is an instruction to answer (kind `report`: shown, and it never decides
@@ -190,6 +195,10 @@ Rules, all checked by code after you answer:
   a 90 degree bend, a keyway, a pocket, a fillet radius ("R5").
 - Every position the brief states is a "position" item with the two numbers and their datum in `target`.
 - The material and its grade, the process, and any standard are items with the brief's own words.
+- A load the brief states ("menahan 500 N", "beban 50 kg", "torsi 20 Nm") is ONE item with `kind: "load"`: the
+  number in `value`, the brief's own unit in `unit`, and a quote that says where it acts. A safety factor the brief
+  states is `kind: "safety_factor"`, its number in `value` and no unit. Do not invent a load, a direction, a
+  support or a safety factor the brief does not state.
 - Every number in the brief must be inside the quote of some item, or listed in `ignored` with a real reason.
   Do not drop a number to make the brief simpler.
 - If two stated numbers physically conflict (a Ø200 hole in a 100 x 60 plate), write a normal item for each and
@@ -386,6 +395,25 @@ def _item_error(it: dict, brief_text: str, seen: set) -> str | None:
         return None
     if kind == "name":
         return None                     # a part name carries no size and is never measured
+    if kind == "load":
+        # Phase 3 of 12 Dec 2026: the load is the brief's number and the brief's unit, never a converted guess.
+        if _num(it.get("value")) is None:
+            return f"{iid}: a load needs a number"
+        if not _appears(it.get("value"), quote):
+            return f"{iid}: the load {it.get('value')!r} does not appear in its quote"
+        u = _unit_key(it.get("unit"))
+        if u not in LOAD_UNITS:
+            return (f"{iid}: a load carries its unit (N, kN, kg, kgf or Nm), not {it.get('unit')!r}; "
+                    "a load with no unit cannot be applied")
+        if _num(it.get("value")) <= 0:
+            return f"{iid}: a load of {it.get('value')} is not a load"
+        return None
+    if kind == "safety_factor":
+        if _num(it.get("value")) is None or _num(it.get("value")) <= 0:
+            return f"{iid}: a safety factor needs a positive number"
+        if not _appears(it.get("value"), quote):
+            return f"{iid}: the safety factor {it.get('value')!r} does not appear in its quote"
+        return None
     if kind in SIZED:
         if it.get("value") in (None, ""):
             if kind in ("shape", "feature", "position"):
