@@ -3,7 +3,8 @@
 Rule 4 decides the shape of this module: a number only counts when a solver computed it and the formula is named.
 So a brief that states a load on a bearing, a heat path, a pipe flow or a gear pair gets one row per quantity, and
 the row carries the value, the limit it was checked against, the solver's name and the method it used. When an
-input is missing the row says `needs_input` and asks for that one number -- it never fills the gap with a guess.
+input that sets the verdict is missing (required life, K_Hbeta, gear material, fluid) a logical, conservative
+value with its source is assumed and listed on the row; a load, a speed or a size is never assumed and is asked.
 
 The solvers are the ones already registered in `ace_core` (`bearing_life_iso281`, `gear_pair_iso6336`,
 `thermal_lumped`, `pipe_flow_darcy`). This module does not compute anything itself: it reads the brief's numbers,
@@ -33,11 +34,25 @@ _FAMILIES = (
      "needs": ("diameter_mm", "length_mm", "flow_m3_h", "fluid")},
 )
 
-# No defaults (review 13 Dec 2026). Each of these inputs decides a pass or a fail -- the required bearing life is the
-# limit itself, the gear material sets the allowed contact stress, K_Hbeta is computed by ISO 6336 and not a constant,
-# and the fluid sets the pressure drop -- so a brief that is silent on one gets a `needs_input` row asking for it.
-# Nothing is filled in on the engineer's behalf.
-_DEFAULTS: dict = {}
+# Assumed, never hidden (Arya, 13 Dec 2026). A brief that is silent on one of these gets a logical, conservative
+# value with its source, the row says it was assumed, and the answer lists it so the engineer can state another
+# number ("umur bearing 30000 jam") and run again. Each value leans to the safe side: a part that passes on an
+# assumption must not pass only because the assumption was generous.
+_DEFAULTS: dict = {
+    "required_life_h": (20000.0,
+                        "umur bearing diasumsikan 20.000 jam: mesin 8 jam/hari yang dipakai penuh "
+                        "(SKF, pedoman umur spesifikasi per jenis mesin: 20.000-30.000 jam); sebutkan umur lain "
+                        "kalau mesinnya beda"),
+    "K_Hbeta": (1.3,
+                "K_Hbeta diasumsikan 1,3: nilai konservatif untuk gearbox tertutup kelas komersial (praktik umum "
+                "1,2-1,5); nilai tepat dihitung ISO 6336-1 dari kekakuan poros dan posisi roda gigi"),
+    "sigma_Hlim1": (750.0,
+                    "material roda gigi diasumsikan baja paduan dikeraskan-temper (mis. 42CrMo4 QT, ~300 HV), "
+                    "sigma_Hlim 750 MPa (ISO 6336-5, kualitas MQ) -- lebih aman daripada mengandaikan baja "
+                    "karburasi 1500 MPa; sebutkan materialnya kalau lain"),
+    "fluid": ("water_20c",
+              "fluida diasumsikan air 20 C karena brief tidak menyebut fluida; sebutkan fluidanya kalau lain"),
+}
 
 # The keys a brief writes its numbers under, so "beban 500 N" and "500 N load" both reach `radial_load_n`.
 _SYNONYMS = {
@@ -128,20 +143,20 @@ def _inputs(contract: dict, family: dict) -> tuple:
     for key in family["needs"]:
         if key == "fluid":
             # A fluid is a word, not a number, matched as a whole word ("repair" is not "air"). "udara" is air,
-            # "water" is water, "oli"/"oil" is oil. "air" is water in Indonesian and air in English: it is read as
-            # water only when the brief is written in Indonesian; otherwise the row asks which fluid.
+            # "water" is water, "oli"/"oil" is oil. "air" is water in Indonesian and air in English, so the brief's
+            # language decides. A brief that names no fluid gets water at 20 C, assumed and listed.
             fluid = None
             indonesian = re.search(r"\b(aliran|pipa|dalam|panjang|debit|jam|dengan|untuk)\b", brief)
             if re.search(r"\b(water)\b", brief) or (indonesian and re.search(r"\bair\b", brief)):
                 fluid = "water_20c"
-            elif re.search(r"\b(udara)\b", brief):
+            elif re.search(r"\b(udara)\b", brief) or re.search(r"\bair\b", brief):
                 fluid = "air_20c"
             elif re.search(r"\b(oli|oil)\b", brief):
                 fluid = "oil_iso_vg46"
-            if fluid:
-                payload[key] = fluid
-                continue
-            missing.append(key)
+            if not fluid:
+                fluid, why = _DEFAULTS["fluid"]
+                assumed.append({"input": key, "value": fluid, "why": why})
+            payload[key] = fluid
             continue
         v, _src = _from_items(contract, key)
         if v is None and key == "designation":
@@ -158,6 +173,13 @@ def _inputs(contract: dict, family: dict) -> tuple:
         payload[key] = v
     # A gear pair needs both gear tooth counts; a lone "20 gigi" is ambiguous and is left to the engineer: z1 is
     # never copied from z2 (that would invent a 1:1 ratio). A missing z1 stays in `missing` and is asked for.
+    # A tooth count is a whole number: the brief's "z1 20" is read as 20.0, and the solver refuses a float.
+    for key in ("z1", "z2"):
+        if isinstance(payload.get(key), float) and payload[key].is_integer():
+            payload[key] = int(payload[key])
+    # The assumed gear material is through-hardened, so the solver's material class must say the same.
+    if family["id"] == "gear_strength" and any(a["input"] == "sigma_Hlim1" for a in assumed):
+        payload["material_type"] = "through_hardened"
     for key, v in _limit_params(brief, family).items():
         payload[key] = v
     # "aliran air 1 m3/jam" names the fluid in words: the solver takes its own fluid id, so map the word to it.
@@ -206,6 +228,14 @@ def items(contract: dict) -> list[dict]:
                         "note": f"{family['solver']}: {why}", "assumed_source": None, "unlabelled": False})
             continue
         checks = [c for c in res.get("checks") or [] if isinstance(c, dict) and c.get("value") is not None]
+        # The gear solver reports pitting (ISO 6336-2) in outputs.contact, not in checks: read S_H of both gears
+        # from there, against the solver's own S_Hmin, so the row is judged on the rating the solver computed.
+        contact = (res.get("outputs") or {}).get("contact") or {}
+        if family["id"] == "gear_strength" and contact.get("S_Hmin") is not None:
+            pit = [{"name": f"S_H {who} (pitting, ISO 6336-2)", "value": contact.get(k), "limit": contact["S_Hmin"],
+                    "unit": "-", "kind": "min", "pass": contact.get(k) is not None and contact[k] >= contact["S_Hmin"]}
+                   for who, k in (("pinion", "S_H1"), ("wheel", "S_H2")) if contact.get(k) is not None]
+            checks = sorted(pit, key=lambda c: c["value"]) + checks
         if not checks:
             # The solver ran and has a number, but the brief states no limit to compare it with: report the
             # number and say it was not judged, instead of inventing a limit.
@@ -228,7 +258,7 @@ def items(contract: dict) -> list[dict]:
                         "method": str(res.get("method") or "")})
             continue
         c = checks[0]
-        ok = c.get("pass")
+        ok = all(ch.get("pass") for ch in checks if ch.get("pass") is not None)
         # The bearing and the gear pair are judged against a required life / a safety factor the solver carries;
         # the thermal wall and the pipe are judged only when the brief states its own limit.
         judged = bool(_limit_params(brief, family)) or bool(family.get("self_limited"))

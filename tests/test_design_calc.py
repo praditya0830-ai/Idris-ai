@@ -5,8 +5,8 @@ Two kinds of proof are used here:
 * a **hand calculation** done in the test, for the thermal wall (series resistances) and the pipe (Darcy-Weisbach),
   so the row's number is compared with arithmetic, not with itself.
 
-A quantity whose input the brief does not give becomes a `needs_input` row that asks for that one number: the
-module never fills the gap.
+A missing load, speed or size becomes a `needs_input` row that asks for it; a missing life, K_Hbeta, gear material
+or fluid is assumed -- conservative, sourced and listed on the row -- so the engineer can correct it.
 """
 from __future__ import annotations
 
@@ -99,13 +99,26 @@ def test_attach_puts_the_calc_row_in_the_job_once():
     assert ids.count("calc:bearing_life") == 1
 
 
-# Review 13 Dec 2026: nothing that decides a pass or a fail is filled in for the engineer.
-def test_a_gear_brief_without_material_or_khbeta_asks_instead_of_assuming():
+# Arya, 13 Dec 2026: what decides a verdict but is missing is assumed -- logical, conservative, with its source --
+# and shown, so the engineer can correct it. A load, a speed or a size is never assumed.
+def _assumed(item):
+    return {a["input"]: a for a in item["assumed_inputs"]}
+
+
+def test_a_gear_brief_without_material_or_khbeta_runs_on_listed_conservative_assumptions():
     brief = "roda gigi lurus mn 2, z1 20, z2 40, lebar 20 mm, torsi 50 Nm, 1500 rpm"
     item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
-    assert item["state"] == "needs_input"
-    assert "sigma_Hlim1" in item["question"] and "K_Hbeta" in item["question"]
-    assert item["assumed_inputs"] == []
+    assert item["state"] in ("pass", "fail")
+    got = _assumed(item)
+    assert got["sigma_Hlim1"]["value"] == 750.0 and "ISO 6336-5" in got["sigma_Hlim1"]["why"]
+    assert got["K_Hbeta"]["value"] == 1.3
+    assert "750" in item["assumed_source"] and "1,3" in item["assumed_source"]
+
+
+def test_a_stated_number_replaces_the_assumption():
+    brief = "roda gigi lurus mn 2, z1 20, z2 40, lebar 20 mm, torsi 50 Nm, 1500 rpm, K_Hbeta 1.1"
+    item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
+    assert "K_Hbeta" not in _assumed(item) and "sigma_Hlim1" in _assumed(item)
 
 
 def test_a_lone_tooth_count_is_not_copied_into_a_1_to_1_pair():
@@ -114,13 +127,25 @@ def test_a_lone_tooth_count_is_not_copied_into_a_1_to_1_pair():
     assert item["state"] == "needs_input" and "z1" in item["question"]
 
 
-def test_a_bearing_brief_without_a_life_asks_for_it():
+def test_a_bearing_brief_without_a_life_assumes_20000_hours_and_says_so():
     brief = "dudukan bearing 6205, beban radial 500 N, 1500 rpm"
     item = _calc({"brief_text": brief, "items": []})["calc:bearing_life"]
-    assert item["state"] == "needs_input" and "required_life_h" in item["question"]
+    assert item["state"] in ("pass", "fail")
+    assert _assumed(item)["required_life_h"]["value"] == 20000.0
+    assert item["limit"] == 20000.0
 
 
-def test_an_english_air_is_not_read_as_water_and_repair_is_not_a_fluid():
-    item = _calc({"brief_text": "air flow in a pipe of diameter 20 mm, length 2000 mm, 1 m3/h", "items": []})
-    assert item["calc:pipe_flow"]["state"] == "needs_input"
-    assert "fluid" in item["calc:pipe_flow"]["question"]
+def test_an_english_air_is_air_and_no_fluid_word_assumes_water():
+    eng = _calc({"brief_text": "air flow in a pipe of diameter 20 mm, length 2000 mm, 1 m3/h", "items": []})
+    assert "fluid" not in _assumed(eng["calc:pipe_flow"])
+    none = _calc({"brief_text": "pipe flow, diameter 20 mm, length 2000 mm, 1 m3/h", "items": []})
+    assert _assumed(none["calc:pipe_flow"])["fluid"]["value"] == "water_20c"
+
+
+def test_the_answer_lists_a_physics_assumption_even_when_everything_passed():
+    import design_gate
+    items = [{"id": "calc:bearing_life", "kind": "calc", "state": "pass", "label": "derived",
+              "assumed_inputs": [{"input": "required_life_h", "value": 20000.0, "why": "SKF"}]}]
+    line = design_gate._assumed_line(items)
+    assert "required_life_h = 20000.0 (bearing_life)" in line and "Sebutkan angkanya" in line
+    assert design_gate._assumed_line([{"id": "d1", "state": "pass"}]) == ""
