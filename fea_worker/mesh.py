@@ -242,11 +242,19 @@ def step_builder(path):
     return build
 
 
+STL_FACE_ANGLE = 0.7      # 40 degrees: split patches at an edge sharper than this, so each planar face stays a face
+
+
 def stl_builder(path):
     def build(gmsh):
         try:
             gmsh.merge(path)
             gmsh.model.mesh.removeDuplicateNodes()
+            # Without this, createGeometry answers "Invalid exterior boundary mesh for parametrization" on a closed,
+            # manifold box (measured 13 Dec 2026, gmsh 4.15.2): the surface mesh was never classified into patches,
+            # so the reparametrisation had no boundary to work from. classifySurfaces is the documented step between
+            # a merged STL and createGeometry.
+            gmsh.model.mesh.classifySurfaces(STL_FACE_ANGLE, True, True, math.pi)
             gmsh.model.mesh.createGeometry()
             gmsh.model.geo.synchronize()
         except Exception as ex:

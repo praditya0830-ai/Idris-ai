@@ -198,3 +198,34 @@ def test_a_missing_python_does_not_become_the_gmsh_version(monkeypatch):
 def test_the_gmsh_version_comes_from_the_module_the_worker_has(monkeypatch):
     monkeypatch.setattr(capabilities, "module_version", lambda name: "4.13.1" if name == "gmsh" else None)
     assert capabilities.gmsh_version() == ("4.13.1", None)
+
+
+def test_an_stl_from_the_studio_becomes_a_volume_mesh(tmp_path):
+    """The join P0-B depends on: an STL built here is read by gmsh and filled with tets.
+
+    Written after the first real run of the plate gate (13 Dec 2026) failed twice on this join: a header of NUL bytes
+    made gmsh read the file as ASCII ("Error loading '<file>'"), and a merged surface that was never classified
+    answered "Invalid exterior boundary mesh for parametrization" on a closed, manifold box. Both are silent in any
+    test that mocks the worker, so this one runs gmsh for real, and skips with the reason where gmsh is missing.
+    """
+    pytest.importorskip("gmsh", reason="gmsh is not installed here, so no STL can be read")
+    import base64
+
+    import fea_calculix
+    from assembly3d import build_box
+    from fea_worker import mesh as meshing
+    from physics import part_fea as pf
+
+    v, f = build_box(0.0, 100.0, 0.0, 40.0, 0.0, 3.0)                 # 100 x 40 x 3 mm = 12 000 mm3
+    tri = pf.triangles_from_input({"positions": [float(x) for x in v.reshape(-1)],
+                                   "indices": [int(i) for i in f.reshape(-1)]})
+    path = tmp_path / "part.stl"
+    path.write_bytes(base64.b64decode(fea_calculix.stl_b64(tri)))
+    import numpy as np
+
+    m = meshing.geometry_mesh(meshing.stl_builder(str(path)), 2.0, 2, None)
+    assert len(m.tets) > 100
+    corners = m.nodes[m.tets[:, :4]]                      # the four corner nodes of each C3D10
+    a, b, c, d = corners[:, 0], corners[:, 1], corners[:, 2], corners[:, 3]
+    volume = float(np.abs(np.einsum("ij,ij->i", b - a, np.cross(c - a, d - a))).sum() / 6.0)
+    assert abs(volume - 12000.0) / 12000.0 < 0.02, volume

@@ -69,6 +69,18 @@ WELD_SOURCE = ("AWS D1.1/D1.1M:2025 Clause 7.13, Table 7.7 (Minimum Fillet Weld 
                "6 mm up to 20 mm, 8 mm above 20 mm. The leg need not exceed the thinner part joined.")
 WELD_MIN_FILLET_MM = ((6.0, 3.0), (12.0, 5.0), (20.0, 6.0), (None, 8.0))
 
+# P1w (13 Dec 2026): how much room the torch needs between the two faces it welds. No standard gives this number as
+# a table for every process, so it is a workshop rule with its source named and its status marked: a narrow angle is
+# reported, never failed.
+WELD_ACCESS_RULE = {
+    "id": "idris.weld.access_angle",
+    "min_angle_deg": 45.0,
+    "source": ("Welding workshop rule: the torch needs about 45 deg of open angle between the two faces to reach "
+               "the root of a fillet; a narrower V cannot be welded from outside without gouging. Marks the torch "
+               "access angle, not the included angle of a groove. A workshop rule, not a clause in a standard."),
+    "status": UNVERIFIED,
+}
+
 WALL_SOURCE = {
     "cnc": {"text": "Machining guideline for thin walls: 0.8 mm aluminium/steel, 1.0 mm stainless/titanium. "
                      "No table or clause in a standard was found for these numbers, so it is a guideline.",
@@ -106,6 +118,114 @@ def weld_fillet_min_mm(thickness_mm: float) -> float:
         if limit is None or thickness_mm <= limit:
             return leg
     return WELD_MIN_FILLET_MM[-1][1]
+
+# ------------------------------------------------------------------ sheet metal (P1s, 13 Dec 2026)
+# Two rules the sheet-metal path needs, and neither is a clause in a standard: the bend radius and the hole's
+# distance to the bend line are workshop practice. They carry their rule, an id and their status, so a reader can
+# see that a failure would be a guideline -- which is why they warn and never fail a part.
+SHEET_BEND_RULE = {
+    "id": "idris.sheet.bend_radius",
+    "ratio": 1.0,
+    "source": ("Sheet-metal shop rule: the inside bend radius is at least the sheet thickness (R >= t). A bend "
+               "tighter than that stretches the outer fibre past what the material takes and it cracks. A workshop "
+               "rule, not a clause in a standard (DIN 6935 gives minimum bending radii as a multiple of the "
+               "thickness per material; a shop that holds that table uses its own factor)."),
+    "status": UNVERIFIED,
+}
+SHEET_HOLE_BEND_RULE = {
+    "id": "idris.sheet.hole_to_bend",
+    "source": ("Sheet-metal shop rule: a hole stays outside the zone the bend stretches, taken here as r + t from "
+               "the bend line to the hole EDGE. A hole inside that zone pulls oval or tears as the material flows. "
+               "A workshop rule with IDRIS's own clearance, not a clause in a standard, so it warns."),
+    "status": UNVERIFIED,
+}
+
+
+def sheet_bend_min_mm(thickness_mm: float) -> float | None:
+    """The smallest inside bend radius for a sheet thickness: r = 1.0 x t. None when the thickness is not known."""
+    try:
+        t = float(thickness_mm)
+    except (TypeError, ValueError):
+        return None
+    return round(SHEET_BEND_RULE["ratio"] * t, 6) if t > 0 else None
+
+
+def sheet_hole_bend_min_mm(thickness_mm: float, radius_mm: float) -> float | None:
+    """The smallest distance from the hole edge to the bend line: r + t."""
+    try:
+        t, r = float(thickness_mm), float(radius_mm)
+    except (TypeError, ValueError):
+        return None
+    return round(r + t, 6) if (t > 0 and r >= 0) else None
+
+
+def sheet_checks(*, thickness_mm=None, bend_radius_mm=None, holes=None) -> list:
+    """The two sheet-metal rules as findings. A number that was not given is `not_checked`, never a pass."""
+    out = []
+    t = sheet_bend_min_mm(thickness_mm)
+    if t is None:
+        out.append(_check("bend_radius", "inside bend radius against the sheet thickness", "not_checked",
+                          message="no sheet thickness was given, so the bend radius cannot be judged"))
+    else:
+        try:
+            r = float(bend_radius_mm)
+        except (TypeError, ValueError):
+            r = None
+        if r is None:
+            out.append(_check("bend_radius", "inside bend radius against the sheet thickness", "not_checked",
+                              limit=t, unit="mm", source=SHEET_BEND_RULE["source"],
+                              source_status=SHEET_BEND_RULE["status"],
+                              message=f"the sheet is {float(thickness_mm):g} mm and no bend radius was given, so "
+                                      f"the {t:g} mm minimum cannot be compared"))
+        else:
+            ok = r + 1e-9 >= t
+            out.append(_check("bend_radius", "inside bend radius against the sheet thickness", "pass" if ok else "warn",
+                              value=r, limit=t, unit="mm", source=SHEET_BEND_RULE["source"],
+                              source_status=SHEET_BEND_RULE["status"],
+                              message=(f"R{r:g} is at least the {t:g} mm sheet thickness" if ok else
+                                       f"R{r:g} is below the {t:g} mm sheet thickness: the bend would crack the "
+                                       f"outer fibre (a shop rule, so this warns)")))
+    rows = []
+    for h in (holes or []):
+        if not isinstance(h, dict):
+            continue
+        lim = sheet_hole_bend_min_mm(thickness_mm, h.get("bend_radius_mm") if h.get("bend_radius_mm") is not None
+                                     else bend_radius_mm)
+        try:
+            d = float(h.get("to_bend_mm"))
+        except (TypeError, ValueError):
+            continue
+        if lim is None:
+            out.append(_check("hole_to_bend", "hole edge to the bend line", "not_checked", value=d, unit="mm",
+                              source=SHEET_HOLE_BEND_RULE["source"],
+                              source_status=SHEET_HOLE_BEND_RULE["status"],
+                              message=f"the hole sits {d:g} mm from the bend line, but the thickness or the bend "
+                                      f"radius is missing, so no minimum can be applied"))
+            continue
+        ok = d + 1e-9 >= lim
+        rows.append({"to_bend_mm": d, "min_mm": lim, "pass": ok})
+    if holes is not None:
+        if not rows:
+            out.append(_check("hole_to_bend", "hole edge to the bend line", "not_checked",
+                              source=SHEET_HOLE_BEND_RULE["source"],
+                              source_status=SHEET_HOLE_BEND_RULE["status"],
+                              message="no hole distance to a bend line was given: the distance needs the hole "
+                                      "position and the bend line, so it is not guessed"))
+        else:
+            bad = [r for r in rows if not r["pass"]]
+            out.append(_check("hole_to_bend", "hole edge to the bend line", "warn" if bad else "pass",
+                              value=min(r["to_bend_mm"] for r in rows),
+                              limit=sheet_hole_bend_min_mm(float(thickness_mm), float(bend_radius_mm)),
+                              unit="mm", source=SHEET_HOLE_BEND_RULE["source"],
+                              source_status=SHEET_HOLE_BEND_RULE["status"],
+                              message=((f"every hole edge is at least {rows[0]['min_mm']:g} mm from its bend line")
+                                       if not bad else
+                                       (f"{len(bad)} hole(s) sit closer to the bend than the "
+                                        f"{bad[0]['min_mm']:g} mm (r + t) zone: the hole pulls oval or tears "
+                                        f"(a shop rule, so this warns)")),
+                              extra={"holes": rows}))
+    return out
+
 
 # ------------------------------------------------------------------ drilled holes (mm)
 DRILL_MM = (1.0, 1.1, 1.2, 1.5, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0, 3.3, 3.5, 4.0, 4.2, 4.5, 5.0, 5.5, 6.0,
@@ -245,6 +365,14 @@ def check(cad: dict) -> dict:
     else:
         for cid, why in NOT_CHECKED_FROM_PARAMS[1:]:
             checks.append(_check(cid, cid.replace("_", " "), "not_checked", message=why))
+
+    # 4) sheet metal (P1s): the bend radius and the hole's distance to the bend line, when the caller declares
+    #    a sheet block. Both are workshop rules, so they warn: `ok` is unchanged by them.
+    if process in ("sheet", "sheet-metal", "sheet_metal", "laser-cut", "waterjet"):
+        sh = cad.get("sheet") if isinstance(cad.get("sheet"), dict) else {}
+        checks.extend(sheet_checks(thickness_mm=sh.get("thickness_mm"),
+                                   bend_radius_mm=sh.get("bend_radius_mm"),
+                                   holes=sh.get("holes")))
 
     failed = [c for c in checks if c["status"] == "fail"]
     warned = [c for c in checks if c["status"] == "warn"]

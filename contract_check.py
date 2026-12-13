@@ -1093,7 +1093,11 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
             elif kind == "standard":
                 # X46: a standard is quoted, not measured. The row is shown with its own label and it does not
                 # decide `done`; a number that comes from that standard is a `dimension` item with its own label.
-                rows.append(_cited(row, "the standard is cited, not measured: a build cannot measure a citation"))
+                # P4 of 13 Dec 2026: the item's note (the candidate references, with their URLs) travels with the
+                # reason, so the panel shows what was found beside the row that was not judged.
+                note = str(item.get("note") or "").strip()
+                rows.append(_cited(row, "the standard is cited, not measured: a build cannot measure a citation"
+                                        + (f". {note}" if note else "")))
             elif kind == "report":
                 rows.append(_reported(row, str(item.get("reason") or "an instruction to report, not a property of "
                                                            "the part")))
