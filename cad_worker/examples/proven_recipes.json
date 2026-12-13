@@ -932,6 +932,44 @@
      "sphere R12.5"
     ]
    }
+  },
+  {
+   "name": "Split block: 40 x 20 x 10 cut at x = 15, the 5000 mm3 side kept",
+   "brief": "a 40 x 20 x 10 block split by YZ at x = 15, keeping the side the +X normal points to",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 40,
+      "h": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 10
+     }
+    },
+    {
+     "id": "s3",
+     "type": "split",
+     "p": {
+      "plane": "YZ",
+      "at": 15
+     }
+    }
+   ],
+   "expect": {
+    "volume": 5000,
+    "tolerance": 0.001,
+    "summaries": [
+     "split by YZ at 15 mm",
+     "3000 mm3 on the negative side"
+    ]
+   }
   }
  ]
 }

@@ -28,7 +28,7 @@ import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, we
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
   "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis", "form",
-  "draft", "rib", "vfillet", "dome",
+  "draft", "rib", "vfillet", "dome", "split",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -223,6 +223,18 @@ export const STEP_SCHEMA = {
       neutral: "\"bottom\" (default) keeps the bottom face as it is and opens the sides upward; \"top\" does the reverse",
     },
     aliases: { deg: "angle", which: "sides", side: "sides" },
+  },
+  /* Tier 1f (13 Dec 2026): split, ported from the Studio's `split` step. The kernel's own boolean cuts the body with
+   * a big box on each side of the plane, so the plane really cuts: a plane that misses the part is refused, never a
+   * body that comes back whole. The builder returns one solid, so `keep` says which half it is, and the record keeps
+   * both volumes - the half that is not returned is still measured and named. */
+  split: {
+    takes: {
+      plane: "XY | XZ | YZ (default XY): the plane's orientation",
+      at: "where the plane sits along its normal, mm",
+      keep: "\"positive\" (default: the side the plane's normal points to) or \"negative\"",
+    },
+    aliases: { z: "at", offset: "at", side: "keep" },
   },
   /* Tier 1e (13 Dec 2026): the dome, ported from the Studio's `dome` step. A spherical cap stands on the flat face
    * that points +Z, clipped to that face's own outline by the kernel, so a round top gives the cap the sphere really
@@ -634,7 +646,7 @@ export function build(steps) {
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
     outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [],
-    forms: [], drafts: [], ribs: [], vfillets: [], domes: [] };
+    forms: [], drafts: [], ribs: [], vfillets: [], domes: [], splits: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -930,6 +942,33 @@ export function build(steps) {
         record.drafts.push({ angle: ang, sides, neutral, faces: done, before, after, removed });
         built = `draft ${round6(ang)} deg on ${done} side face(s), ${neutral} neutral: ${round6(before)} mm3 to `
           + `${round6(after)} mm3 (${round6(removed)} mm3 removed)`;
+      } else if (type === "split") {
+        // Tier 1f: the Studio's split, ported. One big box each side of the plane, intersected and subtracted by the
+        // kernel; both halves are measured, and the step refuses a plane that only touches the part.
+        if (!body) throw new Error("split needs a body: build one first");
+        const at = num(p.at);
+        if (!Number.isFinite(at)) throw new Error("the split plane needs its position at, in mm");
+        const plane = String(p.plane || "XY").toUpperCase();
+        if (!["XY", "XZ", "YZ"].includes(plane)) throw new Error(`split plane '${p.plane}' is not XY, XZ or YZ`);
+        const keep = String(p.keep || "positive").toLowerCase();
+        if (!["positive", "negative"].includes(keep)) {
+          throw new Error(`split keep '${p.keep}' is not one this worker knows (positive or negative)`);
+        }
+        const BIG = 1e5, lo = [-BIG, -BIG, -BIG], hi = [BIG, BIG, BIG];
+        const cut = plane === "XZ" ? R.makeBox([lo[0], at, lo[2]], [hi[0], hi[1], hi[2]])
+          : plane === "YZ" ? R.makeBox([at, lo[1], lo[2]], [hi[0], hi[1], hi[2]])
+            : R.makeBox([lo[0], lo[1], at], [hi[0], hi[1], hi[2]]);
+        const pos = body.intersect(cut), neg = body.cut(cut);
+        const vp = weldVolume(pos), vn = weldVolume(neg);
+        if (!(vp > 0 && vn > 0)) {
+          throw new Error(`the plane at ${round6(at)} mm does not cut the part in two: move it inside the body`);
+        }
+        record.splits.push({ plane, at, positive: vp, negative: vn, keep });
+        body = keep === "positive" ? pos : neg;
+        lastTool = body;
+        lastOp = "add";
+        built = `split by ${plane} at ${round6(at)} mm: ${round6(vp)} mm3 on the positive side, ${round6(vn)} mm3 `
+          + `on the negative side, this build keeps the ${keep} one`;
       } else if (type === "dome") {
         // Tier 1e: the Studio's dome, ported. The cap is a sphere of radius (a^2 + h^2) / 2h over the top face's own
         // equivalent circle, intersected with a prism of that face: what is added is the kernel's own intersection.
