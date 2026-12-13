@@ -23,6 +23,8 @@ from __future__ import annotations
 import math
 import re
 
+from physics import dfm_rules
+
 # the workshop table the Studio ships (index.html K_DEFAULT); assumed until the engineer types a K
 K_DEFAULT = {"steel": 0.44, "stainless": 0.44, "aluminium": 0.45, "brass": 0.45}
 
@@ -272,5 +274,7 @@ def parse(message: str, dims: dict) -> dict:
             for row in rec.get("numbers") or []:
                 if not any(n.get("k") == row.get("k") for n in numbers):
                     numbers.append(row)
+    # P1s: the two sheet-metal DFM rules run on the thickness and the radius this reader already resolved. They
+    # are findings with their own source, and both are shop rules: they warn, they never stop the design.
     return {"features": features, "numbers": numbers, "questions": questions, "material": material,
-            "R": R, "k": k}
+            "R": R, "k": k, "checks": dfm_rules.sheet_checks(thickness_mm=T, bend_radius_mm=R)}
