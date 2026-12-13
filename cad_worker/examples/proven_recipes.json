@@ -801,6 +801,62 @@
      "4 side face"
     ]
    }
+  },
+  {
+   "name": "Rib plate: 60 x 60 x 5 plate with a 40 x 4 x 5 rib on it",
+   "brief": "a 60 x 60 x 5 plate with a 40 mm rib, 4 mm thick and 5 mm high, standing on the plate",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 60,
+      "h": 60
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 5
+     }
+    },
+    {
+     "id": "s3",
+     "type": "sketch",
+     "p": {
+      "points": [
+       [
+        10,
+        10
+       ],
+       [
+        50,
+        10
+       ]
+      ],
+      "closed": false,
+      "origin": 5
+     }
+    },
+    {
+     "id": "s4",
+     "type": "rib",
+     "p": {
+      "t": 4,
+      "h": 5
+     }
+    }
+   ],
+   "expect": {
+    "volume": 18800,
+    "tolerance": 0.001,
+    "summaries": [
+     "rib 40 x 4 x 5",
+     "add extrude 5 mm"
+    ]
+   }
   }
  ]
 }

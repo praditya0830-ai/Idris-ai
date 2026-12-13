@@ -28,7 +28,7 @@ import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, we
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
   "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis", "form",
-  "draft",
+  "draft", "rib",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -223,6 +223,18 @@ export const STEP_SCHEMA = {
       neutral: "\"bottom\" (default) keeps the bottom face as it is and opens the sides upward; \"top\" does the reverse",
     },
     aliases: { deg: "angle", which: "sides", side: "sides" },
+  },
+  /* Tier 1c (13 Dec 2026): the rib, ported from the Studio's `rib` step. One straight line in a sketch becomes a
+   * flat wall across it: the wall is as long as the line, `t` thick across it and `h` high off the sketch plane. The
+   * Studio builds it on XY only; this port builds it on the sketch's own plane, because the line already says where. */
+  rib: {
+    takes: {
+      t: "wall thickness across the line, mm",
+      h: "how high the wall stands off the sketch plane, mm",
+      op: "\"add\" (default) or \"cut\"",
+      sketch: "the id of the sketch step that holds one straight line (the step before it if not named)",
+    },
+    aliases: { thickness: "t", height: "h", wall: "t", rise: "h" },
   },
   wall: {
     takes: {
@@ -600,7 +612,7 @@ export function build(steps) {
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
     outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [],
-    forms: [], drafts: [] };
+    forms: [], drafts: [], ribs: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -649,7 +661,7 @@ export function build(steps) {
           pp = { ...p, plane: rp.plane, origin: rp.offset };
         }
         const got = sketchOf(pp);
-        pending = { shape: got.made, plane: got.plane, id };
+        pending = { shape: got.made, plane: got.plane, id, points: got.points, offset: got.offset };
         sketches.set(id, pending);
         record.plane = got.plane;
         const where = got.offset ? ` on ${got.plane} offset ${round6(got.offset)}` : ` on ${got.plane}`;
@@ -892,6 +904,37 @@ export function build(steps) {
         record.drafts.push({ angle: ang, sides, neutral, faces: done, before, after, removed });
         built = `draft ${round6(ang)} deg on ${done} side face(s), ${neutral} neutral: ${round6(before)} mm3 to `
           + `${round6(after)} mm3 (${round6(removed)} mm3 removed)`;
+      } else if (type === "rib") {
+        // Tier 1c: one straight line in a sketch, a flat wall across it. The corner points are the line's two ends
+        // moved half the thickness to each side, so the wall is exactly as long as the line and centred on it.
+        const prof = sketchFor(p, pending, sketches, "rib");
+        const line = prof.points || [];
+        if (line.length !== 2) {
+          throw new Error(`a rib takes a sketch with exactly one straight line; this sketch has ${line.length} `
+            + `point(s): draw one open line, then rib`);
+        }
+        const t = num(p.t), h = num(p.h);
+        if (!(t > 0)) throw new Error("a rib needs its thickness t");
+        if (!(h > 0)) throw new Error("a rib needs its height h");
+        const [a, b] = line, len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!(len > 0)) throw new Error("the rib line has no length: its two ends are the same point");
+        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        const nx = -Math.sin(ang), ny = Math.cos(ang);
+        const corners = [[a[0] + nx * t / 2, a[1] + ny * t / 2], [b[0] + nx * t / 2, b[1] + ny * t / 2],
+          [b[0] - nx * t / 2, b[1] - ny * t / 2], [a[0] - nx * t / 2, a[1] - ny * t / 2]];
+        const tool = new R.Sketcher(prof.plane, prof.offset || 0).movePointerTo(corners[0])
+          .lineTo(corners[1]).lineTo(corners[2]).lineTo(corners[3]).close().extrude(h);
+        const op = OPS[String(p.op || "add").toLowerCase()];
+        if (!op) throw new Error(`operation '${p.op}' not supported by the server kernel (a rib adds or cuts)`);
+        const vol = weldVolume(tool);
+        if (!(vol > 0)) throw new Error("the rib left no solid: check its length, thickness and height");
+        body = body ? (op === "cut" ? body.cut(tool) : body.fuse(tool)) : tool;
+        lastTool = tool;
+        lastOp = op;
+        record.ribs.push({ len: round6(len), t, h, at: [a, b], plane: prof.plane, volume: vol, op });
+        if (!prof.named) pending = null;
+        built = `rib ${round6(len)} x ${round6(t)} x ${round6(h)} mm on ${prof.plane}`
+          + ` (${round6(vol)} mm3)${prof.named ? ` from sketch ${prof.id}` : ""}`;
       } else if (type === "cut" || type === "fuse") {
         if (!body) throw new Error(`no body to ${type}`);
         // A recipe that says `op: "cut"` on a cut step is saying the same thing twice, and real recipes did exactly
