@@ -1,0 +1,99 @@
+"""P3 (13 Dec 2026): a physics quantity in the contract is answered by its solver, with a number that can be checked.
+
+Two kinds of proof are used here:
+* the solver's **own benchmark** (`ace_core.registry.verify`), which is the case the solver was written against;
+* a **hand calculation** done in the test, for the thermal wall (series resistances) and the pipe (Darcy-Weisbach),
+  so the row's number is compared with arithmetic, not with itself.
+
+A quantity whose input the brief does not give becomes a `needs_input` row that asks for that one number: the
+module never fills the gap.
+"""
+from __future__ import annotations
+
+import importlib
+import math
+
+import pytest
+
+import design_calc
+import design_dfm
+
+
+def _calc(contract):
+    return {i["id"]: i for i in design_calc.items(contract)}
+
+
+def _bearing_brief(load=500, life=10000):
+    return {"brief_text": f"dudukan bearing 6205, beban radial {load} N, 1500 rpm, umur {life} jam", "items": []}
+
+
+def test_a_bearing_brief_runs_the_bearing_solver_and_carries_its_own_check():
+    item = _calc(_bearing_brief())["calc:bearing_life"]
+    assert item["solver"] == "bearing_life_iso281"
+    assert item["state"] in ("pass", "fail") and item["value"] and item["limit"] == 10000.0
+    assert item["unit"] == "h" and "bearing_life_iso281" in item["note"]
+    assert item["method"]
+
+
+def test_a_bearing_that_cannot_reach_its_life_fails():
+    item = _calc(_bearing_brief(load=40000))["calc:bearing_life"]
+    assert item["state"] == "fail" and item["value"] < item["limit"]
+
+
+def test_the_thermal_row_matches_the_hand_calculation_and_fails_the_briefs_own_limit():
+    brief = ("pelat aluminium: suhu panas 80 C, suhu dingin 25 C, tebal 5 mm, k 200 W/mK, luas 0.05 m2, "
+             "h_hot 20, h_cold 10, maks 60 C")
+    item = _calc({"brief_text": brief, "items": []})["calc:thermal"]
+    # hand: R = 1/(h_hot A) + L/(k A) + 1/(h_cold A) = 1 + 0.0005 + 2 = 3.0005 K/W; q = 55 / R = 18.330 W
+    q = 55.0 / (1.0 + 0.0005 + 2.0)
+    assert item["state"] == "fail"                  # hot surface 61.67 C is above the brief's 60 C
+    assert item["value"] == pytest.approx(80.0 - q / 1.0, abs=0.05)
+
+
+def test_a_pipe_brief_matches_the_hand_calculation():
+    brief = "aliran air 1 m3/jam dalam pipa diameter 20 mm panjang 2000 mm"
+    item = _calc({"brief_text": brief, "items": []})["calc:pipe_flow"]
+    assert item["solver"] == "pipe_flow_darcy" and item["state"] == "reported"
+    # hand: A = 3.1416e-4 m2, v = (1/3600)/A = 0.8842 m/s, Re = 998.2*v*0.02/1.002e-3 = 17 616,
+    # Swamee-Jain f = 0.0276 for smooth pipe, dP = f (L/D) rho v^2 / 2 = 1102 Pa
+    area = math.pi * 0.02 ** 2 / 4
+    v = (1.0 / 3600.0) / area
+    re = 998.2 * v * 0.02 / 1.002e-3
+    f = 0.25 / (math.log10(5.74 / re ** 0.9)) ** 2
+    dp = f * (2.0 / 0.02) * 998.2 * v * v / 2
+    assert re == pytest.approx(17616, rel=0.01)
+    assert item["value"] == pytest.approx(dp, rel=0.05)
+    assert "no limit" in item["note"]
+
+
+def test_a_gear_brief_uses_the_gear_solver_and_asks_for_the_numbers_it_lacks():
+    item = _calc({"brief_text": "desain roda gigi reduksi dua tingkat", "items": []})["calc:gear_strength"]
+    assert item["solver"] == "gear_pair_iso6336"
+    assert item["state"] == "needs_input"
+    for want in ("mn", "z1", "z2", "b", "torque_1_nm", "n1_rpm"):
+        assert want in item["question"]
+
+
+def test_every_solver_this_module_uses_passes_its_own_benchmark():
+    from ace_core.registry import verify
+    for name, module in (("bearing_life_iso281", "solvers.bearing_life"),
+                         ("thermal_lumped", "solvers.thermal_lumped"),
+                         ("pipe_flow_darcy", "solvers.pipe_flow"),
+                         ("gear_pair_iso6336", "solvers.gear_pair_iso")):
+        importlib.import_module(module)
+        got = verify(name)
+        assert got.get("all_pass") is True, (name, got)
+
+
+def test_a_brief_with_no_physics_adds_no_calc_row():
+    assert design_calc.items({"brief_text": "braket aluminium 60 x 40 x 5", "items": []}) == []
+
+
+def test_attach_puts_the_calc_row_in_the_job_once():
+    contract = _bearing_brief()
+    out = design_dfm.attach({"items": []}, {}, contract)
+    ids = [r["id"] for r in out["items"] if isinstance(r, dict)]
+    assert ids.count("calc:bearing_life") == 1
+    again = design_dfm.attach(out, {}, contract)
+    ids = [r["id"] for r in again["items"] if isinstance(r, dict)]
+    assert ids.count("calc:bearing_life") == 1

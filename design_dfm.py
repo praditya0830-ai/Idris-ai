@@ -21,6 +21,7 @@ worker's own sentence, never a bare "pass".
 """
 from __future__ import annotations
 
+import design_calc
 from physics import dfm_rules
 
 # The words `cad_worker/dfm.mjs` accepts, and the words a brief writes for them. A word that is not here is kept
@@ -162,6 +163,14 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
         return result
     process, item = process_of(contract)
     items = result.setdefault("items", [])
+    # P3 (13 Dec 2026): a physics quantity the contract states (a bearing life, a heat path, a pipe flow, a gear
+    # pair) is answered by its solver in this round, as a `calc` row. A missing input is a `needs_input` row that
+    # asks for that one number; nothing is filled in.
+    have = {str(r.get("id")) for r in items if isinstance(r, dict)}
+    calc = [i for i in design_calc.items(contract if isinstance(contract, dict) else {})
+            if str(i.get("id")) not in have]
+    if calc:
+        items.extend(calc)
     if not process:
         result["dfm"] = {"state": "not_checked", "process": None, "checks": [], "rows": [],
                          "reason": "the brief names no process, so no DFM rule ran and none is claimed"}

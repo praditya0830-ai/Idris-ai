@@ -313,6 +313,24 @@ def _output(row: dict, item: dict, recipe: dict) -> dict:
                  f"the brief asks for {item.get('quote') or 'an editable output'} and the design carries no feature tree")
 
 
+def _calc(row: dict, item: dict) -> dict:
+    """P3 of 13 Dec 2026: a physics quantity the contract states is answered by its solver, not by a guess.
+
+    The item carries what `design_calc` already ran: the solver's name, its value and limit, its method, and a
+    state. `needs_input` is a row that asks for one number; a solver that could not judge says so and is not a pass;
+    a solver that judged and failed fails the job, because a bearing below its required life is not a citation.
+    """
+    st = str(item.get("state") or "")
+    if st == "needs_input":
+        return _skip(row, str(item.get("question") or item.get("note") or "the calculation needs an input"))
+    if st not in ("pass", "fail"):
+        return _skip(row, str(item.get("note") or f"{item.get('solver') or 'the solver'} did not judge this"))
+    row.update(state=st, observed=item.get("value"), check=str(item.get("solver") or "calc"),
+               how=str(item.get("method") or ""),
+               reason=None if st == "pass" else str(item.get("note") or "the solver's limit was not met"))
+    return row
+
+
 def _row(item: dict) -> dict:
     return {"id": item.get("id"), "kind": item.get("kind"), "quote": item.get("quote"),
             "value": item.get("value"), "value_mm": item.get("value_mm"), "value_deg": item.get("value_deg"),
@@ -1085,6 +1103,8 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
                 rows.append(_material(row, item, recipe))
             elif kind == "process":
                 rows.append(_process(row, item, recipe))
+            elif kind == "calc":
+                rows.append(_calc(row, item))
             elif kind == "standard":
                 # X46: a standard is quoted, not measured. The row is shown with its own label and it does not
                 # decide `done`; a number that comes from that standard is a `dimension` item with its own label.
