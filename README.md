@@ -455,6 +455,10 @@ cast) and `material`, and answers with findings that each carry a number, a limi
   distance to the first surface the tool meets is the reach. Reach / cutter diameter is compared with 4 (a shop
   guideline: a standard end mill cuts cleanly to about 4 x its diameter; past that a long-reach or necked cutter is
   needed). A plate whose only up-facing surface is its top face reports no depth. A guideline, so it warns.
+- **sheet metal** (P1s) — the inside bend radius must be at least the sheet thickness (r >= 1.0 t), and a hole
+  edge must stay r + t from the bend line. Both are workshop rules with their own id and source line, so they
+  warn: a 2 mm sheet bent at R0.8 is a warning, not a failed part. A thickness or a radius that was not given is
+  `not_checked` with the minimum it would have been compared with.
 
 Limits keep their status: the weld fillet leg (AWS D1.1 Table 7.7) and the drill series are quoted from a
 standard and can fail a part; the wall minimums per process (including the new SLS and casting rows) and the
