@@ -152,6 +152,22 @@
       "id": "name"
     }
   },
+  "form": {
+    "takes": {
+      "kind": "\"emboss\" (default) or \"lance\"",
+      "d": "punch diameter, mm (must be greater than 0)",
+      "depth": "forming depth, mm (must be less than d/2)",
+      "at": "[x, y] where the punch sits, mm; default [0, 0]",
+      "z": "the face the form stands on, mm; default the body's top face"
+    },
+    "aliases": {
+      "diameter": "d",
+      "dia": "d",
+      "h": "depth",
+      "x": "at",
+      "y": "at"
+    }
+  },
   "member": {
     "takes": {
       "profile": "a profile from the table: SHS 40x40x3, SHS 50x50x3, CHS 42.4x3.2, L 40x40x4, UPN 80, IPE 100",
