@@ -22,6 +22,7 @@ worker's own sentence, never a bare "pass".
 from __future__ import annotations
 
 import design_aesthetic
+import provenance
 import design_calc
 import design_refs
 import design_weld
@@ -160,7 +161,7 @@ def rows(measured: dict, process: str, quote: str | None = None, request_sent: b
     return judged, notes
 
 
-def attach(result: dict, measured: dict, contract: dict, request_sent: bool = True) -> dict:
+def _attach(result: dict, measured: dict, contract: dict, request_sent: bool = True) -> dict:
     """Put this round's DFM into its judgement. A failed rule makes the round red; an unjudged rule never passes."""
     if not isinstance(result, dict):
         return result
@@ -253,3 +254,13 @@ def recount(result: dict) -> dict:
         "cited": states.count("cited"), "named": states.count("named"), "reported": states.count("reported"),
     }
     return result
+
+
+def attach(result: dict, measured: dict, contract: dict, request_sent: bool = True) -> dict:
+    """`_attach`, then rule 1 of 13 Dec 2026: the rows added after the judge (calc, DFM, weld, references, look) carry
+    their provenance enum too, decided by `provenance.of` from their own fields."""
+    out = _attach(result, measured, contract, request_sent)
+    if isinstance(out, dict):
+        brief = str((contract or {}).get("brief_text") or "") if isinstance(contract, dict) else ""
+        provenance.stamp([r for r in out.get("items") or [] if isinstance(r, dict) and "provenance" not in r], brief)
+    return out
