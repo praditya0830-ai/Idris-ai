@@ -33,14 +33,11 @@ _FAMILIES = (
      "needs": ("diameter_mm", "length_mm", "flow_m3_h", "fluid")},
 )
 
-# The numbers a solver may be given when the brief is silent, each with the reason it is that number. A default is
-# not a guess about the part: it is a stated working assumption the engineer can change, and the row says so.
-_DEFAULTS = {
-    "required_life_h": (10000.0, "a bearing life the brief did not state: assumed for the estimate"),
-    "fluid": ("water_20c", "the brief names no fluid: the estimate uses water at 20 C"),
-    "K_Hbeta": (1.1, "the brief gives no face-load distribution: ISO 6336's usual 1,1 for a straddle-mounted gear"),
-    "sigma_Hlim1": (1500.0, "the brief names no gear material: the estimate uses a case-hardened 1500 MPa"),
-}
+# No defaults (review 13 Dec 2026). Each of these inputs decides a pass or a fail -- the required bearing life is the
+# limit itself, the gear material sets the allowed contact stress, K_Hbeta is computed by ISO 6336 and not a constant,
+# and the fluid sets the pressure drop -- so a brief that is silent on one gets a `needs_input` row asking for it.
+# Nothing is filled in on the engineer's behalf.
+_DEFAULTS: dict = {}
 
 # The keys a brief writes its numbers under, so "beban 500 N" and "500 N load" both reach `radial_load_n`.
 _SYNONYMS = {
@@ -130,11 +127,22 @@ def _inputs(contract: dict, family: dict) -> tuple:
     payload, missing, assumed = {}, [], []
     for key in family["needs"]:
         if key == "fluid":
-            # A fluid is a word, not a number: "aliran air" is water, "udara" is air, "oli" is oil.
-            word = next((w for w in ("water", "air", "udara", "oli", "oil") if w in brief), None)
-            if word:
-                payload[key] = word
+            # A fluid is a word, not a number, matched as a whole word ("repair" is not "air"). "udara" is air,
+            # "water" is water, "oli"/"oil" is oil. "air" is water in Indonesian and air in English: it is read as
+            # water only when the brief is written in Indonesian; otherwise the row asks which fluid.
+            fluid = None
+            indonesian = re.search(r"\b(aliran|pipa|dalam|panjang|debit|jam|dengan|untuk)\b", brief)
+            if re.search(r"\b(water)\b", brief) or (indonesian and re.search(r"\bair\b", brief)):
+                fluid = "water_20c"
+            elif re.search(r"\b(udara)\b", brief):
+                fluid = "air_20c"
+            elif re.search(r"\b(oli|oil)\b", brief):
+                fluid = "oil_iso_vg46"
+            if fluid:
+                payload[key] = fluid
                 continue
+            missing.append(key)
+            continue
         v, _src = _from_items(contract, key)
         if v is None and key == "designation":
             m = re.search(r"(?:bearing|bantalan|laher)[^\d]{0,12}(\d{3,5})", brief, re.I)
@@ -148,20 +156,11 @@ def _inputs(contract: dict, family: dict) -> tuple:
             missing.append(key)
             continue
         payload[key] = v
-    # A gear pair needs both gear tooth counts; a lone "20 gigi" is ambiguous and is left to the engineer.
-    if family["id"] == "gear_strength" and "z2" in payload and "z1" not in payload:
-        payload.setdefault("z1", payload["z2"])
-    for key in family["needs"]:
-        if key in _DEFAULTS and key not in payload:
-            payload[key] = _DEFAULTS[key][0]
+    # A gear pair needs both gear tooth counts; a lone "20 gigi" is ambiguous and is left to the engineer: z1 is
+    # never copied from z2 (that would invent a 1:1 ratio). A missing z1 stays in `missing` and is asked for.
     for key, v in _limit_params(brief, family).items():
         payload[key] = v
     # "aliran air 1 m3/jam" names the fluid in words: the solver takes its own fluid id, so map the word to it.
-    if family["id"] == "pipe_flow" and isinstance(payload.get("fluid"), str):
-        word = payload["fluid"].lower()
-        payload["fluid"] = ("water_20c" if "water" in word or "air" == word else
-                            "air_20c" if word == "udara" or word == "air" else
-                            "oil_iso_vg46" if word in ("oli", "oil") else "water_20c")
     return payload, missing, assumed
 
 

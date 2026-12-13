@@ -97,3 +97,30 @@ def test_attach_puts_the_calc_row_in_the_job_once():
     again = design_dfm.attach(out, {}, contract)
     ids = [r["id"] for r in again["items"] if isinstance(r, dict)]
     assert ids.count("calc:bearing_life") == 1
+
+
+# Review 13 Dec 2026: nothing that decides a pass or a fail is filled in for the engineer.
+def test_a_gear_brief_without_material_or_khbeta_asks_instead_of_assuming():
+    brief = "roda gigi lurus mn 2, z1 20, z2 40, lebar 20 mm, torsi 50 Nm, 1500 rpm"
+    item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
+    assert item["state"] == "needs_input"
+    assert "sigma_Hlim1" in item["question"] and "K_Hbeta" in item["question"]
+    assert item["assumed_inputs"] == []
+
+
+def test_a_lone_tooth_count_is_not_copied_into_a_1_to_1_pair():
+    brief = "roda gigi mn 2, z2 40, lebar 20 mm, torsi 50 Nm, 1500 rpm"
+    item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
+    assert item["state"] == "needs_input" and "z1" in item["question"]
+
+
+def test_a_bearing_brief_without_a_life_asks_for_it():
+    brief = "dudukan bearing 6205, beban radial 500 N, 1500 rpm"
+    item = _calc({"brief_text": brief, "items": []})["calc:bearing_life"]
+    assert item["state"] == "needs_input" and "required_life_h" in item["question"]
+
+
+def test_an_english_air_is_not_read_as_water_and_repair_is_not_a_fluid():
+    item = _calc({"brief_text": "air flow in a pipe of diameter 20 mm, length 2000 mm, 1 m3/h", "items": []})
+    assert item["calc:pipe_flow"]["state"] == "needs_input"
+    assert "fluid" in item["calc:pipe_flow"]["question"]

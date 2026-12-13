@@ -34,9 +34,7 @@ Every solver used is also checked by `ace_core.registry.verify(name)` in the tes
 
 ## What it does not do
 
-* No solver is called with a number the brief or the contract does not hold. The four defaults (`required_life_h`,
-  `fluid`, `K_Hbeta`, `sigma_Hlim1`) are stated in `_DEFAULTS` with the reason, and every row that used one says so
-  in `assumed_source`.
+* **No defaults** (review 13 Dec 2026). The required bearing life, the fluid, `K_Hbeta` and `sigma_Hlim1` each decide a pass or a fail, so a brief that does not give one gets a `needs_input` row asking for it. A lone tooth count is never copied into a 1:1 pair. "air" is read as water only in an Indonesian brief; in English it is asked.
 * The gear pair needs `mn`, `z1`, `z2`, `b`, the torque and the speed; a brief that only says "desain roda gigi
   reduksi" gets a `needs_input` row that names them. It does not invent a gear.
 * The beam/bracket, bolted joint, shaft and modal families are not wired yet: their solvers exist and their rows
