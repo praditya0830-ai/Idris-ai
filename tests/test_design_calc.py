@@ -149,3 +149,21 @@ def test_the_answer_lists_a_physics_assumption_even_when_everything_passed():
     line = design_gate._assumed_line(items)
     assert "required_life_h = 20000.0 (bearing_life)" in line and "Sebutkan angkanya" in line
     assert design_gate._assumed_line([{"id": "d1", "state": "pass"}]) == ""
+
+
+@pytest.mark.parametrize("word,limit,kind", [("17CrNiMo6", 1500.0, "case_hardened"),
+                                             ("42CrMo4", 750.0, "through_hardened")])
+def test_a_named_gear_material_is_read_not_assumed(word, limit, kind, monkeypatch):
+    seen = {}
+    real = design_calc._run
+    monkeypatch.setattr(design_calc, "_run", lambda fam, pay: seen.update(pay) or real(fam, pay))
+    brief = f"roda gigi lurus mn 2, z1 20, z2 40, lebar 20 mm, torsi 50 Nm, 1500 rpm, material {word}"
+    item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
+    assert "sigma_Hlim1" not in _assumed(item)
+    assert seen["sigma_Hlim1"] == limit and seen["material_type"] == kind
+
+
+def test_a_nitrided_gear_is_not_guessed_from_a_table():
+    brief = "roda gigi mn 2, z1 20, z2 40, lebar 20 mm, torsi 50 Nm, 1500 rpm, 42CrMo4 nitrided"
+    item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
+    assert _assumed(item)["sigma_Hlim1"]["value"] == 750.0 and "supplier" in _assumed(item)["sigma_Hlim1"]["why"]

@@ -122,6 +122,28 @@ def _from_text(brief: str, key: str):
     return None
 
 
+# A gear material the brief names sets sigma_Hlim1 and the solver's material class. Only the two classes whose
+# ISO 6336-5 (MQ) value is well established are read: a carburised case-hardening steel (1500 MPa) and a
+# through-hardened (quenched and tempered) alloy steel, taken at ~300 HV (750 MPa, the safe end). A nitrided or
+# induction-hardened gear is not guessed: the brief's material word is quoted and the 750 MPa assumption stays.
+_GEAR_MATERIALS = (
+    (r"\b(17crnimo6|18crnimo7-?6|20mncr5|16mncr5|20crmo|9310|ams ?6265|8620|karburasi|carburi[sz]ed|case[- ]hardened)\b",
+     1500.0, "case_hardened", "baja karburasi (case-hardened), sigma_Hlim 1500 MPa (ISO 6336-5, MQ)"),
+    (r"\b(42crmo4|4140|4340|34crnimo6|34crmo4|c45|s45c|1045|qt|dikeraskan-temper|quenched and tempered)\b",
+     750.0, "through_hardened", "baja dikeraskan-temper, ~300 HV, sigma_Hlim 750 MPa (ISO 6336-5, MQ)"),
+)
+
+
+def _gear_material(brief: str):
+    """-> (sigma_Hlim1, material_type, why, nitrided) from a material the brief names, or None."""
+    for pat, lim, kind, why in _GEAR_MATERIALS:
+        m = re.search(pat, brief, re.I)
+        if m:
+            nitrided = bool(re.search(r"\b(nitrid\w*|induksi|induction)\b", brief, re.I))
+            return lim, kind, f"{m.group(1)}: {why}", nitrided
+    return None
+
+
 def _limit_params(brief: str, family: dict) -> dict:
     """A limit the brief states, in the solver's own unit. A limit is only read when the brief really gives one."""
     out = {}
@@ -164,6 +186,18 @@ def _inputs(contract: dict, family: dict) -> tuple:
             v = m.group(1) if m else None
         if v is None:
             v = _from_text(brief, key)
+        if v is None and key == "sigma_Hlim1":
+            named = _gear_material(brief)
+            if named and not named[3]:
+                v = named[0]
+                payload["material_type"] = named[1]
+            elif named:
+                assumed.append({"input": key, "value": 750.0,
+                                "why": f"{named[2].split(':')[0]} nitrided/induction-hardened is not read from a "
+                                       "table here: sigma_Hlim 750 MPa (through-hardened, the safe end) is assumed; "
+                                       "state sigma_Hlim from the supplier to use the real value"})
+                v = 750.0
+                payload["material_type"] = "through_hardened"
         if v is None and key in _DEFAULTS:
             v, why = _DEFAULTS[key]
             assumed.append({"input": key, "value": v, "why": why})
