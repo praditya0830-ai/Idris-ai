@@ -440,8 +440,17 @@ cast) and `material`, and answers with findings that each carry a number, a limi
   finding on instead of a fixed key list, so the table reaches the answer the Studio shows.
 - **overhang** (FDM) — the share of the surface whose normal leans more than 45 deg from the build direction.
 - **draft** (cast) — the share of the surface within 1 deg of parallel to the pull direction.
-- **undercuts, tool access, inside corner radius** — `not_checked` with the reason: they need the solid and the
-  sketch, not just the triangles.
+- **undercuts / 3-axis tool access** (P1a) — measured for one fixed tool axis (default +Z): a face that looks
+  away from the axis, or a face with material directly above it (a ray along the axis hits the part again), cannot
+  be cut in that setup, so it is an undercut. The face on the table is the setup face and is exempt. A part fails
+  above 0.1 % of its surface; the message says a second setup fixes it. A mesh that is not wound consistently is
+  `not_checked`: a normal there does not say which side the material is on.
+- **inside corner radius** (P1a) — measured where the mesh folds: an edge whose two triangles fold toward each
+  other. A fold of 60 deg or more in one crease is a sharp corner, measured as `R0`, and warns against the cutter
+  radius (3 mm by default, a guideline). A smaller fold is a rounded or faceted corner whose radius cannot be
+  separated from the facet size, so it is `not_checked` and says so.
+- **depth-to-radius ratio of a pocket** — `not_checked` with the reason: it needs the pocket recognised, and a
+  depth guessed from a bounding box would be a number nobody can check.
 
 Limits keep their status: the weld fillet leg (AWS D1.1 Table 7.7) and the drill series are quoted from a
 standard and can fail a part; the wall minimums per process (including the new SLS and casting rows) and the

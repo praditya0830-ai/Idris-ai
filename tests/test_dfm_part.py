@@ -139,10 +139,13 @@ def test_draft_is_a_cast_rule_and_says_the_guideline_is_unverified():
     assert [c for c in cnc["checks"] if c["id"] == "draft"][0]["status"] == "not_checked"
 
 
-def test_undercuts_and_inside_corners_stay_not_checked():
+def test_a_plate_has_no_undercut_and_no_inside_corner():
+    """A flat plate is reachable from above and has no concave fold: a measured pass and an honest no-corner."""
     m = dp.measure(dict(PLATE))
-    ids = {c["id"]: c["status"] for c in m["checks"]}
-    assert ids["undercuts"] == "not_checked" and ids["inside_corner_radius"] == "not_checked"
+    ids = {c["id"]: c for c in m["checks"]}
+    assert ids["undercuts"]["status"] == "pass" and ids["undercuts"]["value"] == 0.0
+    assert ids["inside_corner_radius"]["status"] == "not_checked"
+    assert "no concave fold" in ids["inside_corner_radius"]["message"]
 
 
 def test_the_contour_carries_the_measured_thickness_per_vertex():
@@ -271,6 +274,109 @@ def test_the_solver_check_carries_the_unit_too():
     assert code == 200
     units = {f["id"]: f["unit"] for f in body["outputs"]["findings"]}
     assert units["min_wall"] == "mm" and units["overhang"] == "fraction"
+
+
+# ------------------------------- P1a (13 Dec 2026): undercuts, tool access and inside corners, measured
+def _tri_polygon(poly):
+    """Ear clipping for a simple polygon in (x, z): the fan a non-convex outline cannot use."""
+    poly = [tuple(map(float, p)) for p in poly]
+    idx = list(range(len(poly)))
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    if sum(cross((0, 0), poly[i], poly[(i + 1) % len(poly)]) for i in idx) < 0:
+        idx.reverse()                                    # a counter-clockwise outline
+    tris = []
+    guard = 0
+    while len(idx) > 3 and guard < 500:
+        guard += 1
+        for k in range(len(idx)):
+            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
+            a, b, c = poly[i0], poly[i1], poly[i2]
+            if cross(a, b, c) <= 1e-12:
+                continue
+            if any(cross(a, b, poly[j]) >= 0 and cross(b, c, poly[j]) >= 0 and cross(c, a, poly[j]) >= 0
+                   for j in idx if j not in (i0, i1, i2)):
+                continue
+            tris.append((i0, i1, i2))
+            idx.pop(k)
+            break
+    tris.append(tuple(idx))
+    return tris
+
+
+def _outline(poly, y0=0.0, y1=40.0):
+    """A closed prism from an outline in (x, z), with the caps ear-clipped."""
+    return _extrude(poly, _tri_polygon(poly), y0, y1)
+
+
+def _c_bracket():
+    """A 60 x 40 C-bracket whose opening faces DOWN: the underside of the top arm is an undercut."""
+    return _outline([(0, 0), (60, 0), (60, 10), (10, 10), (10, 30), (60, 30), (60, 40), (0, 40)])
+
+
+def _rounded_l():
+    """The 80 x 60 x 60 L-bracket with its inside corner rounded at R10 in 8 facets (11.25 deg each)."""
+    arc = [(15 - 10 * np.sin(t), 15 - 10 * np.cos(t)) for t in np.linspace(0, np.pi / 2, 9)[1:]]
+    return _outline([(0, 0), (80, 0), (80, 5), (15, 5), *arc, (5, 60), (0, 60)], 0.0, 60.0)
+
+
+def _by_id(m):
+    return {c["id"]: c for c in m["checks"]}
+
+
+def test_a_box_is_reachable_in_one_3_axis_setup():
+    m = dp.measure(dict(PLATE))
+    u = _by_id(m)["undercuts"]
+    assert u["status"] == "pass" and u["value"] == 0.0 and u["unit"] == "fraction"
+    assert u["tool_access"]["axis"] == [0.0, 0.0, 1.0]
+    assert u["source_status"] == dfm_rules.VERIFIED and "every triangle tested" in u["message"]
+
+
+def test_an_underside_that_faces_down_is_an_undercut_and_fails():
+    m = dp.measure({**_c_bracket(), "process": "cnc", "material": "aluminium"})
+    u = _by_id(m)["undercuts"]
+    assert u["status"] == "fail" and u["value"] > 0.05 and m["ok"] is False
+    assert u["tool_access"]["faces_facing_away"] >= 1
+    assert "second setup" in u["message"] and "material above" in u["message"]
+
+
+def test_a_sharp_inside_corner_is_measured_as_r0_and_only_warns():
+    m = dp.measure({**_l_bracket(), "process": "cnc", "material": "aluminium"})
+    c = _by_id(m)["inside_corner_radius"]
+    assert c["status"] == "warn" and c["value"] == 0.0 and c["max_fold_deg"] >= 60.0
+    assert abs(c["at"][0] - 5.0) <= 0.1 and abs(c["at"][2] - 5.0) <= 0.1     # the notch corner
+    assert c["source_status"] == dfm_rules.UNVERIFIED and m["ok"] is True
+    assert "R3 mm" in c["message"]
+
+
+def test_a_rounded_inside_corner_does_not_claim_a_radius():
+    m = dp.measure({**_rounded_l(), "process": "cnc", "material": "aluminium"})
+    c = _by_id(m)["inside_corner_radius"]
+    assert c["status"] == "not_checked" and "value" not in c
+    assert c["max_fold_deg"] < 20.0 and "faceted" in c["message"]
+    assert m["ok"] is True
+
+
+def test_a_mesh_that_is_not_wound_consistently_is_not_judged():
+    mesh = dict(PLATE)
+    idx = list(mesh["indices"])
+    idx[0], idx[1] = idx[1], idx[0]                       # one triangle turned inside out
+    m = dp.measure({**mesh, "indices": idx, "process": "cnc", "material": "aluminium"})
+    assert m["winding"]["same_direction"] >= 3
+    for cid in ("undercuts", "inside_corner_radius"):
+        assert _by_id(m)[cid]["status"] == "not_checked"
+        assert "not wound consistently" in _by_id(m)[cid]["message"]
+    assert m["ok"] is True                                 # a mesh that cannot be read is never a failure
+
+
+def test_the_engineer_can_declare_the_tool_axis_and_radius():
+    m = dp.measure({**_c_bracket(), "process": "cnc", "material": "aluminium", "tool_axis": [0, 0, -1],
+                    "tool_radius_mm": 6.0})
+    assert _by_id(m)["undercuts"]["tool_access"]["axis"] == [0.0, 0.0, -1.0]
+    c = _by_id(m)["inside_corner_radius"]
+    assert c["tool_radius_mm"] == 6.0 and "R6 mm" in c["message"]
 
 
 # ------------------------------------------------------ X1: the three cases the UI team wrote down
