@@ -417,6 +417,65 @@
           ]
         ]
       }
+    },
+    {
+      "name": "Linear repeated boss",
+      "brief": "A 30 by 10 base with three 10 by 10 bosses spaced 10 mm along X",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "p": {
+            "shape": "rect",
+            "w": 30,
+            "h": 10
+          }
+        },
+        {
+          "id": "s2",
+          "type": "push",
+          "p": {
+            "depth": 2
+          }
+        },
+        {
+          "id": "s3",
+          "type": "sketch",
+          "p": {
+            "shape": "rect",
+            "w": 10,
+            "h": 10,
+            "at": [
+              0,
+              0
+            ],
+            "origin": 2
+          }
+        },
+        {
+          "id": "s4",
+          "type": "push",
+          "p": {
+            "depth": 3
+          }
+        },
+        {
+          "id": "s5",
+          "type": "pattern",
+          "p": {
+            "feature": "last",
+            "count": 3,
+            "dx": 10
+          }
+        }
+      ],
+      "expect": {
+        "volume": 1500,
+        "tolerance": 0.001,
+        "summaries": [
+          "pattern last feature"
+        ]
+      }
     }
   ]
 }

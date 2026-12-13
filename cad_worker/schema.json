@@ -89,6 +89,7 @@
   },
   "pattern": {
     "takes": {
+      "feature": "'last' repeats the preceding solid feature instead of cutting holes",
       "kind": "\"circle\" (default), \"linear\" or \"corner\"",
       "count": "how many holes",
       "d": "hole diameter, mm",
@@ -96,8 +97,9 @@
       "at": "circle: [u, v] the pitch circle's centre; linear: [u, v] the first hole",
       "center": "circle: the pitch circle's centre",
       "start_deg": "circle: the angle of the first hole, degrees",
-      "dx": "linear: spacing between holes along u",
-      "dy": "linear: spacing along v",
+      "dx": "linear: spacing along u (or feature pattern X offset), mm",
+      "dy": "linear: spacing along v (or feature pattern Y offset), mm",
+      "dz": "feature pattern Z offset, mm",
       "inset": "corner: how far in from the body's corner the holes sit",
       "axis": "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       "origin": "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",

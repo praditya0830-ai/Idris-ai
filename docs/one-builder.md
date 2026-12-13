@@ -5,7 +5,7 @@ the server.
 
 | Where | What | Who builds it |
 |---|---|---|
-| Idris-ai `cad_worker/builder.mjs` | the source of truth: `sketch`, `push`, `extrude`, `revolve`, `hole`, `pattern`, `wall`, `fillet`, `chamfer`, `cut`, `fuse`, `translate` | the CAD worker (`POST /build`) |
+| Idris-ai `cad_worker/builder.mjs` | the source of truth: `sketch`, `push`, `extrude`, `revolve`, `hole`, `pattern` (holes and linear repetition of the last feature), `wall`, `fillet`, `chamfer`, `cut`, `fuse`, `translate`, `mirror` | the CAD worker (`POST /build`) |
 | Idris-studio `kernel/builder.mjs` | a byte-for-byte copy of the same file | the Studio's browser (preview while editing) |
 
 ## The recorded hash
@@ -13,7 +13,7 @@ the server.
 The copy is checked by its hash: `cad_worker/builder.sha256` (Idris-ai) and `kernel/builder.sha256` (Idris-studio)
 hold the same value, and a test in each repo fails when its file stops matching it.
 
-    sha256: 8dfc9451bb04b5803158ef3c7043e915d5e3b273162416f0653c44d14d2554e8
+    sha256: f5eabe63373030c5bb92e669270ea6195e7115bf5eea65716866e422937e2840
 
 To update the builder, change `cad_worker/builder.mjs` in Idris-ai, copy it over `kernel/builder.mjs` in
 Idris-studio, and write the new hash into both files in the same PR pair.

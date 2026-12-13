@@ -95,6 +95,7 @@ export const STEP_SCHEMA = {
   },
   pattern: {
     takes: {
+      feature: "'last' repeats the preceding solid feature instead of cutting holes",
       kind: "\"circle\" (default), \"linear\" or \"corner\"",
       count: "how many holes",
       d: "hole diameter, mm",
@@ -102,8 +103,9 @@ export const STEP_SCHEMA = {
       at: "circle: [u, v] the pitch circle's centre; linear: [u, v] the first hole",
       center: "circle: the pitch circle's centre",
       start_deg: "circle: the angle of the first hole, degrees",
-      dx: "linear: spacing between holes along u",
-      dy: "linear: spacing along v",
+      dx: "linear: spacing along u (or feature pattern X offset), mm",
+      dy: "linear: spacing along v (or feature pattern Y offset), mm",
+      dz: "feature pattern Z offset, mm",
       inset: "corner: how far in from the body's corner the holes sit",
       axis: "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       origin: "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
@@ -568,6 +570,24 @@ export function build(steps) {
           + (thru ? " through" : ` ${round6(depth)} mm deep`);
       } else if (type === "pattern") {
         if (!body) throw new Error("no body to cut the pattern in");
+        if (p.feature != null) {
+          if (String(p.feature).toLowerCase() !== "last") throw new Error("pattern feature must be 'last'");
+          if (!lastTool) throw new Error("a feature pattern needs a preceding solid feature");
+          const count = Math.round(num(p.count));
+          if (!Number.isFinite(count) || count < 2 || count > 100) throw new Error("a feature pattern count must be 2..100");
+          const delta = [num(p.dx ?? 0), num(p.dy ?? 0), num(p.dz ?? 0)];
+          if (!delta.every(Number.isFinite) || Math.hypot(...delta) === 0) throw new Error("a feature pattern needs a non-zero dx, dy or dz");
+          const seed = lastTool;
+          for (let i = 1; i < count; i++) {
+            const copy = seed.clone().translate(delta.map((v) => v * i));
+            body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
+          }
+          built = `pattern last feature: ${count} instances along ${vec(delta)}, ${lastOp}`;
+          record.cuts.push({ op: "feature-pattern", count, by: delta, source: lastOp });
+          record.steps.push({ id, type, p });
+          record.built.push({ id, type, summary: built });
+          continue;
+        }
         const d = num(p.d);
         if (!Number.isFinite(d) || d <= 0) throw new Error("a pattern needs the hole diameter d");
         const axis = axisOf(p);
