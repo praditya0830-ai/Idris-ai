@@ -462,15 +462,32 @@ def _answer_id(out: dict, brief: str = "") -> str:
             + (f" setelah {out.get('rounds')} putaran." if out.get("rounds") else "."))
     if not rest:
         # G4 of 11 Dec 2026: no "semua lolos" while DFM and strength did not run. S2: from the job's own status.
-        return (head + " Semua item kontrak lolos. " + _dfm_fea(out, True) + "." + _report(out, brief))
+        return (head + " Semua item kontrak lolos. " + _dfm_fea(out, True) + "." + _assumed_line(items)
+                + _report(out, brief))
     lines = [head, "Yang belum lolos:"]
     for r in rest[:12]:
         lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
-    assumed = [r for r in items if r.get("label") == "assumed"]
-    if assumed:
-        lines.append("Angka yang saya asumsikan: " + ", ".join(str(r.get("quote") or r.get("id")) for r in assumed[:8]) +
-                     ". Sebutkan angkanya kalau mau saya pakai angka lain.")
+    line = _assumed_line(items).strip()
+    if line:
+        lines.append(line)
     return "\n".join(lines)
+
+
+def _assumed_line(items: list) -> str:
+    """Every number Idris assumed, in one line, so the engineer sees it and can state another (Arya, 13 Dec 2026).
+
+    The recipe's `assumed` rows and the inputs a physics check assumed (bearing life, K_Hbeta, gear material,
+    fluid) are both listed: a verdict that rests on an assumption must never read as if the engineer gave it.
+    """
+    names = [str(r.get("quote") or r.get("id")) for r in items if r.get("label") == "assumed"]
+    for r in items:
+        for a in r.get("assumed_inputs") or []:
+            if isinstance(a, dict) and a.get("input"):
+                names.append(f"{a['input']} = {a.get('value')} ({str(r.get('id') or '').replace('calc:', '')})")
+    if not names:
+        return ""
+    return (" Angka yang saya asumsikan: " + ", ".join(names[:10])
+            + ". Sebutkan angkanya kalau mau saya pakai angka lain.")
 
 
 def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=None, material=None,
