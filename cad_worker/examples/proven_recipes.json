@@ -3,7 +3,7 @@
   "recipes": [
     {
       "name": "L bracket: legs 60 and 40, 3 mm, holes in both legs",
-      "brief": "L bracket, long leg 60, short leg 40, 3 mm thick, 40 mm wide, two Ø9 holes in the long leg and one Ø9 hole in the short leg",
+      "brief": "L bracket, long leg 60, short leg 40, 3 mm thick, 40 mm wide, two \u00d89 holes in the long leg and one \u00d89 hole in the short leg",
       "steps": [
         {
           "id": "s1",
@@ -100,14 +100,14 @@
         "volume": 11067.45,
         "tolerance": 0.02,
         "summaries": [
-          "pattern linear: 2 × Ø9",
+          "pattern linear: 2 \u00d7 \u00d89",
           "axis x"
         ]
       }
     },
     {
-      "name": "Flange: Ø120 x 20, Ø30 bore, 8 x Ø9 on a Ø95 PCD",
-      "brief": "flange coupling, Ø120 outer, Ø30 bore, 20 mm thick, 8 x M8 holes on a Ø95 PCD",
+      "name": "Flange: \u00d8120 x 20, \u00d830 bore, 8 x \u00d89 on a \u00d895 PCD",
+      "brief": "flange coupling, \u00d8120 outer, \u00d830 bore, 20 mm thick, 8 x M8 holes on a \u00d895 PCD",
       "steps": [
         {
           "id": "s1",
@@ -169,13 +169,13 @@
         "volume": 201878.76,
         "tolerance": 0.005,
         "summaries": [
-          "pattern circle: 8 × Ø9 on PCD 95 axis z, 8 holes"
+          "pattern circle: 8 \u00d7 \u00d89 on PCD 95 axis z, 8 holes"
         ]
       }
     },
     {
-      "name": "Shaft: Ø20 x 200 with a 6 x 6 keyway 40 mm long",
-      "brief": "shaft Ø20 x 200 mm, 45 steel, one 6 x 6 mm keyway 40 mm long at the end",
+      "name": "Shaft: \u00d820 x 200 with a 6 x 6 keyway 40 mm long",
+      "brief": "shaft \u00d820 x 200 mm, 45 steel, one 6 x 6 mm keyway 40 mm long at the end",
       "steps": [
         {
           "id": "s1",
@@ -241,8 +241,8 @@
       }
     },
     {
-      "name": "Enclosure: 80 x 50 x 30, R5 vertical corners, a pocket from the top, a Ø15 hole and 4 corner holes",
-      "brief": "mechanical enclosure 80 x 50 x 30 mm, R5 outer corners, a Ø15 through hole 20 mm from the short edge and 25 mm from the other datum, an internal pocket, four corner fastener holes",
+      "name": "Enclosure: 80 x 50 x 30, R5 vertical corners, a pocket from the top, a \u00d815 hole and 4 corner holes",
+      "brief": "mechanical enclosure 80 x 50 x 30 mm, R5 outer corners, a \u00d815 through hole 20 mm from the short edge and 25 mm from the other datum, an internal pocket, four corner fastener holes",
       "steps": [
         {
           "id": "s1",
@@ -365,7 +365,56 @@
         "summaries": [
           "fillet R5 on 4 edge(s) (vertical)",
           "cut 24 mm from the top face",
-          "pattern corner: 4 × Ø3.4"
+          "pattern corner: 4 \u00d7 \u00d83.4"
+        ]
+      }
+    },
+    {
+      "name": "Mirrored plate across YZ",
+      "brief": "A 12 x 8 x 5 mm plate mirrored across the YZ coordinate plane through the origin",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "p": {
+            "shape": "rect",
+            "w": 12,
+            "h": 8,
+            "at": [
+              7,
+              4
+            ]
+          }
+        },
+        {
+          "id": "s2",
+          "type": "push",
+          "p": {
+            "depth": 5
+          }
+        },
+        {
+          "id": "s3",
+          "type": "mirror",
+          "p": {
+            "plane": "YZ"
+          }
+        }
+      ],
+      "expect": {
+        "volume": 480,
+        "tolerance": 0.001,
+        "bounds": [
+          [
+            -19,
+            4,
+            0
+          ],
+          [
+            -7,
+            12,
+            5
+          ]
         ]
       }
     }

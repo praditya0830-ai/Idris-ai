@@ -198,5 +198,11 @@
       "d": "by",
       "to": "by"
     }
+  },
+  "mirror": {
+    "takes": {
+      "plane": "YZ | XZ | XY (default YZ): mirror the entire current solid across the plane through the origin"
+    },
+    "aliases": {}
   }
 }

@@ -25,7 +25,7 @@ import * as R from "replicad";
 
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
-  "translate",
+  "translate", "mirror",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -166,6 +166,10 @@ export const STEP_SCHEMA = {
   translate: {
     takes: { by: "[x, y, z] how far to move the body" },
     aliases: { d: "by", to: "by" },
+  },
+  mirror: {
+    takes: { plane: "YZ | XZ | XY (default YZ): mirror the entire current solid across the plane through the origin" },
+    aliases: {},
   },
 };
 
@@ -670,6 +674,13 @@ export function build(steps) {
         const by = pt3(p.by) || [0, 0, 0];
         body = body.translate(by);
         built = `move the body by ${vec(by)}`;
+      } else if (type === "mirror") {
+        if (!body) throw new Error("no body to mirror");
+        const plane = String(p.plane || "YZ").toUpperCase();
+        if (!["YZ", "XZ", "XY"].includes(plane)) throw new Error(`mirror plane '${p.plane}' is not YZ, XZ or XY`);
+        // Matches Studio asmMirrorCopy: clone, mirror through the named coordinate plane at the origin.
+        body = body.clone().mirror(plane);
+        built = `mirror the current solid across ${plane} through the origin`;
       }
     } catch (e) {
       const msg = String((e && e.message) || e).slice(0, 400);
