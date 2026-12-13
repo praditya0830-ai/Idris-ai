@@ -89,6 +89,7 @@
   },
   "pattern": {
     "takes": {
+      "feature": "'last' repeats the preceding solid feature instead of cutting holes",
       "kind": "\"circle\" (default), \"linear\" or \"corner\"",
       "count": "how many holes",
       "d": "hole diameter, mm",
@@ -96,8 +97,9 @@
       "at": "circle: [u, v] the pitch circle's centre; linear: [u, v] the first hole",
       "center": "circle: the pitch circle's centre",
       "start_deg": "circle: the angle of the first hole, degrees",
-      "dx": "linear: spacing between holes along u",
-      "dy": "linear: spacing along v",
+      "dx": "linear: spacing along u (or feature pattern X offset), mm",
+      "dy": "linear: spacing along v (or feature pattern Y offset), mm",
+      "dz": "feature pattern Z offset, mm",
       "inset": "corner: how far in from the body's corner the holes sit",
       "axis": "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       "origin": "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
@@ -120,6 +122,82 @@
       "through": "thru",
       "depth_mode": "depthmode",
       "mode": "depthmode"
+    }
+  },
+  "member": {
+    "takes": {
+      "profile": "a profile from the table: SHS 40x40x3, SHS 50x50x3, CHS 42.4x3.2, L 40x40x4, UPN 80, IPE 100",
+      "lines": "[[[x0, y0], [x1, y1]], ...] straight lines on XY; one member per line, in mm",
+      "origin": "z of the frame (the sketch plane's height), mm; default 0",
+      "trim": "\"none\" (default) or \"miter\": at a corner two lines share, cut half the profile back from each end",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "trim_ends": "trim"
+    }
+  },
+  "endcap": {
+    "takes": {
+      "profile": "a profile from the table: SHS 40x40x3, SHS 50x50x3, CHS 42.4x3.2, L 40x40x4, UPN 80, IPE 100",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      "t": "plate thickness, mm (0.5 to 20)",
+      "origin": "z of the frame, mm; default 0",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "thickness": "t"
+    }
+  },
+  "gusset": {
+    "takes": {
+      "profile": "the profile the gusset sits on (a flat face: SHS, angle, UPN or IPE; not CHS)",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      "corner": "[x, y] the corner two lines share, mm; default [0, 0]",
+      "lg": "leg along the first line, mm",
+      "lh": "leg along the second line, mm",
+      "t": "plate thickness, mm",
+      "origin": "z of the frame, mm; default 0",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "thickness": "t",
+      "cx": "corner",
+      "cy": "corner"
+    }
+  },
+  "weld": {
+    "takes": {
+      "profile": "the profile the bead welds (SHS only: a fillet bead needs two flat faces at a right angle)",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      "corner": "[x, y] the corner two lines share, mm; default [0, 0]",
+      "leg": "weld leg on both faces, mm",
+      "origin": "z of the frame, mm; default 0",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "a": "leg",
+      "cx": "corner",
+      "cy": "corner"
+    }
+  },
+  "weldtrim": {
+    "takes": {
+      "profile": "the cutter's profile from the table",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the lines the cutters run along, in mm",
+      "extend": "how far the cutter runs past each line end, mm; default 0",
+      "origin": "z of the cutter, mm; default 0"
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin"
     }
   },
   "wall": {
@@ -198,5 +276,11 @@
       "d": "by",
       "to": "by"
     }
+  },
+  "mirror": {
+    "takes": {
+      "plane": "YZ | XZ | XY (default YZ): mirror the preceding solid feature across the coordinate plane through the origin; adds or cuts like the original feature"
+    },
+    "aliases": {}
   }
 }

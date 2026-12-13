@@ -22,10 +22,12 @@
  *   revolve  a closed profile revolved about an axis
  */
 import * as R from "replicad";
+import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, weldMemberSolid, weldBeadSolid,
+  weldGussetSolid, weldCorner } from "./weldments.mjs";
 
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
-  "translate",
+  "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -95,6 +97,7 @@ export const STEP_SCHEMA = {
   },
   pattern: {
     takes: {
+      feature: "'last' repeats the preceding solid feature instead of cutting holes",
       kind: "\"circle\" (default), \"linear\" or \"corner\"",
       count: "how many holes",
       d: "hole diameter, mm",
@@ -102,8 +105,9 @@ export const STEP_SCHEMA = {
       at: "circle: [u, v] the pitch circle's centre; linear: [u, v] the first hole",
       center: "circle: the pitch circle's centre",
       start_deg: "circle: the angle of the first hole, degrees",
-      dx: "linear: spacing between holes along u",
-      dy: "linear: spacing along v",
+      dx: "linear: spacing along u (or feature pattern X offset), mm",
+      dy: "linear: spacing along v (or feature pattern Y offset), mm",
+      dz: "feature pattern Z offset, mm",
       inset: "corner: how far in from the body's corner the holes sit",
       axis: "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       origin: "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
@@ -115,6 +119,62 @@ export const STEP_SCHEMA = {
     aliases: { n: "count", pattern: "kind", pcd_mm: "pcd", bolt_circle_d: "pcd", diameter: "d",
       spacing: "dx", spacing_mm: "dx", pitch: "dx", margin: "inset", angle_deg: "start_deg",
       through: "thru", depth_mode: "depthmode", mode: "depthmode" },
+  },
+  /* P1c (13 Dec 2026): the weldment steps, ported from the Studio. A frame is drawn as straight lines on XY and
+   * every step reads those lines; the profile comes from the sourced table in weldments.mjs, and the cut list is a
+   * result of the build, not a separate step. */
+  member: {
+    takes: {
+      profile: `a profile from the table: ${Object.keys(WELD_PROFILES).join(", ")}`,
+      lines: "[[[x0, y0], [x1, y1]], ...] straight lines on XY; one member per line, in mm",
+      origin: "z of the frame (the sketch plane's height), mm; default 0",
+      trim: "\"none\" (default) or \"miter\": at a corner two lines share, cut half the profile back from each end",
+      op: "\"add\" (default) or \"cut\"",
+    },
+    aliases: { at: "origin", z: "origin", trim_ends: "trim" },
+  },
+  endcap: {
+    takes: {
+      profile: `a profile from the table: ${Object.keys(WELD_PROFILES).join(", ")}`,
+      lines: "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      t: "plate thickness, mm (0.5 to 20)",
+      origin: "z of the frame, mm; default 0",
+      op: "\"add\" (default) or \"cut\"",
+    },
+    aliases: { at: "origin", z: "origin", thickness: "t" },
+  },
+  gusset: {
+    takes: {
+      profile: "the profile the gusset sits on (a flat face: SHS, angle, UPN or IPE; not CHS)",
+      lines: "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      corner: "[x, y] the corner two lines share, mm; default [0, 0]",
+      lg: "leg along the first line, mm",
+      lh: "leg along the second line, mm",
+      t: "plate thickness, mm",
+      origin: "z of the frame, mm; default 0",
+      op: "\"add\" (default) or \"cut\"",
+    },
+    aliases: { at: "origin", z: "origin", thickness: "t", cx: "corner", cy: "corner" },
+  },
+  weld: {
+    takes: {
+      profile: "the profile the bead welds (SHS only: a fillet bead needs two flat faces at a right angle)",
+      lines: "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      corner: "[x, y] the corner two lines share, mm; default [0, 0]",
+      leg: "weld leg on both faces, mm",
+      origin: "z of the frame, mm; default 0",
+      op: "\"add\" (default) or \"cut\"",
+    },
+    aliases: { at: "origin", z: "origin", a: "leg", cx: "corner", cy: "corner" },
+  },
+  weldtrim: {
+    takes: {
+      profile: "the cutter's profile from the table",
+      lines: "[[[x0, y0], [x1, y1]], ...] the lines the cutters run along, in mm",
+      extend: "how far the cutter runs past each line end, mm; default 0",
+      origin: "z of the cutter, mm; default 0",
+    },
+    aliases: { at: "origin", z: "origin" },
   },
   wall: {
     takes: {
@@ -166,6 +226,10 @@ export const STEP_SCHEMA = {
   translate: {
     takes: { by: "[x, y, z] how far to move the body" },
     aliases: { d: "by", to: "by" },
+  },
+  mirror: {
+    takes: { plane: "YZ | XZ | XY (default YZ): mirror the preceding solid feature across the coordinate plane through the origin; adds or cuts like the original feature" },
+    aliases: {},
   },
 };
 
@@ -444,16 +508,50 @@ function axisCylinder(body, d, axis, uv, { thru, depth, along }) {
 
 const vec = (v) => (Array.isArray(v) ? `(${v.map((n) => round6(n)).join(", ")})` : String(v));
 
+/* ---------------------------------------------------------------- weldment helpers (P1c) */
+
+/** The straight lines a weldment step runs along: [[[x0, y0], [x1, y1]], ...] or [{a: [..], b: [..]}], on XY. */
+function weldLines(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const out = [];
+  for (const item of list) {
+    const pair = Array.isArray(item) && item.length === 2 && Array.isArray(item[0]) ? item
+      : item && Array.isArray(item.a) && Array.isArray(item.b) ? [item.a, item.b] : null;
+    if (!pair) continue;
+    const a = [num(pair[0][0]), num(pair[0][1])], b = [num(pair[1][0]), num(pair[1][1])];
+    if (![a[0], a[1], b[0], b[1]].every(Number.isFinite)) continue;
+    out.push([a, b]);
+  }
+  if (!out.length) throw new Error("a weldment step needs `lines`: [[[x0, y0], [x1, y1]], ...]");
+  return out;
+}
+
+function memberEnds(lines) {
+  const all = lines.flatMap(([a, b]) => [a, b]);
+  return { shared: (pt) => all.filter((o) => Math.hypot(o[0] - pt[0], o[1] - pt[1]) < 1e-6).length > 1 };
+}
+
+function weldAt(raw) {
+  const a = Array.isArray(raw) ? num(raw[0]) : NaN, b = Array.isArray(raw) ? num(raw[1]) : NaN;
+  return [Number.isFinite(a) ? a : 0, Number.isFinite(b) ? b : 0];
+}
+
+function weldVolume(shape) {
+  try { return R.measureVolume(shape); } catch (e) { return 0; }
+}
+
 /* ---------------------------------------------------------------- the build */
 
 /** Build a recipe -> {body, record, built, summary, warnings}. Throws with the step id and type when the kernel refuses. */
 export function build(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error("the recipe has no steps");
   let body = null;
+  let lastTool = null;                       // the last solid feature, for Studio-style Repeat / Mirror
+  let lastOp = "add";                        // whether that feature adds or cuts when copied
   let pending = null;                      // the sketch waiting for push / revolve / cut
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
-    outer_d: null, built: [] };
+    outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -508,6 +606,8 @@ export function build(steps) {
           start = { plane: "XY", along: num(zRaw) };
         }
         body = body ? (how === "cut" ? body.cut(tool) : body.fuse(tool)) : tool;
+        lastTool = tool;
+        lastOp = how;
         record.depth = depth;
         record.cuts.push({ depth, op: how, z: start ? start.along : 0, plane: prof.plane });
         if (!prof.named) pending = null;
@@ -533,6 +633,8 @@ export function build(steps) {
             + `the axis ${vec(axis)}`);
         }
         body = body ? (how === "cut" ? body.cut(solid) : body.fuse(solid)) : solid;
+        lastTool = solid;
+        lastOp = how;
         record.profile = { ...(record.profile || {}), revolved: true };
         if (!prof.named) pending = null;
         built = `${how === "cut" ? "cut" : "add"} revolve of the ${prof.plane || "XY"} profile about ${vec(axis)}`
@@ -551,11 +653,31 @@ export function build(steps) {
         const along = origin ? origin[AXIS_INDEX[axis]] : num(p.z);
         const cut = axisCylinder(body, d, axis, uv, { thru, depth, along });
         body = body.cut(cut.solid);
+        lastTool = cut.solid;
+        lastOp = "cut";
         record.holes.push({ d, at: uv, axis, thru, depth: cut.length });
         built = `hole Ø${round6(d)} at ${vec(uv)} axis ${axis}, 1 hole`
           + (thru ? " through" : ` ${round6(depth)} mm deep`);
       } else if (type === "pattern") {
         if (!body) throw new Error("no body to cut the pattern in");
+        if (p.feature != null) {
+          if (String(p.feature).toLowerCase() !== "last") throw new Error("pattern feature must be 'last'");
+          if (!lastTool) throw new Error("a feature pattern needs a preceding solid feature");
+          const count = Math.round(num(p.count));
+          if (!Number.isFinite(count) || count < 2 || count > 100) throw new Error("a feature pattern count must be 2..100");
+          const delta = [num(p.dx ?? 0), num(p.dy ?? 0), num(p.dz ?? 0)];
+          if (!delta.every(Number.isFinite) || Math.hypot(...delta) === 0) throw new Error("a feature pattern needs a non-zero dx, dy or dz");
+          const seed = lastTool;
+          for (let i = 1; i < count; i++) {
+            const copy = seed.clone().translate(delta.map((v) => v * i));
+            body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
+          }
+          built = `pattern last feature: ${count} instances along ${vec(delta)}, ${lastOp}`;
+          record.cuts.push({ op: "feature-pattern", count, by: delta, source: lastOp });
+          record.steps.push({ id, type, p });
+          record.built.push({ id, type, summary: built });
+          continue;
+        }
         const d = num(p.d);
         if (!Number.isFinite(d) || d <= 0) throw new Error("a pattern needs the hole diameter d");
         const axis = axisOf(p);
@@ -577,6 +699,8 @@ export function build(steps) {
           tool = tool ? tool.fuse(cut.solid) : cut.solid;
         }
         body = body.cut(tool);
+        lastTool = tool;
+        lastOp = "cut";
         for (const uv of centres) record.holes.push({ d, at: uv, axis, thru, depth: thru ? null : depth });
         record.cuts.push({ depth: thru ? null : depth, op: "pattern", count: centres.length, kind: got.kind });
         const on = got.kind === "circle" ? ` on PCD ${round6(got.pcd)}` : got.kind === "corner" ? " at the corners" : "";
@@ -665,11 +789,121 @@ export function build(steps) {
           built = `${type} a shape (${round6(depthTerm(tool))} mm3)`;
         }
         body = type === "cut" ? body.cut(tool) : body.fuse(tool);
+        lastTool = tool;
+        lastOp = type === "cut" ? "cut" : "add";
       } else if (type === "translate") {
         if (!body) throw new Error("no body to move");
         const by = pt3(p.by) || [0, 0, 0];
         body = body.translate(by);
         built = `move the body by ${vec(by)}`;
+      } else if (type === "mirror") {
+        if (!body || !lastTool) throw new Error("mirror needs a preceding solid feature to copy");
+        const plane = String(p.plane || "YZ").toUpperCase();
+        if (!["YZ", "XZ", "XY"].includes(plane)) throw new Error(`mirror plane '${p.plane}' is not YZ, XZ or XY`);
+        // Port Studio Repeat(kind=mirror): mirror the preceding feature tool, then apply it to the current body.
+        // Preserve the original body; an add-feature mirror joins the copy and a cut-feature mirror removes it.
+        const copy = lastTool.clone().mirror(plane, [0, 0, 0]);
+        body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
+        built = `mirror the preceding ${lastOp} feature across ${plane} through the origin`;
+      } else if (["member", "endcap", "gusset", "weld", "weldtrim"].includes(type)) {
+        // P1c: the Studio's weldment steps, on the same profile table and the same geometry (weldments.mjs).
+        const prof = WELD_PROFILES[String(p.profile || "")];
+        if (!prof) {
+          throw new Error(`profile '${p.profile}' is not one the weldment table holds `
+            + `(${Object.keys(WELD_PROFILES).join(", ")})`);
+        }
+        const lines = weldLines(p.lines);
+        const z = Number.isFinite(num(p.origin)) ? num(p.origin) : 0;
+        const op = OPS[String(p.op || "add").toLowerCase()];
+        if (!op) throw new Error(`operation '${p.op}' not supported by the server kernel (a weldment adds or cuts)`);
+        const add = (t) => { body = body ? (op === "cut" ? body.cut(t) : body.fuse(t)) : t; };
+        if (type === "member") {
+          const w = weldWidth(prof), ends = memberEnds(lines);
+          let made = 0;
+          const cut = [];
+          for (const [a, b] of lines) {
+            const dx = b[0] - a[0], dy = b[1] - a[1], len0 = Math.hypot(dx, dy);
+            if (!(len0 > 1e-6)) continue;
+            const ux = dx / len0, uy = dy / len0;
+            const ca = p.trim === "miter" && ends.shared(a) ? w / 2 : 0;
+            const cb = p.trim === "miter" && ends.shared(b) ? w / 2 : 0;
+            const len = len0 - ca - cb;
+            if (!(len > 0.5)) {
+              throw new Error(`a ${round6(len0)} mm member is shorter than its trims (${round6(ca + cb)} mm): `
+                + "use a smaller profile or trim: none");
+            }
+            add(weldMemberSolid(R, prof, len)
+              .rotate(Math.atan2(dy, dx) * 180 / Math.PI, [0, 0, 0], [0, 0, 1])
+              .translate([a[0] + ux * ca, a[1] + uy * ca, z]));
+            record.members.push({ profile: p.profile, len, at: [round6(a[0]), round6(a[1]), z] });
+            cut.push({ profile: p.profile, len });
+            made++;
+          }
+          if (!made) throw new Error("no member was built from these lines");
+          built = `${made} member(s) ${p.profile}${p.trim === "miter" ? ", trimmed at shared corners" : ""}`;
+        } else if (type === "endcap") {
+          const w = weldWidth(prof), t = num(p.t);
+          if (!(t > 0)) throw new Error("an end cap needs its plate thickness t");
+          let n = 0;
+          for (const [a, b] of lines) {
+            for (const end of [a, b]) {
+              const plate = prof.kind === "chs"
+                ? R.makeCylinder(prof.d / 2, t, [end[0] - t / 2, end[1], z], [1, 0, 0])
+                : R.makeBox([end[0] - t / 2, end[1] - w / 2, z - w / 2], [end[0] + t / 2, end[1] + w / 2, z + w / 2]);
+              add(plate);
+              n++;
+            }
+          }
+          built = `${n} end cap(s), ${t} mm plate, ${p.profile}`;
+        } else if (type === "gusset" || type === "weld") {
+          const bead = type === "weld", at = weldAt(p.corner);
+          if (bead && prof.kind !== "shs") {
+            throw new Error("a fillet bead needs two flat faces that meet at a right angle: pick an SHS profile");
+          }
+          if (!bead && prof.kind === "chs") {
+            throw new Error("a gusset plate sits on a flat face, and a round tube (CHS) has none: pick SHS, L, UPN or IPE");
+          }
+          const k = weldCorner(lines.map(([a, b]) => ({ t: "line", a, b })), at[0], at[1]);
+          if (!k) {
+            throw new Error(`no two straight lines meet at (${at[0]}, ${at[1]}): type a corner two lines share`);
+          }
+          const solid = bead ? weldBeadSolid(R, k, prof, num(p.leg), z)
+            : weldGussetSolid(R, k, prof, num(p.lg), num(p.lh), num(p.t), z);
+          const vol = weldVolume(solid);
+          const before = body ? weldVolume(body) : 0;
+          add(solid);
+          const grew = body ? weldVolume(body) - before : 0;
+          record.welds.push({ kind: bead ? "bead" : "gusset", profile: p.profile, corner: at, volume: vol, grew });
+          built = bead ? `fillet bead ${p.profile}, leg ${num(p.leg)} mm at ${vec(at)} (${round6(vol)} mm3)`
+            : `gusset ${p.profile} ${num(p.lg)} x ${num(p.lh)} x ${num(p.t)} mm at ${vec(at)} (${round6(vol)} mm3)`;
+        } else {
+          if (!body) throw new Error("weldtrim cuts a built member: build the frame first");
+          const w = weldWidth(prof), ext = Math.max(0, num(p.extend) || 0);
+          let cut = 0, cuts = 0;
+          for (const [a, b] of lines) {
+            const dx = b[0] - a[0], dy = b[1] - a[1], len0 = Math.hypot(dx, dy);
+            if (!(len0 > 1e-6)) continue;
+            const ux = dx / len0, uy = dy / len0;
+            const box = R.makeBox([-ext, -w / 2, -w / 2], [len0 + ext, w / 2, w / 2])
+              .rotate(Math.atan2(dy, dx) * 180 / Math.PI, [0, 0, 0], [0, 0, 1])
+              .translate([a[0] - ux * ext, a[1] - uy * ext, z]);
+            const before = weldVolume(body);
+            body = body.cut(box);
+            const took = before - weldVolume(body);
+            if (took > 1e-6) { cut += took; cuts++; }
+          }
+          if (!cuts) throw new Error("the cutter did not reach the body: move the cutting line, or extend it further");
+          const n = body.solids && body.solids.length != null ? body.solids.length : 1;
+          if (n !== 1) {
+            throw new Error(`that cut leaves ${n} separate solids: move the cutting line so it cuts an end or an "
+              + "edge, not across the whole part`);
+          }
+          built = `weldtrim ${p.profile}: removed ${round6(cut)} mm3 in ${cuts} place(s)`;
+        }
+        // A weldment step is not a "last feature": a pattern or a mirror of it would copy the whole frame, so a
+        // later `pattern {feature: "last"}` names the step before the frame instead.
+        lastTool = null;
+        lastOp = "add";
       }
     } catch (e) {
       const msg = String((e && e.message) || e).slice(0, 400);
@@ -680,7 +914,22 @@ export function build(steps) {
   }
   if (!body) throw new Error("the recipe built no solid");
   if (typeof body.mesh !== "function") throw new Error("the recipe built no solid");
-  const summary = record.built.map((b) => `${b.id} ${b.type}: ${b.summary}`).join("; ");
+  // P1c: the cut list is a result of the build. Its mass uses the profile table's own A (the kernel's section is
+  // simplified), and the section summary shows the difference instead of hiding it.
+  record.cutlist = weldCutList(record.members);
+  record.section = weldSectionSummary(record.members);
+  let summary = record.built.map((b) => `${b.id} ${b.type}: ${b.summary}`).join("; ");
+  if (record.cutlist.length) {
+    summary += `; cut list: ${record.cutlist.map((r) => `${r.qty} x ${r.profile} ${r.len} mm = ${round6(r.mass_g)} g`)
+      .join(", ")}`;
+    if (record.section) {
+      summary += ` (section: kernel ${round6(record.section.kernel_mm3)} mm3 vs table A ${round6(record.section.table_mm3)} mm3, `
+        + `delta ${record.section.delta_pct.toFixed(1)} %)`;
+    }
+  }
+  if (record.welds.length) {
+    summary += `; welds: ${record.welds.map((w) => `${w.kind} ${round6(w.volume)} mm3`).join(", ")}`;
+  }
   return { body, record, built: record.built, summary, warnings };
 }
 
