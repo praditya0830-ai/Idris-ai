@@ -256,6 +256,20 @@
       "side": "sides"
     }
   },
+  "rib": {
+    "takes": {
+      "t": "wall thickness across the line, mm",
+      "h": "how high the wall stands off the sketch plane, mm",
+      "op": "\"add\" (default) or \"cut\"",
+      "sketch": "the id of the sketch step that holds one straight line (the step before it if not named)"
+    },
+    "aliases": {
+      "thickness": "t",
+      "height": "h",
+      "wall": "t",
+      "rise": "h"
+    }
+  },
   "wall": {
     "takes": {
       "t": "wall thickness, mm",
