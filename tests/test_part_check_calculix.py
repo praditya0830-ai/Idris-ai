@@ -95,6 +95,89 @@ def test_a_worker_answer_that_did_not_converge_is_screening(monkeypatch):
     assert env["verdict"] == "OK"
 
 
+def test_the_stl_header_carries_text_so_gmsh_reads_a_binary_file():
+    # 13 Dec 2026: the first real run of the plate gate failed with "gmsh could not read the STL file: Error loading".
+    # The header was 80 NUL bytes, gmsh stopped its header line there and read the file as ASCII. It now carries text.
+    import base64
+    tri = pf.triangles_from_input({k: BOX_EX[k] for k in ("positions", "indices")})
+    raw = base64.b64decode(fea_calculix.stl_b64(tri))
+    assert len(raw) == 84 + 50 * len(tri)
+    assert b"\0" not in raw[:80] and raw[:80].strip()
+    assert not raw[:80].startswith(b"solid")          # "solid" would make it an ASCII STL again
+
+
+def _surface(n=201):
+    """A surface stress field with a peak and a body: (n-1) low nodes and one sharp peak."""
+    von = [10.0 + i / n for i in range(n - 1)] + [300.0]
+    return {"positions": [float(i) for i in range(3 * n)], "indices": [0, 1, 2], "von_mises": von,
+            "displacement": [0.0] * (3 * n)}
+
+
+def test_the_volume_error_is_none_when_the_worker_sends_no_mesh_volume(monkeypatch):
+    # 12 Dec 2026, review of #138: 0.0 was written for a check that did not run. The worker does not send its mesh
+    # volume, so the field is None and the reason is next to it.
+    monkeypatch.setattr(fea3d, "static_analysis", lambda body: (200, dict(ANSWER)))
+    o = registry.run("fea_part_3d", dict(BOX_EX, engine="calculix"))["outputs"]
+    assert o["volume"]["error_pct"] is None
+    assert o["volume"]["mesh_mm3"] is None
+    assert "not measured" in o["volume"]["note"]
+    assert o["volume"]["mm3"] > 0                       # the geometry volume is still the mesh's own
+
+
+def test_a_worker_that_sends_its_mesh_volume_gets_a_measured_error(monkeypatch):
+    ans = dict(ANSWER, mesh=dict(ANSWER["mesh"], volume_mm3=10125.0))    # 100 x 10 x 10 box is 10000 mm3
+    monkeypatch.setattr(fea3d, "static_analysis", lambda body: (200, ans))
+    o = registry.run("fea_part_3d", dict(BOX_EX, engine="calculix"))["outputs"]
+    assert abs(o["volume"]["error_pct"] - 1.25) < 1e-6, o["volume"]
+    assert o["volume"]["mesh_mm3"] == 10125.0
+
+
+def test_the_995_percentile_is_computed_from_the_surface_field_not_copied_from_the_max(monkeypatch):
+    monkeypatch.setattr(fea3d, "static_analysis", lambda body: (200, dict(ANSWER)))
+    plain = registry.run("fea_part_3d", dict(BOX_EX, engine="calculix"))["outputs"]
+    assert plain["von_mises_p995_MPa"] is None          # three nodes is not a field to take a percentile from
+    assert "not computed" in plain["von_mises_p995_note"]
+    ans = dict(ANSWER, surface=_surface(), max_von_mises_mpa=300.0)
+    monkeypatch.setattr(fea3d, "static_analysis", lambda body: (200, ans))
+    o = registry.run("fea_part_3d", dict(BOX_EX, engine="calculix"))["outputs"]
+    assert o["max_von_mises_MPa"] == 300.0
+    assert o["von_mises_p995_MPa"] is not None and o["von_mises_p995_MPa"] < 300.0
+    assert abs(o["von_mises_p995_MPa"] - 10.0) < 1.0     # one peak node out of 201 does not move the percentile
+    assert "201" in o["von_mises_p995_note"]
+
+
+def test_the_default_element_size_keeps_two_elements_through_the_smallest_dimension():
+    plain = {k: v for k, v in BOX_EX.items() if k not in ("element_size_mm", "E_MPa", "nu", "yield_MPa")}
+    assert fea_calculix.payload(dict(plain))["mesh"]["size_mm"] == 2.5            # min(100/40, 10/2)
+    from assembly3d import build_box
+    v, f = build_box(0.0, 100.0, 0.0, 40.0, 0.0, 3.0)
+    plate = {"positions": [float(x) for x in v.reshape(-1)], "indices": [int(i) for i in f.reshape(-1)],
+             "material": "steel", "supports": BOX_EX["supports"], "loads": BOX_EX["loads"]}
+    assert fea_calculix.payload(plate)["mesh"]["size_mm"] == 1.5                   # min(100/40, 3/2)
+
+
+def test_a_waking_worker_is_not_answered_with_the_voxel_engine(monkeypatch):
+    monkeypatch.setattr(fea3d, "static_analysis",
+                        lambda body: (200, {"deployed": True, "state": "waking", "ok": False,
+                                            "reason": "the FEA worker is starting (cold start); retry in a few seconds"}))
+    env = registry.run("fea_part_3d", dict(BOX_EX, element_size_mm=2.5, engine="calculix"))
+    assert env["ok"] is False
+    assert env["outputs"]["state"] == "waking" and env["outputs"]["deployed"] is True
+    assert "voxel" not in str(env["outputs"])
+    assert "starting" in env["errors"][0]
+
+
+def test_the_http_answer_of_a_waking_worker_asks_for_a_retry(monkeypatch):
+    from ace_core import analysis
+    monkeypatch.setattr(fea3d, "static_analysis",
+                        lambda body: (200, {"deployed": True, "state": "waking", "ok": False,
+                                            "reason": "the FEA worker is starting (cold start); retry in a few seconds"}))
+    code, body = analysis.handle_post("/part-check?sync=1", dict(BOX_EX, element_size_mm=2.5, engine="calculix"))
+    assert code == 400 and body["state"] == "waking"
+    assert body["retry_after_s"] == 30
+    assert "starting" in body["error"]
+
+
 def test_without_a_worker_the_answer_falls_back_to_voxel_screening(monkeypatch):
     monkeypatch.delenv("FEA_WORKER_URL", raising=False)
     monkeypatch.delenv("FEA_WORKER_TOKEN", raising=False)

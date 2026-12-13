@@ -15,6 +15,14 @@ _SEL = {"type": "object"}
 ENGINES = ("calculix", "voxel")
 
 
+class WorkerWaking(RuntimeError):
+    """The CalculiX worker is deployed and still starting (cold start).
+
+    That is not a failure and it is not a reason to answer with a different engine: the Studio is told to wait and
+    run again (the waking flow of #133/#104). A voxel number under a CalculiX request would be a guess with a label.
+    """
+
+
 def _calculix(p: dict, progress):
     """Solve on the worker. -> (result, None) or (None, the reason the worker could not answer).
 
@@ -24,7 +32,9 @@ def _calculix(p: dict, progress):
     body = fea_calculix.payload(p)
     progress("Meshing and solving (CalculiX)", 0.1)
     _code, answer = fea3d.static_analysis(body)
-    if (not answer.get("ok")) or answer.get("deployed") is False or answer.get("state") == "waking":
+    if answer.get("state") == "waking":
+        raise WorkerWaking(str(answer.get("reason") or fea3d.WAKING))
+    if (not answer.get("ok")) or answer.get("deployed") is False:
         return None, str(answer.get("reason") or answer.get("error") or "the FEA worker did not answer")
     progress("Post-processing", 1.0)
     o = fea_calculix.outputs(answer, body, pf.triangles_from_input(p), float(p.get("design_factor") or 2.0))
@@ -49,6 +59,13 @@ def _calculix(p: dict, progress):
         f"yield {o['yield_mpa']:g} MPa from {body['note']['material_table']}.")
     if o.get("max_von_mises_at_mm"):
         warnings.append(f"Max von Mises at {o['max_von_mises_at_mm']} mm.")
+    if o.get("von_mises_p995_MPa") is not None:
+        warnings.append(f"99.5th percentile of the surface von Mises {o['von_mises_p995_MPa']:g} MPa: the steadier "
+                        "number, away from the peak node.")
+    # A fully clamped edge has no finite peak stress in a linear-elastic model: the value rises with every refinement.
+    # Said next to every CalculiX answer, so a low safety factor from that peak is read as the conservative number it is.
+    warnings.append("The peak von Mises at a support edge depends on the mesh (the linear-elastic stress there is "
+                    "singular); the safety factor from that peak is conservative.")
     if not decided:
         warnings.append("SCREENING: " + (o.get("screening_reason") or "the mesh did not converge") +
                         ". The safety factor is shown with its limit but it is not a decision.")
@@ -70,7 +87,13 @@ def _run(p, progress):
             worker_note = ("the material is brittle (no yield point), so the CalculiX path cannot judge it; these are "
                            "the voxel screening engine's Rankine numbers")
         else:
-            got, worker_note = _calculix(p, progress)
+            try:
+                got, worker_note = _calculix(p, progress)
+            except WorkerWaking as e:
+                # No voxel fallback here: the worker is deployed and starting. The Studio shows this state and the
+                # engineer runs again in a few seconds (#133/#104).
+                return {"ok": False, "checks": [], "errors": [str(e)], "warnings": [str(e)],
+                        "outputs": {"state": "waking", "deployed": True, "retry_after_s": 30}}
             if got is not None:
                 return got
     warnings = [pf.MATERIAL_NOTE,

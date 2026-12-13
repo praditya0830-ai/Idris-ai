@@ -34,13 +34,20 @@ SOLVER_NAME = "idris-fea static_linear (CalculiX + gmsh, C3D10)"
 # The share of the selected area one planar face must hold for the worker to take it. Below this the selection is
 # two walls, a bore or a fillet, and sending one average normal would be a guess in disguise.
 FACE_SHARE_MIN = 0.8
-MESH_WHY = "one fortieth of the part's largest dimension, C3D10 (order 2), two mesh sizes for convergence"
+MESH_WHY = ("the smaller of one fortieth of the part's largest dimension and half its smallest dimension, at least "
+            "0.2 mm; C3D10 (order 2), two mesh sizes for convergence")
+
+
+# The 80-byte STL header must carry text. A header of NUL bytes made gmsh 4.15.2 read a binary STL as ASCII and
+# answer "Error loading '<file>'", which is how the first real run of the plate gate failed on 13 Dec 2026. The reader
+# stops its header line at the first NUL; with spaces it sees a binary file and takes the triangle count.
+STL_HEADER = b"IDRIS part, binary STL".ljust(80, b" ")
 
 
 def stl_b64(tri: np.ndarray) -> str:
     """Binary STL of the triangle soup, base64: the form the worker's gmsh step takes."""
     tri = np.asarray(tri, float).reshape(-1, 3, 3)
-    out = bytearray(b"\0" * 80 + struct.pack("<I", len(tri)))
+    out = bytearray(STL_HEADER + struct.pack("<I", len(tri)))
     for a, b, c in tri:
         n = np.cross(b - a, c - a)
         length = float(np.linalg.norm(n))
@@ -138,7 +145,11 @@ def payload(p: dict) -> dict:
     mat = material_of(p)
     size = p.get("element_size_mm")
     if size in (None, ""):
-        size = max(float(np.max(hi - lo)) / 40.0, 0.2)
+        # 12 Dec 2026: a thin plate (100 x 40 x 3) needs elements through its thickness, not only along its length.
+        # One fortieth of the largest dimension alone gave 2.5 mm on that plate, one element through 3 mm.
+        extent = float(np.max(hi - lo))
+        thin = float(np.min(hi - lo))
+        size = max(min(extent / 40.0, thin / 2.0), 0.2)
     size = float(size)
     supports = []
     for s in p.get("supports") or []:
@@ -170,6 +181,22 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
     mesh = answer.get("mesh") or {}
     sf = answer.get("safety_factor") or {}
     volume = float(pf.mesh_volume(tri))
+    # The volume error is a check, and a check that did not run is not 0.0 (12 Dec 2026, review of #138). A worker
+    # that sends its mesh volume lets it be measured; one that does not leaves the field None with the reason.
+    mesh_volume = ((answer.get("volume") or {}).get("mesh_mm3") or answer.get("mesh_volume_mm3")
+                   or mesh.get("volume_mm3"))
+    if mesh_volume:
+        volume_row = {"mm3": round(volume, 3), "mesh_mm3": round(float(mesh_volume), 3),
+                      "error_pct": round((float(mesh_volume) - volume) / volume * 100.0, 3),
+                      "source": "the worker's mesh volume against the exact volume of the triangle mesh"}
+    else:
+        volume_row = {"mm3": round(volume, 3), "mesh_mm3": None, "error_pct": None,
+                      "note": "not measured on the CalculiX path: the worker does not send its mesh volume, and "
+                              "0.0 would claim a check that did not run"}
+    # The 99.5th percentile is computed from the surface stress field the worker sends, and only from it. It is not
+    # the peak under a second name: the peak at a clamp edge is mesh dependent, this percentile is steadier.
+    von = [float(v) for v in ((answer.get("surface") or {}).get("von_mises") or []) if v is not None]
+    p995 = round(float(np.percentile(von, 99.5)), 3) if len(von) >= 20 else None
     row = next((r for r in pf.MATERIALS.values() if r["name"] == body["material"].get("name")), None)
     mass = volume * float((row or {}).get("rho", 0.0)) / 1e9
     decided = bool(conv.get("converged")) and bool(eq.get("pass"))
@@ -184,7 +211,10 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
         "convergence": conv,
         "equilibrium": eq,
         "equilibrium_error": float(eq.get("error_pct") or 0.0) / 100.0,
-        "max_von_mises_MPa": stress, "von_mises_p995_MPa": stress,
+        "max_von_mises_MPa": stress, "von_mises_p995_MPa": p995,
+        "von_mises_p995_note": (f"99.5th percentile of the {len(von)} nodal von Mises values on the surface the "
+                                "worker sent" if p995 is not None else
+                                "not computed: the worker sent no surface stress field to take a percentile from"),
         "max_von_mises_at_mm": answer.get("max_von_mises_at_mm"),
         "max_displacement_mm": float(answer["max_disp_mm"]),
         "max_disp_at_mm": answer.get("max_disp_at_mm"),
@@ -197,7 +227,7 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
         "mesh": {"elements": mesh.get("elements"), "nodes": mesh.get("nodes"), "order": mesh.get("order", 2),
                  "size_mm": mesh.get("size_mm"), "element_size_mm": mesh.get("size_mm"),
                  "element_type": mesh.get("element_type")},
-        "volume": {"mm3": round(volume, 3), "mesh_mm3": round(volume, 3), "error_pct": 0.0},
+        "volume": volume_row,
         "mass_kg": round(mass, 6),
         "design_factor": float(design_factor),
         "margin_of_safety": (round(float(sf.get("value")) / float(design_factor) - 1.0, 4)
