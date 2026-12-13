@@ -375,7 +375,7 @@
   },
   "translate": {
     "takes": {
-      "by": "[x, y, z] how far to move the body"
+      "by": "[x, y, z] how far to move the body and the preceding solid feature, so a later pattern {feature: 'last'} or mirror copies the moved feature, not the one where it was first built"
     },
     "aliases": {
       "d": "by",
