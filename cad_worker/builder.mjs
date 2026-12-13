@@ -28,6 +28,7 @@ import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, we
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
   "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis", "form",
+  "draft",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -210,6 +211,18 @@ export const STEP_SCHEMA = {
       origin: "z of the cutter, mm; default 0",
     },
     aliases: { at: "origin", z: "origin" },
+  },
+  /* Tier 1b (13 Dec 2026): the draft angle, ported from the Studio's `draft` step. The body is moved so the neutral
+   * plane sits at the origin, each named side face is opened by the angle in the kernel's own drafter, and the body is
+   * moved back. A side with no flat face there is an error, not a silent no-op: a draft that changes nothing looks
+   * exactly like a draft that worked. */
+  draft: {
+    takes: {
+      angle: "draft angle in degrees, above 0 and at most 45",
+      sides: "\"X\" (the two X faces), \"Y\" (the two Y faces) or \"all\" (default: both pairs)",
+      neutral: "\"bottom\" (default) keeps the bottom face as it is and opens the sides upward; \"top\" does the reverse",
+    },
+    aliases: { deg: "angle", which: "sides", side: "sides" },
   },
   wall: {
     takes: {
@@ -587,7 +600,7 @@ export function build(steps) {
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
     outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [],
-    forms: [] };
+    forms: [], drafts: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -829,6 +842,56 @@ export function build(steps) {
         }
         body = type === "fillet" ? body.fillet(r, sel.finder) : body.chamfer(r, sel.finder);
         built = `${type} ${type === "fillet" ? "R" : ""}${round6(r)} on ${sel.count} edge(s) (${sel.describe})`;
+      } else if (type === "draft") {
+        // Tier 1b: the Studio's draft, ported. The pull direction is the neutral plane's normal; every side face named
+        // by `sides` is opened by `angle`, and a face that is not flat there is refused by name.
+        if (!body) throw new Error("a draft needs a body: build one first (a primitive or an extrude)");
+        const ang = num(p.angle);
+        if (!(ang > 0 && ang <= 45)) throw new Error("the draft angle must be above 0 and at most 45 degrees");
+        const sides = String(p.sides ?? "all").toUpperCase();
+        if (!["X", "Y", "XY", "ALL", "BOTH"].includes(sides)) {
+          throw new Error(`draft sides '${p.sides}' is not one this worker drafts (X, Y or all)`);
+        }
+        const neutral = String(p.neutral || "bottom").toLowerCase();
+        if (!["bottom", "top"].includes(neutral)) {
+          throw new Error(`draft neutral '${p.neutral}' is not one this worker knows (bottom or top)`);
+        }
+        const bb = body.boundingBox.bounds;
+        // measured first: the drafter frees the shapes it was given, and this body is what `before` describes
+        const before = R.measureVolume(body);
+        const shift = neutral === "top" ? -bb[1][2] : -bb[0][2];
+        const pull = neutral === "top" ? -1 : 1;
+        let sh = body.translate([0, 0, shift]);
+        /* The XZ plane faces -Y (NORMALS.XZ), so its own offset for a face at y is -y. The Studio passes +y here and
+         * its call matches no face at all, which is why its four-sided draft stops at the second pair: the probe of
+         * 13 Dec 2026 measured XZ at +20 unchanged and XZ at -20 removing 87.49 mm3, the wedge of one 5 deg face. */
+        const pair = sides === "X" ? [["YZ", bb[1][0]], ["YZ", bb[0][0]]]
+          : sides === "Y" ? [["XZ", -bb[1][1]], ["XZ", -bb[0][1]]]
+            : [["YZ", bb[1][0]], ["YZ", bb[0][0]], ["XZ", -bb[1][1]], ["XZ", -bb[0][1]]];
+        let done = 0;
+        for (const [pl, c] of pair) {
+          const was = R.measureVolume(sh);
+          let next = null;
+          try {
+            // the drafter frees the shape it was given, so it gets a clone and the body goes on with its answer
+            next = (sh.clone ? sh.clone() : sh).draft(pull * ang, (ff) => ff.inPlane(pl, c), "XY");
+          } catch (e) {
+            throw new Error(`the kernel could not draft the ${pl === "YZ" ? "X" : "Y"} face at `
+              + `${round6(Math.abs(c))} mm by ${round6(ang)} deg: use a smaller angle, or a part whose side is flat `
+              + "there");
+          }
+          if (!next || Math.abs(R.measureVolume(next) - was) < 1e-6) {
+            throw new Error(`there is no flat ${pl === "YZ" ? "X" : "Y"} face at ${round6(Math.abs(c))} mm, so `
+              + "nothing was drafted: draft works on the flat side faces of a prismatic body");
+          }
+          sh = next;
+          done++;
+        }
+        body = sh.translate([0, 0, -shift]);
+        const after = R.measureVolume(body), removed = before - after;
+        record.drafts.push({ angle: ang, sides, neutral, faces: done, before, after, removed });
+        built = `draft ${round6(ang)} deg on ${done} side face(s), ${neutral} neutral: ${round6(before)} mm3 to `
+          + `${round6(after)} mm3 (${round6(removed)} mm3 removed)`;
       } else if (type === "cut" || type === "fuse") {
         if (!body) throw new Error(`no body to ${type}`);
         // A recipe that says `op: "cut"` on a cut step is saying the same thing twice, and real recipes did exactly

@@ -244,6 +244,18 @@
       "z": "origin"
     }
   },
+  "draft": {
+    "takes": {
+      "angle": "draft angle in degrees, above 0 and at most 45",
+      "sides": "\"X\" (the two X faces), \"Y\" (the two Y faces) or \"all\" (default: both pairs)",
+      "neutral": "\"bottom\" (default) keeps the bottom face as it is and opens the sides upward; \"top\" does the reverse"
+    },
+    "aliases": {
+      "deg": "angle",
+      "which": "sides",
+      "side": "sides"
+    }
+  },
   "wall": {
     "takes": {
       "t": "wall thickness, mm",
