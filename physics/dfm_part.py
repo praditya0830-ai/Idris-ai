@@ -316,6 +316,11 @@ def draft(tri, pull=(0, 0, 1), draft_deg: float = 1.0) -> dict:
 # opening above it), which a triangle soup does not identify reliably; a depth guessed from a bounding box would be
 # a number nobody can check.
 UNDERCUT_EPS = 0.02               # ~1.1 deg off the axis: a face this close to perpendicular still cuts
+# The six directions a 3-axis mill can approach a part from (three flips of the part, each way). A surface is a TRUE
+# undercut only when none of them reaches it; a surface one of them reaches needs another setup, not a redesign.
+TOOL_AXES = ((0.0, 0.0, 1.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0))
+AXIS_NAMES = {(0.0, 0.0, 1.0): "+Z", (0.0, 0.0, -1.0): "-Z", (0.0, 1.0, 0.0): "+Y", (0.0, -1.0, 0.0): "-Y",
+              (1.0, 0.0, 0.0): "+X", (-1.0, 0.0, 0.0): "-X"}
 REACH_RATIO_MAX = 4.0             # depth / cutter diameter: a standard end mill cuts cleanly to about 4xD
 REACH_SOURCE = ("Shop practice for a standard (square) end mill: a pocket or step up to about 4 x the cutter "
                 "diameter is cut at normal feeds; past 4-5 x the tool deflects and needs a long-reach or necked "
@@ -463,6 +468,70 @@ def pocket_reach(tri, axis=(0, 0, 1), max_rays: int = 8000) -> dict:
             "at": [round(float(x), 2) for x in cen[pick[worst]]],
             "method": ("every up-facing triangle ray-cast down from the top of the part" if len(pick) == len(idx)
                        else f"area-weighted sample of {len(pick)} of {len(idx)} up-facing triangles")}
+
+
+def tool_access6(tri, axes=TOOL_AXES, max_rays: int = 1500) -> dict:
+    """Tool access from all six directions: the true undercuts, and how many setups the part needs.
+
+    A face is reachable from an axis when it does not look away from that axis and a ray from it along the axis
+    leaves the part. A face no axis reaches is an undercut a mill cannot make from any side. The setups are the
+    fewest of the six axes that reach every face (greedy: the axis that reaches the most first).
+    """
+    tri, nrm, area = _normals_areas(tri)
+    if not len(tri):
+        raise ValueError("the mesh has no usable triangle")
+    nrm = _outward(tri, nrm)
+    pts = tri.reshape(-1, 3)
+    lo, hi = pts.min(0), pts.max(0)
+    diag = float(np.linalg.norm(hi - lo))
+    eps = max(diag * 1e-6, 1e-6)
+    cen = tri.mean(1)
+    if len(tri) > max_rays:
+        rng = np.random.default_rng(0)
+        pick = rng.choice(len(tri), size=max_rays, replace=False, p=area / area.sum())
+    else:
+        pick = np.arange(len(tri))
+    grid = _TriGrid(tri)
+    reach = np.zeros((len(pick), len(axes)), bool)
+    for k, ax in enumerate(axes):
+        b = _unit(ax)
+        t = pts @ b
+        t_lo = float(t.min())
+        base = (cen @ b) <= t_lo + max(diag * 1e-6, 1e-6)         # the face that rests on the table for this setup
+        away = ((nrm @ b) < -UNDERCUT_EPS) & ~base
+        for i_pos, i in enumerate(pick):
+            if base[i]:
+                reach[i_pos, k] = True            # the face on the table: it is the setup, not a cut surface
+                continue
+            if away[i_pos]:
+                continue
+            o = cen[i] + nrm[i] * eps
+            reach[i_pos, k] = grid.first_hit(o, b, diag, eps) is None
+    covered = reach.any(axis=1)
+    w = area[pick]
+    tot = float(w.sum()) or 1.0
+    left = np.ones(len(pick), bool)
+    chosen = []
+    while left.any() and len(chosen) < len(axes):
+        best, best_w = None, -1.0
+        for k in range(len(axes)):
+            got = float(w[left & reach[:, k]].sum())
+            if got > best_w:
+                best, best_w = k, got
+        if best is None or best_w <= 0:
+            break
+        chosen.append(best)
+        left &= ~reach[:, best]
+    return {"axes": [[round(float(x), 3) for x in _unit(a)] for a in axes],
+            "setup_axes": [AXIS_NAMES.get(tuple(round(float(x), 3) for x in _unit(axes[k])), str(k)) for k in chosen],
+            "setups": len(chosen),
+            "undercut_area_mm2": round(float(w[~covered].sum()), 2),
+            "undercut_fraction": round(float(w[~covered].sum()) / tot, 5),
+            "faces": int((~covered).sum()),
+            "reachable_fraction": round(float(w[covered].sum()) / tot, 5),
+            "samples": int(len(pick)),
+            "method": ("every triangle tested from 6 axes" if len(pick) == len(tri) else
+                       f"area-weighted sample of {len(pick)} of {len(tri)} triangles, 6 axes")}
 
 
 def _welded(tri):
@@ -654,7 +723,8 @@ def measure(payload: dict) -> dict:
     # 4) P1a: the two CNC questions a triangle mesh CAN answer, measured here
     wd = winding(tri)
     if process.startswith(("cnc", "mill", "3-axis", "3axis")) or process in ("milling", "turning", "lathe"):
-        ax = payload.get("tool_axis") or BUILD_DIR
+        single = payload.get("tool_axis")
+        ax = single or BUILD_DIR
         if wd["same_direction"] > max(2, WINDING_TOL * wd["shared_edges"]):
             # without a consistent winding a normal does not say which side the material is on
             ta = {"axis": [round(float(x), 3) for x in _unit(ax)], "winding": wd, "fraction": None}
@@ -668,25 +738,46 @@ def measure(payload: dict) -> dict:
                                               f"is on; neither an undercut nor a fold is judged")))
             ta = None
         else:
-            ta = tool_access(tri, ax)
-        if ta is not None and ta["fraction"] > UNDERCUT_FRACTION_FAIL:
-            checks.append(_check("undercuts", "3-axis tool access (undercut)", "fail",
-                                 value=ta["fraction"], limit=UNDERCUT_FRACTION_FAIL, unit="fraction",
+            # an engineer who declares one tool axis gets that setup judged; otherwise the six directions are
+            # tested, because a mill can turn the part over, and only a face no direction reaches is an undercut
+            ta = tool_access(tri, single) if single else tool_access6(tri)
+        if ta is not None and "axis" in ta:
+            frac = ta["fraction"]
+            checks.append(_check("undercuts", "3-axis tool access (undercut)",
+                                 "fail" if frac > UNDERCUT_FRACTION_FAIL else "pass",
+                                 value=frac, limit=UNDERCUT_FRACTION_FAIL, unit="fraction",
                                  source=TOOL_ACCESS_SOURCE, source_status=dfm_rules.VERIFIED,
-                                 message=(f"{100 * ta['fraction']:.2f} % of the surface ({ta['area_mm2']:g} mm2, "
-                                          f"{ta['faces']} face(s): {ta['faces_facing_away']} facing away from the "
-                                          f"tool axis, {ta['faces_blocked']} with material above) cannot be cut from "
-                                          f"{ta['axis']} in one setup; add a second setup, turn the part, or change "
-                                          f"the design"),
+                                 message=((f"{100 * frac:.2f} % of the surface ({ta['area_mm2']:g} mm2, "
+                                           f"{ta['faces']} face(s): {ta['faces_facing_away']} facing away from the "
+                                           f"tool axis, {ta['faces_blocked']} with material above) cannot be cut from "
+                                           f"{ta['axis']} in one setup; add a second setup, turn the part, or change "
+                                           f"the design") if frac > UNDERCUT_FRACTION_FAIL else
+                                          (f"{100 * frac:.2f} % of the surface is an undercut for the tool axis "
+                                           f"{ta['axis']}; every face is reachable in one 3-axis setup "
+                                           f"({ta['method']})")),
                                  extra={"tool_access": ta}))
         elif ta is not None:
-            checks.append(_check("undercuts", "3-axis tool access (undercut)", "pass",
-                                 value=ta["fraction"], limit=UNDERCUT_FRACTION_FAIL, unit="fraction",
+            frac = ta["undercut_fraction"]
+            axes_txt = ", ".join(ta["setup_axes"]) or "none"
+            checks.append(_check("undercuts", "3-axis tool access (undercut)",
+                                 "fail" if frac > UNDERCUT_FRACTION_FAIL else "pass",
+                                 value=frac, limit=UNDERCUT_FRACTION_FAIL, unit="fraction",
                                  source=TOOL_ACCESS_SOURCE, source_status=dfm_rules.VERIFIED,
-                                 message=(f"{100 * ta['fraction']:.2f} % of the surface is an undercut for the "
-                                          f"tool axis {ta['axis']}; every face is reachable in one 3-axis setup "
-                                          f"({ta['method']})"),
+                                 message=((f"{100 * frac:.2f} % of the surface ({ta['undercut_area_mm2']:g} mm2, "
+                                           f"{ta['faces']} face(s)) is a true undercut: no tool axis of the six "
+                                           f"(+Z, -Z, +X, -X, +Y, -Y) reaches it, so no setup can cut it. A "
+                                           f"redesign is the fix, not another setup") if frac > UNDERCUT_FRACTION_FAIL else
+                                          (f"every face is reachable from one of the six tool axes; the part is "
+                                           f"cut in {ta['setups']} setup(s) by line of sight: {axes_txt}. Tool "
+                                           f"length is the separate reach check, so a side setup can still need a "
+                                           f"long-reach cutter ({ta['method']})")),
                                  extra={"tool_access": ta}))
+            checks.append(_check("tool_access", "tool access (setups needed)", "not_checked",
+                                 value=ta["setups"], unit="count",
+                                 source=TOOL_ACCESS_SOURCE, source_status=dfm_rules.VERIFIED,
+                                 message=(f"{ta['setups']} setup(s) reach every face by line of sight: {axes_txt}"
+                                          f" (a lower bound: the reach row judges the cutter length)"),
+                                 extra={"setups": ta["setups"], "setup_axes": ta["setup_axes"]}))
         if ta is not None:
             corner, _folds = inside_corner_radius(tri, payload.get("tool_radius_mm"))
             checks.append(corner)

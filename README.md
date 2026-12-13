@@ -440,11 +440,13 @@ cast) and `material`, and answers with findings that each carry a number, a limi
   finding on instead of a fixed key list, so the table reaches the answer the Studio shows.
 - **overhang** (FDM) — the share of the surface whose normal leans more than 45 deg from the build direction.
 - **draft** (cast) — the share of the surface within 1 deg of parallel to the pull direction.
-- **undercuts / 3-axis tool access** (P1a) — measured for one fixed tool axis (default +Z): a face that looks
-  away from the axis, or a face with material directly above it (a ray along the axis hits the part again), cannot
-  be cut in that setup, so it is an undercut. The face on the table is the setup face and is exempt. A part fails
-  above 0.1 % of its surface; the message says a second setup fixes it. A mesh that is not wound consistently is
-  `not_checked`: a normal there does not say which side the material is on.
+- **undercuts / 3-axis tool access** (P1a) — measured from the six directions a mill can hold the part in (+Z,
+  -Z, +X, -X, +Y, -Y). A face that looks away from an axis, or a face with material above it along that axis, is
+  not reachable from that setup. A face **no** axis reaches is a true undercut and fails (above 0.1 % of the
+  surface); a face another axis reaches only costs a setup, and the number of setups is reported (a line-of-sight
+  count: cutter length is the reach row). The face on the table is the setup face and is exempt. A declared
+  `tool_axis` is judged alone. A mesh that is not wound consistently is `not_checked`: a normal there does not say
+  which side the material is on.
 - **inside corner radius** (P1a) — measured where the mesh folds: an edge whose two triangles fold toward each
   other. A fold of 60 deg or more in one crease is a sharp corner, measured as `R0`, and warns against the cutter
   radius (3 mm by default, a guideline). A smaller fold is a rounded or faceted corner whose radius cannot be

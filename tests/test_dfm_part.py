@@ -322,24 +322,53 @@ def _rounded_l():
     return _outline([(0, 0), (80, 0), (80, 5), (15, 5), *arc, (5, 60), (0, 60)], 0.0, 60.0)
 
 
+def _closed_cavity():
+    """A 20 mm box shut inside a 40 mm box: its six walls face the void, and no tool axis reaches any of them."""
+    outer = _box_mesh(40, 40, 40)
+    inner = _box_mesh(20, 20, 20)
+    T = np.asarray(inner["positions"], float).reshape(-1, 3, 3) + [10.0, 10.0, 10.0]
+    T = T[:, [0, 2, 1], :]                       # inside out: the faces look into the void
+    pos = list(np.asarray(outer["positions"], float)) + list(T.reshape(-1))
+    return {"positions": pos, "indices": list(range(len(pos) // 3))}
+
+
 def _by_id(m):
     return {c["id"]: c for c in m["checks"]}
 
 
-def test_a_box_is_reachable_in_one_3_axis_setup():
+def test_a_box_is_reachable_in_one_setup_of_the_six():
     m = dp.measure(dict(PLATE))
     u = _by_id(m)["undercuts"]
     assert u["status"] == "pass" and u["value"] == 0.0 and u["unit"] == "fraction"
-    assert u["tool_access"]["axis"] == [0.0, 0.0, 1.0]
-    assert u["source_status"] == dfm_rules.VERIFIED and "every triangle tested" in u["message"]
+    assert u["tool_access"]["setups"] == 1 and u["tool_access"]["setup_axes"] == ["+Z"]
+    assert u["source_status"] == dfm_rules.VERIFIED
+    setups = _by_id(m)["tool_access"]
+    assert setups["status"] == "not_checked" and setups["value"] == 1 and "+Z" in setups["message"]
 
 
-def test_an_underside_that_faces_down_is_an_undercut_and_fails():
+def test_a_part_reached_from_another_side_passes_and_reports_its_setups():
+    """The C-bracket's top arm hides its own underside from +Z; the opening runs along Y, and a side setup reaches
+    every face by line of sight, so the part passes and the count is reported (the tool length is the reach row)."""
     m = dp.measure({**_c_bracket(), "process": "cnc", "material": "aluminium"})
     u = _by_id(m)["undercuts"]
+    assert u["status"] == "pass" and u["value"] == 0.0 and m["ok"] is True
+    assert u["tool_access"]["setups"] == 1 and "+Y" in u["tool_access"]["setup_axes"]
+    assert "by line of sight" in u["message"] and "reach check" in u["message"]
+    assert _by_id(m)["tool_access"]["value"] == 1
+
+
+def test_one_declared_tool_axis_still_fails_the_surfaces_it_cannot_reach():
+    m = dp.measure({**_c_bracket(), "process": "cnc", "material": "aluminium", "tool_axis": [0, 0, 1]})
+    u = _by_id(m)["undercuts"]
     assert u["status"] == "fail" and u["value"] > 0.05 and m["ok"] is False
-    assert u["tool_access"]["faces_facing_away"] >= 1
     assert "second setup" in u["message"] and "material above" in u["message"]
+
+
+def test_a_face_no_axis_reaches_is_a_true_undercut():
+    m = dp.measure({**_closed_cavity(), "process": "cnc", "material": "aluminium"})
+    u = _by_id(m)["undercuts"]
+    assert u["status"] == "fail" and u["value"] > 0.05
+    assert "true undercut" in u["message"] and "redesign" in u["message"]
 
 
 def test_a_sharp_inside_corner_is_measured_as_r0_and_only_warns():

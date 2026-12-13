@@ -105,9 +105,10 @@ register(SolverSpec(
         "than a quarter of that cell is not_checked instead of pass/fail",
         "holes are only checked when the caller declares them; a hole cannot be recognised reliably in a "
         "triangle mesh",
-        "undercuts and tool access are judged for ONE fixed tool axis (default +Z): a surface that faces away "
-        "from it or has material above it is an undercut for that setup, which a second setup can fix; the face "
-        "on the table is exempt",
+        "undercuts are judged from the six directions a mill can hold the part in: only a surface no direction "
+        "reaches is a true undercut and fails; a surface another direction reaches costs a setup, and the number "
+        "of setups is reported as a line-of-sight count (cutter length is the separate reach row). A declared "
+        "tool_axis judges that single setup instead",
         "an inside corner is measured only where the mesh folds: a sharp crease is R0 and warns, but the radius "
         "of an already rounded corner cannot be separated from the facet size, so it is not_checked",
         "tool reach is measured per surface (depth below the top face to the first surface a downward ray "

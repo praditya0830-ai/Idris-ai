@@ -8,7 +8,13 @@ of a pocket, is not added; the reason is below.
 
 ## What changed
 
-* `dfm_part.tool_access(tri, axis=(0,0,1))`: an undercut for a fixed tool axis, measured two ways.
+* `dfm_part.tool_access6(tri)`: tool access from the six directions a mill can hold a part in (+Z, -Z, +X, -X,
+  +Y, -Y). A face is reachable from an axis when it does not look away from that axis and a ray from it along the
+  axis leaves the part. A face **no** axis reaches is a true undercut and fails; a face another axis reaches means
+  the part needs a setup, not a redesign. The fewest axes that reach every face (greedy, largest area first) is
+  reported as the setup count, with a note that it is a line-of-sight count: the cutter length is the reach row.
+  A caller that declares `tool_axis` gets that single setup judged instead, as before.
+* `dfm_part.tool_access(tri, axis=(0,0,1))`: an undercut for one fixed tool axis, measured two ways.
   * A face that looks **away** from the tool axis (a downward face for +Z) has to be cut from the other side.
   * A face with **material directly above it** is blocked: a ray from the face along the axis hits the part again.
   * The face that rests on the table is the setup face and is exempt; it is not an undercut.
@@ -49,8 +55,9 @@ of a pocket, is not added; the reason is below.
 
 Two verdicts follow from the tables above, and they are different on purpose:
 
-* An undercut is a **fail**: a 3-axis setup cannot cut that surface, and that is a property of the setup, not a
-  guideline.
+* A **true** undercut (no axis of the six reaches the face) is a **fail**: no setup can cut it, so the fix is a
+  redesign. A face that another axis reaches is only another setup, and the row says so.
+* The setup count is `not_checked` with a value: it is a count of directions, not a verdict.
 * A sharp inside corner is a **warn**: a round cutter leaves a radius, but the 3 mm figure comes from a guideline
   whose source is not verified, so it may not fail a part.
 
@@ -60,7 +67,8 @@ Two verdicts follow from the tables above, and they are different on purpose:
 |---|---|---|
 | 20 x 20 x 2 plate | pass, fraction 0.0 | `not_checked`: no concave fold |
 | 80 x 60 x 60 L-bracket, 5 mm walls | pass, fraction 0.0 | `warn`, R0, fold 90 deg at (5, *, 5) |
-| 60 x 40 C-bracket, opening down | **fail**, 32.4 % (4800 mm2: 2 faces away, 6 blocked) | `warn`, R0, fold 90 deg |
+| 60 x 40 C-bracket, opening down | pass from +Y, 1 setup by line of sight (from +Z alone: **fail**, 32.4 %) | `warn`, R0, fold 90 deg |
+| 20 mm box shut inside a 40 mm box | **fail**: a true undercut, no axis reaches the inner walls | - |
 | L-bracket with an R10 inside fillet (8 facets) | pass | `not_checked`, sharpest fold 11.25 deg |
 | one triangle of a plate turned inside out | `not_checked`: 3 of 18 shared edges wound the same way | `not_checked`: same reason |
 
@@ -81,12 +89,13 @@ directly above the notch floor. A second setup (or a design change) is the fix, 
 
 ## Tests
 
-`tests/test_dfm_part.py` (39 tests, 9 of them new for P1a):
+`tests/test_dfm_part.py` (41 tests, 11 of them new for P1a):
 
 ```
 python -m pytest -q tests/test_dfm_part.py
 ```
 
-39 passed, 43.2 s. The reach tests: an L-bracket whose notch floor sits 55 mm below the top (9.2 x a 6 mm cutter
--> `warn`), a warning that reaches the panel as `not_checked` with no FAIL verdict, and a plate that has no reach
-to measure.
+41 passed. The tool-access tests: a plate needs 1 setup (+Z); a C-bracket whose opening runs along Y passes with
+1 side setup (and fails from +Z alone, 32.4 %); a 20 mm box shut inside a 40 mm box is a true undercut and fails.
+The reach tests: an L-bracket whose notch floor sits 55 mm below the top (9.2 x a 6 mm cutter -> `warn`), a warning
+that reaches the panel as `not_checked` with no FAIL verdict, and a plate that has no reach to measure.
