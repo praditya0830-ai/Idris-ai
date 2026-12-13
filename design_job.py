@@ -1120,17 +1120,21 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
                 fea_ran = False
             target = req.get("design_factor")
             sf = fea_out.get("sf")
-            ok = bool(fea_ran and (target is None or float(sf) >= float(target)))
-            checks.append({"id": "fea", "check": "strength (FEA)", "status": "pass" if ok else "fail",
+            screening = _screening_text(fea_out)
+            ok = bool(fea_ran and screening is None and (target is None or float(sf) >= float(target)))
+            checks.append({"id": "fea", "check": "strength (FEA)",
+                           "status": "not_checked" if fea_ran and screening else ("pass" if ok else "fail"),
                            "value": sf, "limit": target, "unit": "safety factor",
-                           "message": (f"SF {sf:g}" + (f" >= target {float(target):g}" if target is not None else ""))
+                           "message": (("screening, not a decision: " + screening) if fea_ran and screening else
+                                       f"SF {sf:g}" + (f" >= target {float(target):g}" if target is not None else ""))
                            if fea_ran else str(fea_out.get("error") or "FEA produced no safety factor")[:200],
                            "source": str(fea_out.get("source") or "/part-check (fea_part_3d)")})
-            event("fea", status="pass" if ok else "fail",
-                  message=f"SF {sf:g}" if fea_ran else str(fea_out.get("error"))[:200],
+            event("fea", status="not_checked" if fea_ran and screening else ("pass" if ok else "fail"),
+                  message=((f"screening (SF {sf:g}, not a decision)") if fea_ran and screening else
+                           (f"SF {sf:g}" if fea_ran else str(fea_out.get("error"))[:200])),
                   numbers={"sf": sf, "target": target}, source=str(fea_out.get("source") or "/part-check"))
 
-            if fea_ran and not ok and fea_trial is not None:
+            if fea_ran and not screening and not ok and fea_trial is not None:
                 # a concrete proposal, only with the numbers of an FEA that really ran
                 try:
                     trial = fea_trial(cad, target) or {}
@@ -1197,6 +1201,27 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
         if job_id:
             _DURATIONS.append(result["elapsed_s"])
     return result
+
+
+def _screening_text(fea_out: dict):
+    """Why this strength answer is screening only, or None when it can carry a pass or a fail (P0-A, 12 Dec 2026).
+
+    A browser `/part-check` used to hand its voxel safety factor straight to the job as pass/fail, although the
+    voxel model is too stiff for a thin plate and its peak stress is mesh dependent. Two facts make an answer
+    screening: it says so itself (`screening = true`), or it carries no convergence study at all - an answer with
+    no second mesh was never shown to be converged, so it cannot decide a design.
+    """
+    if not isinstance(fea_out, dict):
+        return None
+    if fea_out.get("screening") is True:
+        return str(fea_out.get("screening_reason") or "the solver marked this result as screening")
+    if fea_out.get("screening_reason"):
+        return str(fea_out.get("screening_reason"))
+    conv = fea_out.get("mesh_convergence", fea_out.get("convergence"))
+    if not conv:
+        return ("this strength answer carries no mesh-convergence study, so it is a screening number, not a "
+                "decision")
+    return None
 
 
 def answer_text(result: dict) -> str:
