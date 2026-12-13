@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from physics import catalog
 from physics import dfm_rules
+from physics import weld_check
 
 FIT_TOL_MM = 0.5                 # fit-up tolerance at a welded joint (0..0.5 mm gap)
 OVERLAP_TOL_MM3 = 1.0            # mesh/decimal tolerance: below this an overlap counts as none
@@ -325,7 +326,17 @@ def joints_for(parts: list, interfaces=None, bolt_size: str | None = None) -> li
         if kind in ("bolt", "bolted"):
             add(bolted_joint(a, b, (i.get("params") or {}).get("size") or bolt_size))
         elif kind in ("weld", "fillet_weld", "las"):
-            add(weld_joint(a, b, contact_area(a, b)))
+            # P1: a leg the plan declares is the one checked. Without one, the table's own minimum is written and
+            # the check says the drawing gives no leg.
+            j = weld_joint(a, b, contact_area(a, b))
+            try:
+                leg = float((i.get("params") or {}).get("leg_mm"))
+            except (TypeError, ValueError):
+                leg = None
+            if leg is not None and leg > 0:
+                j["size"] = {"value": leg, "unit": "mm", "what": "fillet leg declared by the assembly plan",
+                             "source": "declared on the assembly plan; checked against AWS D1.1 Table 7.7"}
+            add(j)
         elif kind in ("press", "press_fit", "pinned", "pin", "slot_tab", "contact"):
             joints.append({"between": [a.get("name"), b.get("name")],
                            "kind": {"press": "press_fit", "pin": "pinned"}.get(kind, kind),
@@ -481,9 +492,22 @@ def outputs(parts: list, joints: list) -> dict:
             i = "xyz".index(ax) if ax in "xyz" else 0
             cut.append({"part": p.get("name"), "stock": st["stock"].get("profile"),
                         "length_mm": round(ba[1][i] - ba[0][i], 1), "angle_deg": 90, "qty": int(p.get("qty") or 1)})
-    welds = [{"between": j["between"], "kind": j["kind"], "leg_mm": (j.get("size") or {}).get("value"),
-              "length_mm": j.get("length_mm"), "source": (j.get("size") or {}).get("source")}
-             for j in joints if j.get("kind") in ("fillet_weld", "butt_weld")]
+    # P1 (13 Dec 2026): the weld row now carries the check, not only the table's own number. The leg written on the
+    # joint is compared with AWS D1.1 Table 7.7 for THIS pair of thicknesses, and the HAZ says what it cannot judge.
+    by = {str(p.get("name")): p for p in parts}
+    welds = []
+    for j in joints:
+        if j.get("kind") not in ("fillet_weld", "butt_weld"):
+            continue
+        a, b = by.get(str(j["between"][0])) or {}, by.get(str(j["between"][1])) or {}
+        leg = (j.get("size") or {}).get("value")
+        lc = weld_check.leg_check(_thickness(a), _thickness(b), leg, j["between"])
+        hz = weld_check.haz_check(material=a.get("material") or b.get("material"),
+                                  process=a.get("process") or b.get("process"), between=j["between"])
+        welds.append({"between": j["between"], "kind": j["kind"], "leg_mm": leg,
+                      "leg_limit_mm": lc.get("limit"), "leg_status": lc["status"], "leg_check": lc,
+                      "haz_status": hz["status"], "haz": hz,
+                      "length_mm": j.get("length_mm"), "source": (j.get("size") or {}).get("source")})
     bolts = [{"between": j["between"], **(j.get("bolt") or {})} for j in joints if j.get("kind") == "bolted"]
     order = []
     if welds:
@@ -513,6 +537,16 @@ def plan(parts: list, interfaces=None, bolt_size: str | None = None, fix: bool =
     chk = analyse(fixed, joints, fix=False)
     chk["fixes"], chk["issues"] = first["fixes"], first["issues"]
     chk["proposed_fixes"] = first["proposed_fixes"]
+    # P1 (13 Dec 2026): a weld leg below AWS D1.1 Table 7.7 stops the stage, like any other failed check. The legs
+    # written by `weld_joint` come from that table and pass; a leg the assembly plan declares is the one tested.
+    by_name = {str(p.get("name")): p for p in chk["parts"]}
+    weld_checks = [weld_check.leg_check(_thickness(by_name.get(str(j["between"][0])) or {}),
+                                        _thickness(by_name.get(str(j["between"][1])) or {}),
+                                        (j.get("size") or {}).get("value"), j["between"])
+                   for j in joints if j.get("kind") in ("fillet_weld", "butt_weld")]
+    chk["checks"].extend(weld_checks)
+    chk["failed"] = [c for c in chk["checks"] if c["status"] == "fail"]
+    chk["ok"] = not chk["failed"]
     out = outputs(chk["parts"], joints)
     assumptions = []
     for p in chk["parts"]:
@@ -524,7 +558,8 @@ def plan(parts: list, interfaces=None, bolt_size: str | None = None, fix: bool =
     strength = [{"joint": j["between"], "status": "not_checked",
                  "why": "no load was given by the engineer, so IDRIS does not claim a joint strength"}
                 for j in joints if j.get("kind") in ("fillet_weld", "bolted")]
-    return {"ok": chk["ok"], "joints": joints, "checks": chk["checks"], "fixes": chk["fixes"],
+    return {"ok": chk["ok"], "joints": joints, "checks": chk["checks"], "weld_checks": weld_checks,
+            "fixes": chk["fixes"],
             "proposed_fixes": chk["proposed_fixes"], "issues": chk["issues"], "failed": chk["failed"],
             "assumptions": assumptions,
             "questions": [BOLT_QUESTION] if any(j.get("assumed_size") for j in joints) else [],
@@ -534,5 +569,7 @@ def plan(parts: list, interfaces=None, bolt_size: str | None = None, fix: bool =
             "notes": ["Overlap volume uses each part's declared volume; on a curved part the declared box is a "
                       "conservative bound, not the exact intersection.",
                       "A weld leg, a clearance hole and a bolt length come from their tables; a joint strength "
-                      "needs a load from the engineer and is otherwise Not checked by IDRIS."],
+                      "needs a load from the engineer and is otherwise Not checked by IDRIS.",
+                      "Each fillet weld is checked against AWS D1.1 Table 7.7 (P1); a heat-affected zone needs "
+                      "the process, the filler and the heat input, and without a WPS it is Not checked."],
             "process_needs": [n for n in (stock_for(p).get("needs") for p in chk["parts"]) if n]}
