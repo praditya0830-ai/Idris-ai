@@ -440,6 +440,10 @@ cast) and `material`, and answers with findings that each carry a number, a limi
   finding on instead of a fixed key list, so the table reaches the answer the Studio shows.
 - **overhang** (FDM) — the share of the surface whose normal leans more than 45 deg from the build direction.
 - **draft** (cast) — the share of the surface within 1 deg of parallel to the pull direction.
+- **sheet metal** (P1s) — the inside bend radius must be at least the sheet thickness (r >= 1.0 t), and a hole
+  edge must stay r + t from the bend line. Both are workshop rules with their own id and source line, so they
+  warn: a 2 mm sheet bent at R0.8 is a warning, not a failed part. A thickness or a radius that was not given is
+  `not_checked` with the minimum it would have been compared with.
 - **undercuts, tool access, inside corner radius** — `not_checked` with the reason: they need the solid and the
   sketch, not just the triangles.
 

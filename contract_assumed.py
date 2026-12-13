@@ -16,6 +16,7 @@ import re
 
 import keyways
 import materials
+from physics import standards_rows
 from read_contract import TO_MM, _unit_key
 
 
@@ -190,6 +191,16 @@ def merge(contract: dict, recipe: dict) -> tuple:
             item["keyway"] = {k: table.get(k) for k in ("width_mm", "height_mm", "keyseat_mm", "label")}
         seen.add(iid)
         added.append(item)
+    # P2 of 13 Dec 2026: a brief that names a standard size ("lubang tap M6", "baut M6", "Ø20 H7", "bearing
+    # 6204", "O-ring 20 x 2,5", "ISO 2768-m") gets the table's own row here, labelled `assumed` with the table as
+    # its source. The tap drill is a `dimension`, so the judge measures the hole; the rest are `standard` rows that
+    # are shown with their table and never claimed as measured.
+    for item in standards_rows.items(str(base.get("brief_text") or "")):
+        iid = str(item["id"])
+        while iid in seen:                     # a brief may state the same M6 twice: one row, not two
+            iid += "*"
+        seen.add(iid)
+        added.append(item if iid == item["id"] else {**item, "id": iid})
     out = dict(base)
     out["items"] = items + added
     out["assumed_rows"] = added

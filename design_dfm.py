@@ -21,6 +21,7 @@ worker's own sentence, never a bare "pass".
 """
 from __future__ import annotations
 
+import design_refs
 import design_weld
 from physics import dfm_rules
 
@@ -163,6 +164,13 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
         return result
     process, item = process_of(contract)
     items = result.setdefault("items", [])
+    # P4 (13 Dec 2026): a standard IDRIS does not hold becomes a candidate reference row -- its title and URL,
+    # labelled, cited, and never a pass or a fail. No number from a candidate reaches a check.
+    have_ref = {str(r.get("id")) for r in items if isinstance(r, dict)}
+    refs = [i for i in design_refs.items(contract if isinstance(contract, dict) else {})
+            if str(i.get("id")) not in have_ref]
+    if refs:
+        items.extend(refs)
     # P1w (13 Dec 2026): a brief that names welding gets its weld rows even when it names no machining process,
     # because the part is made by welding. The post-weld heat treatment is a contract item (`given`/`assumed`).
     welding = design_weld.needs_weld((contract or {}).get("brief_text") or "")
