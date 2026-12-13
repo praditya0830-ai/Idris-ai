@@ -1085,6 +1085,11 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
                 rows.append(_material(row, item, recipe))
             elif kind == "process":
                 rows.append(_process(row, item, recipe))
+            elif kind == "aesthetic":
+                # P6 of 13 Dec 2026: a designer's look is a report. It is shown, it is never a pass, and it never
+                # decides `done`; the words the brief used and what a look judges travel with the row.
+                rows.append(_reported(row, str(item.get("note") or "an aesthetic row is a report, not a property of "
+                                                          "the part")))
             elif kind == "standard":
                 # X46: a standard is quoted, not measured. The row is shown with its own label and it does not
                 # decide `done`; a number that comes from that standard is a `dimension` item with its own label.

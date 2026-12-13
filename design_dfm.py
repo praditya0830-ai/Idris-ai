@@ -21,6 +21,7 @@ worker's own sentence, never a bare "pass".
 """
 from __future__ import annotations
 
+import design_aesthetic
 from physics import dfm_rules
 
 # The words `cad_worker/dfm.mjs` accepts, and the words a brief writes for them. A word that is not here is kept
@@ -162,6 +163,12 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
         return result
     process, item = process_of(contract)
     items = result.setdefault("items", [])
+    # P6 (13 Dec 2026): a brief that asks for a look gets one report row. It never passes and never decides `done`.
+    have_aes = {str(r.get("id")) for r in items if isinstance(r, dict)}
+    aes = [i for i in design_aesthetic.items(contract if isinstance(contract, dict) else {})
+           if str(i.get("id")) not in have_aes]
+    if aes:
+        items.extend(aes)
     if not process:
         result["dfm"] = {"state": "not_checked", "process": None, "checks": [], "rows": [],
                          "reason": "the brief names no process, so no DFM rule ran and none is claimed"}
