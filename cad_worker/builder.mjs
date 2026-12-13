@@ -732,6 +732,7 @@ export function build(steps) {
           if (!Number.isFinite(count) || count < 2 || count > 100) throw new Error("a feature pattern count must be 2..100");
           const kind = String(p.kind || "linear").toLowerCase();
           const seed = lastTool;
+          let by; // what the record carries: the centre of a circular pattern, the step of a linear one
           if (kind === "circle" || kind === "circular" || kind === "polar") {
             // Tier 1a: the same solid feature turned about an axis through `center` (Z unless a refaxis is named).
             const center = pt3(p.center) || pt3(p.at) || [0, 0, 0];
@@ -747,6 +748,7 @@ export function build(steps) {
               const copy = seed.clone().rotate(step * i, center, axis);
               body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
             }
+            by = center;
             built = `pattern last feature: ${count} instances around ${vec(center)} along ${vec(axis)}, `
               + `${round6(step)} deg apart, ${lastOp}`;
           } else {
@@ -756,10 +758,12 @@ export function build(steps) {
               const copy = seed.clone().translate(delta.map((v) => v * i));
               body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
             }
+            by = delta;
             built = `pattern last feature: ${count} instances along ${vec(delta)}, ${lastOp}`;
           }
-          record.cuts.push({ op: "feature-pattern", count, kind: p.kind || "linear",
-            by: p.kind === "circle" ? (p.center || [0, 0, 0]) : delta, source: lastOp });
+          // `delta` lives only in the linear branch: reading it here threw "delta is not defined" for every linear
+          // feature pattern, and keying on p.kind === "circle" missed "circular" and "polar".
+          record.cuts.push({ op: "feature-pattern", count, kind: p.kind || "linear", by, source: lastOp });
           record.steps.push({ id, type, p });
           record.built.push({ id, type, summary: built });
           continue;
