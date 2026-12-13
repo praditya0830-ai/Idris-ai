@@ -29,7 +29,7 @@ travel speed) and the base metal's temper. What the module can do with the data 
 """
 from __future__ import annotations
 
-from physics import dfm_rules
+from physics import dfm_rules, haz
 
 WELD_TABLE = "AWS D1.1/D1.1M:2025 Clause 7.13, Table 7.7 (Minimum Fillet Weld Sizes)"
 ARC_ENERGY_SOURCE = ("Arc energy, definition: Q = 60 * U * I / (1000 * v) with U in volts, I in amps and v in "
@@ -133,7 +133,7 @@ def arc_energy_kj_mm(volts=None, amps=None, travel_mm_min=None) -> dict:
 
 
 def haz_check(*, material=None, process=None, filler=None, arc=None, wps_max_kj_mm=None,
-              between=None) -> dict:
+              between=None, proof_mpa=None) -> dict:
     """The heat-affected zone, stated for what it is: judged only against a WPS the engineer gave.
 
     `arc` is a dict with volts, amps and travel_mm_min. With a `wps_max_kj_mm` the arc energy is compared with it,
@@ -141,10 +141,16 @@ def haz_check(*, material=None, process=None, filler=None, arc=None, wps_max_kj_
     """
     a = arc if isinstance(arc, dict) else {}
     q = arc_energy_kj_mm(a.get("volts"), a.get("amps"), a.get("travel_mm_min"))
+    # P1h: the softened strength of the alloy, looked up in the sourced (and, until a page is read, empty) table.
+    soft = haz.softening(material) if material else None
     row = {"id": "haz", "check": "heat-affected zone", "between": list(between or []),
            "material": material, "process": process, "filler": filler,
            "arc_energy_kj_mm": q.get("value"), "arc_energy_source": q["source"],
-           "source_status": q["source_status"]}
+           "source_status": q["source_status"],
+           "haz_softening_factor": None if soft is None else soft["rho_haz"],
+           "haz_strength_mpa": (haz.strength_mpa(material, proof_mpa)["value"]
+                                if material and proof_mpa else None),
+           "haz_note": None if soft is None else soft["message"]}
     missing = [name for name, have in (("process", process), ("filler metal", filler),
                                         ("heat input (volts, amps, travel speed)", q.get("value")),
                                         ("base-metal temper", material)) if not have]
@@ -164,6 +170,8 @@ def haz_check(*, material=None, process=None, filler=None, arc=None, wps_max_kj_
         return row
     why = (f"HAZ not judged: no {' and no '.join(missing)}" if missing else
            "HAZ not judged: no WPS heat-input limit to compare with")
+    alloy_note = f" {soft['message']}" if soft is not None else ""
     row.update(status="not_checked", unit="kJ/mm" if q.get("value") is not None else None,
-               message=(f"{why}. A HAZ width or a softened strength would be a guess, so neither is reported."))
+               message=(f"{why}. A HAZ width or a softened strength would be a guess, so neither is reported."
+                        + alloy_note))
     return row
