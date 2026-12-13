@@ -33,7 +33,12 @@ def _loop():
                 _set(job_id, stage=stage, progress=None if frac is None else round(float(frac), 3))
             result, error = fn(progress)
             if error:
-                _set(job_id, status="failed", error=error, elapsed_s=round(time.time() - t0, 2))
+                # An error may carry a state (a worker that is starting is `waking`, not broken); the state is kept
+                # next to the message so the reader is told to wait and run again.
+                meta = error if isinstance(error, dict) else {}
+                msg = str(meta.get("error") or "the solver gave no reason") if meta else str(error)
+                _set(job_id, status="failed", error=msg, elapsed_s=round(time.time() - t0, 2),
+                     error_state=meta.get("state"), retry_after_s=meta.get("retry_after_s"))
             else:
                 # Bagian 4 (4 Dec 2026): a job says how it really ended. A design job that produced no preview, or
                 # that stopped at a question, must not be shown as finished; it carries `job_status` and, when it
