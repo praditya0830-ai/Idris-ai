@@ -167,3 +167,32 @@ def test_a_nitrided_gear_is_not_guessed_from_a_table():
     brief = "roda gigi mn 2, z1 20, z2 40, lebar 20 mm, torsi 50 Nm, 1500 rpm, 42CrMo4 nitrided"
     item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
     assert _assumed(item)["sigma_Hlim1"]["value"] == 750.0 and "supplier" in _assumed(item)["sigma_Hlim1"]["why"]
+
+
+# Rule 2 of 13 Dec 2026 (Arya): an assumption that decides the result is asked, not kept.
+def test_an_assumption_far_from_the_limit_is_kept_with_its_range_recorded():
+    item = _calc({"brief_text": "dudukan bearing 6205, beban radial 500 N, 1500 rpm", "items": []})["calc:bearing_life"]
+    assert item["state"] == "pass"
+    s = {x["input"]: x for x in item["sensitivity"]}
+    assert s["required_life_h"]["range"] == [10000.0, 40000.0] and not s["required_life_h"]["flips"]
+
+
+def test_an_assumed_life_that_decides_the_result_turns_the_row_into_a_question():
+    # 1700 N: about 19 800 h, so the 20 000 h assumption fails it, 10 000 h would pass it
+    item = _calc({"brief_text": "dudukan bearing 6205, beban radial 1700 N, 1500 rpm", "items": []})["calc:bearing_life"]
+    assert item["state"] == "needs_input"
+    assert "required_life_h decides the result" in item["question"] and "10000.0 it passes" in item["question"]
+
+
+def test_a_stated_life_is_not_swept():
+    brief = "dudukan bearing 6205, beban radial 1700 N, 1500 rpm, umur 20000 jam"
+    item = _calc({"brief_text": brief, "items": []})["calc:bearing_life"]
+    assert item["state"] == "fail" and item["sensitivity"] == []
+
+
+def test_a_gear_on_the_edge_asks_for_the_material_and_k_hbeta():
+    brief = "roda gigi lurus mn 3, z1 20, z2 40, lebar 30 mm, torsi 40 Nm, 1500 rpm"
+    item = _calc({"brief_text": brief, "items": []})["calc:gear_strength"]
+    assert item["state"] == "needs_input"
+    flips = {x["input"] for x in item["sensitivity"] if x["flips"]}
+    assert flips == {"K_Hbeta", "sigma_Hlim1"}
