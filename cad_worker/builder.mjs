@@ -27,7 +27,7 @@ import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, we
 
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
-  "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim",
+  "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -46,6 +46,7 @@ export const STEP_SCHEMA = {
       at: "[u, v]: where the circle/rect sits in the plane (default [0, 0])",
       origin: "number = the plane's offset along its normal; [x, y, z] = that offset plus a shift in the plane",
       closed: "true (default) closes the profile back to its first point",
+      refplane: "the name of a refplane step to sit on (it sets the plane and the offset; do not also give plane or origin)",
     },
     aliases: { pts: "points", diameter: "d", center: "at", centre: "at", kind: "shape", offset: "origin" },
   },
@@ -108,6 +109,8 @@ export const STEP_SCHEMA = {
       dx: "linear: spacing along u (or feature pattern X offset), mm",
       dy: "linear: spacing along v (or feature pattern Y offset), mm",
       dz: "feature pattern Z offset, mm",
+      center: "circle feature pattern: [x, y, z] the axis the copies turn about; default [0, 0, 0]",
+      refaxis: "circle feature pattern: the name of a refaxis to turn about (its point and direction win)",
       inset: "corner: how far in from the body's corner the holes sit",
       axis: "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       origin: "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
@@ -119,6 +122,25 @@ export const STEP_SCHEMA = {
     aliases: { n: "count", pattern: "kind", pcd_mm: "pcd", bolt_circle_d: "pcd", diameter: "d",
       spacing: "dx", spacing_mm: "dx", pitch: "dx", margin: "inset", angle_deg: "start_deg",
       through: "thru", depth_mode: "depthmode", mode: "depthmode" },
+  },
+  /* Tier 1a (13 Dec 2026): a reference plane or axis a later step can name. A sketch says `refplane: "p1"` and
+   * sits on that plane at that offset, so a recipe does not have to repeat a number. The plane is construction:
+   * it makes no geometry, and a redefinition is an error, not a silent move of the steps that used the old one. */
+  refplane: {
+    takes: {
+      plane: "XY | XZ | YZ (default XY): the plane's orientation",
+      offset: "how far the plane sits along its own normal, mm; default 0",
+      name: "the name a later sketch uses (`refplane: \"<name>\"`)",
+    },
+    aliases: { origin: "offset", at: "offset", z: "offset", id: "name" },
+  },
+  refaxis: {
+    takes: {
+      dir: "[x, y, z] the axis direction; default [0, 0, 1]",
+      point: "[x, y, z] a point on the axis; default [0, 0, 0]",
+      name: "the name a later step uses",
+    },
+    aliases: { origin: "point", at: "point", direction: "dir", id: "name" },
   },
   /* P1c (13 Dec 2026): the weldment steps, ported from the Studio. A frame is drawn as straight lines on XY and
    * every step reads those lines; the profile comes from the sourced table in weldments.mjs, and the cut list is a
@@ -551,7 +573,7 @@ export function build(steps) {
   let pending = null;                      // the sketch waiting for push / revolve / cut
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
-    outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null };
+    outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -569,8 +591,37 @@ export function build(steps) {
     const p = canonicalParams(type, rawP);
     let built = "";
     try {
-      if (type === "sketch") {
-        const got = sketchOf(p);
+      if (type === "refplane" || type === "refaxis") {
+        // Tier 1a: construction geometry. It makes no solid; it gives a later step a name to sit on.
+        const name = String(p.name || `${type}${id}`);
+        if (record.refplanes.some((r) => r.name === name) || record.refaxes.some((r) => r.name === name)) {
+          throw new Error(`a reference named '${name}' already exists: give this one another name`);
+        }
+        if (type === "refplane") {
+          const plane = String(p.plane || "XY").toUpperCase();
+          if (!["XY", "XZ", "YZ"].includes(plane)) throw new Error(`reference plane '${p.plane}' is not XY, XZ or YZ`);
+          const offset = Number.isFinite(num(p.offset)) ? num(p.offset) : 0;
+          record.refplanes.push({ id, name, plane, offset });
+          built = `reference plane ${name}: ${plane} at ${round6(offset)} mm`;
+        } else {
+          const dir = pt3(p.dir) || [0, 0, 1];
+          const point = pt3(p.point) || [0, 0, 0];
+          if (Math.hypot(...dir) < 1e-9) throw new Error("a reference axis needs a direction");
+          record.refaxes.push({ id, name, dir, point });
+          built = `reference axis ${name}: through ${vec(point)} along ${vec(dir)}`;
+        }
+      } else if (type === "sketch") {
+        let pp = p;
+        if (p.refplane != null) {
+          const rp = record.refplanes.find((r) => r.name === String(p.refplane) || r.id === String(p.refplane));
+          if (!rp) throw new Error(`no reference plane named '${p.refplane}' before this sketch`);
+          if (p.plane != null || p.origin != null) {
+            throw new Error(`the sketch names reference plane '${p.refplane}', so it cannot also give its own plane `
+              + `or origin: the reference plane sets both`);
+          }
+          pp = { ...p, plane: rp.plane, origin: rp.offset };
+        }
+        const got = sketchOf(pp);
         pending = { shape: got.made, plane: got.plane, id };
         sketches.set(id, pending);
         record.plane = got.plane;
@@ -665,15 +716,36 @@ export function build(steps) {
           if (!lastTool) throw new Error("a feature pattern needs a preceding solid feature");
           const count = Math.round(num(p.count));
           if (!Number.isFinite(count) || count < 2 || count > 100) throw new Error("a feature pattern count must be 2..100");
-          const delta = [num(p.dx ?? 0), num(p.dy ?? 0), num(p.dz ?? 0)];
-          if (!delta.every(Number.isFinite) || Math.hypot(...delta) === 0) throw new Error("a feature pattern needs a non-zero dx, dy or dz");
+          const kind = String(p.kind || "linear").toLowerCase();
           const seed = lastTool;
-          for (let i = 1; i < count; i++) {
-            const copy = seed.clone().translate(delta.map((v) => v * i));
-            body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
+          if (kind === "circle" || kind === "circular" || kind === "polar") {
+            // Tier 1a: the same solid feature turned about an axis through `center` (Z unless a refaxis is named).
+            const center = pt3(p.center) || pt3(p.at) || [0, 0, 0];
+            let axis = [0, 0, 1];
+            if (p.refaxis != null) {
+              const ra = record.refaxes.find((r) => r.name === String(p.refaxis) || r.id === String(p.refaxis));
+              if (!ra) throw new Error(`no reference axis named '${p.refaxis}' before this pattern`);
+              axis = ra.dir;
+              if (pt3(p.center) == null) center.splice(0, 3, ...ra.point);
+            }
+            const step = 360 / count;
+            for (let i = 1; i < count; i++) {
+              const copy = seed.clone().rotate(step * i, center, axis);
+              body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
+            }
+            built = `pattern last feature: ${count} instances around ${vec(center)} along ${vec(axis)}, `
+              + `${round6(step)} deg apart, ${lastOp}`;
+          } else {
+            const delta = [num(p.dx ?? 0), num(p.dy ?? 0), num(p.dz ?? 0)];
+            if (!delta.every(Number.isFinite) || Math.hypot(...delta) === 0) throw new Error("a feature pattern needs a non-zero dx, dy or dz");
+            for (let i = 1; i < count; i++) {
+              const copy = seed.clone().translate(delta.map((v) => v * i));
+              body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
+            }
+            built = `pattern last feature: ${count} instances along ${vec(delta)}, ${lastOp}`;
           }
-          built = `pattern last feature: ${count} instances along ${vec(delta)}, ${lastOp}`;
-          record.cuts.push({ op: "feature-pattern", count, by: delta, source: lastOp });
+          record.cuts.push({ op: "feature-pattern", count, kind: p.kind || "linear",
+            by: p.kind === "circle" ? (p.center || [0, 0, 0]) : delta, source: lastOp });
           record.steps.push({ id, type, p });
           record.built.push({ id, type, summary: built });
           continue;

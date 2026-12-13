@@ -648,6 +648,80 @@
           "fillet bead"
         ]
       }
+    },
+    {
+      "name": "Plate 60 x 60 x 5 with four bosses on a circular pattern about its centre",
+      "brief": "pelat 60 x 60 x 5 mm dengan empat boss 10 x 10 x 5 mm pada pola melingkar di tengah",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "p": {
+            "shape": "rect",
+            "w": 60,
+            "h": 60
+          }
+        },
+        {
+          "id": "s2",
+          "type": "push",
+          "p": {
+            "depth": 5
+          }
+        },
+        {
+          "id": "r1",
+          "type": "refplane",
+          "p": {
+            "plane": "XY",
+            "offset": 5,
+            "name": "top"
+          }
+        },
+        {
+          "id": "s3",
+          "type": "sketch",
+          "p": {
+            "shape": "rect",
+            "w": 10,
+            "h": 10,
+            "at": [
+              40,
+              25
+            ],
+            "refplane": "top"
+          }
+        },
+        {
+          "id": "s4",
+          "type": "push",
+          "p": {
+            "depth": 5
+          }
+        },
+        {
+          "id": "p1",
+          "type": "pattern",
+          "p": {
+            "feature": "last",
+            "kind": "circle",
+            "count": 4,
+            "center": [
+              30,
+              30,
+              5
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "volume": 20000.0,
+        "tolerance": 0.002,
+        "summaries": [
+          "reference plane",
+          "4 instances"
+        ]
+      }
     }
   ]
 }
