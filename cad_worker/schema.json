@@ -256,6 +256,19 @@
       "side": "sides"
     }
   },
+  "vfillet": {
+    "takes": {
+      "edge": "the edge number on this body, counted from 0 in the order `body.edges` lists them",
+      "r1": "radius at one end of the edge, mm",
+      "r2": "radius at the other end, mm (equal to r1 for a constant fillet)"
+    },
+    "aliases": {
+      "index": "edge",
+      "radius1": "r1",
+      "radius2": "r2",
+      "r": "r1"
+    }
+  },
   "rib": {
     "takes": {
       "t": "wall thickness across the line, mm",
