@@ -1360,31 +1360,8 @@ class Handler(BaseHTTPRequestHandler):
         if base == "/design/job":
             # Bagian G1: a design is not cut off by the ~85 s HTTP limit, so it runs as a job
             import design_job
-            msg = str(params.get("message") or params.get("request") or "")[:llm.MAX_MSG]
-            if not msg.strip():
-                self._send_json(400, {"success": False, "error": "send a message: what should IDRIS design?"})
-                return
-            ctx = params.get("context") if isinstance(params.get("context"), dict) else None
-            ctx, _sf = _clean_shape_family(ctx)   # a shape family from the Studio never reaches a prompt unchecked
-            meas = params.get("measurements") if isinstance(params.get("measurements"), dict) else None
-            concept_count, cc_error = _concept_count(params.get("concept_count"))   # UI v66 B
-            if cc_error:
-                self._send_json(400, {"success": False, "error": cc_error})
-                return
-            try:
-                unique_parts = max(1, int(params.get("parts") or concept_count or 1))
-            except (TypeError, ValueError):
-                unique_parts = 1
-            est = design_job.estimate_s(unique_parts)
-            job_id = design_job.submit(msg, context=ctx, provider=params.get("provider"), measurements=meas,
-                                       **({"concept_count": concept_count} if concept_count else {}))
-            if job_id is None:
-                self._send_json(503, {"success": False, "error": "The design queue is full. Please retry in a minute."})
-                return
-            self._send_json(202, {"success": True, "status": "queued", "job_id": job_id, "estimate": est,
-                                  "plan": design_job.plan(unique_parts, concept_count),
-                                  "note": "IDRIS designs in the background and logs every step; poll "
-                                          "GET /design/job/<job_id> for the events, the checks and the label."})
+            status, payload = design_job.handle_submit(params)
+            self._send_json(status, payload)
             return
 
         if base == "/chat":
