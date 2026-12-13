@@ -28,7 +28,7 @@ import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, we
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
   "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis", "form",
-  "draft", "rib",
+  "draft", "rib", "vfillet",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -223,6 +223,17 @@ export const STEP_SCHEMA = {
       neutral: "\"bottom\" (default) keeps the bottom face as it is and opens the sides upward; \"top\" does the reverse",
     },
     aliases: { deg: "angle", which: "sides", side: "sides" },
+  },
+  /* Tier 1d (13 Dec 2026): the variable fillet, ported from the Studio's `vfillet` step (s21lVariableFillet). The
+   * kernel's own fillet builder takes one radius at each end of one edge, so the blend is the kernel's blend. With
+   * r1 = r2 it is the constant fillet, which is what the test compares against the hand formula. */
+  vfillet: {
+    takes: {
+      edge: "the edge number on this body, counted from 0 in the order `body.edges` lists them",
+      r1: "radius at one end of the edge, mm",
+      r2: "radius at the other end, mm (equal to r1 for a constant fillet)",
+    },
+    aliases: { index: "edge", radius1: "r1", radius2: "r2", r: "r1" },
   },
   /* Tier 1c (13 Dec 2026): the rib, ported from the Studio's `rib` step. One straight line in a sketch becomes a
    * flat wall across it: the wall is as long as the line, `t` thick across it and `h` high off the sketch plane. The
@@ -612,7 +623,7 @@ export function build(steps) {
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
     outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [],
-    forms: [], drafts: [], ribs: [] };
+    forms: [], drafts: [], ribs: [], vfillets: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -908,6 +919,46 @@ export function build(steps) {
         record.drafts.push({ angle: ang, sides, neutral, faces: done, before, after, removed });
         built = `draft ${round6(ang)} deg on ${done} side face(s), ${neutral} neutral: ${round6(before)} mm3 to `
           + `${round6(after)} mm3 (${round6(removed)} mm3 removed)`;
+      } else if (type === "vfillet") {
+        // Tier 1d: one edge, a radius at each end. Ported line for line from the Studio's s21lVariableFillet, with the
+        // builder's own refusal: a fillet that changed nothing, or that the kernel marks faulty, is an error.
+        if (!body) throw new Error("a variable fillet rounds an edge of a body: build one first");
+        const oc = R.getOC ? R.getOC() : null;
+        if (!oc || !oc.BRepFilletAPI_MakeFillet) {
+          throw new Error("this kernel has no fillet builder, so a variable fillet cannot be built here");
+        }
+        const edges = (body.edges || []).filter(Boolean);
+        const k = Math.round(num(p.edge));
+        if (!(Number.isFinite(k) && k >= 0 && k < edges.length)) {
+          throw new Error(`edge ${Number.isFinite(k) ? k : p.edge} is not on this body: it has ${edges.length} `
+            + `edge(s), numbered 0 to ${edges.length - 1}`);
+        }
+        const r1 = num(p.r1), r2 = p.r2 == null ? r1 : num(p.r2);
+        if (!(r1 > 0) || !(r2 > 0)) throw new Error(`both radii must be above 0 mm; these are ${r1} and ${r2}`);
+        const volBefore = R.measureVolume(body);
+        const mk = new oc.BRepFilletAPI_MakeFillet(body.wrapped, oc.ChFi3d_FilletShape.ChFi3d_Rational);
+        let done = false;
+        try { mk.Add(r1, r2, edges[k].wrapped); mk.Build(); done = mk.IsDone ? !!mk.IsDone() : !!mk.HasResult(); }
+        catch (e) { done = false; }
+        const faulty = mk.NbFaultyContours ? mk.NbFaultyContours() : 0;
+        if (!done || faulty > 0) {
+          throw new Error(`the kernel cannot round edge ${k} from ${round6(r1)} to ${round6(r2)} mm: those radii do `
+            + "not fit that edge, use smaller ones");
+        }
+        const shape = R.cast(mk.Shape());
+        if (!shape) throw new Error(`the fillet on edge ${k} came back empty, so nothing was changed`);
+        const volAfter = R.measureVolume(shape), removed = volBefore - volAfter;
+        if (!(removed > 1e-9)) {
+          throw new Error(`rounding edge ${k} from ${round6(r1)} to ${round6(r2)} mm removed no material, so nothing `
+            + "was changed");
+        }
+        const constant = mk.IsConstant ? !!mk.IsConstant(1) : Math.abs(r1 - r2) < 1e-9;
+        body = shape;
+        lastTool = shape;
+        lastOp = "add";
+        record.vfillets.push({ edge: k, r1, r2, constant, faces: shape.faces.length, volBefore, volAfter, removed });
+        built = `variable fillet on edge ${k}: ${round6(r1)} to ${round6(r2)} mm`
+          + `${constant ? " (a constant fillet)" : ""}, ${shape.faces.length} faces, ${round6(removed)} mm3 removed`;
       } else if (type === "rib") {
         // Tier 1c: one straight line in a sketch, a flat wall across it. The corner points are the line's two ends
         // moved half the thickness to each side, so the wall is exactly as long as the line and centred on it.

@@ -857,6 +857,45 @@
      "add extrude 5 mm"
     ]
    }
+  },
+  {
+   "name": "Variable fillet block: 40 x 20 x 10, edge 0 rounded from R2 to R2",
+   "brief": "a 40 x 20 x 10 block with one vertical edge rounded at R2 on both ends (the kernel's constant fillet)",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 40,
+      "h": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 10
+     }
+    },
+    {
+     "id": "s3",
+     "type": "vfillet",
+     "p": {
+      "edge": 0,
+      "r1": 2,
+      "r2": 2
+     }
+    }
+   ],
+   "expect": {
+    "volume": 7991.4159,
+    "tolerance": 0.001,
+    "summaries": [
+     "variable fillet on edge 0",
+     "a constant fillet"
+    ]
+   }
   }
  ]
 }
