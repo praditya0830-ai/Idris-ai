@@ -168,7 +168,7 @@ export const STEP_SCHEMA = {
     aliases: { d: "by", to: "by" },
   },
   mirror: {
-    takes: { plane: "YZ | XZ | XY (default YZ): mirror the entire current solid across the plane through the origin" },
+    takes: { plane: "YZ | XZ | XY (default YZ): mirror the preceding solid feature across the coordinate plane through the origin; adds or cuts like the original feature" },
     aliases: {},
   },
 };
@@ -454,6 +454,8 @@ const vec = (v) => (Array.isArray(v) ? `(${v.map((n) => round6(n)).join(", ")})`
 export function build(steps) {
   if (!Array.isArray(steps) || !steps.length) throw new Error("the recipe has no steps");
   let body = null;
+  let lastTool = null;                       // the last solid feature, for Studio-style Repeat / Mirror
+  let lastOp = "add";                        // whether that feature adds or cuts when copied
   let pending = null;                      // the sketch waiting for push / revolve / cut
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
@@ -512,6 +514,8 @@ export function build(steps) {
           start = { plane: "XY", along: num(zRaw) };
         }
         body = body ? (how === "cut" ? body.cut(tool) : body.fuse(tool)) : tool;
+        lastTool = tool;
+        lastOp = how;
         record.depth = depth;
         record.cuts.push({ depth, op: how, z: start ? start.along : 0, plane: prof.plane });
         if (!prof.named) pending = null;
@@ -537,6 +541,8 @@ export function build(steps) {
             + `the axis ${vec(axis)}`);
         }
         body = body ? (how === "cut" ? body.cut(solid) : body.fuse(solid)) : solid;
+        lastTool = solid;
+        lastOp = how;
         record.profile = { ...(record.profile || {}), revolved: true };
         if (!prof.named) pending = null;
         built = `${how === "cut" ? "cut" : "add"} revolve of the ${prof.plane || "XY"} profile about ${vec(axis)}`
@@ -555,6 +561,8 @@ export function build(steps) {
         const along = origin ? origin[AXIS_INDEX[axis]] : num(p.z);
         const cut = axisCylinder(body, d, axis, uv, { thru, depth, along });
         body = body.cut(cut.solid);
+        lastTool = cut.solid;
+        lastOp = "cut";
         record.holes.push({ d, at: uv, axis, thru, depth: cut.length });
         built = `hole Ø${round6(d)} at ${vec(uv)} axis ${axis}, 1 hole`
           + (thru ? " through" : ` ${round6(depth)} mm deep`);
@@ -581,6 +589,8 @@ export function build(steps) {
           tool = tool ? tool.fuse(cut.solid) : cut.solid;
         }
         body = body.cut(tool);
+        lastTool = tool;
+        lastOp = "cut";
         for (const uv of centres) record.holes.push({ d, at: uv, axis, thru, depth: thru ? null : depth });
         record.cuts.push({ depth: thru ? null : depth, op: "pattern", count: centres.length, kind: got.kind });
         const on = got.kind === "circle" ? ` on PCD ${round6(got.pcd)}` : got.kind === "corner" ? " at the corners" : "";
@@ -669,18 +679,22 @@ export function build(steps) {
           built = `${type} a shape (${round6(depthTerm(tool))} mm3)`;
         }
         body = type === "cut" ? body.cut(tool) : body.fuse(tool);
+        lastTool = tool;
+        lastOp = type === "cut" ? "cut" : "add";
       } else if (type === "translate") {
         if (!body) throw new Error("no body to move");
         const by = pt3(p.by) || [0, 0, 0];
         body = body.translate(by);
         built = `move the body by ${vec(by)}`;
       } else if (type === "mirror") {
-        if (!body) throw new Error("no body to mirror");
+        if (!body || !lastTool) throw new Error("mirror needs a preceding solid feature to copy");
         const plane = String(p.plane || "YZ").toUpperCase();
         if (!["YZ", "XZ", "XY"].includes(plane)) throw new Error(`mirror plane '${p.plane}' is not YZ, XZ or XY`);
-        // Matches Studio asmMirrorCopy: clone, mirror through the named coordinate plane at the origin.
-        body = body.clone().mirror(plane);
-        built = `mirror the current solid across ${plane} through the origin`;
+        // Port Studio Repeat(kind=mirror): mirror the preceding feature tool, then apply it to the current body.
+        // Preserve the original body; an add-feature mirror joins the copy and a cut-feature mirror removes it.
+        const copy = lastTool.clone().mirror(plane, [0, 0, 0]);
+        body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
+        built = `mirror the preceding ${lastOp} feature across ${plane} through the origin`;
       }
     } catch (e) {
       const msg = String((e && e.message) || e).slice(0, 400);

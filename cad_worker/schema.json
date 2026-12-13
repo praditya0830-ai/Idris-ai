@@ -201,7 +201,7 @@
   },
   "mirror": {
     "takes": {
-      "plane": "YZ | XZ | XY (default YZ): mirror the entire current solid across the plane through the origin"
+      "plane": "YZ | XZ | XY (default YZ): mirror the preceding solid feature across the coordinate plane through the origin; adds or cuts like the original feature"
     },
     "aliases": {}
   }
