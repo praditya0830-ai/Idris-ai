@@ -722,6 +722,48 @@
           "4 instances"
         ]
       }
+    },
+    {
+      "name": "Sheet 60 x 40 x 3 with one emboss O20 x 2 mm in the middle",
+      "brief": "pelat 60 x 40 x 3 mm dengan emboss \u00d820 sedalam 2 mm di tengah",
+      "steps": [
+        {
+          "id": "s1",
+          "type": "sketch",
+          "p": {
+            "shape": "rect",
+            "w": 60,
+            "h": 40
+          }
+        },
+        {
+          "id": "s2",
+          "type": "push",
+          "p": {
+            "depth": 3
+          }
+        },
+        {
+          "id": "f1",
+          "type": "form",
+          "p": {
+            "kind": "emboss",
+            "d": 20,
+            "depth": 2,
+            "at": [
+              30,
+              20
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "volume": 7518.35,
+        "tolerance": 0.005,
+        "summaries": [
+          "emboss"
+        ]
+      }
     }
   ]
 }

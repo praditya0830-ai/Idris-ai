@@ -27,7 +27,7 @@ import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, we
 
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
-  "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis",
+  "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis", "form",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -141,6 +141,19 @@ export const STEP_SCHEMA = {
       name: "the name a later step uses",
     },
     aliases: { origin: "point", at: "point", direction: "dir", id: "name" },
+  },
+  /* Sheet metal tier 2 (13 Dec 2026): the forming tool, ported from the Studio's `form` step. An emboss is the
+   * spherical cap of a punch pressed into the sheet's top face; a lance is the same cap with one half cut away. The
+   * punch radius follows from the diameter and the depth (Ø²/4 + depth² over 2·depth), so there is no free radius. */
+  form: {
+    takes: {
+      kind: "\"emboss\" (default) or \"lance\"",
+      d: "punch diameter, mm (must be greater than 0)",
+      depth: "forming depth, mm (must be less than d/2)",
+      at: "[x, y] where the punch sits, mm; default [0, 0]",
+      z: "the face the form stands on, mm; default the body's top face",
+    },
+    aliases: { diameter: "d", dia: "d", h: "depth", x: "at", y: "at" },
   },
   /* P1c (13 Dec 2026): the weldment steps, ported from the Studio. A frame is drawn as straight lines on XY and
    * every step reads those lines; the profile comes from the sourced table in weldments.mjs, and the cut list is a
@@ -573,7 +586,8 @@ export function build(steps) {
   let pending = null;                      // the sketch waiting for push / revolve / cut
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
-    outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [] };
+    outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [],
+    forms: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -887,6 +901,40 @@ export function build(steps) {
         const copy = lastTool.clone().mirror(plane, [0, 0, 0]);
         body = lastOp === "cut" ? body.cut(copy) : body.fuse(copy);
         built = `mirror the preceding ${lastOp} feature across ${plane} through the origin`;
+      } else if (type === "form") {
+        // Sheet metal tier 2, the Studio's forming tool: a punch pressed into the sheet's top face.
+        if (!body) throw new Error("a forming tool needs a sheet: build the plate first");
+        const d = num(p.d), dep = num(p.depth);
+        if (!(d > 0) || !(dep > 0)) throw new Error("a form needs its punch diameter d and its depth");
+        if (!(dep < d / 2)) {
+          throw new Error(`a ${round6(dep)} mm form on Ø${round6(d)} is deeper than its radius: use a depth under `
+            + `${round6(d / 2)} mm`);
+        }
+        const at = pt3(p.at) || [0, 0, 0], bb = body.boundingBox.bounds;
+        const zTop = Number.isFinite(num(p.z)) ? num(p.z) : bb[1][2];
+        if (!(at[0] - d / 2 > bb[0][0] - 1e-6 && at[0] + d / 2 < bb[1][0] + 1e-6
+          && at[1] - d / 2 > bb[0][1] - 1e-6 && at[1] + d / 2 < bb[1][1] + 1e-6)) {
+          throw new Error(`the forming tool at ${round6(at[0])}, ${round6(at[1])} is not fully on the sheet `
+            + `(X ${round6(bb[0][0])}..${round6(bb[1][0])}, Y ${round6(bb[0][1])}..${round6(bb[1][1])})`);
+        }
+        const Rs = (d * d / 4 + dep * dep) / (2 * dep);
+        let cap = R.makeSphere(Rs).translate([at[0], at[1], zTop + dep - Rs]);
+        cap = cap.cut(R.makeBox([at[0] - Rs - 1, at[1] - Rs - 1, zTop - 2 * Rs - 2],
+          [at[0] + Rs + 1, at[1] + Rs + 1, zTop]));
+        const kind = String(p.kind || "emboss").toLowerCase();
+        if (kind === "lance") {
+          cap = cap.cut(R.makeBox([at[0], at[1] - Rs - 1, bb[0][2] - 1], [at[0] + Rs + 1, at[1] + Rs + 1, zTop + Rs + 1]));
+        } else if (kind !== "emboss") {
+          throw new Error(`form kind '${p.kind}' is not one this worker builds (emboss or lance)`);
+        }
+        const vol = weldVolume(cap);
+        if (!(vol > 0)) throw new Error("the forming tool left no material: check the diameter and the depth");
+        body = body.fuse(cap);
+        lastTool = cap;
+        lastOp = "add";
+        record.forms.push({ kind, d, depth: dep, radius: Rs, at: [at[0], at[1], zTop], volume: vol });
+        built = `${kind} Ø${round6(d)} x ${round6(dep)} mm at ${vec([at[0], at[1]])}, punch radius `
+          + `${round6(Rs)} mm (${round6(vol)} mm3)`;
       } else if (["member", "endcap", "gusset", "weld", "weldtrim"].includes(type)) {
         // P1c: the Studio's weldment steps, on the same profile table and the same geometry (weldments.mjs).
         const prof = WELD_PROFILES[String(p.profile || "")];

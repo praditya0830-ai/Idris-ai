@@ -7,7 +7,7 @@
   "main": "server.mjs",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test tests/worker.test.mjs tests/examples.test.mjs tests/code_sandbox.test.mjs tests/isolation.test.mjs tests/code_runner_service.test.mjs tests/runner_identity.test.mjs tests/faces.test.mjs tests/assembly.test.mjs tests/audit10.test.mjs tests/parity_weldments.test.mjs tests/parity_tier1a.test.mjs tests/parity_feature_pattern.test.mjs"
+    "test": "node --test tests/worker.test.mjs tests/examples.test.mjs tests/code_sandbox.test.mjs tests/isolation.test.mjs tests/code_runner_service.test.mjs tests/runner_identity.test.mjs tests/faces.test.mjs tests/assembly.test.mjs tests/audit10.test.mjs tests/parity_weldments.test.mjs tests/parity_tier1a.test.mjs tests/parity_sheetmetal_tier2.test.mjs tests/parity_feature_pattern.test.mjs"
   },
   "engines": {
     "node": ">=20"
