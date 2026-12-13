@@ -4,16 +4,98 @@ import os
 
 import numpy as np
 
+import fea3d
+import fea_calculix
 from ace_core import SolverSpec, Benchmark, Check, register
 from physics import part_fea as pf
 from physics.gci import celik_gci, converged
 
 MAX_ELEMENTS = int(os.environ.get("IDRIS_FEA_MAX_ELEMENTS", "60000"))
 _SEL = {"type": "object"}
+ENGINES = ("calculix", "voxel")
+
+
+class WorkerWaking(RuntimeError):
+    """The CalculiX worker is deployed and still starting (cold start).
+
+    That is not a failure and it is not a reason to answer with a different engine: the Studio is told to wait and
+    run again (the waking flow of #133/#104). A voxel number under a CalculiX request would be a guess with a label.
+    """
+
+
+def _calculix(p: dict, progress):
+    """Solve on the worker. -> (result, None) or (None, the reason the worker could not answer).
+
+    A request the worker cannot take (a selector over two faces, a brittle material) raises ValueError; that is an
+    error in the request, not a reason to fall back to a different engine silently.
+    """
+    body = fea_calculix.payload(p)
+    progress("Meshing and solving (CalculiX)", 0.1)
+    _code, answer = fea3d.static_analysis(body)
+    if answer.get("state") == "waking":
+        raise WorkerWaking(str(answer.get("reason") or fea3d.WAKING))
+    if (not answer.get("ok")) or answer.get("deployed") is False:
+        return None, str(answer.get("reason") or answer.get("error") or "the FEA worker did not answer")
+    progress("Post-processing", 1.0)
+    o = fea_calculix.outputs(answer, body, pf.triangles_from_input(p), float(p.get("design_factor") or 2.0))
+    sf = o["min_safety_factor"]
+    decided = bool(o["decided"])
+    checks = [Check(f"part safety factor \u2014 {o['criterion']['label']}", sf, o["design_factor"], "-", "min",
+                    note=(o.get("screening_reason") or ""), status="" if decided else "not_checked"),
+              Check("force equilibrium error", o["equilibrium_error"], 5e-3, "-", "max",
+                    "sum of the reactions against the applied load (worker limit 0.5 %)")]
+    conv = o.get("convergence") or {}
+    if conv.get("delta_disp_pct") is not None:
+        checks.append(Check("peak displacement change between the two meshes", conv["delta_disp_pct"],
+                            float(conv.get("limit_pct") or 5.0), "%", "max",
+                            "the same model at two element sizes; more than 5 % is not converged",
+                            status="" if conv.get("converged") else "not_checked"))
+    mesh = (o.get("solver") or {})
+    warnings = list(answer.get("warnings") or [])
+    warnings.append(
+        f"Solved by {fea_calculix.SOLVER_NAME}: CalculiX {mesh.get('ccx') or '?'}, gmsh {mesh.get('gmsh') or '?'}; "
+        f"{o.get('element_type')} mesh, {o.get('elements')} elements, {o.get('nodes')} nodes, sizes "
+        f"{o.get('mesh_sizes_mm')} mm; E {o['material'].get('E_mpa'):g} MPa, nu {o['material'].get('nu'):g}, "
+        f"yield {o['yield_mpa']:g} MPa from {body['note']['material_table']}.")
+    if o.get("max_von_mises_at_mm"):
+        warnings.append(f"Max von Mises at {o['max_von_mises_at_mm']} mm.")
+    if o.get("von_mises_p995_MPa") is not None:
+        warnings.append(f"99.5th percentile of the surface von Mises {o['von_mises_p995_MPa']:g} MPa: the steadier "
+                        "number, away from the peak node.")
+    # A fully clamped edge has no finite peak stress in a linear-elastic model: the value rises with every refinement.
+    # Said next to every CalculiX answer, so a low safety factor from that peak is read as the conservative number it is.
+    warnings.append("The peak von Mises at a support edge depends on the mesh (the linear-elastic stress there is "
+                    "singular); the safety factor from that peak is conservative.")
+    if not decided:
+        warnings.append("SCREENING: " + (o.get("screening_reason") or "the mesh did not converge") +
+                        ". The safety factor is shown with its limit but it is not a decision.")
+    if o.get("not_checked"):
+        warnings.append("Not covered by this analysis: " + "; ".join(o["not_checked"]) + ".")
+    return {"outputs": o, "checks": checks, "warnings": warnings}, None
 
 
 def _run(p, progress):
     p = dict(p, _max_elements=MAX_ELEMENTS)
+    # P0-B of 12 Dec 2026: the panel's number comes from the CalculiX worker. The voxel engine stays as the quick
+    # screening option, and a worker that does not answer falls back to it - marked screening, never a pass.
+    worker_note = None
+    row = pf.MATERIALS.get(str(p.get("material") or "aluminium").lower()) or {}
+    if str(p.get("engine") or "calculix").lower() == "calculix":
+        if row.get("brittle"):
+            # A brittle material has no yield point, and this engine compares von Mises with one. The voxel engine
+            # judges it by Rankine against Rm, so the request is solved there and the answer says why.
+            worker_note = ("the material is brittle (no yield point), so the CalculiX path cannot judge it; these are "
+                           "the voxel screening engine's Rankine numbers")
+        else:
+            try:
+                got, worker_note = _calculix(p, progress)
+            except WorkerWaking as e:
+                # No voxel fallback here: the worker is deployed and starting. The Studio shows this state and the
+                # engineer runs again in a few seconds (#133/#104).
+                return {"ok": False, "checks": [], "errors": [str(e)], "warnings": [str(e)],
+                        "outputs": {"state": "waking", "deployed": True, "retry_after_s": 30}}
+            if got is not None:
+                return got
     warnings = [pf.MATERIAL_NOTE,
                 "Voxel mesh: curved faces are stair-stepped; peak stress at sharp corners, small holes and at the "
                 "supports is mesh-dependent (singular) - read von_mises_p995_MPa, max_principal_MPa and the "
@@ -38,6 +120,10 @@ def _run(p, progress):
     # voxel model is too stiff for thin plates (measured: deflection -32 %, von Mises -41 % on a cantilever plate),
     # so a green number here would be a false pass.
     screen = _screening(o, bool(o.get("mesh_convergence")))
+    if worker_note:
+        screen = [f"the CalculiX worker did not answer: {worker_note}; these are the voxel screening engine's "
+                  f"numbers"] + screen
+    o["engine"] = "voxel"
     o["screening"] = bool(screen)
     o["screening_reason"] = "; ".join(screen) or None
     if sf is not None:
@@ -148,6 +234,7 @@ register(SolverSpec(
         "design_factor": {"type": "number", "min": 1.0, "max": 10.0, "default": 2.0},
         "max_deflection_mm": {"type": "number", "exclusive_min": 0},
         "convergence_study": {"type": "boolean", "default": False},
+        "engine": {"type": "string", "enum": list(ENGINES), "default": "calculix"},
     },
     run=_run, progress=True,
     benchmarks=[
