@@ -13,7 +13,7 @@ the server.
 The copy is checked by its hash: `cad_worker/builder.sha256` (Idris-ai) and `kernel/builder.sha256` (Idris-studio)
 hold the same value, and a test in each repo fails when its file stops matching it.
 
-    sha256: 753007913abb64edbd93cd52baad922724aa98d7a9e62225d25ad8e49a82346e
+    sha256: ae05269e7853808461becd3ff434bf21920156a89c0ed1c0a0c5e290765cc4bb
 
 To update the builder, change `cad_worker/builder.mjs` in Idris-ai, copy it over `kernel/builder.mjs` in
 Idris-studio, and write the new hash into both files in the same PR pair.
