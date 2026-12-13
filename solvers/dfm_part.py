@@ -31,8 +31,11 @@ def _run(p, progress):
         if not isinstance(c.get("value"), (int, float)) or not isinstance(c.get("limit"), (int, float)):
             continue
         kind = "min" if c["id"] == "min_wall" else "max"     # a wall passes when it is at least the minimum
+        # a warning is shown beside its limit but is not a decision: a guideline whose source is not verified
+        # must never turn the panel into a FAIL (contract.Check: status="not_checked")
         checks.append(Check(str(c["check"]), float(c["value"]), float(c["limit"]), str(c.get("unit") or "mm"),
-                            kind, (c.get("source") or c["status"].upper())[:300]))
+                            kind, (c.get("source") or c["status"].upper())[:300],
+                            status="not_checked" if c["status"] == "warn" else ""))
     warnings = [f"{c['check']}: {c['message']}" for c in m["checks"] if c["status"] == "not_checked"]
     warnings += [f"{c['check']}: {c['message']}" for c in m["failed"] if c["id"] == "drill_size"]
     warnings += [f"{c['check']}: {c['message']}" for c in m["warned"]]
@@ -107,8 +110,9 @@ register(SolverSpec(
         "on the table is exempt",
         "an inside corner is measured only where the mesh folds: a sharp crease is R0 and warns, but the radius "
         "of an already rounded corner cannot be separated from the facet size, so it is not_checked",
-        "the depth-to-radius ratio of a pocket is not checked: it needs the pocket recognised, and a depth "
-        "guessed from a bounding box would be a number nobody can check",
+        "tool reach is measured per surface (depth below the top face to the first surface a downward ray "
+        "meets), not by recognising a pocket: a step and a pocket give the same measurement, which is what the "
+        "cutter sees; the 4 x diameter limit is a shop guideline, so it warns",
         "a mesh that is not wound consistently is not judged for undercuts or inside corners: a normal there "
         "does not say which side the material is on",
         "overhang and draft limits are workshop guidelines, not clauses in a standard, so they are warnings",

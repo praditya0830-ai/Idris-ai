@@ -316,6 +316,13 @@ def draft(tri, pull=(0, 0, 1), draft_deg: float = 1.0) -> dict:
 # opening above it), which a triangle soup does not identify reliably; a depth guessed from a bounding box would be
 # a number nobody can check.
 UNDERCUT_EPS = 0.02               # ~1.1 deg off the axis: a face this close to perpendicular still cuts
+REACH_RATIO_MAX = 4.0             # depth / cutter diameter: a standard end mill cuts cleanly to about 4xD
+REACH_SOURCE = ("Shop practice for a standard (square) end mill: a pocket or step up to about 4 x the cutter "
+                "diameter is cut at normal feeds; past 4-5 x the tool deflects and needs a long-reach or necked "
+                "cutter. Published machining design guides state the same 4x limit (SSG Manufacturing CNC design "
+                "guide: depth-to-diameter 'usual <= 4'; NexGen Tooling end-mill selection guideline: beyond 4 x "
+                "diameter a necked tool is used). A workshop guideline, not a clause in a standard, so it warns "
+                "and does not fail a part.")
 UNDERCUT_FRACTION_FAIL = 0.001    # 0.1 % of the surface: one stray facet is not a red part
 SHARP_FOLD_DEG = 60.0             # a single crease this deep is a sharp corner; a 45 deg chamfer is not
 WINDING_TOL = 0.01                # more than 1 % of the edges traversed the same way by both faces = not wound
@@ -404,6 +411,58 @@ def tool_access(tri, axis=(0, 0, 1), max_rays: int = 8000) -> dict:
             "at": [round(float(x), 2) for x in cen[worst]] if worst is not None else None,
             "method": ("every triangle tested" if len(pick) == len(tri) else
                        f"area-weighted sample of {len(pick)} of {len(tri)} triangles")}
+
+
+def pocket_reach(tri, axis=(0, 0, 1), max_rays: int = 8000) -> dict:
+    """How deep the tool must reach: the deepest surface a cutter can see from above, measured down from the
+    highest point of the part.
+
+    An up-facing triangle is a surface a tool reaches from above; a ray cast down onto it gives the distance from
+    the top of the part to that surface. A plate has nothing below its top face and reports no depth. This is a
+    reach measurement, not feature recognition: it does not name the pocket, it measures how far the cutter goes.
+    """
+    tri, nrm, area = _normals_areas(tri)
+    if not len(tri):
+        raise ValueError("the mesh has no usable triangle")
+    nrm = _outward(tri, nrm)
+    b = _unit(axis)
+    pts = tri.reshape(-1, 3)
+    lo, hi = pts.min(0), pts.max(0)
+    diag = float(np.linalg.norm(hi - lo))
+    eps = max(diag * 1e-6, 1e-6)
+    along = pts @ b
+    top = float(along.max())
+    cen = tri.mean(1)
+    gap = max(diag * 1e-3, 0.01)
+    # a surface ON the top plane is the top face itself: it is where the tool starts, not how far it must reach
+    up = ((nrm @ b) > 0.9) & ((cen @ b) < top - max(2 * gap, 1e-3))
+    idx = np.flatnonzero(up)
+    if not len(idx):
+        return {"depth_mm": 0.0, "faces": 0, "samples": 0, "at": None,
+                "method": "the only surfaces that face the tool axis are on the top plane, so there is no "
+                          "reach to measure"}
+    if len(idx) > max_rays:
+        rng = np.random.default_rng(0)
+        pick = rng.choice(idx, size=max_rays, replace=False, p=area[idx] / area[idx].sum())
+    else:
+        pick = idx
+    grid = _TriGrid(tri)
+    # start the ray clear above the highest point, so the first triangle it meets is the surface a tool would
+    # touch first on its way down at that (x, y)
+    depths = np.zeros(len(pick))
+    for k, i in enumerate(pick):
+        o = cen[i] + b * (top - float(cen[i] @ b) + gap)
+        hit = grid.first_hit(o, -b, (top - float(along.min())) + 2 * gap, 0.5 * gap)
+        depths[k] = float(hit) - gap if hit is not None else 0.0
+    deep = depths > max(2 * gap, 1e-3)
+    if not deep.any():
+        return {"depth_mm": 0.0, "faces": int(up.sum()), "samples": int(len(pick)), "at": None,
+                "method": "every surface a tool can see from above is the top face itself"}
+    worst = int(np.argmax(depths))
+    return {"depth_mm": round(float(depths.max()), 3), "faces": int(up.sum()), "samples": int(len(pick)),
+            "at": [round(float(x), 2) for x in cen[pick[worst]]],
+            "method": ("every up-facing triangle ray-cast down from the top of the part" if len(pick) == len(idx)
+                       else f"area-weighted sample of {len(pick)} of {len(idx)} up-facing triangles")}
 
 
 def _welded(tri):
@@ -631,6 +690,33 @@ def measure(payload: dict) -> dict:
         if ta is not None:
             corner, _folds = inside_corner_radius(tri, payload.get("tool_radius_mm"))
             checks.append(corner)
+            pr = pocket_reach(tri, ax)
+            try:
+                tool_r = float(payload.get("tool_radius_mm"))
+            except (TypeError, ValueError):
+                tool_r = 0.0
+            if tool_r <= 0:
+                tool_r = dfm_rules.INSIDE_CORNER_MIN_MM
+            tool_d = 2.0 * tool_r
+            if not pr.get("depth_mm"):
+                checks.append(_check("tool_reach", "tool reach (pocket depth against the cutter diameter)",
+                                     "not_checked", unit="ratio",
+                                     message=(f"the deepest surface a tool can see from above is the top face "
+                                              f"itself, so there is no reach to compare with the cutter "
+                                              f"diameter ({tool_d:g} mm)"), extra={"pocket_reach": pr}))
+            else:
+                ratio = pr["depth_mm"] / tool_d
+                ok = ratio <= REACH_RATIO_MAX + 1e-9
+                checks.append(_check("tool_reach", "tool reach (pocket depth against the cutter diameter)",
+                                     "pass" if ok else "warn", value=round(ratio, 2), limit=REACH_RATIO_MAX,
+                                     unit="ratio", source=REACH_SOURCE, source_status=dfm_rules.UNVERIFIED,
+                                     message=(f"the deepest surface reached from above is {pr['depth_mm']:g} mm "
+                                              f"below the top face (at {pr['at']}), {ratio:.2f} x the "
+                                              f"{tool_d:g} mm cutter diameter" + (
+                                                  "; within the usual 4x reach" if ok else
+                                                  "; past 4x the tool deflects, so it needs a long-reach "
+                                                  "cutter or a shallower pocket (a guideline, so this warns)")),
+                                     extra={"pocket_reach": pr, "tool_d_mm": tool_d}))
     else:
         ta = None
         for cid, why in (("undercuts", "tool access is a machining rule; this part is not machined"),
@@ -664,6 +750,7 @@ def measure(payload: dict) -> dict:
         "volume_mm3": round(vol, 2), "surface_area_mm2": round(float(_a.sum()), 2),
         "wall": wall,
         "overhang": oh, "draft": dr, "tool_access": ta, "winding": wd,
+        "pocket_reach": pr if ta is not None else None,
         "checks": checks, "failed": failed, "warned": warned,
         "not_checked": [c for c in checks if c["status"] == "not_checked"],
         "surface": {"positions": np.round(_u / 1e6, 3).ravel().tolist(),

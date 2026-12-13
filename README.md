@@ -449,8 +449,10 @@ cast) and `material`, and answers with findings that each carry a number, a limi
   other. A fold of 60 deg or more in one crease is a sharp corner, measured as `R0`, and warns against the cutter
   radius (3 mm by default, a guideline). A smaller fold is a rounded or faceted corner whose radius cannot be
   separated from the facet size, so it is `not_checked` and says so.
-- **depth-to-radius ratio of a pocket** — `not_checked` with the reason: it needs the pocket recognised, and a
-  depth guessed from a bounding box would be a number nobody can check.
+- **tool reach** (P1a) — every up-facing surface below the top plane is ray-cast down from above, and the deepest
+  distance to the first surface the tool meets is the reach. Reach / cutter diameter is compared with 4 (a shop
+  guideline: a standard end mill cuts cleanly to about 4 x its diameter; past that a long-reach or necked cutter is
+  needed). A plate whose only up-facing surface is its top face reports no depth. A guideline, so it warns.
 
 Limits keep their status: the weld fillet leg (AWS D1.1 Table 7.7) and the drill series are quoted from a
 standard and can fail a part; the wall minimums per process (including the new SLS and casting rows) and the

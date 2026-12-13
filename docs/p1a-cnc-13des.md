@@ -24,10 +24,16 @@ of a pocket, is not added; the reason is below.
   * a smaller fold means the corner is already rounded or faceted, and then the radius cannot be separated from the
     facet size at the mesh's own tolerance, so the row is `not_checked` and says so;
   * no concave fold at all means the part has no inside corner: `not_checked` with that reason.
+* `dfm_part.pocket_reach(tri, axis)`: how far the tool must reach. Every up-facing surface below the top plane is
+  ray-cast down from above; the distance to the first surface the ray meets is that surface's depth below the top
+  face, and the deepest one is the reach. A plate whose only up-facing surface is its top face has no reach and
+  reports no depth. The check compares reach / cutter diameter with 4 (see the numbers table).
+* When a row is a `warn`, the solver's panel check carries `status: not_checked` (value and limit visible, no
+  PASS or FAIL), so a guideline never turns the verdict into FAIL.
 * `dfm_part.winding(tri)`: a mesh whose two faces traverse a shared edge the same way is not wound consistently.
   A normal there does not say which side the material is on, so both checks are `not_checked` and name the count.
   A mesh that cannot be read is never a failure.
-* `measure()` returns `tool_access` and `winding` beside `wall`, and the `dfm_part` solver (version 1.2.0) accepts
+* `measure()` returns `tool_access`, `pocket_reach` and `winding` beside `wall`, and the `dfm_part` solver (1.2.0) accepts
   `tool_axis` and `tool_radius_mm`. The tool axis defaults to `[0, 0, 1]`.
 
 ## Numbers and sources
@@ -39,6 +45,7 @@ of a pocket, is not added; the reason is below.
 | sharp inside corner | fold >= 60 deg in a single crease | measured fold; a 45 deg chamfer is not called sharp |
 | smallest inside corner a cutter leaves | the cutter radius (default 3 mm) | machining guideline, `dfm_rules.INSIDE_CORNER_SOURCE`, source **not verified** |
 | drill series | DIN 338:2006-09 / ISO 235 | unchanged from before (P1a `drill_size`) |
+| pocket depth / cutter diameter | usual <= 4 | shop practice for a standard end mill, quoted by published machining design guides (SSG Manufacturing: depth-to-diameter "usual <= 4"; NexGen Tooling: beyond 4 x diameter a necked tool is used). A guideline, so it **warns** |
 
 Two verdicts follow from the tables above, and they are different on purpose:
 
@@ -62,10 +69,9 @@ directly above the notch floor. A second setup (or a design change) is the fix, 
 
 ## What is not checked, and why
 
-* **Depth-to-radius ratio of a pocket.** It needs the pocket recognised (its floor and the opening above it),
-  which a triangle soup does not identify reliably. A depth taken from the bounding box would be a number nobody
-  can check, so it is not reported. If the engineer declares a pocket depth and a corner radius, that ratio can be
-  judged later without pretending it was measured.
+* **The pocket itself is not recognised.** The reach is measured per surface (how far down the tool goes at that
+  point), not by naming a pocket, its walls and its opening. A step and a pocket give the same measurement, which
+  is what the cutter sees.
 * **The radius of an already rounded corner.** The mesh's facets do not carry the CAD radius: an R10 fillet and an
   R8 fillet can be tessellated with the same facet size. The fold angle is reported; the radius is not claimed.
 * **A second setup.** The check judges one axis. A part that fails here is not scrap: it needs another setup, a
@@ -75,10 +81,12 @@ directly above the notch floor. A second setup (or a design change) is the fix, 
 
 ## Tests
 
-`tests/test_dfm_part.py` (36 tests, 6 of them new for P1a):
+`tests/test_dfm_part.py` (39 tests, 9 of them new for P1a):
 
 ```
 python -m pytest -q tests/test_dfm_part.py
 ```
 
-36 passed, 35.8 s.
+39 passed, 43.2 s. The reach tests: an L-bracket whose notch floor sits 55 mm below the top (9.2 x a 6 mm cutter
+-> `warn`), a warning that reaches the panel as `not_checked` with no FAIL verdict, and a plate that has no reach
+to measure.

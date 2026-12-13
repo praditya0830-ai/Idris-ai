@@ -371,6 +371,32 @@ def test_a_mesh_that_is_not_wound_consistently_is_not_judged():
     assert m["ok"] is True                                 # a mesh that cannot be read is never a failure
 
 
+def test_the_tool_reach_is_measured_and_a_deep_step_only_warns():
+    """The L-bracket's arm is 60 mm tall and the notch floor sits at 5 mm: the tool must reach 55 mm down, 9.2 x a
+    6 mm cutter, past the usual 4x, so the row warns and never fails the part."""
+    m = dp.measure({**_l_bracket(), "process": "cnc", "material": "aluminium"})
+    r = _by_id(m)["tool_reach"]
+    assert r["status"] == "warn" and abs(m["pocket_reach"]["depth_mm"] - 55.0) <= 0.5
+    assert r["value"] == round(m["pocket_reach"]["depth_mm"] / 6.0, 2) and r["limit"] == 4.0
+    assert "long-reach" in r["message"] and r["source_status"] == dfm_rules.UNVERIFIED
+    assert m["ok"] is True                     # a guideline with an unverified source never fails a part
+
+
+def test_a_warning_is_shown_in_the_panel_without_a_fail_verdict():
+    code, body = handle_post("/dfm/part", {**_l_bracket(), "process": "cnc", "material": "aluminium"})
+    assert code == 200 and body["ok"] is True
+    reach = [c for c in body["checks"] if c["name"].startswith("tool reach")][0]
+    assert reach["status"] == "not_checked" and reach["value"] > 4.0 and reach["pass"] is False
+    assert body["verdict"] != "FAIL"
+
+
+def test_a_plate_has_no_reach_to_measure():
+    m = dp.measure(dict(PLATE))
+    r = _by_id(m)["tool_reach"]
+    assert r["status"] == "not_checked" and "top face" in r["message"]
+    assert m["pocket_reach"]["depth_mm"] == 0.0
+
+
 def test_the_engineer_can_declare_the_tool_axis_and_radius():
     m = dp.measure({**_c_bracket(), "process": "cnc", "material": "aluminium", "tool_axis": [0, 0, -1],
                     "tool_radius_mm": 6.0})
