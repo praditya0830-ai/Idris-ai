@@ -238,8 +238,10 @@ DRILL_TOL_MM = 0.05
 
 # ------------------------------------------------------------------ checks that need the model, not the params
 NOT_CHECKED_FROM_PARAMS = (
-    ("undercuts", "undercuts need the solid; the CAD kernel is in the browser"),
-    ("tool_access", "tool access needs the solid and the setup; it is not checked from parameters"),
+    ("undercuts", "an undercut needs the mesh; from parameters there is nothing to measure. P1a measures it "
+                  "from a triangle mesh in physics/dfm_part.py"),
+    ("tool_access", "tool access needs the mesh and the tool axis; it is measured from a triangle mesh in "
+                    "physics/dfm_part.py, never from parameters"),
     ("overhang", "overhang angle needs the solid; the CAD kernel is in the browser"),
     ("inside_corner_radius", "the inside corner radius is in the sketch, not in the parameter list"),
 )
