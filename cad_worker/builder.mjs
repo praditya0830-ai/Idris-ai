@@ -272,7 +272,7 @@ export const STEP_SCHEMA = {
     aliases: { d: "depth", dist: "depth", distance: "depth", operation: "op" },
   },
   translate: {
-    takes: { by: "[x, y, z] how far to move the body" },
+    takes: { by: "[x, y, z] how far to move the body and the preceding solid feature, so a later pattern {feature: 'last'} or mirror copies the moved feature, not the one where it was first built" },
     aliases: { d: "by", to: "by" },
   },
   mirror: {
@@ -943,8 +943,14 @@ export function build(steps) {
       } else if (type === "translate") {
         if (!body) throw new Error("no body to move");
         const by = pt3(p.by) || [0, 0, 0];
+        // A later `pattern {feature: "last"}` or `mirror` copies the solid feature, not the body: unless it moves
+        // with the body it would be copied where it was first built, and the part would be silently wrong. The
+        // clone is taken first: translating frees the old shape, and on an additive first feature the tool IS the
+        // body, so cloning it afterwards would copy a deleted object.
+        const moved = lastTool ? lastTool.clone().translate(by) : null;
         body = body.translate(by);
-        built = `move the body by ${vec(by)}`;
+        lastTool = moved;
+        built = `move the body and the preceding ${lastOp} feature by ${vec(by)}`;
       } else if (type === "mirror") {
         if (!body || !lastTool) throw new Error("mirror needs a preceding solid feature to copy");
         const plane = String(p.plane || "YZ").toUpperCase();

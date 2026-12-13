@@ -29,7 +29,8 @@ browser: no browser open, no measurement. This service makes the kernel an ordin
 - `revolve` — `{}` (sketch drawn in `XZ`: x is the radius, y the height, revolve about Z)
 - `hole` — `{d, at: [x, y], thru}` or `{d, at, depth, z}`
 - `fillet` / `chamfer` — `{r}` / `{d}`
-- `translate` — `{by: [x, y, z]}`
+- `translate` — `{by: [x, y, z]}`: moves the body **and** the preceding solid feature, so a later
+  `pattern {feature: "last"}` or `mirror` copies the moved feature
 
 A step the worker does not build is refused by id and type (`step 3 (wall): …`), never skipped: a part that is
 missing a feature but reports a volume would be the worst possible answer.
