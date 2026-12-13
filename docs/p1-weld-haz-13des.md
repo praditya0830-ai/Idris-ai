@@ -17,8 +17,11 @@ profiles (P1d); this is the solver side of the same stage, which had the weld le
     source). Without one, the row is `not_checked` and names the missing inputs.
 * `joining.joints_for` accepts `params.leg_mm` on a weld interface, so a leg from the plan is the leg that is
   checked against the table.
-* `joining.outputs` puts the check on every weld row: `leg_limit_mm`, `leg_status`, `leg_check`, `haz_status`,
-  `haz`.
+* `weld_size_check(kind, ...)`: dispatches on the joint kind. A fillet weld goes through `leg_check`. A butt weld
+  is `not_checked` with the reason that Table 7.7 sizes fillet welds only and a butt weld is sized by its joint
+  preparation (CJP/PJP), which only the drawing states. No leg is compared for a butt weld.
+* `joining.outputs` puts the check on every weld row: `size_mm`, `size_limit_mm`, `size_status`, `size_check`,
+  `haz_status`, `haz`.
 * `joining.plan` adds the weld checks to `checks`, and a failed leg makes the stage fail (`ok: false`), like every
   other failed check. `weld_checks` is returned on its own too.
 
@@ -35,6 +38,8 @@ profiles (P1d); this is the solver side of the same stage, which had the weld le
 
 ## What is not checked, and why
 
+* **Butt welds.** Not judged: Table 7.7 is fillet-only, and the depth of a CJP/PJP preparation is on the drawing,
+  not in a table this code holds. The row is `not_checked` and says why.
 * **HAZ width and softened strength.** Neither follows from the drawing. They need the process, the filler metal,
   the heat input and the base-metal temper, and the strength of the softened zone for each alloy is a measured
   property of that alloy and filler, not a table this code holds. The module reports `not_checked` with those
@@ -44,7 +49,7 @@ profiles (P1d); this is the solver side of the same stage, which had the weld le
 
 ## Tests
 
-`tests/test_weld_check.py` (12 tests) plus the existing `tests/test_joining.py`:
+`tests/test_weld_check.py` (14 tests) plus the existing `tests/test_joining.py`:
 
 ```
 python -m pytest -q tests/test_weld_check.py tests/test_joining.py
@@ -54,4 +59,12 @@ python -m pytest -q tests/test_weld_check.py tests/test_joining.py
 (12 mm + 2 mm -> 2 mm), an unknown thickness (not checked, never a pass), a 2 mm leg on 6 mm plate failing and a
 3 mm leg passing, the arc-energy definition (24 V, 200 A, 300 mm/min -> 0.96 kJ/mm), the HAZ without a WPS, the
 HAZ against a WPS limit (pass at 1.0 kJ/mm, fail at 0.5), and a plan whose declared 2 mm leg on 8 mm plate stops
-the stage with `limit = 5 mm`.
+the stage with `limit = 5 mm`. Two more cover the butt weld: `weld_size_check("butt_weld", ...)` is `not_checked`
+with no limit and names CJP/PJP, while the fillet path still goes to the table; and a butt weld row in
+`joining.outputs` keeps `size_status: not_checked`, `size_limit_mm: null`, `leg_mm: null`.
+
+```
+python -m pytest -q tests/test_weld_check.py tests/test_joining.py
+```
+
+32 passed.

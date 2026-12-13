@@ -81,7 +81,7 @@ def test_the_haz_is_judged_against_a_wps_heat_input_limit():
 def test_the_plan_checks_the_leg_and_carries_the_haz_row():
     r = joining.plan([BLADE, PLATE])
     w = [x for x in r["welds"] if x["kind"] == "fillet_weld"][0]
-    assert w["leg_status"] == "pass" and w["leg_limit_mm"] == 3.0
+    assert w["size_status"] == "pass" and w["size_limit_mm"] == 3.0
     assert w["haz_status"] == "not_checked" and "filler metal" in w["haz"]["message"]
     rows = [c for c in r["checks"] if c.get("id") == "weld_leg"]
     assert rows and all(c["status"] == "pass" for c in rows)
@@ -97,7 +97,7 @@ def test_a_declared_leg_below_the_table_stops_the_stage():
     bad = [c for c in r["failed"] if c.get("id") == "weld_leg"]
     assert bad and bad[0]["value"] == 2.0 and bad[0]["limit"] == 5.0
     w = [x for x in r["welds"] if "mount plate 8" in x["between"]][0]
-    assert w["leg_mm"] == 2.0 and w["leg_limit_mm"] == 5.0 and w["leg_status"] == "fail"
+    assert w["leg_mm"] == 2.0 and w["size_limit_mm"] == 5.0 and w["size_status"] == "fail"
 
 
 def test_a_leg_the_plan_declares_within_the_table_passes():
@@ -107,3 +107,23 @@ def test_a_leg_the_plan_declares_within_the_table_passes():
                                                    "params": {"leg_mm": 5.0}}])
     assert r["ok"] is True, r["failed"]
     assert [c for c in r["checks"] if c.get("id") == "weld_leg"][0]["limit"] == 5.0
+
+
+def test_a_butt_weld_is_not_sized_by_the_fillet_table():
+    """Table 7.7 is titled Minimum Fillet Weld Sizes: applying it to a butt weld would judge a different joint."""
+    row = weld_check.weld_size_check("butt_weld", 6.0, 6.0, 2.0, ["blade", "mount plate"])
+    assert row["status"] == "not_checked" and row["id"] == "weld_size"
+    assert "limit" not in row and "CJP" in row["message"] and "PJP" in row["message"]
+    assert "fillet" in row["source"].lower() and row["source_status"] == dfm_rules.VERIFIED
+    # the fillet path still goes to the table
+    fillet = weld_check.weld_size_check("fillet_weld", 6.0, 6.0, 2.0, ["a", "b"])
+    assert fillet["id"] == "weld_leg" and fillet["status"] == "fail" and fillet["limit"] == 3.0
+
+
+def test_a_butt_weld_row_keeps_its_not_checked_status_in_the_outputs():
+    joints = [{"between": ["blade", "mount plate"], "kind": "butt_weld", "length_mm": 400.0,
+               "size": {"value": 2.0, "unit": "mm", "what": "declared butt joint", "source": "declared"}}]
+    w = joining.outputs([BLADE, PLATE], joints)["welds"][0]
+    assert w["kind"] == "butt_weld" and w["size_status"] == "not_checked"
+    assert w["size_limit_mm"] is None and w["leg_mm"] is None
+    assert w["size_check"]["id"] == "weld_size"

@@ -6,6 +6,9 @@ Table 7.7 through `physics.dfm_rules.weld_fillet_min_mm`. What it never did was 
 compared with the table, per joint, and a leg below the table is a failure -- not a warning, because the table is a
 verified clause.
 
+The check is dispatched by joint kind (`weld_size_check`): Table 7.7 sizes FILLET welds only, so a butt weld is
+`not_checked` with that reason and a pointer to its joint preparation (CJP/PJP), never a fillet leg.
+
 Two base thicknesses meet at a fillet, and Table 7.7 governs by the thicker part while the leg need not exceed the
 thinner part. Both halves are applied: `limit = min(table(thicker), thinner)`. The thickness itself comes from the
 declared volume of each part (its smallest bounding-box side), so the check says `estimate` next to the number --
@@ -33,6 +36,10 @@ ARC_ENERGY_SOURCE = ("Arc energy, definition: Q = 60 * U * I / (1000 * v) with U
                      "mm/min, so Q is in kJ/mm. No arc-efficiency factor is applied here; an efficiency factor "
                      "belongs to a heat-input figure from a WPS, not to this definition.")
 HAZ_MISSING = ("process", "filler metal", "heat input (volts, amps, travel speed)", "base-metal temper")
+BUTT_SOURCE = ("AWS D1.1/D1.1M:2025 Table 7.7 (Minimum Fillet Weld Sizes) sizes FILLET welds only: it is not a "
+               "butt-weld size table")
+BUTT_NOTE = ("Table 7.7 sizes fillet welds only. A butt weld is sized by its joint preparation (a CJP or a PJP "
+             "groove), which the drawing must state, so no leg is compared here.")
 
 
 def leg_limit_mm(t_a: float, t_b: float) -> dict:
@@ -88,6 +95,24 @@ def leg_check(t_a: float, t_b: float, leg_mm=None, between=None) -> dict:
     row.update(status="pass" if ok else "fail", value=leg,
                message=(f"{leg:g} mm leg >= {lim['limit_mm']:g} mm minimum ({lim['message']})" if ok else
                         f"{leg:g} mm leg is below the {lim['limit_mm']:g} mm minimum ({lim['message']})"))
+    return row
+
+
+def weld_size_check(kind, t_a: float, t_b: float, size_mm=None, between=None) -> dict:
+    """Dispatch on the joint kind: a fillet weld against Table 7.7, a butt weld left `not_checked`.
+
+    A butt weld has no "minimum leg": its size is the depth of the joint preparation (CJP/PJP), which only the
+    drawing can state. Running the fillet table on it would be a number about a different joint, so the row says
+    what it is and claims nothing.
+    """
+    kind = str(kind or "")
+    if kind in ("butt", "butt_weld"):
+        return {"id": "weld_size", "check": "butt weld size follows the joint preparation (CJP/PJP)",
+                "unit": "mm", "kind": kind, "between": list(between or []),
+                "status": "not_checked", "source": BUTT_SOURCE, "source_status": dfm_rules.VERIFIED,
+                "message": BUTT_NOTE}
+    row = leg_check(t_a, t_b, size_mm, between)
+    row["kind"] = kind
     return row
 
 

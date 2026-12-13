@@ -500,12 +500,14 @@ def outputs(parts: list, joints: list) -> dict:
         if j.get("kind") not in ("fillet_weld", "butt_weld"):
             continue
         a, b = by.get(str(j["between"][0])) or {}, by.get(str(j["between"][1])) or {}
-        leg = (j.get("size") or {}).get("value")
-        lc = weld_check.leg_check(_thickness(a), _thickness(b), leg, j["between"])
+        size = (j.get("size") or {}).get("value")
+        # a fillet weld is checked against Table 7.7; a butt weld is not (that table is fillet-only) and says so
+        sc = weld_check.weld_size_check(j["kind"], _thickness(a), _thickness(b), size, j["between"])
         hz = weld_check.haz_check(material=a.get("material") or b.get("material"),
                                   process=a.get("process") or b.get("process"), between=j["between"])
-        welds.append({"between": j["between"], "kind": j["kind"], "leg_mm": leg,
-                      "leg_limit_mm": lc.get("limit"), "leg_status": lc["status"], "leg_check": lc,
+        welds.append({"between": j["between"], "kind": j["kind"], "size_mm": size,
+                      "leg_mm": size if j["kind"] == "fillet_weld" else None,
+                      "size_limit_mm": sc.get("limit"), "size_status": sc["status"], "size_check": sc,
                       "haz_status": hz["status"], "haz": hz,
                       "length_mm": j.get("length_mm"), "source": (j.get("size") or {}).get("source")})
     bolts = [{"between": j["between"], **(j.get("bolt") or {})} for j in joints if j.get("kind") == "bolted"]
@@ -540,9 +542,10 @@ def plan(parts: list, interfaces=None, bolt_size: str | None = None, fix: bool =
     # P1 (13 Dec 2026): a weld leg below AWS D1.1 Table 7.7 stops the stage, like any other failed check. The legs
     # written by `weld_joint` come from that table and pass; a leg the assembly plan declares is the one tested.
     by_name = {str(p.get("name")): p for p in chk["parts"]}
-    weld_checks = [weld_check.leg_check(_thickness(by_name.get(str(j["between"][0])) or {}),
-                                        _thickness(by_name.get(str(j["between"][1])) or {}),
-                                        (j.get("size") or {}).get("value"), j["between"])
+    weld_checks = [weld_check.weld_size_check(j["kind"],
+                                              _thickness(by_name.get(str(j["between"][0])) or {}),
+                                              _thickness(by_name.get(str(j["between"][1])) or {}),
+                                              (j.get("size") or {}).get("value"), j["between"])
                    for j in joints if j.get("kind") in ("fillet_weld", "butt_weld")]
     chk["checks"].extend(weld_checks)
     chk["failed"] = [c for c in chk["checks"] if c["status"] == "fail"]
@@ -570,6 +573,7 @@ def plan(parts: list, interfaces=None, bolt_size: str | None = None, fix: bool =
                       "conservative bound, not the exact intersection.",
                       "A weld leg, a clearance hole and a bolt length come from their tables; a joint strength "
                       "needs a load from the engineer and is otherwise Not checked by IDRIS.",
-                      "Each fillet weld is checked against AWS D1.1 Table 7.7 (P1); a heat-affected zone needs "
-                      "the process, the filler and the heat input, and without a WPS it is Not checked."],
+                      "Each fillet weld is checked against AWS D1.1 Table 7.7 (P1); that table sizes fillet welds "
+                      "only, so a butt weld is not judged by it. A heat-affected zone needs the process, the "
+                      "filler and the heat input, and without a WPS it is Not checked."],
             "process_needs": [n for n in (stock_for(p).get("needs") for p in chk["parts"]) if n]}
