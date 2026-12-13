@@ -205,7 +205,13 @@ def _wants_report(brief: str) -> bool:
 # Which rules were checked always comes from the kind:"dfm" rows themselves;
 # this map only labels a rule already in those rows, so the reply never
 # claims a rule IDRIS does not have.
-_DFM_RULE_LABELS = {"cavity": ("enclosed cavity", "rongga tertutup")}
+_DFM_RULE_LABELS = {
+    "cavity": ("enclosed cavity", "rongga tertutup"),
+    # P1w (13 Dec 2026): the weld rules a welded brief now carries.
+    "weld_size": ("fillet weld leg (AWS D1.1 Table 7.7)", "ukuran las (AWS D1.1 Tabel 7.7)"),
+    "weld_access": ("weld access angle", "akses las"),
+    "haz": ("heat-affected zone", "daerah terpengaruh panas"),
+}
 
 
 def _dfm_checked_text(out: dict, indonesian: bool = False) -> str:
@@ -235,6 +241,14 @@ def _dfm_checked_text(out: dict, indonesian: bool = False) -> str:
                 break
     machining = any(k in process.lower()
                     for k in ("cnc", "mill", "turn", "drill", "machin"))
+    welding = any(str(r.get("id") or "").split(":")[-1] in ("weld_size", "weld_access", "haz") for r in rows)
+    if welding and not machining:
+        # a welded part: the weld rules above are the ones that ran, and the reply must not pretend otherwise
+        other = ("Aturan lain (sisa set CNC dan las) tidak ikut dicek." if indonesian else
+                 "Other rules (the rest of the CNC and weld set) were not part of this check.")
+        noun = "aturan" if indonesian else ("rule" if len(names) == 1 else "rules")
+        return (f"{len(names)} {noun} dicek ({', '.join(names)}). {other}" if indonesian else
+                f"{len(names)} {noun} checked ({', '.join(names)}). {other}")
     if indonesian:
         other = ("Aturan CNC lain (radius sudut dalam, akses tool) "
                  "belum ada di IDRIS." if machining else

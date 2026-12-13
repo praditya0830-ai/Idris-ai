@@ -9,13 +9,18 @@ part nobody parametrised:
     overhang         FDM faces whose normal is more than `overhang_deg` off the build direction
     draft            cast faces whose normal is almost perpendicular to the pull direction
     holes            diameters declared by the caller, checked against the DIN 338 / ISO 235 drill series
+    undercuts        P1a: faces that look away from the tool axis, and faces with material directly above them
+                     (a ray along the axis hits the part again); the face on the table is the setup face
+    inside corner    P1a: concave folds (two triangles folding toward each other). A fold of 45 deg or more in a
+                     single crease is a sharp corner, measured as R0; a smaller fold is a rounded or faceted
+                     corner whose radius cannot be separated from the facet size, so no radius is claimed
 
 Every number below is measured, and every limit comes from `dfm_rules` with its source and source status. A
 measurement has a resolution: it is reported next to the number, never hidden. The exact cast is read to the
 mesh's own accuracy; when a mesh is too large for it, the voxel fallback reports the cell it used, and a check
-whose limit is finer than a quarter of that cell is `not_checked`, not a pass. Checks that need more than a
-triangle mesh (undercuts, tool access, inside corner radius from the sketch) stay `not_checked` with the reason --
-never a pass.
+whose limit is finer than a quarter of that cell is `not_checked`, not a pass. A check that needs more than the
+mesh (the depth-to-radius ratio of a pocket, which needs the pocket recognised) stays `not_checked` with the
+reason -- never a pass.
 
 v0.39.1: the grid edge used to come from the SHORTEST SIDE OF THE BOUNDING BOX (`size.min()/8`), which is not a
 wall; an 80 x 60 x 60 bracket was measured with a 7.5 mm cell, coarser than the 5 mm wall it was asked about.
@@ -291,7 +296,330 @@ def draft(tri, pull=(0, 0, 1), draft_deg: float = 1.0) -> dict:
             "faces": int(bad.sum())}
 
 
-def _check(cid, name, status, *, value=None, limit=None, unit=None, source=None, source_status=None, message=""):
+# ---------------------------------------------------------------- P1a (13 Dec 2026): the CNC checks the mesh can answer
+# Two of the four CNC questions `dfm_rules` lists as "needs the solid" are measurable from the triangle mesh and
+# are measured here, not guessed:
+#
+#   undercuts / 3-axis tool access
+#       In a 3-axis setup the tool axis is fixed, so a surface can be cut only when the tool reaches it along that
+#       axis. Two things block it: the surface faces AWAY from the axis (a downward face has to be cut from below),
+#       or material stands directly above the surface (a ray along the axis hits the part again). Both are
+#       measured; the face that rests on the table is the setup face and is exempt.
+#   inside corner radius
+#       A concave fold is a real measurement: two triangles that share an edge and fold toward each other. A fold
+#       of 60 deg or more in a single crease means a sharp corner with no radius, which no round cutter can leave
+#       (it always leaves at least its own radius). A smaller fold means the corner is already rounded or faceted,
+#       and then the radius CANNOT be separated from the facet size at the mesh's own tolerance -- so it is
+#       `not_checked`, not invented.
+#
+# Not measured, and said so: the depth-to-radius ratio of a pocket. It needs the pocket recognised (a floor and the
+# opening above it), which a triangle soup does not identify reliably; a depth guessed from a bounding box would be
+# a number nobody can check.
+UNDERCUT_EPS = 0.02               # ~1.1 deg off the axis: a face this close to perpendicular still cuts
+# The six directions a 3-axis mill can approach a part from (three flips of the part, each way). A surface is a TRUE
+# undercut only when none of them reaches it; a surface one of them reaches needs another setup, not a redesign.
+TOOL_AXES = ((0.0, 0.0, 1.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), (0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0))
+AXIS_NAMES = {(0.0, 0.0, 1.0): "+Z", (0.0, 0.0, -1.0): "-Z", (0.0, 1.0, 0.0): "+Y", (0.0, -1.0, 0.0): "-Y",
+              (1.0, 0.0, 0.0): "+X", (-1.0, 0.0, 0.0): "-X"}
+REACH_RATIO_MAX = 4.0             # depth / cutter diameter: a standard end mill cuts cleanly to about 4xD
+REACH_SOURCE = ("Shop practice for a standard (square) end mill: a pocket or step up to about 4 x the cutter "
+                "diameter is cut at normal feeds; past 4-5 x the tool deflects and needs a long-reach or necked "
+                "cutter. Published machining design guides state the same 4x limit (SSG Manufacturing CNC design "
+                "guide: depth-to-diameter 'usual <= 4'; NexGen Tooling end-mill selection guideline: beyond 4 x "
+                "diameter a necked tool is used). A workshop guideline, not a clause in a standard, so it warns "
+                "and does not fail a part.")
+UNDERCUT_FRACTION_FAIL = 0.001    # 0.1 % of the surface: one stray facet is not a red part
+SHARP_FOLD_DEG = 60.0             # a single crease this deep is a sharp corner; a 45 deg chamfer is not
+WINDING_TOL = 0.01                # more than 1 % of the edges traversed the same way by both faces = not wound
+TOOL_ACCESS_SOURCE = ("Geometric definition of a 3-axis setup, read from the mesh: the tool axis is fixed, so a "
+                      "surface can be cut only if the tool reaches it along that axis. A face that looks away from "
+                      "the axis (a downward face) has to be cut from the other side, and a face with material "
+                      "directly above it is blocked by that material. Both are undercuts for this setup; the face "
+                      "that rests on the table is the setup face and is not counted.")
+
+
+def winding(tri) -> dict:
+    """Is the mesh wound consistently? Two faces that share an edge must traverse it in opposite directions.
+
+    Without that, a normal does not say which side the material is on, and neither an undercut nor a concave fold
+    can be decided; the caller then says `not_checked` instead of judging.
+    """
+    tri, _nrm, _area = _normals_areas(tri)
+    F, _P = _welded(tri)
+    a = F[:, [0, 1, 2]].ravel()
+    b = F[:, [1, 2, 0]].ravel()
+    lo, hi = np.minimum(a, b), np.maximum(a, b)
+    order = np.lexsort((hi, lo))
+    lo, hi, a, b = lo[order], hi[order], a[order], b[order]
+    same = (lo[1:] == lo[:-1]) & (hi[1:] == hi[:-1])
+    forward = a < b
+    return {"shared_edges": int(same.sum()),
+            "same_direction": int((same & (forward[1:] == forward[:-1])).sum())}
+
+
+def _outward(tri, nrm):
+    """Flip the normals when the mesh is wound the other way (the same test `wall_thickness` uses)."""
+    signed = float(np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2])).sum() / 6.0)
+    return -nrm if signed < 0 else nrm
+
+
+def tool_access(tri, axis=(0, 0, 1), max_rays: int = 8000) -> dict:
+    """Undercuts for a fixed tool axis: faces that look away from it, and faces it cannot see.
+
+    -> area, fraction of the surface, face count, and the worst blocked distance. Every triangle is tested when the
+    mesh is small enough; above `max_rays` an area-weighted sample is tested and its size is reported.
+    """
+    tri, nrm, area = _normals_areas(tri)
+    if not len(tri):
+        raise ValueError("the mesh has no usable triangle")
+    nrm = _outward(tri, nrm)
+    b = _unit(axis)
+    pts = tri.reshape(-1, 3)
+    lo, hi = pts.min(0), pts.max(0)
+    diag = float(np.linalg.norm(hi - lo))
+    eps = max(diag * 1e-6, 1e-6)
+    cen = tri.mean(1)
+    along = pts @ b
+    t_min = float(along.min())
+    base = (cen @ b) <= t_min + max(diag * 1e-6, 1e-6)          # the setup face: it rests on the table
+    down = (nrm @ b) < -UNDERCUT_EPS
+    if len(tri) > max_rays:
+        rng = np.random.default_rng(0)
+        pick = rng.choice(len(tri), size=max_rays, replace=False, p=area / area.sum())
+    else:
+        pick = np.arange(len(tri))
+    grid = _TriGrid(tri)
+    blocked = np.zeros(len(pick), bool)
+    depth = np.zeros(len(pick))
+    for k, i in enumerate(pick):
+        if base[i]:
+            continue
+        o = cen[i] + nrm[i] * eps
+        hit = grid.first_hit(o, b, diag, eps)
+        if hit is not None:
+            blocked[k] = True
+            depth[k] = float(hit)
+    away = down[pick] & ~base[pick]
+    bad = away | blocked
+    w = area[pick]
+    tot = float(w.sum()) or 1.0
+    worst = pick[int(np.argmax(depth))] if blocked.any() else (pick[int(np.argmax(away))] if away.any() else None)
+    return {"axis": [round(float(x), 3) for x in b],
+            "setup_face_excluded": bool(base.any()),
+            "area_mm2": round(float(w[bad].sum()), 2),
+            "fraction": round(float(w[bad].sum()) / tot, 5),
+            "faces": int(bad.sum()),
+            "faces_facing_away": int(away.sum()),
+            "faces_blocked": int(blocked.sum()),
+            "samples": int(len(pick)),
+            "worst_blocked_mm": round(float(depth.max()), 3) if blocked.any() else None,
+            "at": [round(float(x), 2) for x in cen[worst]] if worst is not None else None,
+            "method": ("every triangle tested" if len(pick) == len(tri) else
+                       f"area-weighted sample of {len(pick)} of {len(tri)} triangles")}
+
+
+def pocket_reach(tri, axis=(0, 0, 1), max_rays: int = 8000) -> dict:
+    """How deep the tool must reach: the deepest surface a cutter can see from above, measured down from the
+    highest point of the part.
+
+    An up-facing triangle is a surface a tool reaches from above; a ray cast down onto it gives the distance from
+    the top of the part to that surface. A plate has nothing below its top face and reports no depth. This is a
+    reach measurement, not feature recognition: it does not name the pocket, it measures how far the cutter goes.
+    """
+    tri, nrm, area = _normals_areas(tri)
+    if not len(tri):
+        raise ValueError("the mesh has no usable triangle")
+    nrm = _outward(tri, nrm)
+    b = _unit(axis)
+    pts = tri.reshape(-1, 3)
+    lo, hi = pts.min(0), pts.max(0)
+    diag = float(np.linalg.norm(hi - lo))
+    eps = max(diag * 1e-6, 1e-6)
+    along = pts @ b
+    top = float(along.max())
+    cen = tri.mean(1)
+    gap = max(diag * 1e-3, 0.01)
+    # a surface ON the top plane is the top face itself: it is where the tool starts, not how far it must reach
+    up = ((nrm @ b) > 0.9) & ((cen @ b) < top - max(2 * gap, 1e-3))
+    idx = np.flatnonzero(up)
+    if not len(idx):
+        return {"depth_mm": 0.0, "faces": 0, "samples": 0, "at": None,
+                "method": "the only surfaces that face the tool axis are on the top plane, so there is no "
+                          "reach to measure"}
+    if len(idx) > max_rays:
+        rng = np.random.default_rng(0)
+        pick = rng.choice(idx, size=max_rays, replace=False, p=area[idx] / area[idx].sum())
+    else:
+        pick = idx
+    grid = _TriGrid(tri)
+    # start the ray clear above the highest point, so the first triangle it meets is the surface a tool would
+    # touch first on its way down at that (x, y)
+    depths = np.zeros(len(pick))
+    for k, i in enumerate(pick):
+        o = cen[i] + b * (top - float(cen[i] @ b) + gap)
+        hit = grid.first_hit(o, -b, (top - float(along.min())) + 2 * gap, 0.5 * gap)
+        depths[k] = float(hit) - gap if hit is not None else 0.0
+    deep = depths > max(2 * gap, 1e-3)
+    if not deep.any():
+        return {"depth_mm": 0.0, "faces": int(up.sum()), "samples": int(len(pick)), "at": None,
+                "method": "every surface a tool can see from above is the top face itself"}
+    worst = int(np.argmax(depths))
+    return {"depth_mm": round(float(depths.max()), 3), "faces": int(up.sum()), "samples": int(len(pick)),
+            "at": [round(float(x), 2) for x in cen[pick[worst]]],
+            "method": ("every up-facing triangle ray-cast down from the top of the part" if len(pick) == len(idx)
+                       else f"area-weighted sample of {len(pick)} of {len(idx)} up-facing triangles")}
+
+
+def tool_access6(tri, axes=TOOL_AXES, max_rays: int = 1500) -> dict:
+    """Tool access from all six directions: the true undercuts, and how many setups the part needs.
+
+    A face is reachable from an axis when it does not look away from that axis and a ray from it along the axis
+    leaves the part. A face no axis reaches is an undercut a mill cannot make from any side. The setups are the
+    fewest of the six axes that reach every face (greedy: the axis that reaches the most first).
+    """
+    tri, nrm, area = _normals_areas(tri)
+    if not len(tri):
+        raise ValueError("the mesh has no usable triangle")
+    nrm = _outward(tri, nrm)
+    pts = tri.reshape(-1, 3)
+    lo, hi = pts.min(0), pts.max(0)
+    diag = float(np.linalg.norm(hi - lo))
+    eps = max(diag * 1e-6, 1e-6)
+    cen = tri.mean(1)
+    if len(tri) > max_rays:
+        rng = np.random.default_rng(0)
+        pick = rng.choice(len(tri), size=max_rays, replace=False, p=area / area.sum())
+    else:
+        pick = np.arange(len(tri))
+    grid = _TriGrid(tri)
+    reach = np.zeros((len(pick), len(axes)), bool)
+    for k, ax in enumerate(axes):
+        b = _unit(ax)
+        t = pts @ b
+        t_lo = float(t.min())
+        base = (cen @ b) <= t_lo + max(diag * 1e-6, 1e-6)         # the face that rests on the table for this setup
+        away = ((nrm @ b) < -UNDERCUT_EPS) & ~base
+        for i_pos, i in enumerate(pick):
+            if base[i]:
+                reach[i_pos, k] = True            # the face on the table: it is the setup, not a cut surface
+                continue
+            if away[i_pos]:
+                continue
+            o = cen[i] + nrm[i] * eps
+            reach[i_pos, k] = grid.first_hit(o, b, diag, eps) is None
+    covered = reach.any(axis=1)
+    w = area[pick]
+    tot = float(w.sum()) or 1.0
+    left = np.ones(len(pick), bool)
+    chosen = []
+    while left.any() and len(chosen) < len(axes):
+        best, best_w = None, -1.0
+        for k in range(len(axes)):
+            got = float(w[left & reach[:, k]].sum())
+            if got > best_w:
+                best, best_w = k, got
+        if best is None or best_w <= 0:
+            break
+        chosen.append(best)
+        left &= ~reach[:, best]
+    return {"axes": [[round(float(x), 3) for x in _unit(a)] for a in axes],
+            "setup_axes": [AXIS_NAMES.get(tuple(round(float(x), 3) for x in _unit(axes[k])), str(k)) for k in chosen],
+            "setups": len(chosen),
+            "undercut_area_mm2": round(float(w[~covered].sum()), 2),
+            "undercut_fraction": round(float(w[~covered].sum()) / tot, 5),
+            "faces": int((~covered).sum()),
+            "reachable_fraction": round(float(w[covered].sum()) / tot, 5),
+            "samples": int(len(pick)),
+            "method": ("every triangle tested from 6 axes" if len(pick) == len(tri) else
+                       f"area-weighted sample of {len(pick)} of {len(tri)} triangles, 6 axes")}
+
+
+def _welded(tri):
+    """-> (faces as welded vertex ids, welded positions), so an edge can be shared by two triangles."""
+    pos = np.ascontiguousarray(tri.reshape(-1, 3))
+    key = np.round(pos / 1e-6).astype(np.int64)
+    _u, inv = np.unique(key, axis=0, return_inverse=True)
+    inv = np.asarray(inv).reshape(-1)
+    P = np.empty((int(inv.max()) + 1, 3))
+    P[inv] = pos
+    return inv.reshape(-1, 3), P
+
+
+def concave_folds(tri, min_fold_deg: float = 10.0) -> dict:
+    """Inside corners of the mesh: the edges whose two triangles fold toward each other.
+
+    An edge is concave when the neighbour's far vertex lies on the outward side of the first triangle's plane; the
+    fold angle is the angle between the two face normals. -> the sharpest fold and the concave area it covers.
+    """
+    tri, nrm, area = _normals_areas(tri)
+    if not len(tri):
+        raise ValueError("the mesh has no usable triangle")
+    nrm = _outward(tri, nrm)
+    F, P = _welded(tri)
+    n = len(F)
+    # face-major order (face 0's three edges, then face 1's, ...) so `fid` stays aligned with the edges
+    a = F[:, [0, 1, 2]].ravel()
+    b = F[:, [1, 2, 0]].ravel()
+    opp = F[:, [2, 0, 1]].ravel()
+    fid = np.repeat(np.arange(n), 3)
+    lo, hi = np.minimum(a, b), np.maximum(a, b)
+    order = np.lexsort((hi, lo))
+    lo, hi, fid, opp = lo[order], hi[order], fid[order], opp[order]
+    same = (lo[1:] == lo[:-1]) & (hi[1:] == hi[:-1])
+    size = float(np.linalg.norm(P.max(0) - P.min(0)))
+    tol = 1e-6 * max(size, 1.0)
+    folds = []
+    for i in np.flatnonzero(same):
+        f0, f1 = int(fid[i]), int(fid[i + 1])
+        if f0 == f1:
+            continue
+        # a third face on the same edge is a non-manifold edge: its fold is not one corner, so it is skipped
+        if (i > 0 and same[i - 1]) or (i + 1 < len(same) and same[i + 1]):
+            continue
+        if float(nrm[f0] @ (P[opp[i + 1]] - P[lo[i]])) <= tol:
+            continue                                    # the neighbour folds away from the normal: convex
+        fold = float(np.degrees(np.arccos(np.clip(float(nrm[f0] @ nrm[f1]), -1.0, 1.0))))
+        at = (P[lo[i]] + P[hi[i]]) / 2.0
+        folds.append({"fold_deg": round(fold, 3), "at": [round(float(x), 2) for x in at],
+                      "length_mm": round(float(np.linalg.norm(P[hi[i]] - P[lo[i]])), 3),
+                      "area_mm2": round(float(area[f0] + area[f1]), 3)})
+    folds.sort(key=lambda r: -r["fold_deg"])
+    big = [r for r in folds if r["fold_deg"] >= float(min_fold_deg)]
+    return {"edges": int(len(lo)), "concave_edges": len(folds), "at_least_min_deg": len(big),
+            "min_fold_deg": float(min_fold_deg),
+            "max_fold_deg": folds[0]["fold_deg"] if folds else None,
+            "sharpest_at": folds[0]["at"] if folds else None,
+            "area_mm2": round(sum(r["area_mm2"] for r in big), 3),
+            "folds": folds[:6]}
+
+
+def inside_corner_radius(tri, tool_radius_mm=None) -> tuple:
+    """-> (row, measurement). A sharp inside corner is measured as R0; a rounded one is not claimed."""
+    f = concave_folds(tri)
+    tool = float(tool_radius_mm) if isinstance(tool_radius_mm, (int, float)) and tool_radius_mm > 0 else None
+    limit = tool if tool is not None else dfm_rules.INSIDE_CORNER_MIN_MM
+    base = {"id": "inside_corner_radius", "check": "inside corner radius", "unit": "mm",
+            "source": dfm_rules.INSIDE_CORNER_SOURCE, "source_status": dfm_rules.UNVERIFIED,
+            "folds": f["folds"], "concave_edges": f["concave_edges"]}
+    if not f["concave_edges"]:
+        return {**base, "status": "not_checked",
+                "message": "no concave fold in this mesh: the part has no inside corner, so no corner radius "
+                           "applies"}, f
+    top = float(f["max_fold_deg"])
+    if top < SHARP_FOLD_DEG:
+        return {**base, "status": "not_checked", "max_fold_deg": top,
+                "message": (f"the sharpest inside corner folds {top:g} deg, so the corner is already rounded or "
+                            f"faceted; the radius cannot be separated from the facet size at this mesh "
+                            f"tolerance, so no radius is claimed")}, f
+    return {**base, "status": "warn", "value": 0.0, "max_fold_deg": top, "tool_radius_mm": limit,
+            "at": f["sharpest_at"],
+            "message": (f"sharp inside corner: two faces meet at {top:g} deg with no radius between them (at "
+                        f"{f['sharpest_at']}). A round cutter leaves at least its own radius (R{limit:g} mm), so "
+                        f"the drawing must state R >= {limit:g} mm; a sharp corner cannot be cut as drawn")}, f
+
+
+def _check(cid, name, status, *, value=None, limit=None, unit=None, source=None, source_status=None, message="",
+           extra=None):
     out = {"id": cid, "check": name, "status": status, "unit": unit, "message": message}
     if value is not None:
         out["value"] = value
@@ -301,6 +629,8 @@ def _check(cid, name, status, *, value=None, limit=None, unit=None, source=None,
         out["source"] = source
     if source_status:
         out["source_status"] = source_status
+    if extra:
+        out.update(extra)
     return out
 
 
@@ -390,11 +720,100 @@ def measure(payload: dict) -> dict:
         dr = None
         checks.append(_check("draft", "draft", "not_checked", message="draft is a casting rule; this part is not cast"))
 
-    for cid, why in (("undercuts", "undercuts need the solid and the tool approach; they are not measurable from a "
-                                   "triangle mesh alone"),
-                     ("inside_corner_radius", "the inside corner radius would have to be recognised in the mesh; "
-                                              "the sketch that made it is not sent here")):
-        checks.append(_check(cid, cid.replace("_", " "), "not_checked", message=why))
+    # 4) P1a: the two CNC questions a triangle mesh CAN answer, measured here
+    wd = winding(tri)
+    if process.startswith(("cnc", "mill", "3-axis", "3axis")) or process in ("milling", "turning", "lathe"):
+        single = payload.get("tool_axis")
+        ax = single or BUILD_DIR
+        if wd["same_direction"] > max(2, WINDING_TOL * wd["shared_edges"]):
+            # without a consistent winding a normal does not say which side the material is on
+            ta = {"axis": [round(float(x), 3) for x in _unit(ax)], "winding": wd, "fraction": None}
+            for cid, name in (("undercuts", "3-axis tool access (undercut)"),
+                              ("inside_corner_radius", "inside corner radius")):
+                checks.append(_check(cid, name, "not_checked", source=TOOL_ACCESS_SOURCE,
+                                     source_status=dfm_rules.VERIFIED,
+                                     message=(f"the mesh is not wound consistently ({wd['same_direction']} of "
+                                              f"{wd['shared_edges']} shared edges are traversed the same way by "
+                                              f"both faces), so a normal does not say which side the material "
+                                              f"is on; neither an undercut nor a fold is judged")))
+            ta = None
+        else:
+            # an engineer who declares one tool axis gets that setup judged; otherwise the six directions are
+            # tested, because a mill can turn the part over, and only a face no direction reaches is an undercut
+            ta = tool_access(tri, single) if single else tool_access6(tri)
+        if ta is not None and "axis" in ta:
+            frac = ta["fraction"]
+            checks.append(_check("undercuts", "3-axis tool access (undercut)",
+                                 "fail" if frac > UNDERCUT_FRACTION_FAIL else "pass",
+                                 value=frac, limit=UNDERCUT_FRACTION_FAIL, unit="fraction",
+                                 source=TOOL_ACCESS_SOURCE, source_status=dfm_rules.VERIFIED,
+                                 message=((f"{100 * frac:.2f} % of the surface ({ta['area_mm2']:g} mm2, "
+                                           f"{ta['faces']} face(s): {ta['faces_facing_away']} facing away from the "
+                                           f"tool axis, {ta['faces_blocked']} with material above) cannot be cut from "
+                                           f"{ta['axis']} in one setup; add a second setup, turn the part, or change "
+                                           f"the design") if frac > UNDERCUT_FRACTION_FAIL else
+                                          (f"{100 * frac:.2f} % of the surface is an undercut for the tool axis "
+                                           f"{ta['axis']}; every face is reachable in one 3-axis setup "
+                                           f"({ta['method']})")),
+                                 extra={"tool_access": ta}))
+        elif ta is not None:
+            frac = ta["undercut_fraction"]
+            axes_txt = ", ".join(ta["setup_axes"]) or "none"
+            checks.append(_check("undercuts", "3-axis tool access (undercut)",
+                                 "fail" if frac > UNDERCUT_FRACTION_FAIL else "pass",
+                                 value=frac, limit=UNDERCUT_FRACTION_FAIL, unit="fraction",
+                                 source=TOOL_ACCESS_SOURCE, source_status=dfm_rules.VERIFIED,
+                                 message=((f"{100 * frac:.2f} % of the surface ({ta['undercut_area_mm2']:g} mm2, "
+                                           f"{ta['faces']} face(s)) is a true undercut: no tool axis of the six "
+                                           f"(+Z, -Z, +X, -X, +Y, -Y) reaches it, so no setup can cut it. A "
+                                           f"redesign is the fix, not another setup") if frac > UNDERCUT_FRACTION_FAIL else
+                                          (f"every face is reachable from one of the six tool axes; the part is "
+                                           f"cut in {ta['setups']} setup(s) by line of sight: {axes_txt}. Tool "
+                                           f"length is the separate reach check, so a side setup can still need a "
+                                           f"long-reach cutter ({ta['method']})")),
+                                 extra={"tool_access": ta}))
+            checks.append(_check("tool_access", "tool access (setups needed)", "not_checked",
+                                 value=ta["setups"], unit="count",
+                                 source=TOOL_ACCESS_SOURCE, source_status=dfm_rules.VERIFIED,
+                                 message=(f"{ta['setups']} setup(s) reach every face by line of sight: {axes_txt}"
+                                          f" (a lower bound: the reach row judges the cutter length)"),
+                                 extra={"setups": ta["setups"], "setup_axes": ta["setup_axes"]}))
+        if ta is not None:
+            corner, _folds = inside_corner_radius(tri, payload.get("tool_radius_mm"))
+            checks.append(corner)
+            pr = pocket_reach(tri, ax)
+            try:
+                tool_r = float(payload.get("tool_radius_mm"))
+            except (TypeError, ValueError):
+                tool_r = 0.0
+            if tool_r <= 0:
+                tool_r = dfm_rules.INSIDE_CORNER_MIN_MM
+            tool_d = 2.0 * tool_r
+            if not pr.get("depth_mm"):
+                checks.append(_check("tool_reach", "tool reach (pocket depth against the cutter diameter)",
+                                     "not_checked", unit="ratio",
+                                     message=(f"the deepest surface a tool can see from above is the top face "
+                                              f"itself, so there is no reach to compare with the cutter "
+                                              f"diameter ({tool_d:g} mm)"), extra={"pocket_reach": pr}))
+            else:
+                ratio = pr["depth_mm"] / tool_d
+                ok = ratio <= REACH_RATIO_MAX + 1e-9
+                checks.append(_check("tool_reach", "tool reach (pocket depth against the cutter diameter)",
+                                     "pass" if ok else "warn", value=round(ratio, 2), limit=REACH_RATIO_MAX,
+                                     unit="ratio", source=REACH_SOURCE, source_status=dfm_rules.UNVERIFIED,
+                                     message=(f"the deepest surface reached from above is {pr['depth_mm']:g} mm "
+                                              f"below the top face (at {pr['at']}), {ratio:.2f} x the "
+                                              f"{tool_d:g} mm cutter diameter" + (
+                                                  "; within the usual 4x reach" if ok else
+                                                  "; past 4x the tool deflects, so it needs a long-reach "
+                                                  "cutter or a shallower pocket (a guideline, so this warns)")),
+                                     extra={"pocket_reach": pr, "tool_d_mm": tool_d}))
+    else:
+        ta = None
+        for cid, why in (("undercuts", "tool access is a machining rule; this part is not machined"),
+                         ("inside_corner_radius", "the inside corner radius is a machining rule; this part is not "
+                                                   "machined")):
+            checks.append(_check(cid, cid.replace("_", " "), "not_checked", message=why))
 
     failed = [c for c in checks if c["status"] == "fail"]
     warned = [c for c in checks if c["status"] == "warn"]
@@ -421,7 +840,8 @@ def measure(payload: dict) -> dict:
         "process": process, "material": material,
         "volume_mm3": round(vol, 2), "surface_area_mm2": round(float(_a.sum()), 2),
         "wall": wall,
-        "overhang": oh, "draft": dr,
+        "overhang": oh, "draft": dr, "tool_access": ta, "winding": wd,
+        "pocket_reach": pr if ta is not None else None,
         "checks": checks, "failed": failed, "warned": warned,
         "not_checked": [c for c in checks if c["status"] == "not_checked"],
         "surface": {"positions": np.round(_u / 1e6, 3).ravel().tolist(),

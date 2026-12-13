@@ -21,7 +21,10 @@ worker's own sentence, never a bare "pass".
 """
 from __future__ import annotations
 
+import design_aesthetic
 import design_calc
+import design_refs
+import design_weld
 from physics import dfm_rules
 
 # The words `cad_worker/dfm.mjs` accepts, and the words a brief writes for them. A word that is not here is kept
@@ -164,20 +167,51 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
     process, item = process_of(contract)
     items = result.setdefault("items", [])
     # P3 (13 Dec 2026): a physics quantity the contract states (a bearing life, a heat path, a pipe flow, a gear
-    # pair) is answered by its solver in this round, as a `calc` row. A missing input is a `needs_input` row that
-    # asks for that one number; nothing is filled in.
+    # pair) is answered by its solver in this round, as a `calc` row. A missing load, speed or size is a
+    # `needs_input` row; a missing life, K_Hbeta, gear material or fluid is assumed on the safe side and listed.
     have = {str(r.get("id")) for r in items if isinstance(r, dict)}
     calc = [i for i in design_calc.items(contract if isinstance(contract, dict) else {})
             if str(i.get("id")) not in have]
     if calc:
         items.extend(calc)
+    # P6 (13 Dec 2026): a brief that asks for a look gets one report row. It never passes and never decides `done`.
+    have_aes = {str(r.get("id")) for r in items if isinstance(r, dict)}
+    aes = [i for i in design_aesthetic.items(contract if isinstance(contract, dict) else {})
+           if str(i.get("id")) not in have_aes]
+    if aes:
+        items.extend(aes)
+    # P4 (13 Dec 2026): a standard IDRIS does not hold becomes a candidate reference row -- its title and URL,
+    # labelled, cited, and never a pass or a fail. No number from a candidate reaches a check.
+    have_ref = {str(r.get("id")) for r in items if isinstance(r, dict)}
+    refs = [i for i in design_refs.items(contract if isinstance(contract, dict) else {})
+            if str(i.get("id")) not in have_ref]
+    if refs:
+        items.extend(refs)
+    # P1w (13 Dec 2026): a brief that names welding gets its weld rows even when it names no machining process,
+    # because the part is made by welding. The post-weld heat treatment is a contract item (`given`/`assumed`).
+    welding = design_weld.needs_weld((contract or {}).get("brief_text") or "")
+    weld_judged, weld_notes = design_weld.rows(contract) if welding else ([], [])
+    weld_rows = weld_judged + weld_notes
+    if welding:
+        items.append(design_weld.item(contract))
     if not process:
+        if weld_rows:
+            items.extend(weld_rows)
+            failed = [r for r in weld_rows if r["state"] == "fail"]
+            passed = [r for r in weld_rows if r["state"] == "pass"]
+            result["dfm"] = {
+                "state": "fail" if failed else ("pass" if passed else "not_checked"),
+                "process": "weld", "quote": None, "checks": weld_rows, "failed": failed, "passed": passed,
+                "reason": ("; ".join(str(r.get("reason") or "") for r in (failed or weld_notes))[:400] or None),
+                "not_checked": [str(r.get("id")) for r in weld_notes]}
+            result["dfm_unchecked"] = [r for r in weld_rows if r["state"] == "not_checked"]
+            return recount(result)
         result["dfm"] = {"state": "not_checked", "process": None, "checks": [], "rows": [],
                          "reason": "the brief names no process, so no DFM rule ran and none is claimed"}
         return result
     quote = str((item or {}).get("quote") or (item or {}).get("value") or "") or None
     judged, notes = rows(measured if isinstance(measured, dict) else {}, process, quote, request_sent)
-    new = judged + notes
+    new = judged + notes + weld_rows
     items.extend(new)
     failed = [r for r in new if r["state"] == "fail"]
     passed = [r for r in new if r["state"] == "pass"]
@@ -185,6 +219,7 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
     reason = ("; ".join(str(r.get("reason") or "") for r in (failed or notes))[:400] or None
               if state != "pass" else None)
     result["dfm"] = {"state": state, "process": process, "quote": quote, "checks": new, "failed": failed,
+                     "welds": [r["id"] for r in weld_rows],
                      "passed": passed, "reason": reason,
                      "not_checked": [str(r.get("id")) for r in notes]}
     result["dfm_unchecked"] = [r for r in new if r["state"] == "not_checked"]
