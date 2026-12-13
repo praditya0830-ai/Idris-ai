@@ -896,6 +896,42 @@
      "a constant fillet"
     ]
    }
+  },
+  {
+   "name": "Dome lid: \u00d820 x 10 cylinder with a 5 mm dome on its top",
+   "brief": "a \u00d820 cylinder 10 mm tall with a 5 mm spherical dome on its top face",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "circle",
+      "d": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 10
+     }
+    },
+    {
+     "id": "s3",
+     "type": "dome",
+     "p": {
+      "h": 5
+     }
+    }
+   ],
+   "expect": {
+    "volume": 3992.441,
+    "tolerance": 0.001,
+    "summaries": [
+     "dome 5 mm",
+     "sphere R12.5"
+    ]
+   }
   }
  ]
 }

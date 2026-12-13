@@ -256,6 +256,16 @@
       "side": "sides"
     }
   },
+  "dome": {
+    "takes": {
+      "h": "how far the dome rises above the top face, mm (above 0)",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "height": "h",
+      "rise": "h"
+    }
+  },
   "vfillet": {
     "takes": {
       "edge": "the edge number on this body, counted from 0 in the order `body.edges` lists them",

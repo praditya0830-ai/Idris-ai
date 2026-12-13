@@ -28,7 +28,7 @@ import { WELD_PROFILES, weldWidth, weldArea, weldCutList, weldSectionSummary, we
 export const STEP_TYPES = [
   "sketch", "push", "extrude", "revolve", "hole", "pattern", "wall", "fillet", "chamfer", "cut", "fuse",
   "translate", "mirror", "member", "endcap", "gusset", "weld", "weldtrim", "refplane", "refaxis", "form",
-  "draft", "rib", "vfillet",
+  "draft", "rib", "vfillet", "dome",
 ];
 
 /* THE LIST OF WHAT EACH STEP TAKES. `/capabilities` serves this object, the recipe prompt is written from it, and
@@ -223,6 +223,17 @@ export const STEP_SCHEMA = {
       neutral: "\"bottom\" (default) keeps the bottom face as it is and opens the sides upward; \"top\" does the reverse",
     },
     aliases: { deg: "angle", which: "sides", side: "sides" },
+  },
+  /* Tier 1e (13 Dec 2026): the dome, ported from the Studio's `dome` step. A spherical cap stands on the flat face
+   * that points +Z, clipped to that face's own outline by the kernel, so a round top gives the cap the sphere really
+   * has and a square top gives the cap cut to the square. The sphere's radius follows from the height and the face
+   * area: a circle of that area is the circle the cap is cut from. */
+  dome: {
+    takes: {
+      h: "how far the dome rises above the top face, mm (above 0)",
+      op: "\"add\" (default) or \"cut\"",
+    },
+    aliases: { height: "h", rise: "h" },
   },
   /* Tier 1d (13 Dec 2026): the variable fillet, ported from the Studio's `vfillet` step (s21lVariableFillet). The
    * kernel's own fillet builder takes one radius at each end of one edge, so the blend is the kernel's blend. With
@@ -623,7 +634,7 @@ export function build(steps) {
   const sketches = new Map();              // every sketch step by id, so a later step can name one
   const record = { steps: [], holes: [], cuts: [], profile: null, plane: null, wall: null, depth: null,
     outer_d: null, built: [], members: [], welds: [], cutlist: [], section: null, refplanes: [], refaxes: [],
-    forms: [], drafts: [], ribs: [], vfillets: [] };
+    forms: [], drafts: [], ribs: [], vfillets: [], domes: [] };
   const warnings = [];
   const OPS = { add: "add", new: "add", join: "add", fuse: "add", union: "add", none: "add", "": "add",
     cut: "cut", subtract: "cut" };
@@ -919,6 +930,35 @@ export function build(steps) {
         record.drafts.push({ angle: ang, sides, neutral, faces: done, before, after, removed });
         built = `draft ${round6(ang)} deg on ${done} side face(s), ${neutral} neutral: ${round6(before)} mm3 to `
           + `${round6(after)} mm3 (${round6(removed)} mm3 removed)`;
+      } else if (type === "dome") {
+        // Tier 1e: the Studio's dome, ported. The cap is a sphere of radius (a^2 + h^2) / 2h over the top face's own
+        // equivalent circle, intersected with a prism of that face: what is added is the kernel's own intersection.
+        if (!body) throw new Error("a dome stands on a body: build one first");
+        const h = num(p.h);
+        if (!(h > 0)) throw new Error("the dome height must be above 0 mm");
+        const face = topFace(body);
+        if (!face) throw new Error("a dome sits on the flat face that points +Z (the top of the part): this body has none");
+        const area = R.measureArea(face);
+        if (!(area > 0)) throw new Error("the top face has no area, so there is nothing to dome");
+        const a = Math.sqrt(area / Math.PI), Rs = (a * a + h * h) / (2 * h);
+        const c = face.boundingBox.center, z0 = Number(c[2]);
+        const cap = R.makeSphere(Rs).translate([Number(c[0]), Number(c[1]), z0 - (Rs - h)]);
+        // a prism from the face's own wire is a shell with negative volume, so the wire is turned into a face first
+        const oc = R.getOC();
+        const mf = new oc.BRepBuilderAPI_MakeFace(face.outerWire().wrapped, true); mf.Build();
+        const pm = new oc.BRepPrimAPI_MakePrism(R.cast(mf.Face()).wrapped, new oc.gp_Vec(0, 0, h + 1)); pm.Build();
+        const piece = cap.intersect(R.cast(pm.Shape()));
+        const before = R.measureVolume(body), added = R.measureVolume(piece);
+        if (!(added > 0)) throw new Error("the cap came out empty: the height is too small for the kernel tolerance");
+        const op = OPS[String(p.op || "add").toLowerCase()];
+        if (!op) throw new Error(`operation '${p.op}' not supported by the server kernel (a dome adds or cuts)`);
+        body = op === "cut" ? body.cut(piece) : body.fuse(piece);
+        lastTool = piece;
+        lastOp = op;
+        const after = R.measureVolume(body);
+        record.domes.push({ h, area, radius: Rs, added, before, after, op });
+        built = `dome ${round6(h)} mm on the +Z face (${round6(area)} mm2, sphere R${round6(Rs)} mm): `
+          + `${round6(added)} mm3 ${op === "cut" ? "removed" : "added"}, body ${round6(before)} to ${round6(after)} mm3`;
       } else if (type === "vfillet") {
         // Tier 1d: one edge, a radius at each end. Ported line for line from the Studio's s21lVariableFillet, with the
         // builder's own refusal: a fillet that changed nothing, or that the kernel marks faulty, is an error.
@@ -1218,6 +1258,22 @@ export function build(steps) {
     summary += `; welds: ${record.welds.map((w) => `${w.kind} ${round6(w.volume)} mm3`).join(", ")}`;
   }
   return { body, record, built: record.built, summary, warnings };
+}
+
+/** The flat face that points +Z with the highest centre: the face a dome or an emboss stands on. */
+function topFace(body) {
+  const faces = (body && body.faces) || [];
+  let best = null, bz = -Infinity;
+  for (const fc of faces) {
+    let n = null;
+    try { n = fc.normalAt && fc.normalAt(); } catch (e) { n = null; }
+    const nn = n && (Array.isArray(n) ? n : typeof n.toTuple === "function" ? n.toTuple() : [n.x, n.y, n.z]);
+    if (!nn || !(Number(nn[2]) > 0.999)) continue;
+    const c = fc.boundingBox && fc.boundingBox.center;
+    const z = c ? Number(c[2]) : 0;
+    if (z > bz) { bz = z; best = fc; }
+  }
+  return best;
 }
 
 function depthTerm(shape) {
