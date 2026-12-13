@@ -21,6 +21,7 @@ worker's own sentence, never a bare "pass".
 """
 from __future__ import annotations
 
+import design_aesthetic
 import design_refs
 import design_weld
 from physics import dfm_rules
@@ -164,6 +165,12 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
         return result
     process, item = process_of(contract)
     items = result.setdefault("items", [])
+    # P6 (13 Dec 2026): a brief that asks for a look gets one report row. It never passes and never decides `done`.
+    have_aes = {str(r.get("id")) for r in items if isinstance(r, dict)}
+    aes = [i for i in design_aesthetic.items(contract if isinstance(contract, dict) else {})
+           if str(i.get("id")) not in have_aes]
+    if aes:
+        items.extend(aes)
     # P4 (13 Dec 2026): a standard IDRIS does not hold becomes a candidate reference row -- its title and URL,
     # labelled, cited, and never a pass or a fail. No number from a candidate reaches a check.
     have_ref = {str(r.get("id")) for r in items if isinstance(r, dict)}
