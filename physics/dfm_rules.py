@@ -69,6 +69,18 @@ WELD_SOURCE = ("AWS D1.1/D1.1M:2025 Clause 7.13, Table 7.7 (Minimum Fillet Weld 
                "6 mm up to 20 mm, 8 mm above 20 mm. The leg need not exceed the thinner part joined.")
 WELD_MIN_FILLET_MM = ((6.0, 3.0), (12.0, 5.0), (20.0, 6.0), (None, 8.0))
 
+# P1w (13 Dec 2026): how much room the torch needs between the two faces it welds. No standard gives this number as
+# a table for every process, so it is a workshop rule with its source named and its status marked: a narrow angle is
+# reported, never failed.
+WELD_ACCESS_RULE = {
+    "id": "idris.weld.access_angle",
+    "min_angle_deg": 45.0,
+    "source": ("Welding workshop rule: the torch needs about 45 deg of open angle between the two faces to reach "
+               "the root of a fillet; a narrower V cannot be welded from outside without gouging. Marks the torch "
+               "access angle, not the included angle of a groove. A workshop rule, not a clause in a standard."),
+    "status": UNVERIFIED,
+}
+
 WALL_SOURCE = {
     "cnc": {"text": "Machining guideline for thin walls: 0.8 mm aluminium/steel, 1.0 mm stainless/titanium. "
                      "No table or clause in a standard was found for these numbers, so it is a guideline.",

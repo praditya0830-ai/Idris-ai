@@ -22,6 +22,7 @@ worker's own sentence, never a bare "pass".
 from __future__ import annotations
 
 import design_refs
+import design_weld
 from physics import dfm_rules
 
 # The words `cad_worker/dfm.mjs` accepts, and the words a brief writes for them. A word that is not here is kept
@@ -170,13 +171,31 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
             if str(i.get("id")) not in have_ref]
     if refs:
         items.extend(refs)
+    # P1w (13 Dec 2026): a brief that names welding gets its weld rows even when it names no machining process,
+    # because the part is made by welding. The post-weld heat treatment is a contract item (`given`/`assumed`).
+    welding = design_weld.needs_weld((contract or {}).get("brief_text") or "")
+    weld_judged, weld_notes = design_weld.rows(contract) if welding else ([], [])
+    weld_rows = weld_judged + weld_notes
+    if welding:
+        items.append(design_weld.item(contract))
     if not process:
+        if weld_rows:
+            items.extend(weld_rows)
+            failed = [r for r in weld_rows if r["state"] == "fail"]
+            passed = [r for r in weld_rows if r["state"] == "pass"]
+            result["dfm"] = {
+                "state": "fail" if failed else ("pass" if passed else "not_checked"),
+                "process": "weld", "quote": None, "checks": weld_rows, "failed": failed, "passed": passed,
+                "reason": ("; ".join(str(r.get("reason") or "") for r in (failed or weld_notes))[:400] or None),
+                "not_checked": [str(r.get("id")) for r in weld_notes]}
+            result["dfm_unchecked"] = [r for r in weld_rows if r["state"] == "not_checked"]
+            return recount(result)
         result["dfm"] = {"state": "not_checked", "process": None, "checks": [], "rows": [],
                          "reason": "the brief names no process, so no DFM rule ran and none is claimed"}
         return result
     quote = str((item or {}).get("quote") or (item or {}).get("value") or "") or None
     judged, notes = rows(measured if isinstance(measured, dict) else {}, process, quote, request_sent)
-    new = judged + notes
+    new = judged + notes + weld_rows
     items.extend(new)
     failed = [r for r in new if r["state"] == "fail"]
     passed = [r for r in new if r["state"] == "pass"]
@@ -184,6 +203,7 @@ def attach(result: dict, measured: dict, contract: dict, request_sent: bool = Tr
     reason = ("; ".join(str(r.get("reason") or "") for r in (failed or notes))[:400] or None
               if state != "pass" else None)
     result["dfm"] = {"state": state, "process": process, "quote": quote, "checks": new, "failed": failed,
+                     "welds": [r["id"] for r in weld_rows],
                      "passed": passed, "reason": reason,
                      "not_checked": [str(r.get("id")) for r in notes]}
     result["dfm_unchecked"] = [r for r in new if r["state"] == "not_checked"]
