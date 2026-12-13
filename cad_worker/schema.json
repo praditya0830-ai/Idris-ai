@@ -256,6 +256,18 @@
       "side": "sides"
     }
   },
+  "split": {
+    "takes": {
+      "plane": "XY | XZ | YZ (default XY): the plane's orientation",
+      "at": "where the plane sits along its normal, mm",
+      "keep": "\"positive\" (default: the side the plane's normal points to) or \"negative\""
+    },
+    "aliases": {
+      "z": "at",
+      "offset": "at",
+      "side": "keep"
+    }
+  },
   "dome": {
     "takes": {
       "h": "how far the dome rises above the top face, mm (above 0)",
