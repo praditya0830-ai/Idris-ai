@@ -79,6 +79,7 @@ class SolverSpec:
     limitations: list = field(default_factory=list)
     example: Optional[dict] = None       # example payload for UI / LLM tool docs
     progress: bool = False               # run(inputs, on_progress) receives a progress callback
+    warn_verdict: bool = False           # P12: a guideline that warns gives OK_WITH_WARNINGS, never a plain OK
 
     def describe(self):
         return {"name": self.name, "version": self.version, "domain": self.domain,
@@ -96,8 +97,16 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     # A screening number is neither a pass nor a fail. The verdict keeps its three words: PASS only when every
     # check decided and passed, FAIL when one decided and failed, OK when the solver ran and no check could decide.
     status = [c.get("status") or ("pass" if c.get("pass") else "fail") for c in cd]
-    verdict = ("PASS" if ok and cd and all(c.get("pass") for c in cd) and "fail" not in status else
-               "FAIL" if ok and cd and "fail" in status else ("OK" if ok else "ERROR"))
+    # P12 of 14 Dec 2026: a solver that sets `warn_verdict` reports its guideline rows that did not pass as
+    # OK_WITH_WARNINGS, and a failed row without a numeric value/limit (the drill series) as FAIL. A plain OK is
+    # kept only for a run where nothing warned and nothing failed.
+    verdict_warnings = list((outputs or {}).get("verdict_warnings") or []) if spec.warn_verdict else []
+    verdict_failed = list((outputs or {}).get("verdict_failed") or []) if spec.warn_verdict else []
+    verdict = ("PASS" if ok and cd and all(c.get("pass") for c in cd) and "fail" not in status
+               and not verdict_warnings and not verdict_failed else
+               "FAIL" if ok and (verdict_failed or (cd and "fail" in status)) else
+               "OK_WITH_WARNINGS" if ok and verdict_warnings else
+               ("OK" if ok else "ERROR"))
     return {
         "contract": CONTRACT_VERSION,
         "ok": bool(ok),
