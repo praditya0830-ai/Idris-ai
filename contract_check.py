@@ -27,6 +27,8 @@ from __future__ import annotations
 import math
 import re
 
+import provenance
+
 TOL_MM = 0.3
 TOL_REL = 0.005
 
@@ -1145,6 +1147,20 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
     for r in rows:
         if r.get("observed_display") is None and r.get("observed") is not None:
             r["observed_display"] = display(r.get("observed"))
+    # Rule 1 of 13 Dec 2026 (Arya): every row carries its provenance as an enum decided from the contract item's
+    # structured fields (provenance.py). A number a table gave, or a number the brief does not hold, is never shown
+    # as `given`, whatever label the row was written with.
+    brief = str(contract.get("brief_text") or "")
+    by_id = {str(i.get("id")): i for i in contract.get("items") or [] if isinstance(i, dict)}
+    for r in rows:
+        src = dict(by_id.get(str(r.get("id")), {}))
+        src.update({k: r[k] for k in ("label", "value", "quote", "kind") if r.get(k) is not None})
+        if src.get("label") == "conflict" or r.get("state") == "conflict":
+            src["label"] = "conflict"
+        provenance.stamp([src], brief)
+        r["provenance"] = src["provenance"]
+        if src.get("label_was"):
+            r["label"], r["label_was"], r["label_fixed_why"] = src["label"], src["label_was"], src["label_fixed_why"]
     # A cited standard is not a broken row: it was never going to be measured (X46). A part name is not a row of the
     # part's sizes either (A.4 of 11 Dec 2026).
     states = [r["state"] for r in rows]
