@@ -1,0 +1,16 @@
+# Sensitivity of assumptions (13 Dec 2026, rule 2)
+
+An assumed input is tried at the ends of its reasonable range. If the pass/fail verdict moves inside that range, the
+assumption decides the result: the row becomes `needs_input` and asks the engineer, naming the input, the assumed
+value and the result at each end. If the verdict holds, the assumption is kept and the range is recorded on the row
+(`sensitivity`).
+
+| Input | Assumed | Range tried | Basis |
+|---|---|---|---|
+| `required_life_h` (bearing) | 20 000 h | 10 000 and 40 000 h | SKF guideline lives for machines in daily use |
+| `K_Hbeta` (gear) | 1.3 | 1.1 and 1.6 | enclosed gear units: stiff and centred to overhung |
+| `sigma_Hlim1` (gear material) | 750 MPa | 650 and 850 MPa | through-hardened alloy steel, about 250-350 HV, ISO 6336-5 MQ |
+| `fluid` (pipe) | water 20 °C | water and oil ISO VG 46 | the liquids a pipe brief most often means |
+
+A value the brief states is not swept. Scope today: the physics rows of `design_calc` (bearing, gear, pipe, thermal).
+Assumed geometry (a recipe's assumed thickness or radius) needs a rebuild per probe and is the next step.

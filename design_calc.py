@@ -231,6 +231,63 @@ def _question(family: dict, missing: list) -> str:
     return f"which {names}? the {family['id']} check needs it, and the brief does not give it"
 
 
+def _checks(family: dict, res: dict) -> list:
+    """The solver's own checks with a value; for the gear pair, pitting S_H of both gears from outputs.contact."""
+    checks = [c for c in res.get("checks") or [] if isinstance(c, dict) and c.get("value") is not None]
+    # The gear solver reports pitting (ISO 6336-2) in outputs.contact, not in checks: read S_H of both gears
+    # from there, against the solver's own S_Hmin, so the row is judged on the rating the solver computed.
+    contact = (res.get("outputs") or {}).get("contact") or {}
+    if family["id"] == "gear_strength" and contact.get("S_Hmin") is not None:
+        pit = [{"name": f"S_H {who} (pitting, ISO 6336-2)", "value": contact.get(k), "limit": contact["S_Hmin"],
+                "unit": "-", "kind": "min", "pass": contact.get(k) is not None and contact[k] >= contact["S_Hmin"]}
+               for who, k in (("pinion", "S_H1"), ("wheel", "S_H2")) if contact.get(k) is not None]
+        checks = sorted(pit, key=lambda c: c["value"]) + checks
+    return checks
+
+
+# Rule 2 of 13 Dec 2026 (Arya): an assumption is tried at the ends of its reasonable range. When the verdict moves,
+# the assumption decides the result, so it is not kept: the row asks the engineer (`needs_input`). The ranges, and
+# where they come from, are in docs/sensitivity-13des.md.
+_SWEEP = {
+    "required_life_h": ((10000.0, 40000.0), "SKF guideline lives for machines in daily use, 10 000-40 000 h"),
+    "K_Hbeta": ((1.1, 1.6), "face-load factor of enclosed gear units, 1.1 (stiff, centred) to 1.6 (overhung)"),
+    "sigma_Hlim1": ((650.0, 850.0), "through-hardened alloy steel, about 250-350 HV, ISO 6336-5 quality MQ"),
+    "fluid": (("water_20c", "oil_iso_vg46"), "the two liquids a pipe brief most often means"),
+}
+
+
+def _passes(family: dict, payload: dict):
+    """-> True / False for the solver's verdict on this payload, or None when it does not run."""
+    try:
+        res = _run(family, payload)
+    except Exception:
+        return None
+    if not res.get("ok"):
+        return None
+    checks = _checks(family, res)
+    marks = [ch.get("pass") for ch in checks if ch.get("pass") is not None]
+    return all(marks) if marks else None
+
+
+def _sensitivity(family: dict, payload: dict, assumed: list, base_ok: bool) -> list:
+    """Each assumed input at the ends of its range: [{input, base, range, why, results, flips}]."""
+    out = []
+    for a in assumed:
+        key = a.get("input")
+        if key not in _SWEEP:
+            continue
+        probes, why = _SWEEP[key]
+        results = []
+        for v in probes:
+            trial = dict(payload)
+            trial[key] = v
+            results.append({"value": v, "pass": _passes(family, trial)})
+        flips = any(r["pass"] is not None and r["pass"] != base_ok for r in results)
+        out.append({"input": key, "base": a.get("value"), "range": list(probes), "why": why,
+                    "results": results, "flips": flips})
+    return out
+
+
 def items(contract: dict) -> list[dict]:
     """-> one `calc` contract item per physics quantity the brief asks about (empty for a brief that asks none)."""
     brief = _text((contract or {}).get("brief_text") or "")
@@ -261,15 +318,7 @@ def items(contract: dict) -> list[dict]:
             out.append({**base, "state": "not_checked", "name": f"{family['id']} (not checked)",
                         "note": f"{family['solver']}: {why}", "assumed_source": None, "unlabelled": False})
             continue
-        checks = [c for c in res.get("checks") or [] if isinstance(c, dict) and c.get("value") is not None]
-        # The gear solver reports pitting (ISO 6336-2) in outputs.contact, not in checks: read S_H of both gears
-        # from there, against the solver's own S_Hmin, so the row is judged on the rating the solver computed.
-        contact = (res.get("outputs") or {}).get("contact") or {}
-        if family["id"] == "gear_strength" and contact.get("S_Hmin") is not None:
-            pit = [{"name": f"S_H {who} (pitting, ISO 6336-2)", "value": contact.get(k), "limit": contact["S_Hmin"],
-                    "unit": "-", "kind": "min", "pass": contact.get(k) is not None and contact[k] >= contact["S_Hmin"]}
-                   for who, k in (("pinion", "S_H1"), ("wheel", "S_H2")) if contact.get(k) is not None]
-            checks = sorted(pit, key=lambda c: c["value"]) + checks
+        checks = _checks(family, res)
         if not checks:
             # The solver ran and has a number, but the brief states no limit to compare it with: report the
             # number and say it was not judged, instead of inventing a limit.
@@ -303,7 +352,19 @@ def items(contract: dict) -> list[dict]:
         else:
             head += "; the brief states no limit, so it is not judged"
         note = head + f"; method: {res.get('method') or 'n/a'}"
-        out.append({**base, "state": "reported" if not judged else ("pass" if ok else "fail"),
+        sens = _sensitivity(family, payload, assumed, ok) if judged and assumed else []
+        deciding = [x for x in sens if x["flips"]]
+        state = "reported" if not judged else ("pass" if ok else "fail")
+        question = None
+        if deciding:
+            # the result rests on an assumption: ask, do not carry on with the guess
+            state = "needs_input"
+            question = "; ".join(
+                f"{x['input']} decides the result: assumed {x['base']}, but at "
+                + ", ".join(f"{r['value']} it {'passes' if r['pass'] else 'fails'}" for r in x["results"])
+                + f" ({x['why']}). Which {x['input']}?" for x in deciding)
+            note += f"; result depends on an assumption, so it is asked: {question}"
+        out.append({**base, "state": state, "question": question, "sensitivity": sens,
                     "name": str(c.get("name") or family["id"]),
                     "value": c.get("value"), "limit": c.get("limit"), "unit": c.get("unit"),
                     "kind_of_limit": c.get("kind"), "verdict": res.get("verdict"),
