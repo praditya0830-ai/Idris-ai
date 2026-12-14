@@ -1,14 +1,21 @@
 """Bagian B1: v1 agent alias routes.
 
 Aliases the v1 agent surface onto the handlers that already exist, so no handler
-logic is copied. Every reply is wrapped as {"api":"v1","status":<status judged
-from the old reply, or "unknown">,"data":<old reply>}.
+logic is copied. Every reply is wrapped as {"api":"v1","status":<judged from the
+old reply>,"data":<old reply>}.
 
 Routes:
   GET  /v1/capabilities   -> /solvers/tools (the solver catalog the agent can call)
   GET  /v1/jobs/{id}      -> design_job.status
   POST /v1/designs        -> /design/job (via design_job.handle_submit)
   POST /v1/solve/{tool}   -> /solve/{tool} (via ace_core.http_routes)
+
+P11 of 14 Dec 2026: every name the catalog lists can be called exactly as written
+(`ace_dfm_part` and `dfm_part` both work), and the solver verdict is lifted into
+`status` with the mapping written down in docs/api-v1-agent.md:
+ok/pass/OK -> pass, fail/FAIL/ERROR -> fail, a warning verdict -> warning.
+`unknown` is used only when the reply carries no verdict at all, and then a
+`reason` says so.
 """
 from __future__ import annotations
 
@@ -19,24 +26,64 @@ try:
 except Exception:
     _TOOL_NAMES = []
 
-POST_ROUTES = ("/v1/designs",) + tuple("/v1/solve/" + n for n in _TOOL_NAMES)
+POST_ROUTES = (("/v1/designs",)
+               + tuple("/v1/solve/" + n for n in _TOOL_NAMES)
+               + tuple("/v1/solve/ace_" + n for n in _TOOL_NAMES))
 AI_POST_ROUTES = ("/v1/designs",)
+
+# The verdict words a solver can send (ace_core.contract.envelope) and the v1 status each one means.
+_VERDICT_STATUS = {
+    "PASS": "pass", "PASSED": "pass", "OK": "pass",
+    "OK_WITH_WARNINGS": "warning", "WARNING": "warning", "WARN": "warning", "WARNINGS": "warning",
+    "FAIL": "fail", "FAILED": "fail", "ERROR": "fail", "REJECT": "fail", "REJECTED": "fail",
+}
+_OK_WORDS = {"ok": "pass", "pass": "pass", "passed": "pass", "ok_with_warnings": "warning",
+             "warning": "warning", "warn": "warning", "fail": "fail", "failed": "fail", "error": "fail"}
+
+
+def _verdict_word(reply):
+    """The solver's own verdict, as a word, or None."""
+    v = reply.get("verdict") if isinstance(reply, dict) else None
+    if isinstance(v, str) and v.strip():
+        return v.strip()
+    if isinstance(v, dict):
+        for k in ("status", "result", "label", "verdict"):
+            if isinstance(v.get(k), str) and v[k].strip():
+                return v[k].strip()
+        return ""
+    return None
+
+
+def _judge(reply):
+    """(status, reason) for one old reply. Nothing is invented; a missing verdict gives unknown + reason."""
+    if isinstance(reply, dict):
+        word = _verdict_word(reply)
+        if word is not None:
+            mapped = _VERDICT_STATUS.get(word.upper())
+            if mapped:
+                return mapped, None
+            return "unknown", f"solver verdict '{word}' is not in the v1 mapping"
+        if isinstance(reply.get("status"), str) and reply.get("status"):
+            word = str(reply["status"]).strip()
+            return _OK_WORDS.get(word.lower(), word), None
+        if isinstance(reply.get("ok"), bool):
+            return ("pass" if reply["ok"] else "fail"), None
+        if isinstance(reply.get("success"), bool):
+            return ("pass" if reply["success"] else "fail"), None
+    return "unknown", "the reply carries no verdict, no ok flag and no status"
 
 
 def _judge_status(old):
-    """Judge a status from the old reply without inventing one."""
-    if isinstance(old, dict):
-        if isinstance(old.get("status"), str) and old.get("status"):
-            return old["status"]
-        if old.get("success") is True:
-            return "ok"
-        if old.get("success") is False:
-            return "error"
-    return "unknown"
+    """Judge a status from the old reply without inventing one (kept for callers of B1)."""
+    return _judge(old)[0]
 
 
 def _wrapped(code, data):
-    return code, {"api": "v1", "status": _judge_status(data), "data": data}
+    status, reason = _judge(data)
+    body = {"api": "v1", "status": status, "data": data}
+    if status == "unknown":
+        body["reason"] = reason
+    return code, body
 
 
 def handle_get(path):
@@ -64,6 +111,15 @@ def handle_get(path):
     return None
 
 
+def _solve(tool, params):
+    """POST /solve/<tool>, and the same with the catalog's `ace_` prefix stripped (P11 alias)."""
+    import ace_core.http_routes as ace
+    res = ace.handle_post("/solve/" + tool, params or {})
+    if res is not None and res[0] == 404 and tool.startswith("ace_"):
+        res = ace.handle_post("/solve/" + tool[4:], params or {})
+    return res
+
+
 def handle_post(base, params):
     path = str(base or "").split("?")[0].rstrip("/")
     if path == "/v1/designs":
@@ -71,19 +127,18 @@ def handle_post(base, params):
             import design_job
             code, body = design_job.handle_submit(params or {})
         except Exception as ex:
-            return 500, {"api": "v1", "status": "error",
+            return 500, {"api": "v1", "status": "fail", "reason": "the design job handler raised",
                          "data": {"success": False, "error": f"{type(ex).__name__}: {ex}"}}
         return _wrapped(code, body)
     if path.startswith("/v1/solve/"):
         tool = path[len("/v1/solve/"):]
         try:
-            import ace_core.http_routes as ace
-            res = ace.handle_post("/solve/" + tool, params or {})
+            res = _solve(tool, params)
         except Exception as ex:
-            return 500, {"api": "v1", "status": "error",
+            return 500, {"api": "v1", "status": "fail", "reason": "the solver handler raised",
                          "data": {"success": False, "error": f"{type(ex).__name__}: {ex}"}}
         if res is None:
-            return 404, {"api": "v1", "status": "unknown",
+            return 404, {"api": "v1", "status": "unknown", "reason": "unknown solver name",
                          "data": {"success": False, "error": "unknown solver"}}
         code, body = res
         return _wrapped(code, body)

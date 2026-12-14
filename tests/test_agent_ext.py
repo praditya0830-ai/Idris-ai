@@ -18,15 +18,21 @@ def test_wrapping_shape():
     code, body = agent_ext._wrapped(202, {"success": True, "status": "queued", "job_id": "x"})
     assert code == 202
     assert body["api"] == "v1"
-    assert body["status"] == "queued"
+    assert body["status"] == "queued"                       # a job state is a state, not a verdict
     assert body["data"]["job_id"] == "x"
 
 
 def test_status_judged_unknown_when_missing():
+    """P11 (14 Dec 2026): the v1 status words are pass / warning / fail / unknown, not ok / error.
+
+    The old expectation here was `ok` and `error` for a boolean reply, which contradicted the mapping Arya fixed
+    for the agent surface (`ok` -> `pass`, a failure -> `fail`). The assertion is changed with the rule, not to make
+    a green build: docs/api-v1-agent.md now writes the mapping down.
+    """
     import agent_ext
     assert agent_ext._judge_status({}) == "unknown"
-    assert agent_ext._judge_status({"success": True}) == "ok"
-    assert agent_ext._judge_status({"success": False}) == "error"
+    assert agent_ext._judge_status({"success": True}) == "pass"
+    assert agent_ext._judge_status({"success": False}) == "fail"
 
 
 def test_v1_capabilities_returns_wrapped():
