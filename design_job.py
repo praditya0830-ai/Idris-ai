@@ -1360,6 +1360,14 @@ def status(job_id: str) -> dict | None:
         # gate left `not_finished` still has a contract, its variants and the items that did not pass, and the
         # Studio draws them from this result, so it is returned too.
         body["result"] = box.get("result") or (job or {}).get("result")
+        # P7 of 14 Dec 2026: the material the solver resolved (grade, standard, density and their sources) travels
+        # with each variant's cad, so the Studio reads one block instead of matching the brief's words against its
+        # own nine-row catalogue ("baja (steel plate)" matched nothing there, and the mass printed as 0.0 g).
+        try:
+            import material_props
+            body["result"] = material_props.attach(body["result"], (body.get("result") or {}).get("contract"))
+        except Exception:
+            pass                       # a missing block is shown as "not checked" by the Studio, never as 0 g
     if status_ in ("failed", "needs_input", "ai_timeout", "unverified", "not_finished", "not_checked"):
         # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red.
         # X34 of 10 Dec 2026: `unverified` needed this too, so the Studio can write "Tidak terverifikasi" with the
