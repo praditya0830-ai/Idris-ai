@@ -610,6 +610,14 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"success": True, **ai_budget.usage(), "solver_version": SOLVER_VERSION})
             return
 
+        # P6 of 14 Dec 2026 (Tim solver): one page that says what IDRIS really builds, which tables the numbers come
+        # from, and the DFM rules with their sources. The solver declarations of GET /solvers/tools are under
+        # `solvers`, so an agent needs one address. /v1 is the alias the agent API uses; both answer the same body.
+        if self.path.split("?")[0].rstrip("/") in ("/capabilities", "/v1/capabilities"):
+            import capabilities
+            self._send_json(200, {"success": True, **capabilities.get()})
+            return
+
         if self.path.split("?")[0] == "/occt/selftest":
             try:
                 from physics.occt_export import selftest
