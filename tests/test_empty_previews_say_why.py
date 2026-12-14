@@ -74,6 +74,11 @@ def test_an_empty_answer_falls_back_to_the_shape_templates_with_a_label_and_a_pr
     # P5 (14 Dec 2026): Gemini is a manual option now, so this test names it explicitly; the assertions are unchanged.
     monkeypatch.setenv("GEMINI_API_KEY", "test")
     monkeypatch.setenv("IDRIS_LLM_ORDER", "gemini")
+    # Review 14 Dec: with a Gemini key named, the flow reached Google for real (a fake key, live network). No live
+    # call in a test: every provider call answers "unavailable" here, which is the case this test is about.
+    def _no_network(*a, **k):
+        raise llm.LLMError("stub: no provider in tests", 503)
+    monkeypatch.setattr(llm, "call_provider", _no_network)
     out, feed = _run(lambda message, count, provider=None, **kw: [])
     assert out["concept_templates"] is True
     assert out["concept_source"].startswith("concepts from templates (AI unavailable: ")

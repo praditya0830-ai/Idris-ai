@@ -1415,9 +1415,9 @@ def ai_state() -> dict:
     order = provider_order()
     down = ai_down()
     if not order:
-        status = "unreachable" if (down and down["kind"] == "unreachable") else (
-            "auth_failed" if (down and down["kind"] == "auth_failed") else "no_key")
-        provider = (down or {}).get("provider")
+        # no provider has a key now: that is the state, whatever a latch from before still says (review 14 Dec: a
+        # latch from an earlier call made /health name "gemini" on a server with no key at all)
+        status, provider = "no_key", None
     else:
         provider = order[0]
         status = (down or {}).get("kind") or "ok"
