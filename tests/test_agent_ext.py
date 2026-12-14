@@ -57,3 +57,12 @@ def test_v1_solve_known_runs():
     assert code in (200, 400)
     assert body["api"] == "v1"
     assert isinstance(body["data"], dict)
+
+
+def test_design_job_reply_keeps_its_plan(monkeypatch):
+    """Review 14 Dec: moving /design/job into handle_submit dropped "plan" from the 202 reply (the Studio reads it)."""
+    import design_job
+    monkeypatch.setattr(design_job, "submit", lambda *a, **k: "job-test")
+    code, body = design_job.handle_submit({"message": "a bracket"})
+    assert code == 202 and body["job_id"] == "job-test"
+    assert body["plan"] == design_job.plan(1, None)
