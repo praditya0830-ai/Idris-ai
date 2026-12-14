@@ -26,10 +26,15 @@ import urllib.request
 from collections import defaultdict, deque
 
 PROVIDERS = ("claude", "gemini", "openai", "nvidia", "deepseek", "qwen", "kimi")
-DEFAULT_ORDER = "claude,gemini,openai,nvidia,deepseek,qwen,kimi"
+# P5 (14 Dec 2026, Tim solver): the automatic order is Claude first, then the OpenAI-compatible providers that answered
+# in the 14 Dec tests. NVIDIA is out (HTTP 410, end of life) and DeepSeek is out (HTTP 402, no credit); both stay in
+# PROVIDERS so a person can still name them explicitly (provider="deepseek"), but nothing calls them on its own.
+# Gemini stays as a manual option too: it has not passed the Session A replay and the 10-brief A/B, so it is never the
+# automatic brain. A manual call is `provider="gemini"`.
+DEFAULT_ORDER = "claude,openai,qwen,kimi"
 # nvidia = NVIDIA build.nvidia.com free API (OpenAI-compatible, ~40 requests/min per key). Optional backup:
 # only used when NVIDIA_API_KEY is set; pick models with IDRIS_MODEL_NVIDIA (comma list, first = preferred).
-DEFAULT_MODELS = {"claude": "claude-haiku-5-5", "gemini": "gemini-3.8-flash,gemini-3.7-flash,gemini-3.6-flash",
+DEFAULT_MODELS = {"claude": "claude-haiku-5-5", "gemini": "gemini-3.6-flash",
                   "openai": "gpt-4o-mini",
                   "nvidia": "nvidia/nemotron-3-super-120b-a12b,openai/gpt-oss-20b",
                   "deepseek": "deepseek-flash,deepseek-v4-pro",
@@ -112,12 +117,23 @@ NUMBERS: use only numbers the engineer wrote or that appear in the CONTEXT block
 
 
 class LLMError(Exception):
-    def __init__(self, msg, status=502, attempts=None, http=None, stalled=False):
+    def __init__(self, msg, status=502, attempts=None, http=None, stalled=False, unreachable=False):
         super().__init__(msg)
         self.status = status
         self.http = http                        # upstream HTTP status, if any
         self.attempts = attempts or []          # [{"provider":..., "error":...}] when several providers were tried
         self.stalled = stalled                  # the connection went quiet: reported, and retried once
+        self.unreachable = unreachable           # no answer at all: DNS, refused, reset, timeout
+
+    @property
+    def fatal(self) -> bool:
+        """P5: an answer that another provider or another try cannot improve.
+
+        A key the provider refuses (401/403) and a provider that cannot be reached are not a bad answer to this
+        request; they are the brain being gone. Trying three more models and four more providers spends the user's
+        time to learn the same thing, so the job stops with `ai_unavailable` instead.
+        """
+        return bool(self.http in (401, 403) or self.unreachable)
 
 
 _KEYLIKE = re.compile(r"[A-Za-z0-9_\-]{4,}\*{3,}[A-Za-z0-9]{2,}|(?:sk-|AIza)[A-Za-z0-9_\-]{6,}")
@@ -243,7 +259,7 @@ def _post(url: str, headers: dict, body: dict, timeout: float = 25.0) -> dict:
         raise LLMError(f"provider returned HTTP {e.code}: {detail}", http=e.code)
     except Exception as e:                      # network, timeout, bad JSON
         ai_budget.record(url, body)
-        raise LLMError(f"could not reach the AI provider ({type(e).__name__})")
+        raise LLMError(f"could not reach the AI provider ({type(e).__name__})", unreachable=True)
     ai_budget.record(url, body, d)
     return d
 
@@ -958,8 +974,9 @@ def build_user_block(message: str, current: dict | None, variants: list | None, 
 
 
 def provider_order() -> list:
-    """Server-side choice (users do not pick). Env IDRIS_LLM_ORDER, default 'claude,gemini,openai,nvidia';
-    only providers that have a key are used, tried in order until one works."""
+    """Server-side choice (users do not pick). Env IDRIS_LLM_ORDER, default 'claude,openai,qwen,kimi';
+    only providers that have a key are used. An order set in the env is honoured as it is written, so a person can
+    still put Gemini or DeepSeek first for one deploy; the default never calls them (P5, 14 Dec 2026)."""
     raw = os.environ.get("IDRIS_LLM_ORDER", DEFAULT_ORDER)
     order = [p.strip() for p in raw.split(",") if p.strip() in PROVIDERS]
     return [p for p in order if os.environ.get(KEY_ENV[p])]
@@ -1354,3 +1371,83 @@ def selftest(context: dict, ip: str = "selftest") -> list:
         except LLMError as e:
             out.append({"question": q, "error": str(e)})
     return out
+
+
+# ---------------------------------------------------------------- P5 (14 Dec 2026): the brain is gone, say so fast
+# Muse's 14 Dec test saw a job sit on a card that said "designing" while the Anthropic key was expired: every model
+# of every provider was tried, each with its own retry, before the answer was "unavailable". The decision of the
+# solver team: no automatic fallback (Gemini has not passed the Session A replay and the 10-brief A/B), and a brain
+# that refused the key or cannot be reached stops the job at once, with `ai_unavailable` and one human sentence.
+#
+# The latch is process-wide and short-lived: it says *why* the brain is gone, so `/health` and `/ai/usage` can report
+# one provider and its status (`ok`, `auth_failed`, `unreachable`) instead of making an operator read the log. It
+# carries no key, no prompt and no user: the provider's name, a status and a time.
+_DOWN_LOCK = threading.Lock()
+_DOWN = {"provider": None, "kind": None, "at": 0.0, "http": None, "error": None}
+DOWN_TTL_S = float(os.environ.get("IDRIS_AI_DOWN_TTL_S", "60"))
+
+
+def note_ai_down(provider, kind: str, error: str = "", http=None) -> dict:
+    """Remember that the brain is gone. `kind` is `auth_failed` or `unreachable`."""
+    with _DOWN_LOCK:
+        _DOWN.update(provider=(str(provider).split(":")[0][:40] if provider else None), kind=kind,
+                     at=time.time(), http=http, error=str(error or "")[:300])
+        return dict(_DOWN)
+
+
+def clear_ai_down() -> None:
+    with _DOWN_LOCK:
+        _DOWN.update(provider=None, kind=None, at=0.0, http=None, error=None)
+
+
+def ai_down() -> dict | None:
+    """The current latch, or None when the brain is presumed fine (or the latch is older than its TTL)."""
+    with _DOWN_LOCK:
+        if not _DOWN["kind"]:
+            return None
+        if time.time() - float(_DOWN["at"] or 0) > DOWN_TTL_S:
+            return None
+        return dict(_DOWN)
+
+
+def ai_state() -> dict:
+    """One provider and its status, for `/health` and `/ai/usage`. Never a key, never a prompt, never a user."""
+    order = provider_order()
+    down = ai_down()
+    if not order:
+        status = "unreachable" if (down and down["kind"] == "unreachable") else (
+            "auth_failed" if (down and down["kind"] == "auth_failed") else "no_key")
+        provider = (down or {}).get("provider")
+    else:
+        provider = order[0]
+        status = (down or {}).get("kind") or "ok"
+    return {"provider": provider, "status": status, "key_present": bool(order), "providers": list(order),
+            "checked_at": round(float((down or {}).get("at") or time.time()), 3),
+            "note": "one active provider; status is ok | auth_failed | unreachable | no_key. No key, prompt or user "
+                    "is ever shown here."}
+
+
+_ORIGINAL_CALL_PROVIDER = call_provider
+
+
+def call_provider(provider, *args, **kwargs):          # noqa: F811 - the latch wraps the one entry to a provider
+    """P5: the one entry point to a provider, with the brain-down latch in front of it.
+
+    While the latch says the key was refused, no provider is called at all: a caller that walks the order (chat,
+    design job, previews) gets the same honest error on the first step instead of five more waits. A provider that
+    cannot be reached latches the same way, because waiting longer cannot make it reachable.
+    """
+    down = ai_down()
+    if down and down["kind"] == "auth_failed":
+        # a key does not repair itself in a minute: while the latch is fresh, no provider is called at all, not the one
+        # that refused it and not another one (the team's decision: no silent fallback)
+        raise LLMError(f"{down['provider']} refused the key; the AI brain is unavailable until it is fixed",
+                       status=503, http=401)
+    try:
+        return _ORIGINAL_CALL_PROVIDER(provider, *args, **kwargs)
+    except LLMError as e:
+        if isinstance(e.http, int) and e.http in (401, 403):
+            note_ai_down(provider, "auth_failed", str(e), http=e.http)
+        elif getattr(e, "unreachable", False):
+            note_ai_down(provider, "unreachable", str(e))
+        raise

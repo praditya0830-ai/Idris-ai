@@ -42,17 +42,32 @@ def clear() -> None:
 
 
 def health() -> dict:
-    """The `/health` block: which provider would answer, whether a key is present, and the last error.
+    """The `/health` block: ONE active provider, its status, whether a key is present, and the last error.
 
-    `provider` is the first provider IDRIS would try, never a model's key; `key_present` says only true/false. A
-    server with no key at all still answers, with `key_present: false`, which is how Arya can tell a missing key
-    from a provider that refused the call.
+    P5 (14 Dec 2026, Tim solver): an engineer or an operator must be able to read the brain's state without a log, so
+    the block carries `provider` (one name) and `status`:
+
+        ok            the provider answered, or has not been asked since this process started
+        auth_failed   it refused the key (HTTP 401/403): nothing else is called until that is fixed
+        unreachable   no answer at all (DNS, refused, reset)
+        no_key        no provider has a key on this server
+
+    `provider` is one name, never a model's key; `key_present` says only true/false; `last_error` is the provider's
+    status with the time it happened. A key, a prompt and a user are never part of this answer.
     """
     import llm
 
-    order = llm.provider_order()
+    state = llm.ai_state()          # the latch of the last refused key or unreachable provider, plus the order
     err = last_error()
-    return {"provider": order[0] if order else None, "providers": list(order),
-            "key_present": bool(order), "last_error": err,
-            "note": ("no key, prompt or user is ever shown here: `key_present` is a boolean and `last_error` is "
-                     "the provider's status with the time it happened")}
+    status = state.get("status") or "ok"
+    if status == "ok" and err:
+        # a failure the latch never saw (a 400, an empty answer) is still not "ok" for auth and reach
+        if isinstance(err.get("status"), int) and err["status"] in (401, 403):
+            status = "auth_failed"
+        elif "could not reach" in str(err.get("error") or "").lower():
+            status = "unreachable"
+    return {"provider": state.get("provider"), "status": status, "providers": state.get("providers") or [],
+            "key_present": bool(state.get("key_present")), "last_error": err,
+            "note": ("one active provider; status is ok | auth_failed | unreachable | no_key. No key, prompt or "
+                     "user is ever shown here: `key_present` is a boolean and `last_error` is the provider's "
+                     "status with the time it happened")}

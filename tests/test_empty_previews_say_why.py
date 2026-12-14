@@ -70,7 +70,10 @@ def test_a_reader_failure_is_written_in_the_feed_with_its_status_and_the_reason(
     assert calls[1].get("min_tokens") == flow.CONCEPTS_RETRY_TOKENS, "the retry asks for more room"
 
 
-def test_an_empty_answer_falls_back_to_the_shape_templates_with_a_label_and_a_preview():
+def test_an_empty_answer_falls_back_to_the_shape_templates_with_a_label_and_a_preview(monkeypatch):
+    # P5 (14 Dec 2026): Gemini is a manual option now, so this test names it explicitly; the assertions are unchanged.
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setenv("IDRIS_LLM_ORDER", "gemini")
     out, feed = _run(lambda message, count, provider=None, **kw: [])
     assert out["concept_templates"] is True
     assert out["concept_source"].startswith("concepts from templates (AI unavailable: ")

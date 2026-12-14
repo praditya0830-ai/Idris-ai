@@ -150,6 +150,9 @@ def test_default_reply_is_english_even_for_indonesian():
         json.dumps({"intent": "discuss", "answer": "Oli jadi 95 °C.", "actions": []}), "fake")
     try:
         os.environ.setdefault("GEMINI_API_KEY", "x")
+        # P5 (14 Dec 2026): Gemini is a manual option now, so this test names it in the order instead of relying on the
+        # old default order. The assertions are unchanged.
+        os.environ.setdefault("IDRIS_LLM_ORDER", "gemini")
         r = llm.interpret(None, "Kalau sirip 20 mm, oli jadi berapa °C?", None, [], "B", CTX)
         assert r["language"] == "en" and "did not come from the solver" in r["answer"]
     finally:
