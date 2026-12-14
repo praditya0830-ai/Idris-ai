@@ -38,8 +38,8 @@ _ROWS = (
     # was read as no material at all. The aliases below are the same designation as written in EN 573-3 / EN 515
     # (AlMgSi1 = EN AW-6082, F31 = T6) and its EN 10027-2 number, 3.2315. Nothing here is invented.
     {"names": ("almgsi1 f31", "almgsi 1 f31", "almgsi1", "almgsi 1", "almgsi-1 f31", "al mgsi 1",
-               "en aw-6082 t6", "en aw-6082", "en aw 6082 t6", "en aw 6082", "6082 t6", "6082-t6", "6082",
-               "aw-6082", "3.2315", "en 3.2315"),
+               "en aw-6082 t6", "en aw-6082", "en aw 6082 t6", "en aw 6082", "6082 t6", "6082", "aw-6082",
+               "3.2315", "en 3.2315"),
      "family": "aluminium", "grade": "AlMgSi1 F31 (EN AW-6082 T6)", "properties": None,
      "standard": "EN 573-3 (composition), EN 515 (temper F31 = T6)",
      "source": "AlMgSi1 is the EN AW-6082 alloy; temper F31 is the EN 515 name of T6"},
@@ -75,41 +75,6 @@ _ROWS = (
      "family": "brass", "grade": "Brass CW614N", "properties": None,
      "standard": "EN 12164 (CW614N)",
      "source": "the Studio's brass row is CW614N"},
-    # P9 of 14 Dec 2026: the grades Sesi 1 wrote that the table could not name. The designation and the standard
-    # are the standard's; the density is the one its material group is listed with, and the source says which.
-    # C45 is a ferritic-pearlitic carbon steel; CuSn8 (CW453K) is a phosphor bronze strip grade of EN 1652.
-    {     "names": ("c45", "1.0503", "en 1.0503", "c45 steel", "45 steel", "steel 45", "c 45"),
-     "family": "steel", "grade": "C45 (1.0503)", "properties": None,
-     "standard": "EN 10083-2 (steel), EN 10027-2 (number 1.0503)",
-     "source": "C45 is the EN 10027-1 name of 1.0503, the medium-carbon quench-and-temper steel also sold as 1045",
-     "rho_kg_m3": 7850.0,
-     "rho_source": "ASM Handbook Vol. 1, carbon steel 7.85 g/cm3 (typical for the ferritic-pearlitic C45 group); "
-                   "EN 10083-2 names the grade and its mechanical values, not the density"},
-    {"names": ("cusn8", "cw453k", "en cw453k", "cu sn8", "cusn 8", "bronze cusn8", "phosphor bronze"),
-     "family": None, "grade": "CuSn8 (CW453K)", "properties": None,
-     "standard": "EN 1652 (copper and copper alloys, plate/sheet/strip)",
-     "source": "CuSn8 is the EN 1412 name of CW453K, the phosphor bronze of EN 1652; it is a bronze, so the brass "
-               "row's density and strength are not borrowed for it",
-     "rho_kg_m3": 8800.0,
-     "rho_source": "EN 12163 / EN 12167 tables and supplier data for CW453K (CuSn8): 8.8 g/cm3"},
-    # A word without a grade is a grade chosen as an approach, never presented as the engineer's word (P9).
-    {"names": ("bronze", "perunggu"),
-     "family": None, "grade": "CuSn8 (CW453K)", "properties": None,
-     "standard": "EN 1652 (copper and copper alloys, plate/sheet/strip)",
-     "source": "the brief says bronze without a grade; CuSn8 (CW453K) is the bronze of EN 1652 in this table",
-     "rho_kg_m3": 8800.0,
-     "rho_source": "EN 12163 / EN 12167 tables and supplier data for CW453K (CuSn8): 8.8 g/cm3",
-     "assumed": True,
-     "assumed_why": "the brief says 'bronze' without a grade; CuSn8 (CW453K) of EN 1652 is used as the nearest "
-                    "grade in the table, so confirm the grade"},
-    {"names": ("steel plate", "pelat baja", "plat baja", "plate steel"),
-     "family": "steel", "grade": "S235JR / S235JRG1 (EN 10025-2)", "properties": "steel_s235",
-     "standard": "EN 10025-2",
-     "source": "the brief says steel plate without a grade; S235JR of EN 10025-2 is the structural plate steel of "
-               "this table",
-     "assumed": True,
-     "assumed_why": "the brief says 'steel plate' without a grade; S235JR (EN 10025-2) is used as the nearest "
-                    "plate steel in the table, so confirm the grade"},
     {"names": ("nylon", "pa66", "pa12", "nylon pa66", "nylon pa12"),
      "family": "nylon", "grade": "Nylon PA66 (dry)", "properties": "nylon_pa66",
      "standard": "supplier datasheets (typical, dry as moulded)",
@@ -131,44 +96,21 @@ def _norm(name: str) -> str:
     return text.replace("_", " ")
 
 
-def _density_of(row: dict) -> tuple:
-    """(density kg/m3, its source) for a table row: the engine row when this grade really has one, else the row's
-    own sourced density. Never another grade's row (P9 of 14 Dec 2026)."""
-    key = row.get("properties")
-    if key:
-        try:
-            from ai import engineer
-            got = engineer.MATERIALS[key]
-            return float(got["rho_kg_m3"]), str(got.get("source") or "")[:300]
-        except Exception:
-            pass
-    if row.get("rho_kg_m3"):
-        return float(row["rho_kg_m3"]), str(row.get("rho_source") or "")[:300]
-    return None, None
-
-
 def resolve(name: str) -> dict:
     """One material name -> its designation and source, or an honest unknown.
 
-    -> {name, known, family, grade, standard, source, properties, density_kg_m3, density_source, assumed, assumed_why}
+    -> {name, known, family, grade, standard, source, properties}
     `known: False` means IDRIS cannot name it: nothing is substituted, and `properties` is None.
-    `assumed: True` means the brief named no grade and this row is the nearest one: the label is `assumed`, and
-    `assumed_why` says which word was read and which grade was used for it.
     """
     raw = str(name or "").strip()
     row = _INDEX.get(_norm(raw))
     if row is None:
         return {"name": raw[:60], "known": False, "family": None, "grade": raw[:60] or None,
                 "standard": None, "source": None, "properties": None,
-                "density_kg_m3": None, "density_source": None, "assumed": False, "assumed_why": None,
                 "why": "this material is not in the IDRIS table, so no density, strength or family is assumed"}
     short = str(row["grade"]).split(" (")[0]      # the designation without its equivalents, for a compact label
-    rho, rho_src = _density_of(row)
     return {"name": short[:60], "known": True, "family": row["family"], "grade": row["grade"],
-            "standard": row["standard"], "source": row["source"], "properties": row["properties"],
-            "density_kg_m3": rho, "density_source": rho_src,
-            "assumed": bool(row.get("assumed")), "assumed_why": row.get("assumed_why"),
-            "assumed_source": row.get("rho_source") if row.get("assumed") else None}
+            "standard": row["standard"], "source": row["source"], "properties": row["properties"]}
 
 
 def from_text(text: str) -> dict | None:
@@ -201,22 +143,18 @@ def properties(name_or_resolved) -> dict | None:
 
 
 def density_kg_m3(name_or_resolved) -> float | None:
-    """Density only from a sourced row (the engine's exact row, or a row's own sourced density). An unknown
-    material gets None, never a family guess."""
-    got = name_or_resolved if isinstance(name_or_resolved, dict) else resolve(name_or_resolved)
-    if not got.get("known"):
+    """Density only from an exact, sourced row. An unknown material gets None, never a family guess."""
+    row = properties(name_or_resolved)
+    try:
+        return float(row["rho_kg_m3"]) if row else None
+    except (KeyError, TypeError, ValueError):
         return None
-    rho = got.get("density_kg_m3")
-    if rho is not None:
-        return float(rho)
-    return _density_of(_INDEX.get(_norm(str(got.get("name") or "")), {}))[0]
 
 
 def summary(name: str) -> dict:
-    """What a report shows about the material: its designation, its source, its density and whether it is known."""
+    """What a report shows about the material: its designation, its source, and whether it is known."""
     got = resolve(name)
     return {"material": got["name"], "known": got["known"], "grade": got.get("grade"),
             "standard": got.get("standard"), "source": got.get("source"),
-            "density_kg_m3": density_kg_m3(got), "density_source": got.get("density_source"),
-            "assumed": got.get("assumed"), "assumed_why": got.get("assumed_why"),
-            "note": got.get("why") or got.get("assumed_why") or got.get("source")}
+            "density_kg_m3": density_kg_m3(got),
+            "note": got.get("why") or got.get("source")}
