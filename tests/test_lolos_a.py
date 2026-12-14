@@ -286,6 +286,9 @@ def test_d2_the_studio_decision_reaches_the_gate(monkeypatch):
 
 def test_d2_the_http_job_reads_the_decision_from_the_body():
     import pathlib
-    src = pathlib.Path("main.py").read_text()
+    # 14 Dec 2026: /design/job and /v1/designs share design_job.handle_submit (B1), so the body is read there;
+    # test_agent_ext.test_design_job_passes_the_engineers_decision checks the behaviour itself.
+    assert "design_job.handle_submit(params)" in pathlib.Path("main.py").read_text()
+    src = pathlib.Path("design_job.py").read_text()
     i = src.index('params.get("decision")')
-    assert "design_job.submit(" in src[i:i + 900] and "decision=dec" in src[i:i + 900]
+    assert "submit(" in src[i:i + 900] and "decision=dec" in src[i:i + 900]

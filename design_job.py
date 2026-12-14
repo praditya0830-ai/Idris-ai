@@ -1395,3 +1395,38 @@ def status(job_id: str) -> dict | None:
                                    f"{'measurements' if wait['need'] == 'browser_build' else 'part_check'} "
                                    f"and cad_hash {wait.get('cad_hash')}")
     return body
+
+
+def handle_submit(params):
+    """Callable form of the /design/job handler (Bagian B1).
+
+    Returns (status_code, payload). The logic lives here so /design/job and the
+    /v1/designs alias share one implementation instead of copying it.
+    """
+    import main as _main  # lazy: main.py imports design_job at runtime
+    msg = str(params.get("message") or params.get("request") or "")[:_main.llm.MAX_MSG]
+    if not msg.strip():
+        return 400, {"success": False, "error": "send a message: what should IDRIS design?"}
+    ctx = params.get("context") if isinstance(params.get("context"), dict) else None
+    ctx, _sf = _main._clean_shape_family(ctx)
+    meas = params.get("measurements") if isinstance(params.get("measurements"), dict) else None
+    concept_count, cc_error = _main._concept_count(params.get("concept_count"))
+    if cc_error:
+        return 400, {"success": False, "error": cc_error}
+    try:
+        unique_parts = max(1, int(params.get("parts") or concept_count or 1))
+    except (TypeError, ValueError):
+        unique_parts = 1
+    est = estimate_s(unique_parts)
+    # D.2 of 11 Dec 2026: the engineer answered a conflict. The choice travels with the job and is written
+    # into the contract as a labelled change, so the brief's own number is kept in the row.
+    dec = params.get("decision") if isinstance(params.get("decision"), dict) else None
+    job_id = submit(msg, context=ctx, provider=params.get("provider"), measurements=meas,
+                    **({"concept_count": concept_count} if concept_count else {}),
+                    decision=dec)
+    if job_id is None:
+        return 503, {"success": False, "error": "The design queue is full. Please retry in a minute."}
+    return 202, {"success": True, "status": "queued", "job_id": job_id, "estimate": est,
+                 "plan": plan(unique_parts, concept_count),
+                 "note": "IDRIS designs in the background and logs every step; poll "
+                         "GET /design/job/<job_id> for the events, the checks and the label."}
