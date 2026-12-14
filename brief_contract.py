@@ -236,10 +236,15 @@ def material_of(text: str) -> dict | None:
         return None
     got = materials.from_text(raw)
     if got:
+        # P9 of 14 Dec 2026: a word without a grade ("bronze", "steel plate") is the nearest grade of the table,
+        # labelled `assumed` with the reason. It used to be `given`, which read as if the brief had named CuSn8.
         return {"text": str(got.get("name") or raw)[:60], "known": bool(got.get("known")),
                 "family": got.get("family"), "grade": got.get("grade"),
                 "standard": got.get("standard"), "source": got.get("source"),
-                "label": "given", "quote": (_material_quote(raw) or str(got.get("name") or raw))[:80]}
+                "density_kg_m3": got.get("density_kg_m3"), "density_source": got.get("density_source"),
+                "assumed": bool(got.get("assumed")), "assumed_why": got.get("assumed_why"),
+                "label": "assumed" if got.get("assumed") else "given",
+                "quote": (_material_quote(raw) or str(got.get("name") or raw))[:80]}
     m = _MATERIAL_WORDS.search(raw)
     if not m:
         return None
@@ -249,7 +254,10 @@ def material_of(text: str) -> dict | None:
         return None
     return {"text": written, "known": bool(resolved.get("known")), "family": resolved.get("family"),
             "grade": resolved.get("grade"), "standard": resolved.get("standard"),
-            "source": resolved.get("source") or resolved.get("why"), "label": "given",
+            "source": resolved.get("source") or resolved.get("why"),
+            "density_kg_m3": resolved.get("density_kg_m3"), "density_source": resolved.get("density_source"),
+            "assumed": bool(resolved.get("assumed")), "assumed_why": resolved.get("assumed_why"),
+            "label": "assumed" if resolved.get("assumed") else "given",
             "quote": m.group(0)[:80]}
 
 

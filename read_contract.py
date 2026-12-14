@@ -511,12 +511,17 @@ def _material_item(brief_text: str) -> dict | None:
 
 
 def _material_row(quote: str, got: dict) -> dict:
+    # P9 of 14 Dec 2026: a word without a grade ("bronze", "steel plate") is the nearest grade of the table, so the
+    # row is `assumed` with the reason the table gives - never `given`, which read as if the brief had named it.
+    assumed = bool(got.get("assumed")) or not got.get("grade")
+    why = got.get("assumed_why") or (
+        f"the brief names {got.get('family') or got.get('name')} but not its grade; "
+        f"{got.get('grade') or 'the grade'} is taken from the IDRIS material table")
     return {"id": "material-code", "kind": "material", "quote": quote, "value": quote, "unit": None,
             "target": "part", "source": "code", "note": "", "resolved": got,
-            "label": "given" if got.get("grade") else "assumed",
-            "assumed_why": None if got.get("grade") else (
-                f"the brief names {got.get('family') or got.get('name')} but not its grade; "
-                f"{got.get('grade') or 'the grade'} is taken from the IDRIS material table"),
+            "density_kg_m3": got.get("density_kg_m3"), "density_source": got.get("density_source"),
+            "label": "assumed" if assumed else "given",
+            "assumed_why": why if assumed else None,
             "source_note": got.get("source")}
 
 
@@ -599,7 +604,15 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
             got = _resolved_material(written)
             it["resolved"] = got
             it["known"] = bool(got.get("known"))
-            if got.get("known") and not got.get("grade"):
+            if got.get("density_kg_m3") is not None:
+                it["density_kg_m3"] = got.get("density_kg_m3")
+                it["density_source"] = got.get("density_source")
+            if got.get("assumed"):
+                it["label"] = "assumed"
+                it["assumed_why"] = (got.get("assumed_why") or
+                                     f"the brief names {written} without a grade; the IDRIS table's "
+                                     f"{got.get('name')} is used and says so")
+            elif got.get("known") and not got.get("grade"):
                 it["label"] = "assumed"
                 it["assumed_why"] = (f"the brief names {written}, but not its grade; the IDRIS table's "
                                      f"{got.get('name')} is used and says so")
