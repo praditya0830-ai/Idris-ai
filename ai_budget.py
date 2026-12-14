@@ -9,10 +9,10 @@ Limits (environment):
     IDRIS_AI_CALLS_DAILY_CAP     paid AI calls per UTC day, all routes and background jobs together (300)
     IDRIS_AI_MONTHLY_BUDGET_USD  estimated spend per UTC month (20 USD)
 
-Prices are list prices per million tokens, read from each provider's public pricing page on 2026-11-19. The
-model ids this deployment defaults to are newer than some of those pages, so every row is the price of the
-same model tier and is marked assumed: the number is a budget guard, never a bill. `usage()` says so, and a
-provider that is not in the table is counted with no price (its tokens still count, its cost does not).
+Prices are list prices per million tokens. The model ids this build calls carry their own price (`MODEL_PRICES`,
+read from Anthropic's public pricing page on 2026-12-12); a provider whose model is not in that table is counted
+with its tier price and marked assumed. The number is a budget guard, never a bill. `usage()` says so, and a
+provider that is not in the table at all is counted with no price (its tokens still count, its cost does not).
 
 The counters live in memory (the server is one process), roll over at 00:00 UTC, and a restart starts a new
 day. Nothing here stores or returns a key, a prompt or a user: only counts, tokens and money.
@@ -42,13 +42,29 @@ PRICES = {
     "nvidia": (0.00, 0.00),
 }
 ASSUMED = tuple(sorted(PRICES))
-PRICE_NOTE = ("USD per 1M tokens (input, output) from each provider's public pricing page, read 2026-11-19. "
-              "Every row is the price of the same model tier, not of the exact deployment model id, so the "
-              "cost is an estimate for a budget guard and not a bill.")
+
+# The exact models this build calls, at their own list price (USD per 1M tokens: input, output). Source: Anthropic's
+# public pricing page, read 2026-12-12 - Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20, Haiku 5.5 $0.10 / $0.50. A model id
+# with a date suffix ("claude-sonnet-5-5-20260101") matches its family; a model that is not here falls back to the
+# provider tier above, which `ASSUMED` marks as an estimate.
+MODEL_PRICES = {
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-haiku-5-5": (0.10, 0.50),
+}
+MODEL_PRICE_NOTE = ("USD per 1M tokens (input, output) for the exact model id, from Anthropic's public pricing "
+                    "page, read 2026-12-12: Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20, Haiku 5.5 $0.10 / $0.50.")
+PRICE_NOTE = ("USD per 1M tokens (input, output): the exact model id's row of `MODEL_PRICES` when the model is "
+              "known, otherwise the provider's tier price from its public pricing page, read 2026-11-19. A tier "
+              "price is an estimate for a budget guard, not a bill.")
+
+# The money one brief may spend before it stops (S3 of 11 Dec 2026: one brief never passes $0.30).
+BRIEF_BUDGET_ENV = "IDRIS_DESIGN_BRIEF_BUDGET_USD"
+DEFAULT_BRIEF_USD = 0.30
 
 _LOCK = threading.Lock()
 _S = {"day": "", "month": "", "calls": 0, "calls_month": 0, "input": 0, "output": 0,
-      "cost_day": 0.0, "cost_month": 0.0, "unpriced": []}
+      "cost_day": 0.0, "cost_month": 0.0, "unpriced": [], "brief": 0.0}
 
 
 def _num(name: str, default: float) -> float:
@@ -68,6 +84,47 @@ def _roll(now: float) -> None:
         _S.update(day=day, calls=0, input=0, output=0, cost_day=0.0, unpriced=[])
     if _S["month"] != month:
         _S.update(month=month, calls_month=0, cost_month=0.0)
+
+
+def price_for(provider: str, model: str | None = None) -> tuple | None:
+    """-> (input, output) USD per 1M tokens for this model, else its provider's tier price, else None.
+
+    The model id wins over the provider: a call to Sonnet must not be billed at Opus's price, which is what a
+    single provider row did before 12 Dec 2026.
+    """
+    key = str(model or "").strip().lower()
+    if key:
+        if key in MODEL_PRICES:
+            return MODEL_PRICES[key]
+        for name in sorted(MODEL_PRICES, key=len, reverse=True):
+            if key.startswith(name):
+                return MODEL_PRICES[name]
+    return PRICES.get(provider)
+
+
+def brief_budget_usd() -> float:
+    """The money one brief may spend (S3 of 11 Dec 2026): IDRIS_DESIGN_BRIEF_BUDGET_USD, default 0.30 USD."""
+    return _num(BRIEF_BUDGET_ENV, DEFAULT_BRIEF_USD)
+
+
+def spend_usd(now: float | None = None) -> float:
+    """The cost counted so far this month, for a caller that measures one brief between two reads."""
+    now = now if now is not None else time.time()
+    with _LOCK:
+        _roll(now)
+        return _S["cost_month"]
+
+
+def begin_brief() -> None:
+    """One brief starts here (S3 of 11 Dec 2026): the money it spends is counted from zero, on its own."""
+    with _LOCK:
+        _S["brief"] = 0.0
+
+
+def brief_spent() -> float:
+    """What this brief has spent since `begin_brief()`, in USD."""
+    with _LOCK:
+        return _S["brief"]
 
 
 def provider_of(url: str) -> str:
@@ -132,7 +189,7 @@ def record(url: str, body: dict | None = None, response=None) -> None:
     """Count one call that was really made (a failed call is still a call), with its tokens when reported."""
     prov = provider_of(url)
     pin, pout = tokens(response)
-    price = PRICES.get(prov)
+    price = price_for(prov, (body or {}).get("model") if isinstance(body, dict) else None)
     cost = (pin * price[0] + pout * price[1]) / 1e6 if price else 0.0
     with _LOCK:
         _roll(time.time())
@@ -142,6 +199,7 @@ def record(url: str, body: dict | None = None, response=None) -> None:
         _S["output"] += pout
         _S["cost_day"] += cost
         _S["cost_month"] += cost
+        _S["brief"] += cost
         if price is None and prov not in _S["unpriced"]:
             _S["unpriced"].append(prov)
 
@@ -165,6 +223,8 @@ def usage(now: float | None = None) -> dict:
             "monthly_budget_left_usd": round(max(0.0, budget - snap["cost_month"]), 4),
             "blocked": blocked, "blocked_reason": blocked,
             "price_source": PRICE_NOTE, "price_assumed": list(ASSUMED),
+            "price_model_source": MODEL_PRICE_NOTE, "price_models": dict(MODEL_PRICES),
+            "brief_budget_usd": brief_budget_usd(),
             "unpriced_providers": snap["unpriced"],
             "note": "Counted in memory and reset at 00:00 UTC (day) and on the 1st (month); a restart starts a "
                     "new count. Every paid provider call goes through this counter, including calls made by "
@@ -175,4 +235,4 @@ def reset() -> None:
     """For a test (or an operator after a budget change): start counting from zero again."""
     with _LOCK:
         _S.update(day="", month="", calls=0, calls_month=0, input=0, output=0, cost_day=0.0, cost_month=0.0,
-                  unpriced=[])
+                  unpriced=[], brief=0.0)

@@ -1,1 +1,1 @@
-An L bracket, legs 60 and 40 mm, thickness 3 mm, width 40 mm, two M8 holes in the long leg.
+Design a shaft 2 inch diameter, 10 inch long, with a keyway

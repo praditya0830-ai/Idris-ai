@@ -93,9 +93,14 @@ def _part_result(env):
                         "safety_note": o.get("safety_note"),
                         "max_displacement_mm": o["max_displacement_mm"], "min_safety_factor": o["min_safety_factor"],
                         "margin_of_safety": o["margin_of_safety"], "factor_of_safety": o["design_factor"],
-                        "mass_kg": o["mass_kg"]},
+                        "mass_kg": o["mass_kg"],
+                        # P0-A: a screening result is named in the summary, where the Studio reads it, so the SF can
+                        # never be shown green on a number that was not checked against a second mesh.
+                        "screening": bool(o.get("screening")), "screening_reason": o.get("screening_reason")},
             "volume": o["volume"], "equilibrium_error": o["equilibrium_error"],
-            "mesh_convergence": o.get("mesh_convergence"), **_common(env, o)}
+            "mesh_convergence": o.get("mesh_convergence"),
+            "screening": bool(o.get("screening")), "screening_reason": o.get("screening_reason"),
+            **_common(env, o)}
 
 
 def _weldment_result(env):
@@ -126,6 +131,17 @@ ANALYSES = {
 def _error_text(env):
     errs = env.get("errors") or ["Unknown solver error"]
     return " ".join(str(e) for e in errs)
+
+
+def _err_text(err):
+    return str(err.get("error") or "") if isinstance(err, dict) else str(err)
+
+
+def _err_state(err):
+    """The state a failed run carries, when it has one (`waking`), so the Studio asks for a retry."""
+    if not isinstance(err, dict) or not err.get("state"):
+        return {}
+    return {"state": err["state"], "retry_after_s": int(err.get("retry_after_s") or 30)}
 
 
 # ------------------------------------------------------------------ rule 6 (29 Nov 2026): analysis states
@@ -180,6 +196,12 @@ def _runner(spec, payload, base=""):
     def fn(progress):
         env = registry.run(spec["solver"], clean, on_progress=progress)
         if not env.get("ok"):
+            # A solver can name a state that is not a failure - a worker that is starting (cold start) is `waking`.
+            # The state travels with the error so the Studio can ask the engineer to wait and run again.
+            o = env.get("outputs") if isinstance(env.get("outputs"), dict) else {}
+            if o.get("state"):
+                return None, {"error": _error_text(env), "state": o.get("state"),
+                              "retry_after_s": o.get("retry_after_s")}
             return None, _error_text(env)
         res = spec["adapt"](env)
         res["solver_version"] = SOLVER_VERSION
@@ -202,8 +224,9 @@ def handle_post(path, payload):
     if "sync=1" in query:
         res, err = _runner(spec, payload, base)(lambda *a, **k: None)
         if err:
-            return 400, {"success": False, "status": "failed", "error": err,
-                         "analysis": unavailable_state(base, err)}
+            body = {"success": False, "status": "failed", "error": _err_text(err),
+                    "analysis": unavailable_state(base, _err_text(err))}
+            return 400, {**body, **_err_state(err)} if _err_state(err) else body
         return 200, {"success": True, "status": "done", "result": res}
     job_id = jobs.submit(base, _runner(spec, payload, base))
     if job_id is None:
@@ -232,5 +255,8 @@ def handle_get(path):
             if j["status"] == "failed":
                 body["error"] = j.get("error")
                 body["analysis"] = unavailable_state(prefix, j.get("error"))
+                if j.get("error_state"):
+                    body["state"] = j["error_state"]
+                    body["retry_after_s"] = j.get("retry_after_s") or 30
             return 200, body
     return None

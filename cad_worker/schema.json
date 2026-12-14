@@ -9,7 +9,8 @@
       "h": "rect height, mm",
       "at": "[u, v]: where the circle/rect sits in the plane (default [0, 0])",
       "origin": "number = the plane's offset along its normal; [x, y, z] = that offset plus a shift in the plane",
-      "closed": "true (default) closes the profile back to its first point"
+      "closed": "true (default) closes the profile back to its first point",
+      "refplane": "the name of a refplane step to sit on (it sets the plane and the offset; do not also give plane or origin)"
     },
     "aliases": {
       "pts": "points",
@@ -56,10 +57,13 @@
     "takes": {
       "axis": "[x, y, z] the profile is revolved about (default [0, 0, 1])",
       "angle": "degrees of revolution (default 360)",
+      "op": "\"add\" (default) or \"cut\": what the revolved solid does to the body already built",
       "config": "replicad's own revolve options (advanced)",
       "sketch": "optional: the id of the sketch step"
     },
-    "aliases": {}
+    "aliases": {
+      "operation": "op"
+    }
   },
   "hole": {
     "takes": {
@@ -70,6 +74,7 @@
       "origin": "[x, y, z] the hole's start point (overrides at, and gives the blind depth's start)",
       "axis": "\"z\" (default), \"x\" or \"y\": which way the hole is drilled",
       "thru": "true (default) cuts through the whole body; false makes a blind hole of depth mm",
+      "depthmode": "\"thru\" (default) or \"blind\" - the word the Studio sends instead of `thru`",
       "depth": "blind hole depth, mm",
       "z": "the z a blind hole starts at (axis z only)",
       "sketch": "optional: the id of the sketch step"
@@ -79,24 +84,29 @@
       "dia": "d",
       "through": "thru",
       "through_hole": "thru",
-      "depth_mode": "depthMode"
+      "depth_mode": "depthmode",
+      "mode": "depthmode"
     }
   },
   "pattern": {
     "takes": {
+      "feature": "'last' repeats the preceding solid feature instead of cutting holes",
       "kind": "\"circle\" (default), \"linear\" or \"corner\"",
       "count": "how many holes",
       "d": "hole diameter, mm",
       "pcd": "circle: the pitch circle diameter the holes sit on",
       "at": "circle: [u, v] the pitch circle's centre; linear: [u, v] the first hole",
-      "center": "circle: the pitch circle's centre",
+      "center": "circle feature pattern: [x, y, z] the axis the copies turn about; default [0, 0, 0]",
       "start_deg": "circle: the angle of the first hole, degrees",
-      "dx": "linear: spacing between holes along u",
-      "dy": "linear: spacing along v",
+      "dx": "linear: spacing along u (or feature pattern X offset), mm",
+      "dy": "linear: spacing along v (or feature pattern Y offset), mm",
+      "dz": "feature pattern Z offset, mm",
+      "refaxis": "circle feature pattern: the name of a refaxis to turn about (its point and direction win)",
       "inset": "corner: how far in from the body's corner the holes sit",
       "axis": "\"z\" (default), \"x\" or \"y\": which way the holes are drilled",
       "origin": "[x, y, z] the pattern's start point (overrides at, and gives a blind depth's start)",
       "thru": "true (default) cuts through; false makes blind holes of depth mm",
+      "depthmode": "\"thru\" (default) or \"blind\" - the word the Studio sends instead of `thru`",
       "depth": "blind hole depth, mm",
       "z": "the z blind holes start at (axis z only)"
     },
@@ -111,13 +121,194 @@
       "pitch": "dx",
       "margin": "inset",
       "angle_deg": "start_deg",
-      "through": "thru"
+      "through": "thru",
+      "depth_mode": "depthmode",
+      "mode": "depthmode"
+    }
+  },
+  "refplane": {
+    "takes": {
+      "plane": "XY | XZ | YZ (default XY): the plane's orientation",
+      "offset": "how far the plane sits along its own normal, mm; default 0",
+      "name": "the name a later sketch uses (`refplane: \"<name>\"`)"
+    },
+    "aliases": {
+      "origin": "offset",
+      "at": "offset",
+      "z": "offset",
+      "id": "name"
+    }
+  },
+  "refaxis": {
+    "takes": {
+      "dir": "[x, y, z] the axis direction; default [0, 0, 1]",
+      "point": "[x, y, z] a point on the axis; default [0, 0, 0]",
+      "name": "the name a later step uses"
+    },
+    "aliases": {
+      "origin": "point",
+      "at": "point",
+      "direction": "dir",
+      "id": "name"
+    }
+  },
+  "form": {
+    "takes": {
+      "kind": "\"emboss\" (default) or \"lance\"",
+      "d": "punch diameter, mm (must be greater than 0)",
+      "depth": "forming depth, mm (must be less than d/2)",
+      "at": "[x, y] where the punch sits, mm; default [0, 0]",
+      "z": "the face the form stands on, mm; default the body's top face"
+    },
+    "aliases": {
+      "diameter": "d",
+      "dia": "d",
+      "h": "depth",
+      "x": "at",
+      "y": "at"
+    }
+  },
+  "member": {
+    "takes": {
+      "profile": "a profile from the table: SHS 40x40x3, SHS 50x50x3, CHS 42.4x3.2, L 40x40x4, UPN 80, IPE 100",
+      "lines": "[[[x0, y0], [x1, y1]], ...] straight lines on XY; one member per line, in mm",
+      "origin": "z of the frame (the sketch plane's height), mm; default 0",
+      "trim": "\"none\" (default) or \"miter\": at a corner two lines share, cut half the profile back from each end",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "trim_ends": "trim"
+    }
+  },
+  "endcap": {
+    "takes": {
+      "profile": "a profile from the table: SHS 40x40x3, SHS 50x50x3, CHS 42.4x3.2, L 40x40x4, UPN 80, IPE 100",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      "t": "plate thickness, mm (0.5 to 20)",
+      "origin": "z of the frame, mm; default 0",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "thickness": "t"
+    }
+  },
+  "gusset": {
+    "takes": {
+      "profile": "the profile the gusset sits on (a flat face: SHS, angle, UPN or IPE; not CHS)",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      "corner": "[x, y] the corner two lines share, mm; default [0, 0]",
+      "lg": "leg along the first line, mm",
+      "lh": "leg along the second line, mm",
+      "t": "plate thickness, mm",
+      "origin": "z of the frame, mm; default 0",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "thickness": "t",
+      "cx": "corner",
+      "cy": "corner"
+    }
+  },
+  "weld": {
+    "takes": {
+      "profile": "the profile the bead welds (SHS only: a fillet bead needs two flat faces at a right angle)",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the members' lines on XY, in mm",
+      "corner": "[x, y] the corner two lines share, mm; default [0, 0]",
+      "leg": "weld leg on both faces, mm",
+      "origin": "z of the frame, mm; default 0",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin",
+      "a": "leg",
+      "cx": "corner",
+      "cy": "corner"
+    }
+  },
+  "weldtrim": {
+    "takes": {
+      "profile": "the cutter's profile from the table",
+      "lines": "[[[x0, y0], [x1, y1]], ...] the lines the cutters run along, in mm",
+      "extend": "how far the cutter runs past each line end, mm; default 0",
+      "origin": "z of the cutter, mm; default 0"
+    },
+    "aliases": {
+      "at": "origin",
+      "z": "origin"
+    }
+  },
+  "draft": {
+    "takes": {
+      "angle": "draft angle in degrees, above 0 and at most 45",
+      "sides": "\"X\" (the two X faces), \"Y\" (the two Y faces) or \"all\" (default: both pairs)",
+      "neutral": "\"bottom\" (default) keeps the bottom face as it is and opens the sides upward; \"top\" does the reverse"
+    },
+    "aliases": {
+      "deg": "angle",
+      "which": "sides",
+      "side": "sides"
+    }
+  },
+  "split": {
+    "takes": {
+      "plane": "XY | XZ | YZ (default XY): the plane's orientation",
+      "at": "where the plane sits along its normal, mm",
+      "keep": "\"positive\" (default: the side the plane's normal points to) or \"negative\""
+    },
+    "aliases": {
+      "z": "at",
+      "offset": "at",
+      "side": "keep"
+    }
+  },
+  "dome": {
+    "takes": {
+      "h": "how far the dome rises above the top face, mm (above 0)",
+      "op": "\"add\" (default) or \"cut\""
+    },
+    "aliases": {
+      "height": "h",
+      "rise": "h"
+    }
+  },
+  "vfillet": {
+    "takes": {
+      "edge": "the edge number on this body, counted from 0 in the order `body.edges` lists them",
+      "r1": "radius at one end of the edge, mm",
+      "r2": "radius at the other end, mm (equal to r1 for a constant fillet)"
+    },
+    "aliases": {
+      "index": "edge",
+      "radius1": "r1",
+      "radius2": "r2",
+      "r": "r1"
+    }
+  },
+  "rib": {
+    "takes": {
+      "t": "wall thickness across the line, mm",
+      "h": "how high the wall stands off the sketch plane, mm",
+      "op": "\"add\" (default) or \"cut\"",
+      "sketch": "the id of the sketch step that holds one straight line (the step before it if not named)"
+    },
+    "aliases": {
+      "thickness": "t",
+      "height": "h",
+      "wall": "t",
+      "rise": "h"
     }
   },
   "wall": {
     "takes": {
       "t": "wall thickness, mm",
-      "open": "which face is open: \"top\" (default) or \"bottom\""
+      "open": "which face is open: \"top\" (default), \"bottom\", \"left\", \"right\", \"front\" or \"back\""
     },
     "aliases": {
       "thickness": "t",
@@ -184,11 +375,17 @@
   },
   "translate": {
     "takes": {
-      "by": "[x, y, z] how far to move the body"
+      "by": "[x, y, z] how far to move the body and the preceding solid feature, so a later pattern {feature: 'last'} or mirror copies the moved feature, not the one where it was first built"
     },
     "aliases": {
       "d": "by",
       "to": "by"
     }
+  },
+  "mirror": {
+    "takes": {
+      "plane": "YZ | XZ | XY (default YZ): mirror the preceding solid feature across the coordinate plane through the origin; adds or cuts like the original feature"
+    },
+    "aliases": {}
   }
 }

@@ -265,17 +265,41 @@ def event_fields(row: dict) -> dict:
             "fea_status": st["fea_status"], "status_why": st.get("why") or {}}
 
 
+def variant_done(row: dict) -> bool:
+    """One variant is done when the kernel built it, measured it, and every contract item passed on it.
+
+    A variant is not a pass because its recipe says `built`: `built()` already needs the kernel's solid and a
+    measurement, and this adds the judge's own verdict for that variant (`check.done` / `result.done`).
+    """
+    if not built(row):
+        return False
+    contract = row.get("contract") if isinstance(row.get("contract"), dict) else {}
+    if row.get("recipe_validated") is False or contract.get("mismatches"):
+        return False
+    for key in ("check", "result"):
+        got = row.get(key)
+        if isinstance(got, dict) and "done" in got:
+            return bool(got.get("done"))
+    # A row from the work loop (no contract result of its own) was judged by the loop itself: its own `done` is
+    # then the verdict, and `not_finished` / `not_checked` are not.
+    wl = row.get("work_loop") if isinstance(row.get("work_loop"), dict) else {}
+    return str(wl.get("status") or row.get("status") or "") == "done"
+
+
 def root(rows: list, questions=None, stopped: bool = False, ai_unavailable: bool = False) -> dict:
     """The root job's status, from its variants and nothing else.
 
-    `built` is the number of variants whose kernel solid was measured. `state` is `done` only when there is one and
-    every variant is built and measured with no `not_checked` left; `ai_unavailable` and `not_finished` are their own
-    honest states, and a stopped job is `stopped`. No branch here can turn an unmeasured variant into a pass.
+    `built` is the number of variants whose kernel solid was measured. `state` is `done` when **at least one**
+    variant is built, measured and passes every item of its contract; a variant that failed does not sink the job,
+    it keeps its own status and its own reason. Before this (PR #124) every variant had to be done, which called a
+    job unfinished while one good design sat in it. `ai_unavailable`, `stopped` and `not_finished` stay their own
+    honest states, and no branch turns an unmeasured variant into a pass.
     """
     rows = [r for r in (rows or []) if isinstance(r, dict)]
     each = [apply(r) for r in rows]
     js = job_statuses(rows, questions=questions, stopped=stopped)
     n_built = sum(1 for r in each if r["built"])
+    done_rows = [r for r in rows if variant_done(r)]
     open_items = [x for r in each for x in (r.get("status_not_checked") or [])]
     state = "done"
     if ai_unavailable:
@@ -284,15 +308,17 @@ def root(rows: list, questions=None, stopped: bool = False, ai_unavailable: bool
         state, reason = "stopped", "stopped by the engineer"
     elif not rows:
         state, reason = "not_finished", "the job has no variants"
-    elif any(r["recipe_validated"] is False for r in each):
-        state, reason = "not_finished", "a recipe does not match the brief"
-    elif n_built < len(each) or any(r.get("work_loop", {}).get("status") == "not_finished" for r in each):
+    elif done_rows:
+        reason = None                     # one design passed every item: the job is done, the others keep their word
+    elif n_built < len(each):
         state, reason = "not_finished", f"{n_built} of {len(each)} variants were built and measured"
     elif open_items:
         state, reason = "not_checked", open_items[0]
     else:
-        reason = None
+        state, reason = "not_finished", (f"{len(each)} of {len(each)} variants were built and measured, and none "
+                                         f"passed every contract item")
     return {"state": state, "reason": reason, "built": n_built, "variants": len(each),
+            "done_variants": len(done_rows),
             **{k: js[k] for k in ("preview_ready", "recipe_validated", "geometry_built", "geometry_measured",
                                   "dfm_status", "fea_status")},
             "why": js["why"], "not_checked": js["not_checked"]}

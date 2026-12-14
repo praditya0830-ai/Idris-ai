@@ -63,7 +63,13 @@ jobs:
             tests/test_design_loop.py \
             tests/test_fea_worker.py \
             tests/test_fea_static.py \
-            tests/test_fea3d_client.py
+            tests/test_fea3d_client.py \
+            tests/test_one_status_source.py \
+            tests/test_ai_timeout.py \
+            tests/test_builder_copy.py \
+            tests/test_variant_mesh.py \
+            tests/test_replay_briefs.py \
+            tests/test_replay_briefs_repeat.py
 
   full-pr:
     name: Full suite (PR)
@@ -110,9 +116,9 @@ jobs:
       - run: pytest
 
   fea-worker:
-    name: FEA worker container (/health, /capabilities)
+    name: FEA worker container (/health, /capabilities, plate gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Build the worker image
@@ -121,10 +127,10 @@ jobs:
       # report validated:false, which is exactly what the probe below expects.
       - name: Start the container and probe it
         run: |
-          docker run -d --name fea -e FEA_WORKER_TOKEN=ci-token -e FEA_RUN_BENCHMARKS=0 -p 8080:8080 idris-fea:ci
+          docker run -d --name fea -e FEA_WORKER_TOKEN=dev -e FEA_RUN_BENCHMARKS=0 -p 8080:8080 idris-fea:ci
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health && break || sleep 2; done
           curl -fsS http://127.0.0.1:8080/health | tee /tmp/health.json
-          curl -fsS -H "Authorization: Bearer ci-token" http://127.0.0.1:8080/capabilities | tee /tmp/caps.json
+          curl -fsS -H "Authorization: Bearer dev" http://127.0.0.1:8080/capabilities | tee /tmp/caps.json
           python3 - <<'EOF'
           import json
           caps = json.load(open("/tmp/caps.json"))
@@ -134,3 +140,28 @@ jobs:
           print("capabilities ok:", sorted(caps["analyses"]))
           EOF
           docker logs fea
+
+      # P0-C of 12 Dec 2026, run for real (review of 13 Dec 2026, item B3). The gate was written to skip where no
+      # worker answers; here the worker runs in this job, so a skip means the gate did not run and that is a
+      # FAILURE: IDRIS_FEA_GATE_STRICT=1 turns it into one. This is the only place the plate gate has ever solved.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy scipy pytest
+      - name: The cantilever-plate gate on the real worker (a skip is a failure)
+        env:
+          FEA_WORKER_URL: http://127.0.0.1:8080
+          FEA_WORKER_TOKEN: dev
+          IDRIS_FEA_GATE_STRICT: "1"
+        run: pytest -q tests/test_part_check_calculix_plate.py -rs -p no:cacheprovider
+      # Even when the assertion above fails, the log carries the numbers, so the document can quote what CI measured
+      # instead of saying "not yet run".
+      - name: Write the measured numbers into the log
+        if: always()
+        env:
+          FEA_WORKER_URL: http://127.0.0.1:8080
+          FEA_WORKER_TOKEN: dev
+        run: python3 tests/plate_gate_measure.py
+      - name: Worker log
+        if: always()
+        run: docker logs fea || true

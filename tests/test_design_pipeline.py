@@ -187,8 +187,15 @@ def test_an_item_no_check_can_measure_stops_the_loop_instead_of_burning_rounds()
     ], "ignored": []}
     ans = __import__("read_contract").build(gear_brief, gear_ans["items"], gear_ans["ignored"])
     assert ans["state"] == "locked", ans.get("errors")
+    # S1 of 11 Dec 2026: every size in the steps is a contract number, so this recipe uses the gear's own 25 and
+    # 20 rather than the L bracket's 40, 3 and 60.
+    gear_recipe = {"approach": "a disc 20 mm tall with a 25 mm bore",
+                   "steps": [{"id": "s1", "type": "sketch", "satisfies": ["f1"],
+                              "p": {"shape": "circle", "d": 25}},
+                             {"id": "s2", "type": "extrude", "satisfies": ["c1"], "p": {"depth": 20}}],
+                   "assumed": []}
     got = design_pipeline.run(gear_brief, ask_read=fake_read(gear_ans),
-                              ask_recipe=lambda p: a_recipe([i["id"] for i in rfc.geometric_items(ans)]),
+                              ask_recipe=lambda p: gear_recipe,
                               build=FakeBuild([S1_MEASURED]),
                               material="aluminium", process="cnc")
     assert got["state"] == "not_finished"

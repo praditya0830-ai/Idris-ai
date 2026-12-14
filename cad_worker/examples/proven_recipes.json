@@ -1,373 +1,975 @@
 {
-  "note": "Recipes that have been built on the real kernel, with the volume worked out by hand. They are the examples the recipe prompt shows (Part 2 of 7 Dec 2026) and the shapes `cad_worker/tests/examples.test.mjs` builds on every run, so an example can never describe something the kernel has stopped doing. The enclosure example (Bagian 3.1 of 8 Dec 2026) is the one that shows a vertical fillet, a pocket cut from the top and four corner holes in one recipe.",
-  "recipes": [
+ "note": "Recipes that have been built on the real kernel, with the volume worked out by hand. They are the examples the recipe prompt shows (Part 2 of 7 Dec 2026) and the shapes `cad_worker/tests/examples.test.mjs` builds on every run, so an example can never describe something the kernel has stopped doing. The enclosure example (Bagian 3.1 of 8 Dec 2026) is the one that shows a vertical fillet, a pocket cut from the top and four corner holes in one recipe.",
+ "recipes": [
+  {
+   "name": "L bracket: legs 60 and 40, 3 mm, holes in both legs",
+   "brief": "L bracket, long leg 60, short leg 40, 3 mm thick, 40 mm wide, two \u00d89 holes in the long leg and one \u00d89 hole in the short leg",
+   "steps": [
     {
-      "name": "L bracket: legs 60 and 40, 3 mm, holes in both legs",
-      "brief": "L bracket, long leg 60, short leg 40, 3 mm thick, 40 mm wide, two Ø9 holes in the long leg and one Ø9 hole in the short leg",
-      "steps": [
-        {
-          "id": "s1",
-          "type": "sketch",
-          "satisfies": [
-            "leg1",
-            "leg2"
-          ],
-          "p": {
-            "plane": "XZ",
-            "points": [
-              [
-                0,
-                0
-              ],
-              [
-                60,
-                0
-              ],
-              [
-                60,
-                3
-              ],
-              [
-                3,
-                3
-              ],
-              [
-                3,
-                40
-              ],
-              [
-                0,
-                40
-              ]
-            ],
-            "closed": true,
-            "origin": [
-              0,
-              40,
-              0
-            ]
-          }
-        },
-        {
-          "id": "s2",
-          "type": "push",
-          "satisfies": [
-            "width",
-            "thick"
-          ],
-          "p": {
-            "depth": 40
-          }
-        },
-        {
-          "id": "s3",
-          "type": "pattern",
-          "satisfies": [
-            "hole1",
-            "hole2"
-          ],
-          "p": {
-            "kind": "linear",
-            "count": 2,
-            "d": 9,
-            "at": [
-              30,
-              15
-            ],
-            "dx": 15,
-            "axis": "z",
-            "thru": true
-          }
-        },
-        {
-          "id": "s4",
-          "type": "hole",
-          "satisfies": [
-            "hole3"
-          ],
-          "p": {
-            "d": 9,
-            "at": [
-              20,
-              25
-            ],
-            "axis": "x",
-            "thru": true
-          }
-        }
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "leg1",
+      "leg2"
+     ],
+     "p": {
+      "plane": "XZ",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        60,
+        0
+       ],
+       [
+        60,
+        3
+       ],
+       [
+        3,
+        3
+       ],
+       [
+        3,
+        40
+       ],
+       [
+        0,
+        40
+       ]
       ],
-      "expect": {
-        "volume": 11067.45,
-        "tolerance": 0.02,
-        "summaries": [
-          "pattern linear: 2 × Ø9",
-          "axis x"
-        ]
-      }
+      "closed": true,
+      "origin": [
+       0,
+       40,
+       0
+      ]
+     }
     },
     {
-      "name": "Flange: Ø120 x 20, Ø30 bore, 8 x Ø9 on a Ø95 PCD",
-      "brief": "flange coupling, Ø120 outer, Ø30 bore, 20 mm thick, 8 x M8 holes on a Ø95 PCD",
-      "steps": [
-        {
-          "id": "s1",
-          "type": "sketch",
-          "satisfies": [
-            "outer"
-          ],
-          "p": {
-            "shape": "circle",
-            "d": 120
-          }
-        },
-        {
-          "id": "s2",
-          "type": "push",
-          "satisfies": [
-            "thick"
-          ],
-          "p": {
-            "depth": 20
-          }
-        },
-        {
-          "id": "s3",
-          "type": "hole",
-          "satisfies": [
-            "bore"
-          ],
-          "p": {
-            "d": 30,
-            "at": [
-              0,
-              0
-            ],
-            "thru": true
-          }
-        },
-        {
-          "id": "s4",
-          "type": "pattern",
-          "satisfies": [
-            "holes"
-          ],
-          "p": {
-            "kind": "circle",
-            "count": 8,
-            "d": 9,
-            "pcd": 95,
-            "at": [
-              0,
-              0
-            ],
-            "start_deg": 22.5,
-            "axis": "z"
-          }
-        }
-      ],
-      "expect": {
-        "volume": 201878.76,
-        "tolerance": 0.005,
-        "summaries": [
-          "pattern circle: 8 × Ø9 on PCD 95 axis z, 8 holes"
-        ]
-      }
+     "id": "s2",
+     "type": "push",
+     "satisfies": [
+      "width",
+      "thick"
+     ],
+     "p": {
+      "depth": 40
+     }
     },
     {
-      "name": "Shaft: Ø20 x 200 with a 6 x 6 keyway 40 mm long",
-      "brief": "shaft Ø20 x 200 mm, 45 steel, one 6 x 6 mm keyway 40 mm long at the end",
-      "steps": [
-        {
-          "id": "s1",
-          "type": "sketch",
-          "satisfies": [
-            "d"
-          ],
-          "p": {
-            "shape": "circle",
-            "d": 20
-          }
-        },
-        {
-          "id": "s2",
-          "type": "push",
-          "satisfies": [
-            "l"
-          ],
-          "p": {
-            "depth": 200
-          }
-        },
-        {
-          "id": "s3",
-          "type": "sketch",
-          "satisfies": [
-            "keyway"
-          ],
-          "p": {
-            "plane": "XZ",
-            "origin": [
-              0,
-              10,
-              0
-            ],
-            "shape": "rect",
-            "w": 6,
-            "h": 40,
-            "at": [
-              4,
-              0
-            ]
-          }
-        },
-        {
-          "id": "s4",
-          "type": "cut",
-          "satisfies": [
-            "keyway"
-          ],
-          "p": {
-            "depth": 20
-          }
-        }
+     "id": "s3",
+     "type": "pattern",
+     "satisfies": [
+      "hole1",
+      "hole2"
+     ],
+     "p": {
+      "kind": "linear",
+      "count": 2,
+      "d": 9,
+      "at": [
+       30,
+       15
       ],
-      "expect": {
-        "volume": 59661.16,
-        "tolerance": 0.005,
-        "summaries": [
-          "cut 20 mm",
-          "offset"
-        ]
-      }
+      "dx": 15,
+      "axis": "z",
+      "thru": true
+     }
     },
     {
-      "name": "Enclosure: 80 x 50 x 30, R5 vertical corners, a pocket from the top, a Ø15 hole and 4 corner holes",
-      "brief": "mechanical enclosure 80 x 50 x 30 mm, R5 outer corners, a Ø15 through hole 20 mm from the short edge and 25 mm from the other datum, an internal pocket, four corner fastener holes",
-      "steps": [
-        {
-          "id": "s1",
-          "type": "sketch",
-          "satisfies": [
-            "s1",
-            "d1",
-            "d2"
-          ],
-          "p": {
-            "plane": "XY",
-            "points": [
-              [
-                0,
-                0
-              ],
-              [
-                80,
-                0
-              ],
-              [
-                80,
-                50
-              ],
-              [
-                0,
-                50
-              ]
-            ],
-            "closed": true
-          }
-        },
-        {
-          "id": "s2",
-          "type": "extrude",
-          "satisfies": [
-            "d3"
-          ],
-          "p": {
-            "depth": 30,
-            "op": "add"
-          }
-        },
-        {
-          "id": "s3",
-          "type": "fillet",
-          "satisfies": [
-            "f1",
-            "d4"
-          ],
-          "p": {
-            "r": 5,
-            "edges": "vertical"
-          }
-        },
-        {
-          "id": "s4",
-          "type": "sketch",
-          "satisfies": [
-            "f3"
-          ],
-          "p": {
-            "plane": "XY",
-            "shape": "rect",
-            "w": 40,
-            "h": 26,
-            "at": [
-              37,
-              12
-            ]
-          }
-        },
-        {
-          "id": "s5",
-          "type": "cut",
-          "satisfies": [
-            "f3"
-          ],
-          "p": {
-            "depth": 24,
-            "from": "top"
-          }
-        },
-        {
-          "id": "s6",
-          "type": "hole",
-          "satisfies": [
-            "f2",
-            "d5",
-            "p1",
-            "p2"
-          ],
-          "p": {
-            "d": 15,
-            "at": [
-              20,
-              25
-            ],
-            "thru": true
-          }
-        },
-        {
-          "id": "s7",
-          "type": "pattern",
-          "satisfies": [
-            "c1",
-            "f4"
-          ],
-          "p": {
-            "kind": "corner",
-            "count": 4,
-            "d": 3.4,
-            "inset": 7
-          }
-        }
+     "id": "s4",
+     "type": "hole",
+     "satisfies": [
+      "hole3"
+     ],
+     "p": {
+      "d": 9,
+      "at": [
+       20,
+       25
       ],
-      "expect": {
-        "volume": 88005.253,
-        "tolerance": 0.005,
-        "summaries": [
-          "fillet R5 on 4 edge(s) (vertical)",
-          "cut 24 mm from the top face",
-          "pattern corner: 4 × Ø3.4"
-        ]
-      }
+      "axis": "x",
+      "thru": true
+     }
     }
-  ]
+   ],
+   "expect": {
+    "volume": 11067.45,
+    "tolerance": 0.02,
+    "summaries": [
+     "pattern linear: 2 \u00d7 \u00d89",
+     "axis x"
+    ]
+   }
+  },
+  {
+   "name": "Flange: \u00d8120 x 20, \u00d830 bore, 8 x \u00d89 on a \u00d895 PCD",
+   "brief": "flange coupling, \u00d8120 outer, \u00d830 bore, 20 mm thick, 8 x M8 holes on a \u00d895 PCD",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "outer"
+     ],
+     "p": {
+      "shape": "circle",
+      "d": 120
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "satisfies": [
+      "thick"
+     ],
+     "p": {
+      "depth": 20
+     }
+    },
+    {
+     "id": "s3",
+     "type": "hole",
+     "satisfies": [
+      "bore"
+     ],
+     "p": {
+      "d": 30,
+      "at": [
+       0,
+       0
+      ],
+      "thru": true
+     }
+    },
+    {
+     "id": "s4",
+     "type": "pattern",
+     "satisfies": [
+      "holes"
+     ],
+     "p": {
+      "kind": "circle",
+      "count": 8,
+      "d": 9,
+      "pcd": 95,
+      "at": [
+       0,
+       0
+      ],
+      "start_deg": 22.5,
+      "axis": "z"
+     }
+    }
+   ],
+   "expect": {
+    "volume": 201878.76,
+    "tolerance": 0.005,
+    "summaries": [
+     "pattern circle: 8 \u00d7 \u00d89 on PCD 95 axis z, 8 holes"
+    ]
+   }
+  },
+  {
+   "name": "Shaft: \u00d820 x 200 with a 6 x 6 keyway 40 mm long",
+   "brief": "shaft \u00d820 x 200 mm, 45 steel, one 6 x 6 mm keyway 40 mm long at the end",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "d"
+     ],
+     "p": {
+      "shape": "circle",
+      "d": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "satisfies": [
+      "l"
+     ],
+     "p": {
+      "depth": 200
+     }
+    },
+    {
+     "id": "s3",
+     "type": "sketch",
+     "satisfies": [
+      "keyway"
+     ],
+     "p": {
+      "plane": "XZ",
+      "origin": [
+       0,
+       10,
+       0
+      ],
+      "shape": "rect",
+      "w": 6,
+      "h": 40,
+      "at": [
+       4,
+       0
+      ]
+     }
+    },
+    {
+     "id": "s4",
+     "type": "cut",
+     "satisfies": [
+      "keyway"
+     ],
+     "p": {
+      "depth": 20
+     }
+    }
+   ],
+   "expect": {
+    "volume": 59661.16,
+    "tolerance": 0.005,
+    "summaries": [
+     "cut 20 mm",
+     "offset"
+    ]
+   }
+  },
+  {
+   "name": "Enclosure: 80 x 50 x 30, R5 vertical corners, a pocket from the top, a \u00d815 hole and 4 corner holes",
+   "brief": "mechanical enclosure 80 x 50 x 30 mm, R5 outer corners, a \u00d815 through hole 20 mm from the short edge and 25 mm from the other datum, an internal pocket, four corner fastener holes",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "satisfies": [
+      "s1",
+      "d1",
+      "d2"
+     ],
+     "p": {
+      "plane": "XY",
+      "points": [
+       [
+        0,
+        0
+       ],
+       [
+        80,
+        0
+       ],
+       [
+        80,
+        50
+       ],
+       [
+        0,
+        50
+       ]
+      ],
+      "closed": true
+     }
+    },
+    {
+     "id": "s2",
+     "type": "extrude",
+     "satisfies": [
+      "d3"
+     ],
+     "p": {
+      "depth": 30,
+      "op": "add"
+     }
+    },
+    {
+     "id": "s3",
+     "type": "fillet",
+     "satisfies": [
+      "f1",
+      "d4"
+     ],
+     "p": {
+      "r": 5,
+      "edges": "vertical"
+     }
+    },
+    {
+     "id": "s4",
+     "type": "sketch",
+     "satisfies": [
+      "f3"
+     ],
+     "p": {
+      "plane": "XY",
+      "shape": "rect",
+      "w": 40,
+      "h": 26,
+      "at": [
+       37,
+       12
+      ]
+     }
+    },
+    {
+     "id": "s5",
+     "type": "cut",
+     "satisfies": [
+      "f3"
+     ],
+     "p": {
+      "depth": 24,
+      "from": "top"
+     }
+    },
+    {
+     "id": "s6",
+     "type": "hole",
+     "satisfies": [
+      "f2",
+      "d5",
+      "p1",
+      "p2"
+     ],
+     "p": {
+      "d": 15,
+      "at": [
+       20,
+       25
+      ],
+      "thru": true
+     }
+    },
+    {
+     "id": "s7",
+     "type": "pattern",
+     "satisfies": [
+      "c1",
+      "f4"
+     ],
+     "p": {
+      "kind": "corner",
+      "count": 4,
+      "d": 3.4,
+      "inset": 7
+     }
+    }
+   ],
+   "expect": {
+    "volume": 88005.253,
+    "tolerance": 0.005,
+    "summaries": [
+     "fillet R5 on 4 edge(s) (vertical)",
+     "cut 24 mm from the top face",
+     "pattern corner: 4 \u00d7 \u00d83.4"
+    ]
+   }
+  },
+  {
+   "name": "SHS 40x40x3 frame 400 x 300 with four fillet beads",
+   "brief": "rangka SHS 40x40x3 400 x 300 mm dengan empat bead las kaki 6 mm",
+   "steps": [
+    {
+     "id": "w1",
+     "type": "member",
+     "p": {
+      "profile": "SHS 40x40x3",
+      "lines": [
+       [
+        [
+         0,
+         0
+        ],
+        [
+         400,
+         0
+        ]
+       ],
+       [
+        [
+         400,
+         0
+        ],
+        [
+         400,
+         300
+        ]
+       ],
+       [
+        [
+         400,
+         300
+        ],
+        [
+         0,
+         300
+        ]
+       ],
+       [
+        [
+         0,
+         300
+        ],
+        [
+         0,
+         0
+        ]
+       ]
+      ]
+     }
+    },
+    {
+     "id": "b1",
+     "type": "weld",
+     "p": {
+      "profile": "SHS 40x40x3",
+      "lines": [
+       [
+        [
+         0,
+         0
+        ],
+        [
+         400,
+         0
+        ]
+       ],
+       [
+        [
+         400,
+         0
+        ],
+        [
+         400,
+         300
+        ]
+       ],
+       [
+        [
+         400,
+         300
+        ],
+        [
+         0,
+         300
+        ]
+       ],
+       [
+        [
+         0,
+         300
+        ],
+        [
+         0,
+         0
+        ]
+       ]
+      ],
+      "corner": [
+       0,
+       0
+      ],
+      "leg": 6
+     }
+    },
+    {
+     "id": "b2",
+     "type": "weld",
+     "p": {
+      "profile": "SHS 40x40x3",
+      "lines": [
+       [
+        [
+         0,
+         0
+        ],
+        [
+         400,
+         0
+        ]
+       ],
+       [
+        [
+         400,
+         0
+        ],
+        [
+         400,
+         300
+        ]
+       ],
+       [
+        [
+         400,
+         300
+        ],
+        [
+         0,
+         300
+        ]
+       ],
+       [
+        [
+         0,
+         300
+        ],
+        [
+         0,
+         0
+        ]
+       ]
+      ],
+      "corner": [
+       400,
+       0
+      ],
+      "leg": 6
+     }
+    },
+    {
+     "id": "b3",
+     "type": "weld",
+     "p": {
+      "profile": "SHS 40x40x3",
+      "lines": [
+       [
+        [
+         0,
+         0
+        ],
+        [
+         400,
+         0
+        ]
+       ],
+       [
+        [
+         400,
+         0
+        ],
+        [
+         400,
+         300
+        ]
+       ],
+       [
+        [
+         400,
+         300
+        ],
+        [
+         0,
+         300
+        ]
+       ],
+       [
+        [
+         0,
+         300
+        ],
+        [
+         0,
+         0
+        ]
+       ]
+      ],
+      "corner": [
+       400,
+       300
+      ],
+      "leg": 6
+     }
+    },
+    {
+     "id": "b4",
+     "type": "weld",
+     "p": {
+      "profile": "SHS 40x40x3",
+      "lines": [
+       [
+        [
+         0,
+         0
+        ],
+        [
+         400,
+         0
+        ]
+       ],
+       [
+        [
+         400,
+         0
+        ],
+        [
+         400,
+         300
+        ]
+       ],
+       [
+        [
+         400,
+         300
+        ],
+        [
+         0,
+         300
+        ]
+       ],
+       [
+        [
+         0,
+         300
+        ],
+        [
+         0,
+         0
+        ]
+       ]
+      ],
+      "corner": [
+       0,
+       300
+      ],
+      "leg": 6
+     }
+    }
+   ],
+   "expect": {
+    "volume": 613656.0,
+    "tolerance": 0.002,
+    "summaries": [
+     "cut list",
+     "4 member(s)",
+     "fillet bead"
+    ]
+   }
+  },
+  {
+   "name": "Plate 60 x 60 x 5 with four bosses on a circular pattern about its centre",
+   "brief": "pelat 60 x 60 x 5 mm dengan empat boss 10 x 10 x 5 mm pada pola melingkar di tengah",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 60,
+      "h": 60
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 5
+     }
+    },
+    {
+     "id": "r1",
+     "type": "refplane",
+     "p": {
+      "plane": "XY",
+      "offset": 5,
+      "name": "top"
+     }
+    },
+    {
+     "id": "s3",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 10,
+      "h": 10,
+      "at": [
+       40,
+       25
+      ],
+      "refplane": "top"
+     }
+    },
+    {
+     "id": "s4",
+     "type": "push",
+     "p": {
+      "depth": 5
+     }
+    },
+    {
+     "id": "p1",
+     "type": "pattern",
+     "p": {
+      "feature": "last",
+      "kind": "circle",
+      "count": 4,
+      "center": [
+       30,
+       30,
+       5
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "volume": 20000.0,
+    "tolerance": 0.002,
+    "summaries": [
+     "reference plane",
+     "4 instances"
+    ]
+   }
+  },
+  {
+   "name": "Sheet 60 x 40 x 3 with one emboss O20 x 2 mm in the middle",
+   "brief": "pelat 60 x 40 x 3 mm dengan emboss \u00d820 sedalam 2 mm di tengah",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 60,
+      "h": 40
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 3
+     }
+    },
+    {
+     "id": "f1",
+     "type": "form",
+     "p": {
+      "kind": "emboss",
+      "d": 20,
+      "depth": 2,
+      "at": [
+       30,
+       20
+      ]
+     }
+    }
+   ],
+   "expect": {
+    "volume": 7518.35,
+    "tolerance": 0.005,
+    "summaries": [
+     "emboss"
+    ]
+   }
+  },
+  {
+   "name": "Draft block: 40 x 20 x 10, 5 deg on all four sides",
+   "brief": "a 40 x 20 x 10 block, drafted 5 degrees on all four sides from its bottom face",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 40,
+      "h": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 10
+     }
+    },
+    {
+     "id": "s3",
+     "type": "draft",
+     "p": {
+      "angle": 5
+     }
+    }
+   ],
+   "expect": {
+    "volume": 7485.2737,
+    "tolerance": 0.001,
+    "summaries": [
+     "draft 5 deg",
+     "4 side face"
+    ]
+   }
+  },
+  {
+   "name": "Rib plate: 60 x 60 x 5 plate with a 40 x 4 x 5 rib on it",
+   "brief": "a 60 x 60 x 5 plate with a 40 mm rib, 4 mm thick and 5 mm high, standing on the plate",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 60,
+      "h": 60
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 5
+     }
+    },
+    {
+     "id": "s3",
+     "type": "sketch",
+     "p": {
+      "points": [
+       [
+        10,
+        10
+       ],
+       [
+        50,
+        10
+       ]
+      ],
+      "closed": false,
+      "origin": 5
+     }
+    },
+    {
+     "id": "s4",
+     "type": "rib",
+     "p": {
+      "t": 4,
+      "h": 5
+     }
+    }
+   ],
+   "expect": {
+    "volume": 18800,
+    "tolerance": 0.001,
+    "summaries": [
+     "rib 40 x 4 x 5",
+     "add extrude 5 mm"
+    ]
+   }
+  },
+  {
+   "name": "Variable fillet block: 40 x 20 x 10, edge 0 rounded from R2 to R2",
+   "brief": "a 40 x 20 x 10 block with one vertical edge rounded at R2 on both ends (the kernel's constant fillet)",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 40,
+      "h": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 10
+     }
+    },
+    {
+     "id": "s3",
+     "type": "vfillet",
+     "p": {
+      "edge": 0,
+      "r1": 2,
+      "r2": 2
+     }
+    }
+   ],
+   "expect": {
+    "volume": 7991.4159,
+    "tolerance": 0.001,
+    "summaries": [
+     "variable fillet on edge 0",
+     "a constant fillet"
+    ]
+   }
+  },
+  {
+   "name": "Dome lid: \u00d820 x 10 cylinder with a 5 mm dome on its top",
+   "brief": "a \u00d820 cylinder 10 mm tall with a 5 mm spherical dome on its top face",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "circle",
+      "d": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 10
+     }
+    },
+    {
+     "id": "s3",
+     "type": "dome",
+     "p": {
+      "h": 5
+     }
+    }
+   ],
+   "expect": {
+    "volume": 3992.441,
+    "tolerance": 0.001,
+    "summaries": [
+     "dome 5 mm",
+     "sphere R12.5"
+    ]
+   }
+  },
+  {
+   "name": "Split block: 40 x 20 x 10 cut at x = 15, the 5000 mm3 side kept",
+   "brief": "a 40 x 20 x 10 block split by YZ at x = 15, keeping the side the +X normal points to",
+   "steps": [
+    {
+     "id": "s1",
+     "type": "sketch",
+     "p": {
+      "shape": "rect",
+      "w": 40,
+      "h": 20
+     }
+    },
+    {
+     "id": "s2",
+     "type": "push",
+     "p": {
+      "depth": 10
+     }
+    },
+    {
+     "id": "s3",
+     "type": "split",
+     "p": {
+      "plane": "YZ",
+      "at": 15
+     }
+    }
+   ],
+   "expect": {
+    "volume": 5000,
+    "tolerance": 0.001,
+    "summaries": [
+     "split by YZ at 15 mm",
+     "3000 mm3 on the negative side"
+    ]
+   }
+  }
+ ]
 }

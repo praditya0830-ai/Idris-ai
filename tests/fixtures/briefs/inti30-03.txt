@@ -1,1 +1,1 @@
-A U-channel 150 mm long, 50 mm wide, 20 mm deep, 2 mm wall, EN AW-6082 T6.
+Design a bracket: plate 100x60x5 mm with a Ø200 mm hole in the middle

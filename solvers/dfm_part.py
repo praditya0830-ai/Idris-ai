@@ -31,8 +31,11 @@ def _run(p, progress):
         if not isinstance(c.get("value"), (int, float)) or not isinstance(c.get("limit"), (int, float)):
             continue
         kind = "min" if c["id"] == "min_wall" else "max"     # a wall passes when it is at least the minimum
+        # a warning is shown beside its limit but is not a decision: a guideline whose source is not verified
+        # must never turn the panel into a FAIL (contract.Check: status="not_checked")
         checks.append(Check(str(c["check"]), float(c["value"]), float(c["limit"]), str(c.get("unit") or "mm"),
-                            kind, (c.get("source") or c["status"].upper())[:300]))
+                            kind, (c.get("source") or c["status"].upper())[:300],
+                            status="not_checked" if c["status"] == "warn" else ""))
     warnings = [f"{c['check']}: {c['message']}" for c in m["checks"] if c["status"] == "not_checked"]
     warnings += [f"{c['check']}: {c['message']}" for c in m["failed"] if c["id"] == "drill_size"]
     warnings += [f"{c['check']}: {c['message']}" for c in m["warned"]]
@@ -60,15 +63,16 @@ PLATE = {**_box_mesh(20, 20, 2), "process": "cnc", "material": "aluminium"}
 BLOCK = {**_box_mesh(40, 20, 10), "process": "fdm", "material": "pla"}
 
 register(SolverSpec(
-    name="dfm_part", version="1.1.0", domain="manufacturing", fidelity="L2",
+    name="dfm_part", version="1.2.0", domain="manufacturing", fidelity="L2",
     summary="Manufacturability of any part from its triangle mesh: measured wall thickness (exact ray-triangle "
-            "cast), FDM overhang, cast draft, declared hole diameters against the drill series, each with the "
-            "rule's source and source status.",
+            "cast), undercuts and 3-axis tool access, inside corners, FDM overhang, cast draft, declared hole "
+            "diameters against the drill series, each with the rule's source and source status.",
     method="Exact Moller-Trumbore ray casting from every sampled surface triangle along its inward normal, "
            "accelerated by a uniform triangle grid, for wall thickness (a voxel fallback reports its cell size "
-           "above 150k triangles); face-normal angles for FDM overhang and cast draft; limits from "
-           "physics/dfm_rules.py (AWS D1.1 Table 7.7, DIN 338 / ISO 235 series, workshop guidelines marked as "
-           "such)",
+           "above 150k triangles); a ray along the tool axis and the face normals for undercuts and 3-axis tool "
+           "access; the angle between the two faces that share an edge for inside corners; face-normal angles "
+           "for FDM overhang and cast draft; limits from physics/dfm_rules.py (AWS D1.1 Table 7.7, DIN 338 / "
+           "ISO 235 series, workshop guidelines marked as such)",
     schema={
         "stl_base64": {"type": "string", "max_len": 30_000_000},
         "positions": {"type": "array", "items_type": "number", "max_items": 3_000_000},
@@ -80,6 +84,8 @@ register(SolverSpec(
         "pull_direction": {"type": "array", "items_type": "number", "max_items": 3},
         "overhang_deg": {"type": "number", "min": 0, "max": 90, "default": 45.0},
         "draft_deg": {"type": "number", "min": 0, "max": 20, "default": 1.0},
+        "tool_axis": {"type": "array", "items_type": "number", "max_items": 3},
+        "tool_radius_mm": {"type": "number", "min": 0.1, "max": 100},
     },
     run=_run, progress=True,
     benchmarks=[
@@ -97,8 +103,19 @@ register(SolverSpec(
         "reported as a thick wall",
         "above 150k triangles the voxel fallback is used and reports its cell as resolution_mm; a limit finer "
         "than a quarter of that cell is not_checked instead of pass/fail",
-        "holes, undercuts, tool access and inside corner radius are not recognised in a triangle mesh; holes "
-        "are only checked when the caller declares them",
+        "holes are only checked when the caller declares them; a hole cannot be recognised reliably in a "
+        "triangle mesh",
+        "undercuts are judged from the six directions a mill can hold the part in: only a surface no direction "
+        "reaches is a true undercut and fails; a surface another direction reaches costs a setup, and the number "
+        "of setups is reported as a line-of-sight count (cutter length is the separate reach row). A declared "
+        "tool_axis judges that single setup instead",
+        "an inside corner is measured only where the mesh folds: a sharp crease is R0 and warns, but the radius "
+        "of an already rounded corner cannot be separated from the facet size, so it is not_checked",
+        "tool reach is measured per surface (depth below the top face to the first surface a downward ray "
+        "meets), not by recognising a pocket: a step and a pocket give the same measurement, which is what the "
+        "cutter sees; the 4 x diameter limit is a shop guideline, so it warns",
+        "a mesh that is not wound consistently is not judged for undercuts or inside corners: a normal there "
+        "does not say which side the material is on",
         "overhang and draft limits are workshop guidelines, not clauses in a standard, so they are warnings",
         "the wall minimum for cnc, fdm, sls, sheet and cast is a guideline (unverified source); only the weld "
         "fillet leg and the drill series are quoted from a standard",

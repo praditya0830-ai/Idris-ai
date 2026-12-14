@@ -1,0 +1,1570 @@
+{
+ "results": [
+  {
+   "id": "k2",
+   "brief": "Design a shaft 2 inch diameter, 10 inch long, with a keyway",
+   "http": 200,
+   "answer": "Rule A runs this brief as a job: read -> research -> calculate -> concept -> variants -> show_and_choose. This design is simple. Estimated about 5.8-5.8 minutes, so the result is accurate. You can keep working; I'll show each step. 5 variants are built and measured on the server and shown for you to choose; every one is judged against the same locked contract.",
+   "read_answer": "{\"language\":\"en\",\"items\":[{\"id\":\"s1\",\"kind\":\"shape\",\"quote\":\"Design a shaft\",\"value\":null,\"unit\":null,\"target\":\"shaft\",\"note\":\"the part is a shaft\"},{\"id\":\"d1\",\"kind\":\"dimension\",\"quote\":\"2 inch diameter\",\"value\":2,\"unit\":\"inch\",\"target\":\"shaft diameter\",\"note\":\"\"},{\"id\":\"d2\",\"kind\":\"dimension\",\"quote\":\"10 inch long\",\"value\":10,\"unit\":\"inch\",\"target\":\"shaft length\",\"note\":\"\"},{\"id\":\"f1\",\"kind\":\"feature\",\"quote\":\"a keyway\",\"value\":null,\"unit\":null,\"target\":\"shaft\",\"note\":\"keyway size not stated\"}],\"ignored\":[]}",
+   "read_calls": 1,
+   "state": "not_finished",
+   "rounds": 12,
+   "built": 0,
+   "models": [
+    {
+     "round": 1,
+     "hard": false,
+     "model": "claude-sonnet-5-5",
+     "path": "features"
+    },
+    {
+     "round": 2,
+     "hard": false,
+     "model": "claude-sonnet-5-5",
+     "path": "features"
+    },
+    {
+     "round": 3,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 4,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 5,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 6,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 7,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 8,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 9,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 10,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 11,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    },
+    {
+     "round": 12,
+     "hard": true,
+     "model": "claude-opus-5-5",
+     "path": "features"
+    }
+   ],
+   "recipes_returned": 12,
+   "recipes": [
+    {
+     "approach": "Solid cylinder Ø50.8 x 254 mm, extruded along Z. One ANSI B17.1 square keyway (1/2 in wide, 1/4 in deep) is cut at the z=254 end, from a YZ-plane sketch.",
+     "material": "not stated in the contract; assumed steel, see assumed a1",
+     "process": "not stated in the contract; assumed machining (turning and milling), see assumed a2",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "shape": "circle",
+        "d": 50.8
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "YZ",
+        "origin": [
+         19.05,
+         0,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 50.8,
+        "at": [
+         0,
+         228.6
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "material",
+       "quote_or_name": "shaft material",
+       "value": "steel",
+       "unit": "",
+       "why": "the contract states no material; a shaft with a keyway is normally steel",
+       "source": "engineering default, the user did not state a material"
+      },
+      {
+       "id": "a2",
+       "kind": "process",
+       "quote_or_name": "manufacturing process",
+       "value": "machining",
+       "unit": "",
+       "why": "the contract states no process; a keyed shaft is turned and milled",
+       "source": "engineering default, the user did not state a process"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway width",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "keyway size not stated; standard width for a 2 in shaft",
+       "source": "ANSI B17.1, shaft diameter over 1-7/8 to 2-1/4 in: square key 1/2 in, width 0.500 in = 12.7 mm"
+      },
+      {
+       "id": "a4",
+       "kind": "dimension",
+       "quote_or_name": "keyway depth",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "keyseat depth is half the key height",
+       "source": "ANSI B17.1, same row: key height 1/2 in, nominal keyseat depth 1/4 in = 6.35 mm"
+      },
+      {
+       "id": "a5",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 50.8,
+       "unit": "mm",
+       "why": "length not stated; 2 in, about one shaft diameter, at the shaft end",
+       "source": "engineering choice, the standard table does not fix a keyway length"
+      }
+     ],
+     "derived": [
+      {
+       "value": 19.05,
+       "why": "keyway floor at x = 25.4 radius - 6.35 depth; the cut starts here and goes outward"
+      },
+      {
+       "value": 228.6,
+       "why": "keyway centre along z = 254 - 50.8/2, so the keyway sits at the end"
+      }
+     ],
+     "notes": "The keyway is cut along the shaft axis at the z=254 end. The contract gives no keyway size, so it comes from the ANSI B17.1 inch-shaft table."
+    },
+    {
+     "approach": "Shaft Ø50.8 x 254 mm made as a cylinder along Z. One open-ended keyway, 12.7 wide x 6.35 deep, runs the full shaft length and is cut from the top of the shaft. Its size is the ANSI B17.1 row for a 2 in shaft.",
+     "material": "not stated in the contract",
+     "process": "not stated in the contract",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "shape": "circle",
+        "d": 50.8
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XZ",
+        "origin": [
+         0,
+         25.4,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 254,
+        "at": [
+         0,
+         127
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "dimension",
+       "quote_or_name": "keyway width",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "The contract gives no keyway size, so it comes from the standard table for a 2 in shaft.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row (12.7 x 6.35 mm)"
+      },
+      {
+       "id": "a2",
+       "kind": "dimension",
+       "quote_or_name": "keyway depth",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "The contract gives no keyway size, so it comes from the standard table for a 2 in shaft.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row (12.7 x 6.35 mm)"
+      }
+     ],
+     "derived": [
+      {
+       "value": 25.4,
+       "why": "The keyway sketch plane sits at the shaft surface, which is the radius (50.8 / 2)."
+      },
+      {
+       "value": 127,
+       "why": "The keyway centre along the shaft is half the length (254 / 2)."
+      }
+     ],
+     "notes": "The keyway length is the full shaft length, 254 mm (contract d2), so no keyway length is invented. The table has no length row. The 12.7 x 6.35 size follows the checker's ANSI B17.1 row for a 2 in shaft."
+    },
+    {
+     "approach": "Ø50.8 mm (2 in) round bar extruded 254 mm (10 in) along Z; a flat keyway, 12.7 wide and 6.35 deep per ANSI B17.1 for a 2 in shaft, is cut down from the top of the bar (y = 25.4) along the full shaft length.",
+     "material": "steel",
+     "process": "machined (turned shaft, milled keyway)",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XZ",
+        "origin": [
+         0,
+         25.4,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 254,
+        "at": [
+         0,
+         127
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "f1",
+       "kind": "feature",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "The keyway width is not stated. It is taken from the standard key table for a 2 in (inch) shaft: key 1/2 in wide.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in (keyway width 1/2 in = 12.7 mm)"
+      },
+      {
+       "id": "a2",
+       "kind": "dimension",
+       "quote_or_name": "a keyway depth",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "The keyway depth is not stated. It is taken from the same ANSI row for a 2 in shaft: 1/4 in deep into the shaft.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in (keyway depth 1/4 in = 6.35 mm)"
+      },
+      {
+       "id": "a3",
+       "kind": "material",
+       "quote_or_name": "material",
+       "value": null,
+       "unit": null,
+       "why": "The brief names no material. Steel is the usual family for a keyed power-transmission shaft.",
+       "source": "common practice for keyed shafts"
+      },
+      {
+       "id": "a4",
+       "kind": "process",
+       "quote_or_name": "process",
+       "value": null,
+       "unit": null,
+       "why": "The brief names no process. A round keyed shaft is normally turned, and its keyway is milled.",
+       "source": "common practice for keyed shafts"
+      }
+     ],
+     "derived": [
+      {
+       "value": 25.4,
+       "why": "keyway sketch plane sits on the shaft's top surface = shaft radius = 50.8 / 2"
+      },
+      {
+       "value": 127,
+       "why": "keyway rectangle centred along the length = 254 / 2, so it runs the full shaft length"
+      }
+     ],
+     "notes": "The keyway length is not stated. The keyway runs the full 254 mm shaft length, so no new length size is introduced. The keyway size is the ANSI B17.1 row for a 2 in shaft: 1/2 x 1/4 in (12.7 x 6.35 mm), with the depth measured into the shaft from its top surface at y = 25.4."
+    },
+    {
+     "approach": "A Ø50.8 mm x 254 mm round shaft extruded along Z, with a 12.7 x 6.35 mm keyway pocketed 50.8 mm down into one end along the top of the shaft.",
+     "material": "steel",
+     "process": "machining",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "rect",
+        "w": 12.7,
+        "h": 6.35,
+        "at": [
+         0,
+         22.225
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 50.8,
+        "from": "top"
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "The keyway width is not stated. It comes from the standard key for a 2 in shaft: 1/2 in = 12.7 mm.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a2",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "The keyway depth is not stated. It comes from the same table row: 1/4 in = 6.35 mm.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 50.8,
+       "unit": "mm",
+       "why": "The keyway length is not stated. I chose 2 in (one shaft diameter) at one end of the shaft.",
+       "source": "designer choice"
+      },
+      {
+       "id": "a4",
+       "kind": "material",
+       "quote_or_name": "material",
+       "value": null,
+       "unit": null,
+       "why": "No material is stated. Steel is the usual material for a keyed shaft.",
+       "source": "designer choice"
+      },
+      {
+       "id": "a5",
+       "kind": "process",
+       "quote_or_name": "process",
+       "value": null,
+       "unit": null,
+       "why": "No process is stated. The shaft is turned and the keyway is milled.",
+       "source": "designer choice"
+      }
+     ],
+     "derived": [
+      {
+       "value": 25.4,
+       "why": "shaft radius = 50.8 / 2, so the top of the shaft surface is at y = 25.4"
+      },
+      {
+       "value": 22.225,
+       "why": "keyway rect centre y = 25.4 - 6.35 / 2, so the keyway floor sits 6.35 below the shaft top"
+      }
+     ],
+     "notes": "Keyway size is from ANSI B17.1, row poros 2 in -> pasak 1/2 x 1/4 in (12.7 x 6.35 mm), cut 6.35 mm deep from the shaft surface. The rect's top edge lies on the shaft's top tangent line, so the cut clears the round surface across the full 12.7 mm width. The keyway is pocketed from the top end face (z = 254) down 50.8 mm along the axis."
+    },
+    {
+     "approach": "Ø2 in (50.8 mm) round bar extruded 10 in (254 mm) along Z, with one ANSI B17.1 keyseat (1/2 in wide x 1/4 in deep, 2 in long) cut from the shaft surface at one end.",
+     "material": "steel",
+     "process": "machining",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XZ",
+        "origin": [
+         0,
+         25.4,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 50.8,
+        "at": [
+         0,
+         25.4
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "Keyway width is not stated. For a 2 in shaft the ANSI B17.1 key is 1/2 in wide.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in (12.7 x 6.35 mm)"
+      },
+      {
+       "id": "a2",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "Keyway depth is not stated. The ANSI B17.1 keyseat depth for a 2 in shaft is 1/4 in.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in (12.7 x 6.35 mm)"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 50.8,
+       "unit": "mm",
+       "why": "Keyway length is not stated. 1 x shaft diameter (2 in) is a common hub engagement length, and the keyway sits at one end of the shaft.",
+       "source": "design choice: key length = 1 x shaft diameter"
+      },
+      {
+       "id": "a4",
+       "kind": "material",
+       "quote_or_name": "material",
+       "value": null,
+       "unit": null,
+       "why": "Material is not stated. Steel is the usual material for a keyed power-transmission shaft.",
+       "source": "design choice"
+      },
+      {
+       "id": "a5",
+       "kind": "process",
+       "quote_or_name": "process",
+       "value": null,
+       "unit": null,
+       "why": "Process is not stated. The shaft is turned from bar stock and the keyseat is milled.",
+       "source": "design choice"
+      }
+     ],
+     "derived": [
+      {
+       "value": 25.4,
+       "why": "keyseat sketch plane sits on the shaft surface = shaft radius 50.8 / 2; the rect centre along Z = keyway length 50.8 / 2, so the keyseat runs from the shaft end z=0 to z=50.8"
+      }
+     ],
+     "notes": "The keyway size comes from ANSI B17.1 because the shaft is in inches. Shaft 2 in falls in the 1-3/4 to 2-1/4 in row: key 1/2 in wide, keyseat 1/4 in deep (12.7 x 6.35 mm). The keyway length is a separate design dimension and is not a table value. The keyseat is cut 6.35 mm into the shaft from its top surface."
+    },
+    {
+     "approach": "Ø50.8 x 254 mm round shaft extruded from a circle, with a 12.7 mm wide x 6.35 mm deep x 76.2 mm long keyway cut down from the top surface at one end. The keyway size is from the ANSI B17.1 row for a 2 in shaft.",
+     "material": "",
+     "process": "",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XZ",
+        "origin": [
+         0,
+         25.4,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 76.2,
+        "at": [
+         0,
+         215.9
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "Keyway width for a 2 in shaft: key 1/2 in wide = 12.7 mm.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a2",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "Keyway depth for a 2 in shaft: key 1/4 in = 6.35 mm.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 76.2,
+       "unit": "mm",
+       "why": "The brief gives no keyway length. Chosen as 1.5 x the shaft diameter (1.5 x 50.8) for good hub engagement. The length is not part of the ANSI B17.1 cross-section table.",
+       "source": "Claude's choice: 1.5 x shaft diameter"
+      }
+     ],
+     "derived": [
+      {
+       "value": 25.4,
+       "why": "keyway sketch plane at the shaft surface = shaft radius 50.8 / 2"
+      },
+      {
+       "value": 215.9,
+       "why": "keyway centre along the axis = 254 - 76.2 / 2, so the keyway runs out at the shaft end"
+      }
+     ],
+     "notes": "The contract states no material or process, so both fields are left empty. Keyway width 12.7 mm and depth 6.35 mm follow the checker's ANSI B17.1 row for a 2 in shaft (1/2 x 1/4 in key). The keyway length is a separate dimension row, because the table does not give a length."
+    },
+    {
+     "approach": "Ø2 in (50.8 mm) round bar, 10 in (254 mm) long, extruded along Z. An end-open keyseat sized from ANSI B17.1 (1/2 in wide, 1/4 in deep) is cut down from the top end face.",
+     "material": "steel",
+     "process": "",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "rect",
+        "w": 12.7,
+        "h": 6.35,
+        "at": [
+         0,
+         22.225
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 50.8,
+        "from": "top"
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "The keyway width is not stated. The ANSI B17.1 row for a 2 in shaft gives a 1/2 in (12.7 mm) key width.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a2",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "The keyseat depth in the shaft is not stated. The ANSI B17.1 row for a 2 in shaft gives 1/4 in (6.35 mm).",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 50.8,
+       "unit": "mm",
+       "why": "The keyway length is not stated. 1 x the shaft diameter is a common hub engagement length.",
+       "source": "engineering judgment: keyway length = 1 x shaft diameter (2 in)"
+      },
+      {
+       "id": "a4",
+       "kind": "material",
+       "quote_or_name": "shaft material",
+       "value": null,
+       "unit": null,
+       "why": "The material is not stated. Steel is the usual material for a keyed power-transmission shaft.",
+       "source": "engineering judgment"
+      }
+     ],
+     "derived": [
+      {
+       "value": 22.225,
+       "why": "keyseat rect centre y = shaft radius 25.4 - keyseat depth 6.35 / 2, so the floor sits at y = 19.05 and the rect reaches the shaft surface at y = 25.4"
+      },
+      {
+       "value": 25.4,
+       "why": "shaft radius = 50.8 / 2"
+      }
+     ],
+     "notes": "The keyway is cut from the top end face (z = 254) down 50.8 mm, so it is open at that end. The width and depth follow ANSI B17.1 for a 2 in shaft: key 1/2 x 1/4 in, i.e. 12.7 x 6.35 mm. The contract states no process, so process is left empty."
+    },
+    {
+     "approach": "Ø50.8 x 254 mm round shaft along X with a 12.7 mm wide keyseat, 3.175 mm deep and 50.8 mm long, cut down from the top at the x=0 end, sized from the ANSI B17.1 1/2 x 1/4 in key row for a 2 in shaft",
+     "material": "steel",
+     "process": "machined (turned shaft, milled keyseat)",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "YZ",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "rect",
+        "w": 50.8,
+        "h": 12.7,
+        "at": [
+         25.4,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 3.175,
+        "from": "top"
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "The brief does not give the keyway width. For a 2 in shaft the standard key is 1/2 in wide, which is 12.7 mm.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a2",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "The brief does not give the key height. For a 2 in shaft the standard key is 1/4 in high, which is 6.35 mm. The keyseat in the shaft is half of this height.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 50.8,
+       "unit": "mm",
+       "why": "The brief does not give the keyway length. 50.8 mm (1 x shaft diameter) is a common key engagement length.",
+       "source": "design practice: key length about 1 x shaft diameter"
+      },
+      {
+       "id": "a4",
+       "kind": "material",
+       "quote_or_name": "material",
+       "value": null,
+       "unit": null,
+       "why": "The brief names no material. Steel is the usual material for a keyed shaft.",
+       "source": "design practice"
+      }
+     ],
+     "derived": [
+      {
+       "value": 3.175,
+       "why": "keyseat depth in shaft = key height 6.35 / 2 (ANSI B17.1 square-key keyseat, 1/8 in)"
+      },
+      {
+       "value": 25.4,
+       "why": "keyseat centred at x = keyway length 50.8 / 2 so it starts at the x=0 shaft end; shaft radius = 50.8 / 2"
+      }
+     ],
+     "notes": "The shaft axis is X: a YZ circle is pushed 254 mm. The keyseat is a 50.8 x 12.7 rect cut 3.175 mm down from the shaft top (z = 25.4), so the slot is exactly 12.7 mm wide for the 1/2 x 1/4 in key. The satisfies lists name only contract items."
+    },
+    {
+     "approach": "Ø50.8 mm (2 in) shaft extruded 254 mm (10 in) along Z, with an end keyway cut down from the top surface at the far end, sized to the ANSI B17.1 row for a 2 in shaft (1/2 x 1/4 in key)",
+     "material": "steel",
+     "process": "machined (turned shaft, milled keyway)",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XZ",
+        "origin": [
+         0,
+         25.4,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 50.8,
+        "at": [
+         0,
+         228.6
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "The contract does not state the keyway width. A 2 in shaft takes a 1/2 in wide key.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in (width 1/2 in = 12.7 mm)"
+      },
+      {
+       "id": "a2",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "The contract does not state the keyway depth. The key height for a 2 in shaft is 1/4 in.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in (height 1/4 in = 6.35 mm)"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 50.8,
+       "unit": "mm",
+       "why": "The contract does not state the keyway length. One shaft diameter (2 in) is a common hub-engagement length.",
+       "source": "design choice: keyway length = 1 x shaft diameter"
+      },
+      {
+       "id": "a4",
+       "kind": "material",
+       "quote_or_name": "material",
+       "value": "steel",
+       "unit": null,
+       "why": "The contract names no material. Steel is the usual family for a keyed power-transmission shaft.",
+       "source": "design choice: common shaft material family"
+      }
+     ],
+     "derived": [
+      {
+       "value": 25.4,
+       "why": "keyway sketch plane sits on the shaft surface = shaft radius 50.8 / 2"
+      },
+      {
+       "value": 228.6,
+       "why": "keyway centred at the end: 254 - 50.8 / 2, so the slot runs from z 203.2 to the end face at z 254"
+      }
+     ],
+     "notes": "The keyway is sized from the ANSI B17.1 row the gate names for a 2 in shaft (1/2 x 1/4 in = 12.7 x 6.35 mm). The slot is cut 6.35 mm deep from the shaft surface at the far end. The keyway length is a separate dimension row and is not a table value. The contract states no material or process, so both are assumed rows."
+    },
+    {
+     "approach": "Ø50.8 x 254 mm round shaft extruded along Z, with an end-open keyseat of 1/2 x 1/4 in (12.7 wide x 6.35 deep) per ANSI B17.1 cut down from the top end face.",
+     "material": "steel",
+     "process": "",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "rect",
+        "w": 12.7,
+        "h": 6.35,
+        "at": [
+         0,
+         22.225
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 76.2,
+        "from": "top"
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "keyway",
+       "quote_or_name": "a keyway",
+       "value": [
+        12.7,
+        6.35
+       ],
+       "unit": "mm",
+       "why": "Keyway size not stated. The 2 in shaft takes key 1/2 x 1/4 in: keyseat 12.7 mm wide and 6.35 mm deep into the shaft.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in (12.7 x 6.35 mm)"
+      },
+      {
+       "id": "a2",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 76.2,
+       "unit": "mm",
+       "why": "Keyway length not stated. Taken as 1.5 x shaft diameter (1.5 x 50.8 = 76.2 mm, i.e. 3 in), open at the top end of the shaft.",
+       "source": "common design practice: key length about 1.5 x shaft diameter"
+      },
+      {
+       "id": "a3",
+       "kind": "material",
+       "quote_or_name": "shaft material",
+       "value": null,
+       "unit": null,
+       "why": "Material not stated. Plain carbon steel is the usual choice for a keyed power-transmission shaft.",
+       "source": "common practice for keyed shafts"
+      }
+     ],
+     "derived": [
+      {
+       "value": 22.225,
+       "why": "keyseat rect centre y = shaft radius 25.4 - keyway depth 6.35 / 2. The rect spans y 19.05..25.4, so the cut floor is 6.35 below the shaft surface."
+      },
+      {
+       "value": 25.4,
+       "why": "shaft radius = 50.8 / 2"
+      },
+      {
+       "value": 19.05,
+       "why": "keyseat floor y = 25.4 - 6.35"
+      }
+     ],
+     "notes": "The keyway is one assumed row carrying both table numbers [12.7, 6.35] (width x depth) from the ANSI B17.1 row for a 2 in shaft. Keyway length is a separate dimension row and is not a table value. The keyseat is cut from the top end face (z = 254) down 76.2 mm, open at that end. No process is stated in the contract, so the process is left empty."
+    },
+    {
+     "approach": "Ø50.8 x 254 mm round shaft extruded along Z, with one ANSI B17.1 keyseat (12.7 wide x 6.35 deep) milled into the top of one end.",
+     "material": "steel",
+     "process": "machining",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XZ",
+        "origin": [
+         0,
+         25.4,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 76.2,
+        "at": [
+         0,
+         38.1
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "feature",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "The brief gives no keyway size, so the width is the key width from the standard table for a 2 in inch shaft: 1/2 in = 12.7 mm.",
+       "source": "ANSI B17.1, row shaft 2 in -> key 1/2 x 1/4 in (12.7 x 6.35 mm)"
+      },
+      {
+       "id": "a2",
+       "kind": "dimension",
+       "quote_or_name": "keyway depth",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "The keyseat depth is taken from the same table row: 1/4 in = 6.35 mm.",
+       "source": "ANSI B17.1, row shaft 2 in -> key 1/2 x 1/4 in (12.7 x 6.35 mm)"
+      },
+      {
+       "id": "a3",
+       "kind": "material",
+       "quote_or_name": "shaft material",
+       "value": null,
+       "unit": null,
+       "why": "The brief names no material. Steel is the usual family for a keyed power-transmission shaft.",
+       "source": "common practice for keyed shafts"
+      }
+     ],
+     "derived": [
+      {
+       "value": 76.2,
+       "why": "keyway length = 1.5 x shaft diameter (1.5 x 50.8), the usual hub-engagement length; it is placed at the shaft end from z = 0 to z = 76.2"
+      },
+      {
+       "value": 38.1,
+       "why": "keyway rect centre along Z = 76.2 / 2, so the slot starts at the shaft end"
+      },
+      {
+       "value": 25.4,
+       "why": "keyway sketch sits on the shaft's top surface = shaft radius 50.8 / 2"
+      }
+     ],
+     "notes": "The keyway size follows the ANSI B17.1 row named in the gate: 1/2 x 1/4 in, which is 12.7 mm wide and 6.35 mm deep. The slot length of 76.2 mm (1.5 x D) is the slot's length along the shaft, not the key size. No process minimum was used as a design size."
+    },
+    {
+     "approach": "Ø2 in x 10 in round shaft, extruded along Z, with one end keyway cut 1/2 in wide and 1/4 in deep per ANSI B17.1 for a 2 in shaft",
+     "material": "steel",
+     "process": "machining (turning and keyseat milling)",
+     "steps": [
+      {
+       "id": "s1",
+       "type": "sketch",
+       "satisfies": [
+        "s1",
+        "d1"
+       ],
+       "p": {
+        "plane": "XY",
+        "shape": "circle",
+        "d": 50.8,
+        "at": [
+         0,
+         0
+        ]
+       }
+      },
+      {
+       "id": "s2",
+       "type": "push",
+       "satisfies": [
+        "s1",
+        "d2"
+       ],
+       "p": {
+        "depth": 254
+       }
+      },
+      {
+       "id": "s3",
+       "type": "sketch",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "plane": "XZ",
+        "origin": [
+         0,
+         25.4,
+         0
+        ],
+        "shape": "rect",
+        "w": 12.7,
+        "h": 50.8,
+        "at": [
+         0,
+         228.6
+        ]
+       }
+      },
+      {
+       "id": "s4",
+       "type": "cut",
+       "satisfies": [
+        "f1"
+       ],
+       "p": {
+        "depth": 6.35
+       }
+      }
+     ],
+     "assumed": [
+      {
+       "id": "a1",
+       "kind": "dimension",
+       "quote_or_name": "a keyway",
+       "value": 12.7,
+       "unit": "mm",
+       "why": "Keyway width is not stated. It is taken from the standard table for a 2 in (inch) shaft: key width 1/2 in = 12.7 mm.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a2",
+       "kind": "dimension",
+       "quote_or_name": "a keyway",
+       "value": 6.35,
+       "unit": "mm",
+       "why": "Keyway depth is not stated. It is taken from the same ANSI B17.1 row: keyseat depth 1/4 in = 6.35 mm.",
+       "source": "ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in"
+      },
+      {
+       "id": "a3",
+       "kind": "dimension",
+       "quote_or_name": "keyway length",
+       "value": 50.8,
+       "unit": "mm",
+       "why": "Keyway length is not stated. A 2 in (50.8 mm) length equals one shaft diameter, a common hub engagement length.",
+       "source": "design choice: keyway length = 1 x shaft diameter"
+      },
+      {
+       "id": "a4",
+       "kind": "material",
+       "quote_or_name": "material",
+       "value": "steel",
+       "unit": null,
+       "why": "The brief names no material. Steel is the usual choice for a keyed power-transmission shaft.",
+       "source": "design choice"
+      }
+     ],
+     "derived": [
+      {
+       "value": 25.4,
+       "why": "keyway sketch plane at the shaft surface = shaft radius 50.8 / 2"
+      },
+      {
+       "value": 228.6,
+       "why": "keyway centre along the axis = 254 - 50.8 / 2, so the keyway runs out at the end face"
+      }
+     ],
+     "notes": "The shaft runs along Z from z=0 to z=254. The keyway is cut 6.35 mm down from the surface at y=25.4 and spans z=203.2 to 254 at the top end. The key size comes from the ANSI B17.1 row for a 2 in shaft (1/2 x 1/4 in). Material and process are not in the contract; steel and machining are assumed."
+    }
+   ],
+   "seconds": 347.0,
+   "cost_usd": 0.002,
+   "expect": {
+    "state": "not_finished",
+    "label": null,
+    "rounds": null,
+    "built": 0,
+    "job_status": null,
+    "measured": {},
+    "items": [
+     {
+      "id": "-",
+      "kind": "recipe",
+      "quote": "the keyway [12.7] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [6.35] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft; the keyway [50.8] is not pasak 1/2 x 1/4 in (12.7 x 6.35 mm), the ANSI B17.1: poros 2 in -> pasak 1/2 x 1/4 in row for this shaft",
+      "reason": "an assumed row is not a contract row"
+     }
+    ],
+    "path": null,
+    "code_reason": null
+   },
+   "feed": [
+    {
+     "stage": "read",
+     "round": 0
+    },
+    {
+     "stage": "round",
+     "round": 1
+    },
+    {
+     "stage": "round",
+     "round": 2
+    },
+    {
+     "stage": "recipe",
+     "round": 3
+    },
+    {
+     "stage": "round",
+     "round": 3
+    },
+    {
+     "stage": "round",
+     "round": 4
+    },
+    {
+     "stage": "round",
+     "round": 5
+    },
+    {
+     "stage": "round",
+     "round": 6
+    },
+    {
+     "stage": "round",
+     "round": 7
+    },
+    {
+     "stage": "round",
+     "round": 8
+    },
+    {
+     "stage": "round",
+     "round": 9
+    },
+    {
+     "stage": "round",
+     "round": 10
+    },
+    {
+     "stage": "round",
+     "round": 11
+    },
+    {
+     "stage": "round",
+     "round": 12
+    },
+    {
+     "stage": "read",
+     "round": 0
+    },
+    {
+     "stage": "concept",
+     "round": 0
+    },
+    {
+     "stage": "variants",
+     "round": 0
+    },
+    {
+     "stage": "show_and_choose",
+     "round": 0
+    }
+   ]
+  }
+ ],
+ "usage": {
+  "date_utc": "2026-12-11",
+  "month_utc": "2026-12",
+  "calls_today": 13,
+  "calls_today_cap": 300.0,
+  "calls_today_left": 287,
+  "calls_month": 13,
+  "tokens_today": {
+   "input": 836,
+   "output": 235
+  },
+  "estimated_cost_usd_today": 0.002,
+  "estimated_cost_usd_month": 0.002,
+  "monthly_budget_usd": 20.0,
+  "monthly_budget_left_usd": 19.998,
+  "blocked": null,
+  "blocked_reason": null,
+  "price_source": "USD per 1M tokens (input, output) from each provider's public pricing page, read 2026-11-19. Every row is the price of the same model tier, not of the exact deployment model id, so the cost is an estimate for a budget guard and not a bill.",
+  "price_assumed": [
+   "claude",
+   "deepseek",
+   "gemini",
+   "kimi",
+   "nvidia",
+   "openai",
+   "qwen"
+  ],
+  "unpriced_providers": [],
+  "note": "Counted in memory and reset at 00:00 UTC (day) and on the 1st (month); a restart starts a new count. Every paid provider call goes through this counter, including calls made by background jobs."
+ }
+}

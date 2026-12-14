@@ -363,6 +363,14 @@ def _run_work_loop(job_id: str, index: int, got: dict, brief: str, feed, key=Non
             return
         with _LOCK:
             _BUILDS[key] = f"round {entry.get('n')} · retrying"
+            # X40 of 10 Dec 2026: the row the Studio polls says what the build is doing, and which round it is on,
+            # instead of showing yesterday's status until the loop ends.
+            box = _STORE.get(job_id) or {}
+            rows = ((box.get("result") or {}).get("variants") if isinstance(box.get("result"), dict) else None)
+            if isinstance(rows, list) and 0 < index <= len(rows) and isinstance(rows[index - 1], dict):
+                rows[index - 1] = {**rows[index - 1], "status": "retrying",
+                                   "round": int(entry.get("n") or 0)}
+                box["result"]["variants"] = rows
 
     # Part 1 (5 Dec 2026): the brief's contract is the reading's own features when the reader named them, so the
     # loop judges the recipe against the part the engineer asked for - and retries it, instead of asking.
@@ -422,6 +430,27 @@ def _variant_index(params: dict, count: int):
     return index, None
 
 
+def pipeline_build_fn(job_id: str):
+    """The `build_fn` a design-gate job uses (Bagian 3, 10 Dec 2026).
+
+    A variant that was not built yet goes through `design_pipeline`: the job's own locked contract, a recipe from
+    Claude, the worker's builder, and `contract_check` as the judge. `design_flow.build_variant` is the old path and
+    is never called for a job the gate produced: two build paths is how a variant's picture and its numbers came
+    apart (audit X21/X36).
+    """
+    def fn(row, basis, read, brief, index):
+        import design_gate
+        import design_pipeline
+        with _LOCK:
+            result = ((_STORE.get(job_id) or {}).get("result") or {})
+        out = design_pipeline.run(str(brief or ""), contract=_locked_contract(result),
+                                  feed=feed_for(job_id))
+        got = design_gate._variant(out, str(brief or ""))
+        got["variant"] = index
+        return got
+    return fn
+
+
 def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
     """POST /design/job/<id>/build: build ONE variant the engineer picked (rule 10).
 
@@ -452,13 +481,21 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
             return 202, {"success": True, "job_id": job_id, "variant": index, "status": "building",
                          "note": "this variant is already being built"}
         _BUILDS[key] = "building"
+        # X40: the row the Studio polls says it is building from the first second.
+        if (isinstance(result.get("variants"), list) and 0 < index <= len(result["variants"])
+                and isinstance(result["variants"][index - 1], dict)):
+            result["variants"][index - 1] = {**result["variants"][index - 1], "status": "building", "round": 0}
 
     def work():
         feed = feed_for(job_id)
         try:
-            if build_fn is not None:
-                got = build_fn(row, result.get("basis") or {}, result.get("read") or {},
-                               str((result.get("read") or {}).get("request") or ""), index)
+            fn = build_fn                     # a local name, so the outer parameter is never shadowed
+            if fn is None and str(result.get("path") or "") == "design_gate":
+                # Bagian 3: a gate job builds through the pipeline, never through the old `design_flow` path.
+                fn = pipeline_build_fn(job_id)
+            if fn is not None:
+                got = fn(row, result.get("basis") or {}, result.get("read") or {},
+                         str((result.get("read") or {}).get("request") or ""), index)
             else:
                 import design_flow
                 got = design_flow.build_variant(
@@ -498,7 +535,9 @@ def build(job_id: str, params: dict, build_fn=None, wait: bool = True):
                     "visual_note", "build", "spec", "status", "exportable", "work_loop",
                     "recipe_validated", "recipe_status", "contract", "preview_ready",
                     "geometry_built", "geometry_measured", "dfm_status", "fea_status",
-                    "status_why", "status_not_checked")}
+                    "status_why", "status_not_checked",
+                    # Part 1 of 10 Dec 2026: the worker's mesh and its size stay on the row the Studio opens.
+                    "mesh", "bbox", "kernel")}
                 concepts[index - 1] = {**concepts[index - 1], **keep, **built_row}
             result["built"] = len([v for v in result["variants"] if v.get("built")])
             box["result"] = result
@@ -867,7 +906,7 @@ def not_checked_text(checks: list) -> list:
 def run(request: str, context: dict | None = None, provider: str | None = None, review=None, fea=None,
         fea_trial=None, cad_fn=None, measurements: dict | None = None, on_event=None, job_id=None,
         feedback=None, concept_count: int | None = None, searcher=None, variant_count: int | None = None,
-        runner=None) -> dict:
+        runner=None, decision: dict | None = None) -> dict:
     """One part design. Rule A's six stages run in `design_flow`; a single writer (a test double) runs here.
 
     Review of #49: a part gets five variants by default, so a job with a real AI writer is rule A's pipeline
@@ -891,7 +930,7 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
                       measurements=measurements)
         if runner is None:
             got = design_gate.run_job(request, provider=provider, previews=previews, feed=feed,
-                                      on_event=on_event)
+                                      on_event=on_event, decision=decision)
         else:
             got = runner(request, context, provider, **common)
         with _LOCK:
@@ -1081,17 +1120,21 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
                 fea_ran = False
             target = req.get("design_factor")
             sf = fea_out.get("sf")
-            ok = bool(fea_ran and (target is None or float(sf) >= float(target)))
-            checks.append({"id": "fea", "check": "strength (FEA)", "status": "pass" if ok else "fail",
+            screening = _screening_text(fea_out)
+            ok = bool(fea_ran and screening is None and (target is None or float(sf) >= float(target)))
+            checks.append({"id": "fea", "check": "strength (FEA)",
+                           "status": "not_checked" if fea_ran and screening else ("pass" if ok else "fail"),
                            "value": sf, "limit": target, "unit": "safety factor",
-                           "message": (f"SF {sf:g}" + (f" >= target {float(target):g}" if target is not None else ""))
+                           "message": (("screening, not a decision: " + screening) if fea_ran and screening else
+                                       f"SF {sf:g}" + (f" >= target {float(target):g}" if target is not None else ""))
                            if fea_ran else str(fea_out.get("error") or "FEA produced no safety factor")[:200],
                            "source": str(fea_out.get("source") or "/part-check (fea_part_3d)")})
-            event("fea", status="pass" if ok else "fail",
-                  message=f"SF {sf:g}" if fea_ran else str(fea_out.get("error"))[:200],
+            event("fea", status="not_checked" if fea_ran and screening else ("pass" if ok else "fail"),
+                  message=((f"screening (SF {sf:g}, not a decision)") if fea_ran and screening else
+                           (f"SF {sf:g}" if fea_ran else str(fea_out.get("error"))[:200])),
                   numbers={"sf": sf, "target": target}, source=str(fea_out.get("source") or "/part-check"))
 
-            if fea_ran and not ok and fea_trial is not None:
+            if fea_ran and not screening and not ok and fea_trial is not None:
                 # a concrete proposal, only with the numbers of an FEA that really ran
                 try:
                     trial = fea_trial(cad, target) or {}
@@ -1158,6 +1201,27 @@ def run(request: str, context: dict | None = None, provider: str | None = None, 
         if job_id:
             _DURATIONS.append(result["elapsed_s"])
     return result
+
+
+def _screening_text(fea_out: dict):
+    """Why this strength answer is screening only, or None when it can carry a pass or a fail (P0-A, 12 Dec 2026).
+
+    A browser `/part-check` used to hand its voxel safety factor straight to the job as pass/fail, although the
+    voxel model is too stiff for a thin plate and its peak stress is mesh dependent. Two facts make an answer
+    screening: it says so itself (`screening = true`), or it carries no convergence study at all - an answer with
+    no second mesh was never shown to be converged, so it cannot decide a design.
+    """
+    if not isinstance(fea_out, dict):
+        return None
+    if fea_out.get("screening") is True:
+        return str(fea_out.get("screening_reason") or "the solver marked this result as screening")
+    if fea_out.get("screening_reason"):
+        return str(fea_out.get("screening_reason"))
+    conv = fea_out.get("mesh_convergence", fea_out.get("convergence"))
+    if not conv:
+        return ("this strength answer carries no mesh-convergence study, so it is a screening number, not a "
+                "decision")
+    return None
 
 
 def answer_text(result: dict) -> str:
@@ -1245,9 +1309,14 @@ def events_after(job_id: str, after: int = 0) -> tuple:
         after_n = 0
     rows = feed.after(after_n)
     last = feed.last()
+    # X30 of 10 Dec 2026: the event stream carries the SAME status `GET /design/job/<id>` answers, so the feed and
+    # the panel can never disagree about what the job is. It used to read the queue's own word.
+    now = status(job_id) or {}
     return 200, {"success": True, "job_id": job_id, "events": rows, "count": len(rows),
                  "next_after": feed.next_after(), "last": last,
-                 "elapsed_s": feed.elapsed_s(), "status": (jobs.status(job_id) or {}).get("status")}
+                 "elapsed_s": feed.elapsed_s(), "status": now.get("status"),
+                 "one_status": ((now.get("result") or {}).get("one_status") if isinstance(now.get("result"), dict)
+                                else None)}
 
 
 def status(job_id: str) -> dict | None:
@@ -1263,13 +1332,20 @@ def status(job_id: str) -> dict | None:
                or ("done" if box.get("result") else "queued"))
     # Part 1 of 5 Dec 2026: a build that ended in a brief/recipe mismatch changes what the job is waiting for. The
     # worker thread said `done` before that build, so the stored state wins while it is open.
-    if (stored or {}).get("job_status") in ("needs_input", "failed", "not_finished", "unverified") \
-            and status_ == "done":
+    if (stored or {}).get("job_status") in ("needs_input", "failed", "not_finished", "unverified", "not_checked",
+                                           "ai_timeout", "ai_budget_reached", "ai_unavailable", "stopped") \
+            and status_ in ("done", "queued", "running"):
         status_ = stored["job_status"]
     events = box.get("events") or []
     body = {"job_id": job_id, "status": status_, "stage": (job or {}).get("stage"),
             "progress": (job or {}).get("progress"), "events": events,
             "elapsed_s": round(time.time() - box["created"], 1) if box.get("created") else None}
+    # G6 of 11 Dec 2026: one source for the time. Before this the route answered the wall clock since the job was
+    # queued (335 s) while the answer and the Studio showed the design's own elapsed_s (86 s). Once the job ends,
+    # `elapsed_s` is the number the result carries; the wall clock stays beside it as `elapsed_wall_s`.
+    if (stored or {}).get("elapsed_s") is not None and status_ not in ("queued", "running"):
+        body["elapsed_wall_s"] = body.get("elapsed_s")
+        body["elapsed_s"] = (stored or {}).get("elapsed_s")
     # Rule A's stage plan, from the events that really ran (never from the steps a part design does not take).
     rows = stage_plan(rules.RULE_PART, events)
     body["rule"] = rules.RULE_PART
@@ -1279,13 +1355,15 @@ def status(job_id: str) -> dict | None:
     body["variants_per_part"] = rules.variants_for(rules.RULE_PART)
     if box.get("chosen"):
         body["chosen"] = box["chosen"]
-    if status_ in ("done", "needs_input", "not_finished"):
+    if status_ in ("done", "needs_input", "not_finished", "not_checked", "ai_timeout", "stopped", "unverified"):
         # the box wins: a variant built after the job finished lives here, not in the queue's snapshot. A job the
         # gate left `not_finished` still has a contract, its variants and the items that did not pass, and the
         # Studio draws them from this result, so it is returned too.
         body["result"] = box.get("result") or (job or {}).get("result")
-    if status_ in ("failed", "needs_input"):
-        # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red
+    if status_ in ("failed", "needs_input", "ai_timeout", "unverified", "not_finished", "not_checked"):
+        # Bagian 4: a job that did not finish says why, and the Studio shows it yellow (needs_input) or red.
+        # X34 of 10 Dec 2026: `unverified` needed this too, so the Studio can write "Tidak terverifikasi" with the
+        # server's own reason instead of an empty banner.
         body["error"] = (job or {}).get("error") or (stored or {}).get("job_reason")
         body["job_reason"] = (stored or {}).get("job_reason") or (job or {}).get("error")
         body["finished"] = False
@@ -1340,8 +1418,12 @@ def handle_submit(params):
     except (TypeError, ValueError):
         unique_parts = 1
     est = estimate_s(unique_parts)
+    # D.2 of 11 Dec 2026: the engineer answered a conflict. The choice travels with the job and is written
+    # into the contract as a labelled change, so the brief's own number is kept in the row.
+    dec = params.get("decision") if isinstance(params.get("decision"), dict) else None
     job_id = submit(msg, context=ctx, provider=params.get("provider"), measurements=meas,
-                    **({"concept_count": concept_count} if concept_count else {}))
+                    **({"concept_count": concept_count} if concept_count else {}),
+                    decision=dec)
     if job_id is None:
         return 503, {"success": False, "error": "The design queue is full. Please retry in a minute."}
     return 202, {"success": True, "status": "queued", "job_id": job_id, "estimate": est,

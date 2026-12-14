@@ -66,7 +66,7 @@ def _event(stage: str, status: str, message: str, round_no: int = 0) -> dict:
             "message": message}
 
 
-def _stages(out: dict) -> list[dict]:
+def _stages(out: dict) -> list[dict]:  # noqa: D401 - the six stages, from what ran
     """The six-stage bar, from what the pipeline really did."""
     contract = out.get("contract") or {}
     written = bool(out.get("recipe"))
@@ -75,7 +75,7 @@ def _stages(out: dict) -> list[dict]:
     state = str(out.get("state") or "")
     rows = [
         {"stage": "read", "state": "done" if contract.get("state") == "locked" else
-         ("failed" if state in ("read_failed", "ai_unavailable") else "not_run"),
+         ("failed" if state in ("read_failed", "ai_unavailable", "ai_timeout") else "not_run"),
          "why": None if contract.get("state") == "locked" else out.get("error")},
         {"stage": "research", "state": "not_run",
          "why": "the new path does not research the market for a part; the brief and the material table are the "
@@ -100,6 +100,14 @@ def _variant_from(v: dict, contract: dict, brief: str) -> dict:
         row["preview"] = v["preview"]
     if v.get("error"):
         row["error"] = v["error"]
+    # X36: the state the variant writer ended in (`rejected`, `build_failed`) travels with the row, so the card can
+    # say it was rejected, with the reason, instead of inviting the engineer to build it again.
+    if v.get("state"):
+        row["state"] = v.get("state")
+        if v.get("state") in ("build_failed", "rejected") and not row.get("status_reason"):
+            row["status_reason"] = row.get("error")
+        row["status"] = "build_failed" if v.get("state") == "build_failed" else row["status"]
+        row["exportable"] = row.get("status") == "done"
     return row
 
 
@@ -125,20 +133,45 @@ def _variant(out: dict, brief: str) -> dict:
     # `{"state": "failed", "http": 400}`, which reads as a part that exists when nothing does.
     built = bool(measured) and measured.get("state") != "failed"
     steps = recipe.get("steps") or []
-    return {
+    vol = measured.get("volume")
+    bounds = measured.get("bounds")
+    # Part 1 of 10 Dec 2026: the worker's own mesh travels with the row, so the Studio shows the solid the worker
+    # built and measured instead of building the recipe again in the browser.
+    mesh = measured.get("mesh") if isinstance(measured.get("mesh"), dict) else None
+    kernel = {"state": "ok" if built else str(measured.get("state") or "failed"),
+              "volume_mm3": vol, "bounds": bounds, "solid": built}
+    row = {
         "name": str(recipe.get("approach") or "the judged design")[:120],
         "idea": "read by Claude, built by the worker, judged item by item",
         "built": built,
-        "ok": built,
+        # X35 of 10 Dec 2026: `ok` is the judge's word, never "a solid exists". The Studio used to read `built`
+        # and write `done`, so a variant with four red items said "All checks pass".
+        "ok": bool(result.get("done")),
         "rung": "contract pipeline",
         "steps": steps,
+        # The evidence `variant_status` reads, so a row the worker built and measured is counted as built there too.
+        # Without this the job said `done` while `one_status` said "0 of 1 variants were built and measured"
+        # (Manus session A, 10 Dec 2026).
+        "kernel": kernel,
+        # "Measured" means the worker measured something on the solid: a volume, its bounds, or the faces and the
+        # holes it found. A payload with none of those is an answer, not a measurement.
+        "measure": {"measured": any(measured.get(k) is not None for k in
+                                     ("volume", "bounds", "planes", "cylinders", "angles", "holes")),
+                    "kernel": kernel, "numbers": measured.get("numbers")},
+        "mesh": mesh,
+        "bbox": bounds,
         "cad": {"title": str(recipe.get("approach") or "design")[:80], "material": recipe.get("material"),
                 "steps": steps, "feature_tree": steps, "numbers": [],
-                "contract": contract, "check": result, "measured": measured},
+                "contract": contract, "check": result, "measured": measured,
+                "mesh": mesh, "bbox": bounds},
         "contract": contract, "check": result,
         "preview": {"state": "ok" if (measured.get("png") or {}).get("iso") else "unavailable",
                     "reason": None if (measured.get("png") or {}).get("iso") else "the worker supplied no view"},
         "checks": result.get("items") or [],
+        # Phase 2 of 12 Dec 2026: the DFM evidence travels with the variant, so `variant_status.dfm_status` reads what
+        # really ran instead of a constant "not checked", and the card and the answer say the same word.
+        "dfm": result.get("dfm") if isinstance(result.get("dfm"), dict) else None,
+        "fea": result.get("fea") if isinstance(result.get("fea"), dict) else None,
         "status_why": {}, "recipe_validated": bool(steps) and not out.get("code_path"),
         "geometry_built": built, "geometry_measured": built and measured.get("volume") is not None,
         "dfm_status": "not_checked", "fea_status": "not_checked",
@@ -148,11 +181,214 @@ def _variant(out: dict, brief: str) -> dict:
         "label": ("part kode" if out.get("code_path") else
                   ("judged by the contract" if result.get("done") else "not finished")),
     }
+    # One word per variant, from the variant's own evidence (Bagian 1, 10 Dec 2026): the row carries `status` and
+    # `exportable`, so the Studio never has to derive them, and `ok` cannot disagree with the contract result.
+    import variant_status
+    # S2 of 11 Dec 2026: DFM and strength are what this variant's own evidence says (`dfm`, `fea`), not a constant.
+    six = variant_status.statuses(row)
+    row["dfm_status"], row["fea_status"] = six["dfm_status"], six["fea_status"]
+    row["status_why"] = {k: v for k, v in six["why"].items() if k in ("dfm_status", "fea_status")}
+    one = variant_status.root([row])
+    row["status"] = one.get("state") if result.get("done") else (
+        "not_finished" if built else "build_failed")
+    row["status_reason"] = one.get("reason") or (None if result.get("done") else str(out.get("error") or ""))
+    row["one_status"] = one
+    row["exportable"] = row["status"] == "done"
+    return row
+
+
+def _wants_report(brief: str) -> bool:
+    return bool(re.search(r"\breport\b|\blaporkan\b|\bsebutkan\b|\blaporan\b", str(brief or ""), re.I))
+
+
+# DFM display names by rule id (the suffix of a contract row's "dfm:<rule>" id).
+# Which rules were checked always comes from the kind:"dfm" rows themselves;
+# this map only labels a rule already in those rows, so the reply never
+# claims a rule IDRIS does not have.
+_DFM_RULE_LABELS = {
+    "cavity": ("enclosed cavity", "rongga tertutup"),
+    # P1w (13 Dec 2026): the weld rules a welded brief now carries.
+    "weld_size": ("fillet weld leg (AWS D1.1 Table 7.7)", "ukuran las (AWS D1.1 Tabel 7.7)"),
+    "weld_access": ("weld access angle", "akses las"),
+    "haz": ("heat-affected zone", "daerah terpengaruh panas"),
+}
+
+
+def _dfm_checked_text(out: dict, indonesian: bool = False) -> str:
+    """'1 rule checked (enclosed cavity). Other CNC rules (...) do not exist
+    in IDRIS yet.' -- or '' when no DFM row ran."""
+    result = out.get("result") or {}
+    rows = [r for r in (result.get("items") or [])
+            if isinstance(r, dict) and r.get("kind") == "dfm"
+            and r.get("state") in ("pass", "fail")]
+    if not rows:
+        return ""
+    names: list[str] = []
+    for row in rows:
+        rule = str(row.get("id") or "").split(":")[-1]
+        label = _DFM_RULE_LABELS.get(rule)
+        name = label[1 if indonesian else 0] if label else str(row.get("name") or rule)
+        if name and name not in names:
+            names.append(name)
+    if not names:
+        return ""
+    process = str((result.get("dfm") or {}).get("process") or "")
+    if not process:
+        for row in rows:
+            target = str(row.get("target") or "")
+            if target.startswith("process:"):
+                process = target.split(":", 1)[1].strip()
+                break
+    machining = any(k in process.lower()
+                    for k in ("cnc", "mill", "turn", "drill", "machin"))
+    welding = any(str(r.get("id") or "").split(":")[-1] in ("weld_size", "weld_access", "haz") for r in rows)
+    if welding and not machining:
+        # a welded part: the weld rules above are the ones that ran, and the reply must not pretend otherwise
+        other = ("Aturan lain (sisa set CNC dan las) tidak ikut dicek." if indonesian else
+                 "Other rules (the rest of the CNC and weld set) were not part of this check.")
+        noun = "aturan" if indonesian else ("rule" if len(names) == 1 else "rules")
+        return (f"{len(names)} {noun} dicek ({', '.join(names)}). {other}" if indonesian else
+                f"{len(names)} {noun} checked ({', '.join(names)}). {other}")
+    if indonesian:
+        other = ("Aturan CNC lain (radius sudut dalam, akses tool) "
+                 "belum ada di IDRIS." if machining else
+                 f"Aturan {process or 'DFM'} lain belum ada di IDRIS.")
+        return f"{len(names)} aturan dicek ({', '.join(names)}). {other}"
+    other = ("Other CNC rules (internal corner radius, tool access) "
+             "do not exist in IDRIS yet." if machining else
+             f"Other {process or 'DFM'} rules do not exist in IDRIS yet.")
+    noun = "rule" if len(names) == 1 else "rules"
+    return f"{len(names)} {noun} checked ({', '.join(names)}). {other}"
+
+
+def _dfm_separator(out: dict, indonesian: bool, code: str) -> str:
+    """' -- 1 rule checked (...). Other ... yet. ' after a DFM verdict,
+    or the plain ' \u00b7 ' separator when no DFM row ran."""
+    checked = _dfm_checked_text(out, indonesian) if code in ("pass", "fail") else ""
+    return f" \u2014 {checked} " if checked else " \u00b7 "
+
+
+def _report(out: dict, brief: str) -> str:
+    """A.7 of 11 Dec 2026: the three lists a brief that asks for a report gets, from the contract rows.
+
+    Nothing here is written by the model: the measured rows carry the number the kernel read, the assumed rows
+    carry the source the recipe wrote, and DFM / FEA say whether they ran and why. A brief that does not ask for a
+    report gets no block.
+    """
+    if not _wants_report(brief):
+        return ""
+    rows = [r for r in ((out.get("result") or {}).get("items") or []) if isinstance(r, dict)]
+    measured = [r for r in rows if r.get("state") == "pass" and r.get("label") != "assumed"]
+    assumed = [r for r in rows if r.get("label") == "assumed"]
+    lines = ["", "Dimensions measured on the part:"]
+    lines += [f"- {r.get('quote') or r.get('id')}: {r.get('observed_display') or r.get('observed') or '-'}"
+              for r in measured[:12]] or ["- none"]
+    lines.append("Dimensions assumed, with their source:")
+    lines += [f"- {r.get('quote') or r.get('id')}: {r.get('assumed_why') or 'no source stated'}"
+              for r in assumed[:12]] or ["- none"]
+    dfm = str(out.get("dfm_status") or "not_run")
+    fea = str(out.get("fea_status") or "not_run")
+    checked = _dfm_checked_text(out) if dfm in ("done", "pass") else ""
+    lines.append(f"DFM: {'ran' if dfm in ('done', 'pass') else 'did not run'} ({dfm})"
+                 + (f" \u2014 {checked} " if checked else ". ")
+                 + f"FEA: {'ran' if fea in ('done', 'pass') else 'did not run'} ({fea}).")
+    return "\n".join(lines)
+
+
+def _conflict_text(out: dict) -> str:
+    """G3 of 11 Dec 2026: the answer names both sides of the conflict, with both numbers.
+
+    Muse and Manus both saw "...cannot both hold:" followed by nothing, because the answer read `out[\"conflicts\"]`
+    and a declared conflict lives in the contract, not there. The text is built from the contract rows, so both
+    quotes and both numbers are always in it.
+    """
+    contract = out.get("contract") or {}
+    items = {str(i.get("id")): i for i in contract.get("items") or [] if isinstance(i, dict)}
+    bits = []
+    for c in contract.get("conflicts") or out.get("conflicts") or []:
+        ids = [str(i) for i in (c.get("items") or [])]
+        sides = [f"{items[i].get('quote')} ({i}: {items[i].get('value') or items[i].get('value_mm')} "
+                 f"{items[i].get('unit') or 'mm'})" for i in ids if i in items]
+        why = str(c.get("why") or "these two numbers cannot both hold")
+        bits.append(" and ".join(sides) + f" cannot both hold ({why})" if sides else why)
+    return "; ".join(bits) or "the brief's own numbers cannot both hold"
+
+
+def _questions(contract: dict) -> list:
+    """D.1 of 11 Dec 2026: a conflict becomes a question with BOTH sides, each side a button.
+
+    The old question asked "which number is right" with no way to answer, and the answer text was empty. Each
+    option names the side it keeps and what the other side becomes; the Studio shows them as buttons and sends the
+    chosen side back with the job. `values` keeps both quotes and both numbers, so the panel never has to guess.
+    """
+    items = {str(i.get("id")): i for i in contract.get("items") or [] if isinstance(i, dict)}
+    out = []
+    for c in contract.get("conflicts") or []:
+        ids = [str(i) for i in (c.get("items") or []) if i is not None]
+        sides = [items[i] for i in ids if i in items]
+        values = [{"id": i.get("id"), "quote": i.get("quote"),
+                   "value": i.get("value") if i.get("value") is not None else i.get("value_mm"),
+                   "unit": i.get("unit") or "mm"} for i in sides]
+        # The hole is the side that is too big; the other side is the plate it is cut in.
+        hole = next((s for s in sides if re.search(r"hole|lubang|Ø|⌀",
+                                                   " ".join(str(s.get(k) or "") for k in ("quote", "value")))), None)
+        plate = next((s for s in sides if s is not hole), None)
+        options = []
+        if hole is not None:
+            options.append({"k": "keep-hole", "side": "hole", "item": hole.get("id"),
+                            "label": (f"Pakai \u00d8{hole.get('value') or hole.get('value_mm')} \u2192 pelat "
+                                      "diperbesar (ukuran pelat jadi assumed)"),
+                            "effect": "the plate's size becomes assumed and the hole stays as the brief states"})
+        if plate is not None:
+            options.append({"k": "keep-plate", "side": "plate", "item": plate.get("id"),
+                            "label": (f"Pertahankan pelat {plate.get('quote')} \u2192 lubang diperkecil "
+                                      "(\u00d8 jadi assumed)"),
+                            "effect": "the hole's diameter becomes assumed and the plate stays as the brief states"})
+        out.append({"k": c.get("id") or "conflict", "kind": "conflict", "reason_code": "conflict",
+                    "values": values, "quote": str(c.get("quote") or "").strip(),
+                    "options": options, "free_text": True,
+                    "question": ("Dua angka ini tidak bisa benar bersamaan: "
+                                 + " dan ".join(f"{v.get('quote')} ({v.get('value')} {v.get('unit')})"
+                                                for v in values)
+                                 + ". Pilih satu sisi, atau tulis angkanya.")})
+    return out[:3]
+
+
+def _dfm_fea(out: dict, indonesian: bool = False) -> str:
+    """S2 of 11 Dec 2026: DFM and strength from the job's own status and reason.
+
+    The old sentence was a constant - "DFM: not checked · Strength: not checked (these two did not run)" - even on
+    a job whose DFM had run. The word and the reason here come from `variant_status`, which reads the variant's own
+    `dfm` / `fea` evidence.
+    """
+    why = (out.get("result") or {}).get("status_why") or out.get("status_why") or {}
+    dfm = str(out.get("dfm_status") or "not_checked")
+    fea = str(out.get("fea_status") or "not_checked")
+
+    def word(code: str) -> str:
+        if code == "pass":
+            return "ran, pass" if not indonesian else "jalan, lolos"
+        if code == "fail":
+            return "ran, fail" if not indonesian else "jalan, gagal"
+        if code == "running":
+            return "running" if not indonesian else "berjalan"
+        if code == "needs_input":
+            return "not run: needs input" if not indonesian else "belum jalan: butuh masukan"
+        if code == "unavailable":
+            return "not run: unavailable" if not indonesian else "belum jalan: tidak tersedia"
+        return "not checked" if not indonesian else "belum dicek"
+
+    def one(label: str, code: str, key: str) -> str:
+        reason = str(why.get(key) or "").strip()
+        return f"{label}: {word(code)}" + (f" ({reason[:120]})" if reason and code != "pass" else "")
+
+    return one("DFM", dfm, "dfm_status") + _dfm_separator(out, indonesian, dfm) + one("Strength" if not indonesian else "Kekuatan", fea,
+                                                          "fea_status")
 
 
 def _answer(out: dict, brief: str = "") -> str:
     if _indonesian(brief):
-        return _answer_id(out)
+        return _answer_id(out, brief)
     contract = out.get("contract") or {}
     result = out.get("result") or {}
     state = out.get("state")
@@ -165,7 +401,7 @@ def _answer(out: dict, brief: str = "") -> str:
     if state == "read_failed":
         return f"Claude's reading did not produce a valid contract: {out.get('error')}"
     if state == "conflict":
-        why = "; ".join(str(c.get("why") or "") for c in out.get("conflicts") or [])
+        why = _conflict_text(out)
         return ("The brief states two numbers that cannot both hold: " + why +
                 ". IDRIS keeps both numbers and does not design against a conflict; say which one is right and the "
                 "design runs again.")
@@ -173,16 +409,20 @@ def _answer(out: dict, brief: str = "") -> str:
         return ("This part needs a feature the worker does not have: " + str(out.get("needs_feature") or "") +
                 ". IDRIS says so instead of building a different part.")
     items = result.get("items") or []
-    passed = [r for r in items if r.get("state") == "pass"]
-    failed = [r for r in items if r.get("state") not in ("pass",)]
-    head = (f"Built and judged: {len(passed)} of {len(items)} contract items pass"
+    # P3 of 12 Dec 2026: a report instruction is answered by the three lists below, so it is not a red item.
+    judged = [r for r in items if r.get("state") not in ("cited", "named", "reported")]
+    passed = [r for r in judged if r.get("state") == "pass"]
+    failed = [r for r in judged if r.get("state") != "pass"]
+    head = (f"Built and judged: {len(passed)} of {len(judged)} contract items pass"
             + (f" after {out.get('rounds')} round(s)." if out.get("rounds") else "."))
     if not failed:
-        return head + " Every item the brief states is measured on the part."
+        # E.4/G4 of 11 Dec 2026: "all checks pass" is not said while DFM and strength did not run. S2 of
+        # 11 Dec 2026: the words come from the job's own status, so a DFM that ran is never printed as unchecked.
+        return (head + " All contract items pass. " + _dfm_fea(out, False) + "." + _report(out, brief))
     lines = [head, "Not passing:"]
     for r in failed[:12]:
         lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
-    return "\n".join(lines)
+    return "\n".join(lines) + _report(out, brief)
 
 
 def _indonesian(brief: str) -> bool:
@@ -193,7 +433,7 @@ def _indonesian(brief: str) -> bool:
         return False
 
 
-def _answer_id(out: dict) -> str:
+def _answer_id(out: dict, brief: str = "") -> str:
     """The same honest answer in the brief's own language (S2 is exactly `bikin braket`)."""
     result = out.get("result") or {}
     state = out.get("state")
@@ -206,7 +446,7 @@ def _answer_id(out: dict) -> str:
     if state == "read_failed":
         return f"Pembacaan Claude tidak menghasilkan kontrak yang sah: {out.get('error')}"
     if state == "conflict":
-        why = "; ".join(str(c.get("why") or "") for c in out.get("conflicts") or [])
+        why = _conflict_text(out)
         return ("Brief ini menyebut dua angka yang tidak bisa benar bersamaan: " + why +
                 ". IDRIS menyimpan kedua angka dan tidak mendesain di atas konflik; sebutkan mana yang benar, "
                 "lalu desain dijalankan lagi.")
@@ -214,25 +454,45 @@ def _answer_id(out: dict) -> str:
         return ("Part ini butuh fitur yang belum ada di worker: " + str(out.get("needs_feature") or "") +
                 ". IDRIS mengatakannya, bukan membangun part lain.")
     items = result.get("items") or []
-    passed = [r for r in items if r.get("state") == "pass"]
-    rest = [r for r in items if r.get("state") != "pass"]
+    # P3 of 12 Dec 2026: a report instruction is answered by the three lists below, so it is not a red item.
+    judged = [r for r in items if r.get("state") not in ("cited", "named", "reported")]
+    passed = [r for r in judged if r.get("state") == "pass"]
+    rest = [r for r in judged if r.get("state") != "pass"]
     head = (f"Sudah dibangun dan dinilai: {len(passed)} dari {len(items)} butir kontrak lolos"
             + (f" setelah {out.get('rounds')} putaran." if out.get("rounds") else "."))
     if not rest:
-        return head + " Setiap angka yang disebut brief terukur di part."
+        # G4 of 11 Dec 2026: no "semua lolos" while DFM and strength did not run. S2: from the job's own status.
+        return (head + " Semua item kontrak lolos. " + _dfm_fea(out, True) + "." + _assumed_line(items)
+                + _report(out, brief))
     lines = [head, "Yang belum lolos:"]
     for r in rest[:12]:
         lines.append(f"- {r.get('id')} ({r.get('kind')}): {r.get('state')} - {r.get('reason') or ''}".strip())
-    assumed = [r for r in items if r.get("label") == "assumed"]
-    if assumed:
-        lines.append("Angka yang saya asumsikan: " + ", ".join(str(r.get("quote") or r.get("id")) for r in assumed[:8]) +
-                     ". Sebutkan angkanya kalau mau saya pakai angka lain.")
+    line = _assumed_line(items).strip()
+    if line:
+        lines.append(line)
     return "\n".join(lines)
+
+
+def _assumed_line(items: list) -> str:
+    """Every number Idris assumed, in one line, so the engineer sees it and can state another (Arya, 13 Dec 2026).
+
+    The recipe's `assumed` rows and the inputs a physics check assumed (bearing life, K_Hbeta, gear material,
+    fluid) are both listed: a verdict that rests on an assumption must never read as if the engineer gave it.
+    """
+    names = [str(r.get("quote") or r.get("id")) for r in items if r.get("label") == "assumed"]
+    for r in items:
+        for a in r.get("assumed_inputs") or []:
+            if isinstance(a, dict) and a.get("input"):
+                names.append(f"{a['input']} = {a.get('value')} ({str(r.get('id') or '').replace('calc:', '')})")
+    if not names:
+        return ""
+    return (" Angka yang saya asumsikan: " + ", ".join(names[:10])
+            + ". Sebutkan angkanya kalau mau saya pakai angka lain.")
 
 
 def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=None, material=None,
             process=None, rounds: int = design_pipeline.MAX_ROUNDS, feed: list | None = None,
-            on_event=None, previews: int = 1) -> dict:
+            on_event=None, previews: int = 1, decision: dict | None = None) -> dict:
     """One brief through the one door -> the result shape `design_job` and the Studio poll.
 
     No `cad_fn`, no template, no rules: the engine and the judge are the pipeline. `ask_read`, `ask_recipe` and
@@ -240,6 +500,16 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
     Claude and `cad_worker_client`.
     """
     t0 = time.time()
+    # Part 4 of 10 Dec 2026: the Studio's real-stack test runs this door on recorded Claude answers, so it needs no
+    # key and spends nothing. Only a brief that was recorded takes this path.
+    if ask_read is None and ask_recipe is None:
+        try:
+            import replay_briefs
+            got = replay_briefs.asks(brief)
+        except Exception:
+            got = None
+        if got:
+            ask_read, ask_recipe = got
     gate = classify(brief)
     if gate["kind"] != "brief":
         return {"ok": False, "state": "not_a_design", "design_state": "not_a_design", "error": gate["why"],
@@ -251,10 +521,12 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         # shows each one's own preview; the selected design is still the only one whose measurement decides `done`.
         out = _from_variants(design_pipeline.run_variants(
             str(brief or ""), count=int(previews), provider=provider, ask_read=ask_read,
-            ask_recipe=ask_recipe, build=build, material=material, process=process, feed=feed), brief)
+            ask_recipe=ask_recipe, build=build, material=material, process=process, feed=feed,
+            decision=decision), brief)
     else:
         out = design_pipeline.run(str(brief or ""), provider=provider, ask_read=ask_read, ask_recipe=ask_recipe,
-                                  build=build, material=material, process=process, rounds=rounds, feed=feed)
+                                  build=build, material=material, process=process, rounds=rounds, feed=feed,
+                                  decision=decision)
     state = str(out.get("state") or "")
     rows = _stages(out)
     events = []
@@ -262,12 +534,15 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         stage = str(f.get("stage") or "read")
         status = str(f.get("state") or f.get("verdict") or "pass")
         message = " ".join(str(f.get(k) or "") for k in ("why", "reason", "error", "path")).strip() or stage
-        events.append(_event(stage, "fail" if status in ("failed", "rejected", "build_failed", "unsupported") else
-                             ("not_checked" if status in ("conflict",) else "pass"),
+        # X39 of 10 Dec 2026: one set of stage words for the events and the bar: done | failed | not_checked |
+        # not_run. A failed round used to arrive as `fail`, which no reader knew, and the bar drew it as done.
+        events.append(_event(stage, "failed" if status in ("failed", "rejected", "build_failed", "unsupported") else
+                             ("not_checked" if status in ("conflict",) else "done"),
                              message[:300], int(f.get("round") or 0)))
     for r in rows:
         if r["state"] != "not_run":
-            events.append(_event(r["stage"], "pass" if r["state"] == "done" else "fail",
+            events.append(_event(r["stage"], r["state"] if r["state"] in ("done", "failed", "not_checked")
+                                 else "failed",
                                  str(r.get("why") or f"stage {r['stage']} {r['state']}")))
     if out.get("variants"):
         variants = [_variant_from(v, out.get("contract") or {}, brief) for v in out["variants"]]
@@ -276,28 +551,100 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         variants = [variant] if variant else []
     if state == "needs_feature" and out.get("needs_feature"):
         events.append(_event("variants", "not_checked", "needs feature: " + str(out["needs_feature"])))
-    done = bool((out.get("result") or {}).get("done"))
+    # An assembly's verdict lives in its parts, not in one `result`: lift each part's judged items so the door's
+    # answer shows the numbers that decided it (Bagian 2 of 9 Dec 2026), and count the parts that are done.
+    checks = (out.get("result") or {}).get("items") or []
+    built_parts = []
+    if out.get("assembly"):
+        checks = []
+        for name, row in (out.get("parts") or {}).items():
+            for item in ((row or {}).get("result") or {}).get("items") or []:
+                checks.append({**item, "id": f"{name}.{item.get('id')}", "part": name})
+            if (row or {}).get("state") == "done":
+                built_parts.append(name)
     import variant_status
-    root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
+    # Part 2 of 10 Dec 2026: ONE status, from the variants. `done` is not decided here from one contract result and
+    # then written next to a `one_status` that says otherwise; it is what `variant_status.root` says, and nothing
+    # else. `done` therefore needs every variant built AND measured AND every item passed.
+    if out.get("assembly"):
+        # An assembly is judged part by part, so its one status counts the parts, not the variants (it has none).
+        parts_n = len(out.get("parts") or {})
+        all_done = state == "done" and bool(parts_n) and len(built_parts) == parts_n
+        root = {"state": "done" if all_done else "not_finished", "built": len(built_parts), "variants": parts_n,
+                "assembly": True,
+                "reason": None if all_done else f"{len(built_parts)} of {parts_n} parts were built and judged"}
+    else:
+        root = variant_status.root(variants, ai_unavailable=state == "ai_unavailable")
+    root_state = str(root.get("state") or "not_finished")
+    done = root_state == "done" and state == "done"
+    if done:
+        job_state, job_status = "done", "done"
+    else:
+        # `done` is the only word the one status can give; every other word comes from it too, so the job can never
+        # be finished while the variants it is made of are not.
+        if out.get("assembly") and state in ("not_finished", "needs_input", "conflict", "failed", "stopped",
+                                             "not_checked", "ai_unavailable", "ai_timeout"):
+            job_state = state
+        elif root_state in ("ai_unavailable", "ai_timeout", "stopped", "not_checked"):
+            job_state = root_state
+        elif state in ("ai_timeout", "ai_budget_reached", "conflict", "needs_feature", "read_failed"):
+            job_state = state
+        else:
+            job_state = "not_finished"
+        job_status = ("ai_timeout" if job_state == "ai_timeout" else
+                      "needs_input" if job_state == "conflict" else
+                      "not_finished" if job_state in ("not_finished", "needs_feature", "not_checked") else
+                      "ai_unavailable" if job_state == "ai_unavailable" else "failed")
+    # X42 of 10 Dec 2026: the Studio's contract panel reads `contract.check.items`, and only a recheck ever wrote
+    # it. The gate now writes the check it made, so a job that is done carries the rows the panel draws.
+    contract_out = out.get("contract")
+    if isinstance(contract_out, dict) and isinstance(out.get("result"), dict):
+        import contract_check
+        check_rows = []
+        for r in out["result"].get("items") or []:
+            r = dict(r) if isinstance(r, dict) else r
+            if isinstance(r, dict) and r.get("observed_display") is None and r.get("observed") is not None:
+                r["observed_display"] = contract_check.display(r.get("observed"))
+            check_rows.append(r)
+        contract_out = {**contract_out,
+                        "check": {**out["result"], "items": check_rows,
+                                  "source": "the contract check of this job"}}
+    # X37: a conflict is a question the engineer can answer, with both numbers and the brief's own words.
+    questions = _questions(contract_out or {})
+    # S2 of 11 Dec 2026: the answer's DFM and strength sentence is written from the statuses this job really has,
+    # never from a fixed sentence. The one status is the first source; the variant's own reason comes next.
+    out = {**out, "dfm_status": out.get("dfm_status") or root.get("dfm_status"),
+           "fea_status": out.get("fea_status") or root.get("fea_status"),
+           "status_why": out.get("status_why") or (variants[0].get("status_why") if variants else {})}
     job = {
-        "ok": bool(variants), "state": "done" if done else state, "design_state": state,
+        "ok": bool(variants), "state": job_state, "design_state": state,
         "rule": "one door: contract -> recipe -> worker -> judge",
-        "contract": out.get("contract"), "result": out.get("result"), "measured": out.get("measured"),
+        "contract": contract_out, "result": out.get("result"), "measured": out.get("measured"),
+        "questions": questions[:3], "decision": decision if isinstance(decision, dict) else None,
+        # D.3 of 11 Dec 2026: Revert is the same brief with no decision, so it goes back to `conflict`.
+        "revert": {"brief": str(brief or ""), "how": "run this brief again with no decision"},
+        "changed": [{"id": i.get("id"), "from": i.get("changed_from_given"), "label": i.get("label")}
+                    for i in (contract_out or {}).get("items") or []
+                    if isinstance(i, dict) and i.get("changed_from_given")],
+        "job_reason_code": (None if done else (
+            "conflict" if job_state == "conflict" else "not_finished" if job_state in ("not_finished", "needs_feature")
+            else "ai_timeout" if job_state == "ai_timeout" else "ai_unavailable" if job_state == "ai_unavailable"
+            else "failed")),
         "views": out.get("views"), "rounds": out.get("rounds") or 0, "recipe": out.get("recipe"),
         "variants": variants, "concepts": variants, "variants_of": len(variants),
         "steps": (out.get("recipe") or {}).get("steps") or [],
         "events": events, "stages": rows, "stage": next((r["stage"] for r in rows if r["state"] not in ("done", "not_run")), None),
         "feed": out.get("feed") or [], "answer": _answer(out, brief),
-        "checks": (out.get("result") or {}).get("items") or [],
+        "checks": checks,
         "not_checked": [r.get("id") for r in (out.get("result") or {}).get("unchecked") or []],
         "label": "Validated" if done else "Not validated",
-        "built": sum(1 for v in variants if v.get("built")), "one_status": root,
+        # One source for the count too: a row that says `built` while the one status counted nothing is the old bug.
+        "built": int(root.get("built") or 0),
+        "assembly": out.get("checks_assembly") if out.get("assembly") else None, "one_status": root,
         # A job that ran and did not pass is `not_finished`, not `failed`: it has a contract, its variants and the
         # items that are red, and the Studio draws them. `failed` is kept for a job that could not design at all.
-        "job_status": ("done" if done else ("needs_input" if state == "conflict" else
-                                            "not_finished" if state in ("not_finished", "needs_feature") else
-                                            "failed")),
-        "job_reason": None if done else out.get("error"),
+        "job_status": job_status,
+        "job_reason": None if done else (out.get("error") or root.get("reason")),
         "elapsed_s": round(time.time() - t0, 1),
         "path": "design_gate",
     }

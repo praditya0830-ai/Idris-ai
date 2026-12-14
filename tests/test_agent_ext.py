@@ -66,3 +66,13 @@ def test_design_job_reply_keeps_its_plan(monkeypatch):
     code, body = design_job.handle_submit({"message": "a bracket"})
     assert code == 202 and body["job_id"] == "job-test"
     assert body["plan"] == design_job.plan(1, None)
+
+
+def test_design_job_passes_the_engineers_decision(monkeypatch):
+    """Review 14 Dec: main added `decision` (D.2, a conflict answered) to /design/job; the shared handler keeps it."""
+    import design_job
+    seen = {}
+    monkeypatch.setattr(design_job, "submit", lambda *a, **k: seen.update(k) or "job-test")
+    dec = {"item": "d2", "choice": "keep the plate"}
+    design_job.handle_submit({"message": "a bracket", "decision": dec})
+    assert seen["decision"] == dec

@@ -15,15 +15,65 @@ calls a variant done: `contract_check.check()` is the only thing that can say th
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
+import os
+import time
 
 import assembly_contract
+import contract_assumed
 import contract_check
+import design_dfm
 import recipe_from_claude as rfc
 import read_contract
 
 MAX_ROUNDS = 12
 VIEWS = ("iso", "top", "front", "right")
+
+# Part 3 of 10 Dec 2026: every AI call is at most 90 s (llm.ai_call_timeout_s) with one retry, and one job is at
+# most 15 minutes. A job that passes its own limit ends `not_finished` with the round it reached and the items that
+# are still open - it never spins, and it never calls itself done.
+JOB_LIMIT_ENV = "IDRIS_JOB_LIMIT_S"
+DEFAULT_JOB_LIMIT_S = 900.0
+
+
+def job_limit_s() -> float:
+    """The total limit of one design job: IDRIS_JOB_LIMIT_S, else 900 s (15 minutes)."""
+    try:
+        v = float(os.environ.get(JOB_LIMIT_ENV, "") or DEFAULT_JOB_LIMIT_S)
+    except (TypeError, ValueError):
+        return DEFAULT_JOB_LIMIT_S
+    return v if v > 0 else DEFAULT_JOB_LIMIT_S
+
+
+def _limited_ask(ask, stage: str):
+    """Wrap a reader the caller injected, so it cannot hang the job either."""
+    if ask is None:
+        return None
+
+    def wrapped(*args, **kwargs):
+        import llm
+        return llm.call_with_limit(lambda: ask(*args, **kwargs), stage=stage)
+
+    return wrapped
+
+
+def _ask_limited(fn, stage: str, feed=None):
+    """One writer call: at most the AI call limit, and one retry when it failed before using that limit.
+
+    A call that used its whole 90 s is not retried (the limit is spent); a provider that refuses fast is tried
+    once more. A timeout raises `llm.LLMTimeout` with the stage, so the job can say `ai_timeout` and where.
+    """
+    import llm
+    for attempt in (0, 1):
+        try:
+            return llm.call_with_limit(fn, stage=stage)
+        except llm.LLMTimeout:
+            raise
+        except Exception as e:                      # noqa: BLE001 - retried once, then given to the caller
+            if attempt:
+                raise
+            _say(feed, stage="ai", state="retrying", why=f"{stage}: {type(e).__name__}: {str(e)[:160]}")
 
 
 def _hash(steps) -> str:
@@ -35,16 +85,44 @@ def _say(feed, **row) -> None:
         feed.append(row)
 
 
-def default_build(steps, sections=None, render=None) -> dict:
+MESH_ENV = "IDRIS_BUILD_MESH"
+
+
+def want_mesh() -> bool:
+    """Ask the worker for the built mesh: on by default (Part 1 of 10 Dec 2026), off with IDRIS_BUILD_MESH=0."""
+    return (os.environ.get(MESH_ENV, "1") or "1").strip().lower() not in ("0", "false", "no")
+
+
+def default_build(steps, sections=None, render=None, mesh=None, dfm=None) -> dict:
     """The real worker, through the solver's own client.
 
     A dict payload is a code part (`{"code": ..., "params": {...}}`): it goes to `POST /code`, where the isolated
     runner executes it and the worker measures the STEP it returns, so the same judge sees both paths.
+
+    The answer carries the worker's own mesh (`mesh`), so the job stores one solid per variant and the Studio can
+    draw exactly what was measured.
     """
     import cad_worker_client
     if isinstance(steps, dict) and steps.get("code"):
         return cad_worker_client.code(steps.get("code"), steps.get("params"), render=render)
-    return cad_worker_client.build(steps, sections=sections, render=render)
+    return cad_worker_client.build(steps, sections=sections, render=render,
+                                   mesh=(want_mesh() if mesh is None else bool(mesh)), dfm=dfm)
+
+
+def _takes_dfm(fn) -> bool:
+    """Does this build accept the worker's DFM request? A test's own build has the older three arguments."""
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return "dfm" in params or any(p.kind == p.VAR_KEYWORD for p in params.values())
+
+
+def _build_with_dfm(build, steps, render, dfm) -> dict:
+    """Build with the DFM request when this build takes one; without a process word nothing is asked for."""
+    if dfm and _takes_dfm(build):
+        return build(steps, {}, list(render), dfm=dfm)
+    return build(steps, {}, list(render))
 
 
 def capabilities_schema() -> dict:
@@ -82,6 +160,24 @@ def _ai_budget_spent():
         return ai_budget.gate()
     except Exception:
         return None
+
+
+def _begin_brief() -> None:
+    """S3 of 11 Dec 2026: one brief has its own money counter, from the read to the last round."""
+    try:
+        import ai_budget
+        ai_budget.begin_brief()
+    except Exception:
+        pass
+
+
+def _brief_money() -> tuple:
+    """-> (spent on this brief, what one brief may spend). A counter that cannot be read does not stop a job."""
+    try:
+        import ai_budget
+        return float(ai_budget.brief_spent()), float(ai_budget.brief_budget_usd())
+    except Exception:
+        return 0.0, 0.0
 
 
 def _images(payload: dict) -> list:
@@ -176,9 +272,22 @@ def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
     return "\n".join(lines)
 
 
+def _add_assumed_rejections(result: dict, rejected: list) -> None:
+    """A recipe choice that is not a standard size is a red row, not a silent pass (B.3 of 11 Dec 2026)."""
+    for row in rejected or []:
+        result.setdefault("items", []).append({
+            "id": "assumed", "kind": "assumed", "quote": str((row or {}).get("row") or "")[:120],
+            "value": None, "value_mm": None, "unit": None, "label": "assumed", "assumed_why": None,
+            "target": None, "counted": True, "state": "fail", "observed": None, "observed_display": None,
+            "check": "assumed row", "how": None, "reason": str((row or {}).get("why") or "")[:300]})
+        result["done"] = False
+        result["verdict"] = "fail"
+
+
 def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_code=None,
         build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
-        rounds: int = MAX_ROUNDS, feed: list | None = None, assembly_check=None) -> dict:
+        rounds: int = MAX_ROUNDS, feed: list | None = None, assembly_check=None,
+        contract: dict | None = None, decision: dict | None = None) -> dict:
     """One part, from the brief to a judged result. -> {state, contract, rounds, result, measured, views, ...}.
 
     `state` is `done` only when every contract item passed. It is `not_finished` with the remaining items after
@@ -209,20 +318,36 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
 
     # The daily AI budget is checked before anything is asked: a spent budget is `ai_budget_reached`, which is not
     # the same answer as "Claude is not configured", and it is never a reason to design from a regex.
+    _begin_brief()                    # S3 of 11 Dec 2026: this brief's own money counter starts here
     spent = _ai_budget_spent() if (ask_read is None and provider is None) else None
     if spent:
         _say(feed, stage="read", state="ai_budget_reached", error=spent)
         return {"state": "ai_budget_reached", "contract": None, "error": spent, "rounds": 0, "feed": feed,
                 "result": None, "measured": None, "views": None}
 
-    read = read_contract.read(brief_text, provider=provider, ask=ask_read)
+    if isinstance(contract, dict) and contract.get("state") == "locked":
+        # Bagian 3 of 10 Dec 2026: a variant of a job that is already gated is built against THAT job's locked
+        # contract, not against a second reading of the same brief. The contract is locked, so a second reading
+        # could only produce a different set of items for one brief.
+        read = {"state": "locked", "contract": contract, "calls": 0, "reused": True, "error": None}
+        _say(feed, stage="read", state="locked", reused=True)
+    else:
+        read = read_contract.read(brief_text, provider=provider, ask=_limited_ask(ask_read, "read"))
     _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"),
          error=read.get("error"))
     if read.get("state") != "locked":
-        return {"state": "ai_unavailable" if read.get("state") == "ai_unavailable" else "read_failed",
+        state = str(read.get("state") or "read_failed")
+        return {"state": "ai_unavailable" if state == "ai_unavailable" else
+                "ai_timeout" if state == "ai_timeout" else "read_failed",
                 "contract": read.get("contract"), "error": read.get("error"), "feed": feed, "rounds": 0,
+                "stage": read.get("stage") or "read",
                 "result": None, "measured": None, "views": None}
     contract = read["contract"]
+    if decision:
+        # D.2/D.3 of 11 Dec 2026: the engineer's choice is written into the contract as a labelled change, and the
+        # conflict it answers is recomputed. The brief's own number stays in `changed_from_given`.
+        import contract_decision
+        contract = contract_decision.apply(contract, decision)
     if contract.get("conflicts"):
         # Rule 11: a physical conflict is decided with a labelled, revertable change, or reported. This pipeline
         # reports it; it never deletes the number that does not fit.
@@ -252,11 +377,59 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     """
     caps = list(capabilities or default_capabilities(schema))
     feed = feed if isinstance(feed, list) else []
+    # Phase 2 of 12 Dec 2026: the brief's own process word decides whether the worker runs a DFM rule at all.
+    dfm_req = design_dfm.request(contract)
     tried, used_code, code_reason = {}, False, None
     last = None
     measured = None
     code_rejects = 0
+    refused = {"why": None, "n": 0}
+    started = time.monotonic()
+    limit = job_limit_s()
+
+    def _refused(why: str, round_no: int, recipe) -> dict | None:
+        """The same refusal twice running: asking again will not fix it (P5 of 12 Dec 2026).
+
+        A recipe the checker refuses with exactly the reason it gave last round is not a design the writer is
+        iterating on; it is a rule the writer keeps breaking the same way. Two rounds are the proof, and the job
+        stops there with the reason said plainly, instead of ten more rounds and the escalated model.
+        """
+        why = str(why or "")
+        refused["n"] = refused["n"] + 1 if why and why == refused["why"] else 1
+        refused["why"] = why
+        if refused["n"] < 2:
+            return None
+        remaining = [r.get("id") for r in (last or {}).get("failed") or []]
+        _say(feed, stage="round", round=round_no, state="not_fixable", why=why[:300])
+        return {"state": "not_finished", "contract": contract, "rounds": round_no, "feed": feed,
+                "result": last, "measured": measured, "views": contract_check.views(measured or {}),
+                "recipe": recipe, "code_path": used_code, "code_reason": code_reason,
+                "not_fixable": True, "remaining": remaining,
+                "error": f"the recipe cannot fix this: {why[:300]}"}
+
     for round_no in range(1, max(1, int(rounds)) + 1):
+        # S3 of 11 Dec 2026: one brief may spend a set amount (IDRIS_DESIGN_BRIEF_BUDGET_USD, 0.30 USD by default)
+        # and then it stops. The count includes the read, because it starts when the brief starts.
+        spent, cap = _brief_money()
+        if cap > 0 and spent >= cap:
+            _say(feed, stage="round", round=round_no, state="ai_budget_reached",
+                 spent_usd=round(spent, 4), cap_usd=cap)
+            return {"state": "ai_budget_reached", "contract": contract, "rounds": round_no - 1, "feed": feed,
+                    "result": last, "measured": measured, "views": contract_check.views(measured or {}),
+                    "recipe": recipe if "recipe" in locals() else None, "code_path": used_code,
+                    "code_reason": code_reason, "spent_usd": round(spent, 4), "cap_usd": cap,
+                    "error": (f"this brief has spent about ${spent:.2f} of its ${cap:.2f} AI budget; it stopped "
+                              "there instead of spending more")}
+        # The job's own limit (Part 3 of 10 Dec 2026): a round is not started when the 15 minutes are gone.
+        if time.monotonic() - started > limit:
+            remaining = [r.get("id") for r in (last or {}).get("failed") or []]
+            _say(feed, stage="round", round=round_no, state="job_timeout", limit_s=limit, remaining=remaining)
+            return {"state": "not_finished", "contract": contract, "rounds": round_no - 1, "feed": feed,
+                    "result": last, "measured": measured, "views": contract_check.views(measured or {}),
+                    "recipe": recipe if "recipe" in locals() else None, "code_path": used_code,
+                    "code_reason": code_reason, "limit_s": limit, "remaining": remaining,
+                    "error": f"the job passed its {limit:g} s limit at round {round_no}; "
+                             f"still open: {', '.join(map(str, remaining)) or 'nothing listed'}"}
         if ask_code is not None and not used_code and round_no >= 3:
             # Part 3: the feature tree has had two rounds on this part and the judge rejected both, so this round is
             # a code part. The reason is recorded and shown; the code is measured and judged by the same contract.
@@ -283,7 +456,13 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                                                      if last else None),
                    "tried": sorted(tried), "views": (measured or {}).get("png") or {}}
         if used_code:
-            answer = ask_code(payload) if ask_code else None
+            try:
+                answer = _ask_limited(lambda: ask_code(payload), f"code round {round_no}", feed) if ask_code else None
+            except Exception as e:                 # noqa: BLE001 - a timeout is a job state, not a crash
+                import llm
+                if not isinstance(e, llm.LLMTimeout):
+                    raise
+                return _ai_timeout(contract, round_no, feed, measured, last, e, True, code_reason)
             verdict = rfc.validate_code(answer or {}, contract)
             if verdict["state"] != "ok":
                 code_rejects += 1
@@ -317,6 +496,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                         "error": why}
             recipe = {"steps": [], "material": material, "process": process, "code": True,
                       "why": (answer or {}).get("why")}
+            merged, assumed_rejected = contract_assumed.merge(contract, recipe)
             _say(feed, stage="round", round=round_no, state="built", path="code",
                  why=recipe.get("why"))
             if record_gaps:
@@ -328,8 +508,30 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                 except Exception:
                     pass
         else:
-            recipe = rfc.with_contract_words(ask_recipe(payload) if ask_recipe else None, contract)
-            verdict = rfc.validate(recipe or {}, contract, caps)
+            try:
+                recipe = rfc.with_contract_words(
+                    _ask_limited(lambda: ask_recipe(payload), f"recipe round {round_no}", feed)
+                    if ask_recipe else None, contract)
+            except Exception as e:                 # noqa: BLE001 - a timeout is a job state, not a crash
+                import llm
+                if not isinstance(e, llm.LLMTimeout):
+                    raise
+                return _ai_timeout(contract, round_no, feed, measured, last, e, False, code_reason)
+            # P4 of 12 Dec 2026: the recipe's own `assumed` rows are merged into the contract before it is judged,
+            # so a step may name one in `satisfies` (s2 round 2 named `a1` and was refused). The merge's own
+            # rejections are the next thing said, with the row and the reason.
+            merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+            if assumed_rejected:
+                why = "; ".join(str(r.get("why") or "") for r in assumed_rejected)[:400]
+                _say(feed, stage="round", round=round_no, state="rejected", why=why)
+                last = {"verdict": "rejected", "failed": [], "unchecked": [], "items": [
+                    {"id": "-", "kind": "recipe", "quote": why,
+                     "reason": "an assumed row is not a contract row"}]}
+                stop = _refused(why, round_no, recipe)
+                if stop:
+                    return stop
+                continue
+            verdict = rfc.validate(recipe or {}, merged, caps, assumed=recipe.get("assumed"))
             if verdict["state"] == "unsupported":
                 need = sorted({str(r.get("type")) for r in verdict.get("unsupported") or [] if r.get("type")})
                 if ask_code is None:
@@ -345,10 +547,28 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                 _say(feed, stage="round", round=round_no, state="unsupported", why=code_reason)
                 continue
             if verdict["state"] != "ok":
-                _say(feed, stage="round", round=round_no, state="rejected", why=verdict.get("why"))
+                why = str(verdict.get("why") or "")
+                _say(feed, stage="round", round=round_no, state="rejected", why=why)
                 last = {"verdict": "rejected", "failed": [], "unchecked": [], "items": [
-                    {"id": "-", "kind": "recipe", "quote": verdict.get("why"),
+                    {"id": "-", "kind": "recipe", "quote": why,
                      "reason": "the recipe was rejected before a build"}]}
+                stop = _refused(why, round_no, recipe)
+                if stop:
+                    return stop
+                continue
+            # S1 (B.4): every size in the steps is a contract number, an `assumed` row, or arithmetic the recipe
+            # states in `derived`. A recipe with a number nobody can source is refused before a build is spent.
+            import recipe_numbers
+            orphan = recipe_numbers.orphans(recipe, contract)
+            if orphan:
+                why = recipe_numbers.feedback(orphan)
+                _say(feed, stage="round", round=round_no, state="rejected", why=why)
+                last = {"verdict": "rejected", "failed": [], "unchecked": [], "items": [
+                    {"id": "-", "kind": "recipe", "quote": why,
+                     "reason": "a size in the recipe has no source"}]}
+                stop = _refused(why, round_no, recipe)
+                if stop:
+                    return stop
                 continue
             h = _hash(recipe.get("steps"))
             if h in tried:
@@ -359,12 +579,15 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                 last = {"verdict": "rejected", "failed": [], "unchecked": [], "items": [
                     {"id": "-", "kind": "recipe", "quote": why,
                      "reason": "every round has to be a different way of making the part (rule 11)"}]}
+                stop = _refused(why, round_no, recipe)
+                if stop:
+                    return stop
                 continue
             tried[h] = round_no
             try:
                 # the worker's own spelling (see `recipe_from_claude.worker_steps`): a name difference is not a
                 # failed design
-                measured = build(rfc.worker_steps(recipe["steps"]), {}, list(VIEWS))
+                measured = _build_with_dfm(build, rfc.worker_steps(recipe["steps"]), VIEWS, dfm_req)
             except Exception as e:
                 _say(feed, stage="round", round=round_no, state="build_failed", error=str(e)[:300])
                 last = {"verdict": "build_failed", "failed": [], "unchecked": [], "items": [
@@ -374,7 +597,18 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             _say(feed, stage="round", round=round_no, state="built", path="features",
                  steps=len(recipe.get("steps") or []), approach=recipe.get("approach"))
 
-        result = contract_check.check(contract, measured or {}, recipe)
+        # B.2 of 11 Dec 2026: the recipe's own choices are rows of the contract before anything is judged, so a
+        # brief with no sizes ("bikin braket") is measured on the sizes the recipe really used. The merge happens
+        # before the build (S1); a red keyway row is still listed here.
+        result = contract_check.check(merged, measured or {}, recipe)
+        # Phase 2 of 12 Dec 2026: every rule the worker judged becomes a row of this round, and a failed rule makes
+        # the round red; a rule nobody could judge is `not_checked` and does not decide `done`.
+        result = design_dfm.attach(result, measured or {}, merged, request_sent=not used_code)
+        if dfm_req:
+            _say(feed, stage="dfm", round=round_no, state=(result.get("dfm") or {}).get("state"),
+                 process=(result.get("dfm") or {}).get("process"),
+                 failed=[r.get("id") for r in (result.get("dfm") or {}).get("failed") or []])
+        _add_assumed_rejections(result, assumed_rejected)
         views = contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed")
         _say(feed, stage="check", round=round_no, verdict=result["verdict"], done=result["done"],
              failed=[r.get("id") for r in result.get("failed") or []],
@@ -385,12 +619,14 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                     "measured": measured, "views": views, "recipe": recipe, "code_path": used_code,
                     "code_reason": code_reason}
         # An item nobody can measure will not become measurable by rebuilding: say so instead of burning rounds.
+        # P5 of 12 Dec 2026: this is not a design failure, so it never reaches the escalated model either.
         if result.get("failed") == [] and result.get("unchecked"):
+            why = "no check can measure these items yet: " + ", ".join(str(r.get("id")) for r in result["unchecked"])
+            _say(feed, stage="round", round=round_no, state="not_fixable", why=why)
             return {"state": "not_finished", "contract": contract, "rounds": round_no, "feed": feed,
                     "result": result, "measured": measured, "views": views, "recipe": recipe,
-                    "code_path": used_code, "code_reason": code_reason,
-                    "error": "no check can measure these items yet: "
-                             + ", ".join(str(r.get("id")) for r in result["unchecked"]),
+                    "code_path": used_code, "code_reason": code_reason, "not_fixable": True,
+                    "error": f"the recipe cannot fix this: {why}",
                     "remaining": [r.get("id") for r in result["unchecked"]]}
 
     remaining = [r.get("id") for r in (last or {}).get("failed") or []]
@@ -401,9 +637,23 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             "remaining": remaining}
 
 
+def _ai_timeout(contract, round_no, feed, measured, last, err, on_code, code_reason) -> dict:
+    """The honest answer when Claude passes its 90 s limit: `ai_timeout`, with the stage and the open items."""
+    import llm
+    stage = getattr(err, "stage", None) or ("code" if on_code else "recipe")
+    remaining = [r.get("id") for r in (last or {}).get("failed") or []]
+    _say(feed, stage="round", round=round_no, state="ai_timeout", why=str(err)[:300], stage_name=stage)
+    return {"state": "ai_timeout", "contract": contract, "rounds": max(0, round_no - 1), "feed": feed,
+            "result": last, "measured": measured, "views": contract_check.views(measured or {}),
+            "recipe": None, "code_path": on_code, "code_reason": code_reason,
+            "stage": stage, "remaining": remaining,
+            "error": f"Claude did not answer within {llm.ai_call_timeout_s():g} s at {stage}; "
+                     f"IDRIS stopped there and did not retry a call that used its whole limit"}
+
+
 def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=None, ask_recipe=None,
                  build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
-                 feed=None) -> dict:
+                 feed=None, decision: dict | None = None) -> dict:
     """Rule 10's previews on the new path: `count` different designs of one brief, each built, previewed and judged.
 
     The read happens once, so every design answers the same locked contract. A repeated recipe is refused, each
@@ -416,16 +666,24 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
     caps = list(capabilities or default_capabilities(schema))
     feed = feed if isinstance(feed, list) else []
     ask_recipe = ask_recipe or default_ask_recipe(provider)     # the five designs are written by the design model
+    _begin_brief()                    # S3 of 11 Dec 2026: this brief's own money counter starts here
     spent = _ai_budget_spent() if (ask_read is None and provider is None) else None
     if spent:
         _say(feed, stage="read", state="ai_budget_reached", error=spent)
         return {"state": "ai_budget_reached", "contract": None, "error": spent, "variants": [], "feed": feed}
-    read = read_contract.read(brief_text, provider=provider, ask=ask_read)
-    _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"), error=read.get("error"))
+    read = read_contract.read(brief_text, provider=provider, ask=_limited_ask(ask_read, "read"))
+    _say(feed, stage="read", state=read.get("state"), calls=read.get("calls"),
+         error=read.get("error"))
     if read.get("state") != "locked":
-        return {"state": "ai_unavailable" if read.get("state") == "ai_unavailable" else "read_failed",
-                "contract": read.get("contract"), "error": read.get("error"), "variants": [], "feed": feed}
+        state = str(read.get("state") or "read_failed")
+        return {"state": "ai_unavailable" if state == "ai_unavailable" else
+                "ai_timeout" if state == "ai_timeout" else "read_failed",
+                "contract": read.get("contract"), "error": read.get("error"), "variants": [], "feed": feed,
+                "stage": read.get("stage") or "read"}
     contract = read["contract"]
+    if decision:
+        import contract_decision
+        contract = contract_decision.apply(contract, decision)
     if contract.get("conflicts"):
         _say(feed, stage="conflict", conflicts=contract["conflicts"])
         return {"state": "conflict", "contract": contract, "variants": [], "feed": feed,
@@ -439,14 +697,43 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
                    "feedback": (None if i == 1 else
                                 f"This is design {i} of {count}: a different approach from the earlier ones."),
                    "tried": sorted(tried), "views": {}}
-        recipe = rfc.with_contract_words(ask_recipe(payload) if ask_recipe else None, contract)
-        verdict = rfc.validate(recipe or {}, contract, caps)
+        try:
+            recipe = rfc.with_contract_words(
+                _ask_limited(lambda: ask_recipe(payload), f"variant {i}", feed) if ask_recipe else None, contract)
+        except Exception as e:                     # noqa: BLE001 - a timeout ends the job honestly
+            import llm
+            if not isinstance(e, llm.LLMTimeout):
+                raise
+            _say(feed, stage="variant", variant=i, state="ai_timeout", why=str(e)[:300])
+            return {"state": "ai_timeout", "contract": contract, "variants": rows, "feed": feed,
+                    "stage": getattr(e, "stage", None) or f"variant {i}", "selected": selected,
+                    "error": f"Claude did not answer for design {i} within {llm.ai_call_timeout_s():g} s; "
+                             f"the job stopped there instead of spinning"}
+        # P4 of 12 Dec 2026: merged first, then judged, so a step may name the recipe's own `assumed` row.
+        merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+        if assumed_rejected:
+            why = "; ".join(str(r.get("why") or "") for r in assumed_rejected)[:400]
+            _say(feed, stage="variant", variant=i, state="rejected", why=why)
+            rows.append({"variant": i, "recipe": recipe, "state": "rejected", "measured": None, "result": None,
+                         "error": why, "preview": {"state": "unavailable",
+                                                     "reason": "an assumed row is not a contract row"}})
+            continue
+        verdict = rfc.validate(recipe or {}, merged, caps, assumed=recipe.get("assumed"))
         if verdict["state"] != "ok":
             _say(feed, stage="variant", variant=i, state="rejected", why=verdict.get("why"))
             rows.append({"variant": i, "recipe": recipe, "state": "rejected", "measured": None, "result": None,
                          "error": verdict.get("why"),
                          "preview": {"state": "unavailable",
                                      "reason": "the recipe was rejected before a build"}})
+            continue
+        import recipe_numbers
+        orphan = recipe_numbers.orphans(recipe, contract)
+        if orphan:
+            why = recipe_numbers.feedback(orphan)
+            _say(feed, stage="variant", variant=i, state="rejected", why=why)
+            rows.append({"variant": i, "recipe": recipe, "state": "rejected", "measured": None, "result": None,
+                         "error": why, "preview": {"state": "unavailable",
+                                                     "reason": "a size in the recipe has no source"}})
             continue
         h = _hash(recipe.get("steps"))
         if h in tried:
@@ -457,7 +744,7 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
             continue
         tried.add(h)
         try:
-            measured = build(recipe["steps"], {}, list(VIEWS))
+            measured = _build_with_dfm(build, recipe["steps"], VIEWS, design_dfm.request(merged))
         except Exception as e:
             _say(feed, stage="variant", variant=i, state="build_failed", error=str(e)[:300])
             rows.append({"variant": i, "recipe": recipe, "state": "build_failed", "measured": None, "result": None,
@@ -466,7 +753,10 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
             continue
         recipe = {**recipe, "material": recipe.get("material") or material,
                   "process": recipe.get("process") or process}
-        result = contract_check.check(contract, measured or {}, recipe)
+        result = contract_check.check(merged, measured or {}, recipe)
+        # Phase 2 of 12 Dec 2026: each of the five designs is judged with the DFM rule the brief's process names.
+        result = design_dfm.attach(result, measured or {}, merged)
+        _add_assumed_rejections(result, assumed_rejected)
         png = (measured or {}).get("png") or {}
         rows.append({"variant": i, "recipe": recipe, "state": "done" if result.get("done") else "not_finished",
                      "measured": measured, "result": result,
@@ -503,11 +793,42 @@ def is_assembly(contract: dict) -> bool:
     return len(parts) >= 2
 
 
+# Bagian 2 of 9 Dec 2026: a gear in an assembly arrives with no size of its own (S1: "a gear wheel and a
+# matching housing box 120x80x60"). Every size is then an IDRIS assumption with a source, and the sizes are chosen
+# so the gear fits inside the 120 x 80 x 60 housing with more than the 3 mm clearance (module 2, 30 teeth -> tip 64).
+GEAR_ASSUMED = (
+    {"suffix": "teeth", "kind": "count", "value": 30, "value_mm": None, "target": "gear teeth",
+     "quote": "assumed", "label": "assumed",
+     "source": "ISO 54: module 2 with 30 teeth gives a tip diameter of 2 x (30 + 2) = 64 mm; chosen so a O64 gear "
+               "fits inside the 120 x 80 x 60 housing with more than the 3 mm assembly clearance"},
+    {"suffix": "tip", "kind": "dimension", "value": 64, "value_mm": 64, "target": "gear tip diameter",
+     "quote": "assumed", "label": "assumed", "source": "ISO 54: tip diameter = module x (teeth + 2) = 2 x 32"},
+    {"suffix": "face", "kind": "dimension", "value": 20, "value_mm": 20, "target": "gear face width",
+     "quote": "assumed", "label": "assumed",
+     "source": "IDRIS's own choice: a 20 mm face keeps the gear's box 64 x 64 x 20 inside the housing with "
+               "clearance on every side"},
+)
+
+
+def assumed_part_items(part: dict) -> list[dict]:
+    """The labelled assumptions a part needs when the brief gives none of its sizes."""
+    name = str((part or {}).get("name") or "")
+    items = list((part or {}).get("items") or [])
+    if "gear" not in name.lower():
+        return []
+    words = " ".join(str(i) for i in items).lower()
+    sizes = [v for v in (part.get("sizes") or []) if v is not None]
+    if "teeth" in words or sizes:
+        return []
+    return [dict(row, id=f"{name}-{row['suffix']}", assumed=True) for row in GEAR_ASSUMED]
+
+
 def part_contract(contract: dict, part: dict) -> dict:
     """The contract's items that belong to one part, with everything else about the contract kept."""
     ids = {str(i) for i in part.get("items") or []}
     out = {k: v for k, v in (contract or {}).items() if k not in ("items", "conflicts")}
     out["items"] = [i for i in (contract or {}).get("items") or [] if str(i.get("id")) in ids]
+    out["items"] += assumed_part_items(part)
     out["conflicts"] = [c for c in (contract or {}).get("conflicts") or []
                         if ids & {str(x) for x in c.get("items") or []}]
     return out

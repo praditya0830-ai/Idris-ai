@@ -157,6 +157,14 @@ def test_a_brief_from_main_reaches_the_real_kernel(monkeypatch, name, capsys):
     assert res.get("state") == expect["state"], f"{name}: {res.get('state')}, recorded {expect['state']}"
     assert res.get("label") == expect["label"]
 
+    if [i for i in expect["items"] if i.get("state") == "reported"]:
+        # A.7 of 11 Dec 2026, and P3 of 12 Dec 2026: a brief that asks for a report is answered with the three lists,
+        # so a `report` row that does not decide `done` is still not left unanswered.
+        text = str(res.get("answer") or "")
+        assert "Dimensions measured on the part:" in text, text
+        assert "Dimensions assumed, with their source:" in text, text
+        assert "DFM:" in text and "FEA:" in text, text
+
     items = res.get("checks") or []
     failed = [i for i in items if i.get("state") == "fail"]
     unchecked = [i for i in items if i.get("state") == "not_checked"]
@@ -209,7 +217,10 @@ def test_the_enclosure_recording_builds_the_features_the_brief_asked_for():
     """Bagian 3.1 of 8 Dec 2026: R5 on four corners, a pocket, a Ø15 hole at (20, 25), and four corner holes.
 
     A `done` that does not show these on the solid would be a pass the part does not deserve, so the sizes are read
-    from the recording's own measurement and from the worker, not from the recipe.
+    from the recording's own measurement and from the worker, not from the recipe. The 11 Dec 2026 live run built
+    this solid and still ended `not_finished`; P3 of 12 Dec 2026 answered the three rows that kept it red - the
+    report sentence is a `report` row, "editable" is an `output` row that passes on the feature tree, and the
+    material resolves - so the same recording is now `done`, and this test keeps both facts.
     """
     import cad_worker_client
 
@@ -231,19 +242,35 @@ def test_the_enclosure_recording_builds_the_features_the_brief_asked_for():
     assert len(small) == 4, cylinders
     pocket = [r for r in faces.get("removed") or [] if min(r.get("size") or [0]) >= 10]
     assert pocket, faces.get("removed")
-    # the whole brief passes, item by item
-    assert [i["id"] for i in doc["expect"]["items"] if i.get("state") != "pass"] == []
+    # every feature the brief asked for is on the solid, and the three rows that are not sizes the worker measures
+    # are answered: `f1` (editable) passes on the variant's feature tree, `r1` is a report row that is shown and not
+    # counted, and `a1` (the material) resolves to the brief's own AlMgSi 1 F31
+    states = {i["id"]: i["state"] for i in doc["expect"]["items"]}
+    assert states["f1"] == "pass" and states["r1"] == "reported" and states["a1"] == "pass", states
+    assert "fail" not in states.values() and "not_checked" not in states.values(), states
 
 
 def test_the_recorded_s1_parts_are_put_together_with_a_3_mm_gap():
-    """Bagian 3.3 of 8 Dec 2026: two parts, no shared material, and at least 3 mm between them."""
+    """Bagian 2 of 9 Dec 2026: two parts, the housing at 120 x 80 x 60, 30 gear teeth measured, gap 3 mm."""
     import cad_worker_client
 
     doc = fixture("s1")
     recipes = doc.get("recipes") or []
-    gear = next(r for r in recipes if "gear" in str(r.get("approach") or "").lower())
-    housing = next(r for r in recipes if any(w in str(r.get("approach") or "").lower()
-                                             for w in ("housing", "box")))
+    gear = next(r for r in recipes if (r.get("steps") or [{}])[0].get("type") == "sketch"
+                and "points" in ((r["steps"][0].get("p") or {})))
+    housing = next(r for r in recipes if any((s.get("p") or {}).get("w") == 120 for s in r.get("steps") or []))
+    # the gear is measured, not described: 30 teeth and the tip circle from the outline at mid-thickness
+    built = cad_worker_client.build(gear["steps"])
+    assert built.get("state") == "ok", built.get("error")
+    teeth = (built.get("faces") or {}).get("gear") or {}
+    assert int(teeth.get("teeth") or 0) == 30, teeth
+    assert abs(float(teeth.get("tip_diameter") or 0) - 64) <= 0.64, teeth
+    # the housing is the box the brief states
+    box = cad_worker_client.build(housing["steps"])
+    assert box.get("state") == "ok", box.get("error")
+    (x0, y0, z0), (x1, y1, z1) = box["bounds"]
+    assert [round(x1 - x0, 1), round(y1 - y0, 1), round(z1 - z0, 1)] == [120.0, 80.0, 60.0], box["bounds"]
+
     got = cad_worker_client.assembly([{"name": "gear", "steps": gear["steps"]},
                                      {"name": "housing", "steps": housing["steps"]}], gap_min=3)
     assert len(got.get("parts") or []) == 2, got
@@ -252,6 +279,8 @@ def test_the_recorded_s1_parts_are_put_together_with_a_3_mm_gap():
     # a gear inside the housing was moved clear, and the move says so
     assert got.get("placements"), "the gear and the housing were left at the same place"
     assert all(p.get("moved_mm", 0) > 0 and p.get("why") for p in got["placements"]), got["placements"]
+    # and the run's own verdict is the done the fixture records
+    assert doc["expect"]["state"] == "done" and doc["expect"]["built"] == 2, doc["expect"]["state"]
 
 
 def test_the_recordings_are_complete_before_a_run_is_believed():
@@ -267,8 +296,9 @@ def test_the_recordings_are_complete_before_a_run_is_believed():
         assert doc.get("expect", {}).get("items") is not None, f"{name}: no recorded checks"
         assert doc.get("previews") == 1, f"{name}: the run this replays had no recorded budget"
         # the number of rounds is the recording's own; 1 is a recipe that was right first time (the enclosure
-        # example of Bagian 3.1, 8 Dec 2026), and it may never be a number the test picked
-        assert int(doc.get("rounds_budget") or 0) in (1, 2, 3, 4), \
+        # example of Bagian 3.1, 8 Dec 2026) and 12 is a live run that used the whole budget (11 Dec 2026); it may
+        # never be a number the test picked
+        assert 1 <= int(doc.get("rounds_budget") or 0) <= 12, \
             f"{name}: the run this replays had no recorded budget"
         assert doc.get("recorded_mode"), f"{name}: the fixture does not say where its recipes came from"
         assert WORKER or True      # the skip above already handled the missing kernel

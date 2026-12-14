@@ -105,8 +105,14 @@ def test_the_strength_numbers_from_the_browser_decide_the_safety_factor(monkeypa
 
     st = _wait_state("jr3", "fea")                           # Part Stress has not answered yet
     assert "part_check" in st["how_to_continue"]
+    # P0-A of 12 Dec 2026: a safety factor decides only when the run it came from converged. This answer carries
+    # the two-mesh study the solver returns, so it can decide; an answer without it is screening (see
+    # tests/test_part_fea_screening.py).
     dj.handle_feedback("/design/job/jr3/feedback",
-                       {"round": 1, "part_check": {"sf": 1.2, "source": "Part Stress (browser)"}})
+                       {"round": 1, "part_check": {"sf": 1.2, "source": "Part Stress (browser)",
+                                                     "mesh_convergence": {
+                                                         "max_displacement_mm": {"converged": True},
+                                                         "von_mises_p995_MPa": {"converged": True}}}})
     t.join(10)
 
     fea = [c for c in out["checks"] if c["id"] == "fea"][0]

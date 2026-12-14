@@ -48,7 +48,26 @@ TO_MM = {
 LENGTH_UNITS = tuple(TO_MM)
 COUNT_UNITS = ("", "pcs", "pc", "piece", "pieces", "x", "off", "places", "titik")
 
-KINDS = ("dimension", "count", "feature", "shape", "position", "material", "process", "standard", "language")
+KINDS = ("dimension", "count", "feature", "shape", "position", "material", "process", "standard", "language",
+         "name", "report", "output")
+
+# P3 of 12 Dec 2026: two sentences a brief may hold are not sizes of the part. "Report which dimensions were
+# modeled and whether DFM or FEA ran" is an instruction to answer (kind `report`: shown, and it never decides
+# `done`; the answer carries the three lists, A.7). "Create an editable 3-axis CNC mechanical enclosure" asks for a
+# property of the output - a feature tree the engineer can edit - so it is kind `output`, and it passes when the
+# variant carries that tree. Both used to be `feature` rows with no size, so no checker could measure them.
+REPORT_ASK = re.compile(r"\b(?:report|laporkan|laporan|sebutkan)\b", re.I)
+OUTPUT_ASK = re.compile(r"\beditable\b|\bedit(?:ed|able)?\b\s+feature|\bfeature\s+tree\b", re.I)
+
+# A.4 of 11 Dec 2026: a word that names the part ("mechanical enclosure", "bracket", "braket", "shaft") is not a
+# shape the geometry can be measured against. The reader may send it as a shape or a feature; code turns it into
+# `kind: "name"`, which the panel shows as "nama part, tidak diukur" and which never decides `done`. A shape that can
+# be measured ("L", "U channel", "tube", a flange with a diameter) stays a shape.
+# Only a word no checker can measure: a bracket, a plate and a shaft have their own measured branch, and a flange or
+# a pocket is a shape with a size, so those stay shapes.
+PART_NAMES = {"mechanical enclosure", "enclosure", "behuizing", "part", "bagian", "komponen"}
+MEASURABLE_WORDS = ("bracket", "braket", "plate", "pelat", "shaft", "poros", "flange", "flens", "pocket",
+                    "keyway", "fillet", "gear", "box", "housing", "kotak")
 
 # Every item kind that is a size: these are the ones `value_mm` is computed for. `count` is deliberately absent.
 SIZED = ("dimension", "position", "feature", "shape")
@@ -84,6 +103,19 @@ SHAPE_ALIASES = {
 
 def _norm_words(text) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
+
+
+def _part_name(it: dict) -> bool:
+    """Is this item only the name of the part, with no size and no measurable shape word?"""
+    if str(it.get("kind")) not in ("dimension", "feature", "shape"):
+        return False
+    value = _norm_words(it.get("value"))
+    quote = _norm_words(it.get("quote"))
+    if not value or re.search(r"\d", str(it.get("value") or "")):
+        return False
+    if canonical_shape(value) or any(w in value or w in quote for w in MEASURABLE_WORDS):
+        return False
+    return value in PART_NAMES or (quote in PART_NAMES and not re.search(r"\d", str(it.get("quote") or "")))
 
 
 def canonical_shape(value) -> str | None:
@@ -145,7 +177,12 @@ Rules, all checked by code after you answer:
 - The item's own number MUST appear in its quote.
 - Write the number as the brief writes it, with the brief's own unit; do not convert (code converts). "2 in" is
   value 2, unit "in". "M8" is value "M8" with unit null.
-- `kind` is one of: dimension, count, feature, shape, position, material, process, standard, language.
+- `kind` is one of: dimension, count, feature, shape, position, material, process, standard, language, report,
+  output.
+- A sentence that asks for a report ("report which dimensions were modeled and whether DFM or FEA ran") is one
+  `kind: "report"` item, not a feature: it is an instruction, not a size of the part.
+- A property of the output ("editable", "editable feature tree") is one `kind: "output"` item: it describes what
+  the design hands back, not a shape the kernel measures.
 - A `count` is how many of something (holes, pockets, parts). Its unit is null and it is never a length.
 - A bolt size ("M8", "M6") is written as the brief writes it: code maps it to the ISO 273 clearance hole and
   cites the source. The brief named the bolt, not the hole.
@@ -265,6 +302,66 @@ def _convert(value, unit) -> tuple:
     return round(v * TO_MM[u], 6), None
 
 
+def _has_checker(it: dict) -> bool:
+    """Does `contract_check` have a branch that measures this item from its own words? (A.1 of 11 Dec 2026.)
+
+    The branches there are named by these words: a pocket, a keyway, a through hole, corner fastener holes, a
+    chamfer, a fillet, a flange, an enclosure, a plate or bracket, a box, a shaft, a gear. The list here is only a
+    door: the measurement itself is still made by `contract_check`.
+    """
+    words = " ".join(str(it.get(k) or "") for k in ("quote", "note", "target", "value")).lower()
+    if str(it.get("kind")) == "shape":
+        return any(w in words for w in (
+            "pocket", "saku", "keyway", "alur", "l bracket", "l-shaped", "u channel", "u-channel", "kanal u",
+            "bend", "tekuk", "fillet", "radius", " r", "flange", "flens", "shaft", "poros", "gear", "gigi",
+            "enclosure", "behuizing", "bracket", "braket", "plate", "pelat", "box", "kotak", "housing"))
+    return any(w in words for w in (
+        "pocket", "saku", "keyway", "alur", "through", "tembus", "corner", "sudut", "chamfer", "fillet",
+        "radius", "flange", "flens", "hole", "lubang", "bolt", "fastener", "baut"))
+
+
+def _settle_labels(items: list[dict], brief_text: str) -> list[dict]:
+    """B.1 and G1 of 11 Dec 2026: code decides `given`, not Claude, and it decides both ways.
+
+    An item is `given` only when the number it states is written in the brief. A number that does not appear is
+    `assumed`, with a reason and a `source`; an item that states no number at all ("keyway", "bracket") is a choice,
+    so it is `assumed` too and the panel marks it as a number with no source. This closes the keyway labelled `given`
+    (brief 2) and the brief's own 60 / 40 labelled `assumed` (brief 1).
+
+    K3 of 12 Dec 2026: the one exception is a feature the brief names **and** sizes in another of its own rows. "a
+    Ø15 mm through hole" is read as a Ø15 row and a "through hole" row; the Ø15 is the brief's own number, and it is
+    the size that feature has, so the second row is `given` too, not a choice. A feature with no sized row behind it
+    (brief 2's "keyway") is still the recipe's choice, so it stays `assumed`.
+    """
+    brief_nums = set(numbers_in(brief_text))
+    sized: list[dict] = []
+    for it in items:
+        if str(it.get("kind")) not in SIZED or it.get("bolt"):
+            continue                    # a bolt size is mapped to its ISO 273 hole below, and stays `assumed`
+        nums = numbers_in(str(it.get("value") or ""))
+        sized.append(it)
+        if nums and all(n in brief_nums for n in nums):
+            it["label"] = "given"
+            it.pop("unlabelled", None)
+            continue
+        it["label"] = "assumed"
+        if not str(it.get("assumed_why") or "").strip():
+            it["assumed_why"] = "Chosen by Claude; no source was stated" if nums else (
+                "A name with no number: the size is chosen by Claude and no source is stated")
+            it["unlabelled"] = True
+    given_quotes = [str(it.get("quote") or "").strip().lower() for it in sized
+                    if it.get("label") == "given" and numbers_in(str(it.get("value") or ""))]
+    for it in sized:
+        quote = str(it.get("quote") or "").strip().lower()
+        if it.get("label") != "assumed" or numbers_in(str(it.get("value") or "")) or not quote:
+            continue
+        if any(quote != q and quote in q for q in given_quotes):
+            it["label"] = "given"
+            it.pop("unlabelled", None)
+            it.pop("assumed_why", None)
+    return items
+
+
 def _item_error(it: dict, brief_text: str, seen: set) -> str | None:
     if not isinstance(it, dict):
         return "an item is not an object"
@@ -287,10 +384,12 @@ def _item_error(it: dict, brief_text: str, seen: set) -> str | None:
         if _num(it.get("value")) is None:
             return f"{iid}: a count needs a number"
         return None
+    if kind == "name":
+        return None                     # a part name carries no size and is never measured
     if kind in SIZED:
         if it.get("value") in (None, ""):
             if kind in ("shape", "feature", "position"):
-                return None             # K4: kept as `not_checked` below; `read` asks Claude again first
+                return None             # A.1: a feature with no value is still checked from its quote
             return f"{iid}: a {kind} needs its value"
         if not _value_ok(kind, it.get("value"), quote) and not (
                 kind in ("shape", "feature") and _canonical_shape_ok(it.get("value"), quote)):
@@ -356,12 +455,17 @@ def conflicts_of(items: list[dict], brief_text: str) -> list[dict]:
         looks_like_hole = bool(re.search(r"hole|lubang|bore|bor\b|Ø|⌀", " ".join(
             str(x) for x in (it.get("note"), it.get("target"), it.get("quote"))), re.I))
         if looks_like_hole and d >= small:
+            # Both sides of the conflict are named: the hole and the plate it is cut in. D.1 of 11 Dec 2026 needs
+            # both, so the question can offer a button for each side.
+            plate_ids = [p.get("id") for p in items
+                         if isinstance(p, dict) and p.get("id") != it.get("id")
+                         and span and span in str(p.get("quote") or "")]
             out.append({
                 "id": f"conflict:{it.get('id')}",
                 "quote": it.get("quote"),
                 "why": (f"the brief states a Ø{d:g} hole in a {span} plate: the hole is wider than the "
                         f"plate's {small:g} mm side, so both numbers cannot hold at once"),
-                "items": [it.get("id")],
+                "items": [it.get("id")] + plate_ids,
                 "label": "conflict",
                 "changed": False,
             })
@@ -416,6 +520,25 @@ def _material_row(quote: str, got: dict) -> dict:
             "source_note": got.get("source")}
 
 
+def _not_a_size(it: dict) -> str | None:
+    """`report` or `output` when this row is not a size of the part, else None (P3 of 12 Dec 2026).
+
+    Only a row with no value can be one: "R5 outer corners" carries 5 and stays a feature (and "3-axis" in the
+    editable sentence is not a size, which is why the quote's own digits are not the test). A report instruction
+    ("Report which dimensions were modeled ...") is never a row that decides `done`.
+    """
+    if str(it.get("kind")) not in ("feature", "shape", "dimension", "position"):
+        return None
+    if it.get("value") not in (None, "") or it.get("value_mm") is not None:
+        return None
+    quote = str(it.get("quote") or "")
+    if REPORT_ASK.search(quote):
+        return "report"
+    if OUTPUT_ASK.search(quote):
+        return "output"
+    return None
+
+
 def _resolved_material(written: str) -> dict:
     """Resolve a material the way the brief writes it: the whole span first, then the table's own aliases."""
     got = materials.from_text(written)
@@ -445,14 +568,30 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
         seen.add(it["id"])
         it.setdefault("source", raw.get("source") or "claude")
         it["label"] = raw.get("label") or "given"
-        if it["kind"] in ("shape", "feature", "position") and it.get("value") in (None, ""):
-            # K4: Read does not fail over one shape without a value. `read` asks again (twice at most), and if the
-            # answer is still empty the item stays in the contract as `not_checked` with its reason, so the judge
-            # can never call the part done on a shape nobody described.
-            it["state"] = "not_checked"
-            it["needs_value"] = True
-            it["reason"] = (f"Claude returned no value for this {it['kind']} item ({it.get('quote')!r}); "
-                            "it is kept and not checked")
+        if _part_name(it):
+            # A.4: the name of the part is not a shape to measure.
+            it["kind"] = "name"
+            it["state"] = "named"
+            it["label"] = "given"
+            it["reason"] = "the name of the part, not a shape that can be measured"
+        elif _not_a_size(it):
+            # P3 of 12 Dec 2026: an instruction to report, or a property of the output, is not a feature row.
+            it["kind"] = _not_a_size(it)
+            it["reason"] = ("an instruction to report, not a property of the part" if it["kind"] == "report"
+                            else "a property of the output, not a size the kernel measures")
+            if it["kind"] == "report":
+                it["state"] = "reported"
+                it["label"] = "given"
+        elif it["kind"] in ("shape", "feature", "position") and it.get("value") in (None, ""):
+            # K4 + A.1 of 11 Dec 2026: Read does not fail over one shape without a value, and the item is not dropped
+            # from the check either. `read` asks again (twice at most); a shape still without a value is kept, and the
+            # judge checks it from its quote and note. Only an item no checker can read is `not_checked`.
+            if _has_checker(it):
+                it["checked_from_quote"] = True
+            else:
+                it["state"] = "not_checked"
+                it["reason"] = (f"no checker matches this {it['kind']} item ({it.get('quote')!r}): "
+                                "its words name nothing the kernel can measure")
         if raw.get("assumed_why"):
             it["assumed_why"] = raw["assumed_why"]
         if it["kind"] == "material":
@@ -496,6 +635,8 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
                                                  f"IDRIS reads a unitless size as {unit}, and says so"))
         accepted.append(it)
 
+    accepted = _settle_labels(accepted, brief_text)
+
     # The material the brief names must be in the contract even when Claude forgot it.
     mat = _material_item(brief_text)
     if mat and not any(i.get("kind") == "material" for i in accepted):
@@ -537,7 +678,8 @@ def validate(items: list, brief_text: str, ignored: list | None = None) -> dict:
     ok = not rejected and not uncovered and not missing
     return {"ok": ok, "items": accepted, "rejected": rejected, "uncovered": uncovered,
             "missing": missing, "conflicts": conflicts, "material": mat,
-            "unread_shapes": [i["id"] for i in accepted if i.get("needs_value")],
+            "unread_shapes": [],
+            "checked_from_quote": [i["id"] for i in accepted if i.get("checked_from_quote")],
             "declared_conflicts": declared,
             "counts": {"items": len(accepted), "rejected": len(rejected),
                        "numbers in brief": len(numbers_in(brief_text)), "uncovered": len(uncovered)}}
@@ -655,6 +797,13 @@ def read(brief_text: str, *, provider=None, ask=None, max_calls: int = 3, model:
         try:
             answer = ask(SYSTEM, user if call == 1 else user + "\n\n" + str(last))
         except Exception as e:
+            import llm
+            if isinstance(e, llm.LLMTimeout):
+                # Part 3 of 10 Dec 2026: a call that passed its total limit is `ai_timeout`, with the stage, not
+                # the same word as "no key". The Studio shows it and stops spinning.
+                return {"state": "ai_timeout", "contract": None, "calls": call - 1, "stage": "read",
+                        "error": f"Claude did not answer within {llm.ai_call_timeout_s():g} s at the read: "
+                                 f"{str(e)[:200]}"}
             return {"state": "ai_unavailable", "contract": None, "calls": call - 1,
                     "error": f"Claude could not be reached ({type(e).__name__}: {str(e)[:200]})"}
         got = parse_answer(answer) if isinstance(answer, str) else (answer if isinstance(answer, dict) else None)

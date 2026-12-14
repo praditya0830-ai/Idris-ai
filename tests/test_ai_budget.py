@@ -42,7 +42,9 @@ def test_every_paid_call_is_counted_and_priced(monkeypatch):
     u = ai_budget.usage()
     assert u["calls_today"] == 1
     assert u["tokens_today"] == {"input": 1_000_000, "output": 0}
-    assert u["estimated_cost_usd_today"] == pytest.approx(ai_budget.PRICES["claude"][0])
+    # P6 of 12 Dec 2026: the exact model id carries its own price ($0.10 / 1M input for Haiku 5.5), not the
+    # provider's tier price.
+    assert u["estimated_cost_usd_today"] == pytest.approx(ai_budget.MODEL_PRICES["claude-haiku-5-5"][0])
 
 
 def test_a_gemini_reply_is_read_with_its_own_usage_shape(monkeypatch):

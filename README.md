@@ -440,8 +440,25 @@ cast) and `material`, and answers with findings that each carry a number, a limi
   finding on instead of a fixed key list, so the table reaches the answer the Studio shows.
 - **overhang** (FDM) — the share of the surface whose normal leans more than 45 deg from the build direction.
 - **draft** (cast) — the share of the surface within 1 deg of parallel to the pull direction.
-- **undercuts, tool access, inside corner radius** — `not_checked` with the reason: they need the solid and the
-  sketch, not just the triangles.
+- **undercuts / 3-axis tool access** (P1a) — measured from the six directions a mill can hold the part in (+Z,
+  -Z, +X, -X, +Y, -Y). A face that looks away from an axis, or a face with material above it along that axis, is
+  not reachable from that setup. A face **no** axis reaches is a true undercut and fails (above 0.1 % of the
+  surface); a face another axis reaches only costs a setup, and the number of setups is reported (a line-of-sight
+  count: cutter length is the reach row). The face on the table is the setup face and is exempt. A declared
+  `tool_axis` is judged alone. A mesh that is not wound consistently is `not_checked`: a normal there does not say
+  which side the material is on.
+- **inside corner radius** (P1a) — measured where the mesh folds: an edge whose two triangles fold toward each
+  other. A fold of 60 deg or more in one crease is a sharp corner, measured as `R0`, and warns against the cutter
+  radius (3 mm by default, a guideline). A smaller fold is a rounded or faceted corner whose radius cannot be
+  separated from the facet size, so it is `not_checked` and says so.
+- **tool reach** (P1a) — every up-facing surface below the top plane is ray-cast down from above, and the deepest
+  distance to the first surface the tool meets is the reach. Reach / cutter diameter is compared with 4 (a shop
+  guideline: a standard end mill cuts cleanly to about 4 x its diameter; past that a long-reach or necked cutter is
+  needed). A plate whose only up-facing surface is its top face reports no depth. A guideline, so it warns.
+- **sheet metal** (P1s) — the inside bend radius must be at least the sheet thickness (r >= 1.0 t), and a hole
+  edge must stay r + t from the bend line. Both are workshop rules with their own id and source line, so they
+  warn: a 2 mm sheet bent at R0.8 is a warning, not a failed part. A thickness or a radius that was not given is
+  `not_checked` with the minimum it would have been compared with.
 
 Limits keep their status: the weld fillet leg (AWS D1.1 Table 7.7) and the drill series are quoted from a
 standard and can fail a part; the wall minimums per process (including the new SLS and casting rows) and the

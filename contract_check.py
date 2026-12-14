@@ -224,9 +224,19 @@ def _pocket(row, item, measured, size=None, check="feature pocket") -> dict:
 
 
 def _keyway(row, item, measured, check="feature keyway") -> dict:
-    """A keyway is material removed from a surface: an open cut, narrow across and long along the shaft."""
-    narrow = [r for r in removed(measured) if r.get("open")
-              and len([s for s in r.get("size") or [] if s <= 8.5]) >= SMALL_DIRS]
+    """A keyway is material removed from a surface: an open cut, narrow across and long along the shaft.
+
+    "Narrow" is judged against the block's own length, not against a fixed 8.5 mm: a 1/2 in key in a 2 in shaft
+    (12.7 mm wide, 6.35 mm deep) is a keyway, and the old fixed bound called it "no keyway" (9 Dec 2026).
+    """
+    narrow = []
+    for r in removed(measured):
+        size = sorted([float(s) for s in r.get("size") or [] if _num(s) is not None], reverse=True)
+        if not r.get("open") or len(size) < 2:
+            continue
+        small = [s for s in size if s <= max(8.5, 0.5 * size[0])]
+        if len(small) >= SMALL_DIRS:
+            narrow.append(r)
     if not narrow:
         return _fail(row, {"removed": [r.get("size") for r in removed(measured)][:5]}, check,
                      "an open cut, narrow in two directions and long in one",
@@ -270,15 +280,158 @@ def _skip(row: dict, reason: str) -> dict:
     return row
 
 
+def _cited(row: dict, reason: str) -> dict:
+    """A standard is quoted, not measured (X46): the row is shown and labelled, and it does not block `done`."""
+    row.update(state="cited", observed=None, check="standard", how=None, reason=reason, counted=False)
+    return row
+
+
+def _reported(row: dict, reason: str) -> dict:
+    """P3 of 12 Dec 2026: an instruction to report is answered in the reply, not measured on the part.
+
+    The row is shown with its own label and it never decides `done`; the three lists the brief asks for are in the
+    answer (`design_gate._report`, A.7), so leaving the row out of `done` is not leaving it unanswered.
+    """
+    row.update(state="reported", observed=None, check="report", how=None, reason=reason, counted=False,
+               display_label="diminta laporan, bukan bagian part")
+    return row
+
+
+def _output(row: dict, item: dict, recipe: dict) -> dict:
+    """P3 of 12 Dec 2026: "editable" is a property of what the design hands back, not a size.
+
+    It passes when the variant carries the feature tree the engineer can edit (the recipe's own steps); a job with
+    no feature tree does not answer it.
+    """
+    steps = (recipe or {}).get("steps") if isinstance(recipe, dict) else None
+    tree = (recipe or {}).get("feature_tree") if isinstance(recipe, dict) else None
+    got = tree or steps
+    if isinstance(got, list) and got:
+        return _pass(row, {"feature_tree": len(got)}, "output",
+                     "the variant carries an editable feature tree (sesuai resep, tidak diukur di part)")
+    return _fail(row, {"feature_tree": 0}, "output", "the variant's feature tree",
+                 f"the brief asks for {item.get('quote') or 'an editable output'} and the design carries no feature tree")
+
+
+def _calc(row: dict, item: dict) -> dict:
+    """P3 of 13 Dec 2026: a physics quantity the contract states is answered by its solver, not by a guess.
+
+    The item carries what `design_calc` already ran: the solver's name, its value and limit, its method, and a
+    state. `needs_input` is a row that asks for one number; a solver that could not judge says so and is not a pass;
+    a solver that judged and failed fails the job, because a bearing below its required life is not a citation.
+    """
+    st = str(item.get("state") or "")
+    if st == "needs_input":
+        return _skip(row, str(item.get("question") or item.get("note") or "the calculation needs an input"))
+    if st not in ("pass", "fail"):
+        return _skip(row, str(item.get("note") or f"{item.get('solver') or 'the solver'} did not judge this"))
+    row.update(state=st, observed=item.get("value"), check=str(item.get("solver") or "calc"),
+               how=str(item.get("method") or ""),
+               reason=None if st == "pass" else str(item.get("note") or "the solver's limit was not met"))
+    return row
+
+
 def _row(item: dict) -> dict:
     return {"id": item.get("id"), "kind": item.get("kind"), "quote": item.get("quote"),
-            "value": item.get("value"), "value_mm": item.get("value_mm"), "unit": item.get("unit"),
-            "label": item.get("label") or "given", "target": item.get("target"),
-            "state": "not_checked", "observed": None, "reason": None, "check": None, "how": None}
+            "value": item.get("value"), "value_mm": item.get("value_mm"), "value_deg": item.get("value_deg"),
+            "unit": item.get("unit"), "label": item.get("label") or "given",
+            "assumed_why": item.get("assumed_why"),
+            "assumed_source": item.get("assumed_source") or item.get("source_note"),
+            "unlabelled": bool(item.get("unlabelled")),
+            "target": item.get("target"), "counted": True,
+            "state": "not_checked", "observed": None, "observed_display": None, "reason": None,
+            "check": None, "how": None}
+
+
+def _named(row: dict, reason: str) -> dict:
+    """A.4: the name of the part. Shown with its own label, and it never decides `done`."""
+    row.update(state="named", observed=None, check="name", how=None, reason=reason, counted=False,
+               display_label="nama part, tidak diukur")
+    return row
+
+
+# Part 2 of 10 Dec 2026 (X50): the measured number as a person reads it. The Studio shows this text next to the
+# item; it used to cut a JSON object to 60 characters and print that.
+_DISPLAY_UNITS = {"value": "mm", "value_mm": "mm", "diameter": "mm", "radius": "mm", "size": "mm",
+                  "gap": "mm", "pcd": "mm", "length": "mm", "volume": "mm3", "bbox": "mm",
+                  "angle_deg": "deg", "angles": "deg", "angles_deg": "deg", "radii": "mm",
+                  "measured": "mm", "teeth": "", "count": "", "from": "", "faces": "",
+                  # K3 of 12 Dec 2026: a through hole is shown with the span it was measured over and the
+                  # thickness it had to cross, not only a count and a diameter.
+                  "span": "mm", "thickness": "mm", "through": ""}
+
+
+def display(observed) -> str | None:
+    """A measured value as readable text ("\u00d89 mm", "2 x 90 deg"); None when there is nothing to show."""
+    if observed is None:
+        return None
+    if isinstance(observed, bool):
+        return str(observed)
+    if isinstance(observed, (int, float)):
+        return f"{float(observed):g} mm"
+    if isinstance(observed, str):
+        return observed[:160]
+    if not isinstance(observed, dict):
+        return str(observed)[:160]
+    bits = []
+    for k, v in observed.items():
+        if v is None or v == [] or v == {} or k not in _DISPLAY_UNITS:
+            continue
+        if isinstance(v, bool):
+            bits.append(f"{k}: {'yes' if v else 'no'}")
+            if len(bits) >= 3:
+                break
+            continue
+        unit = _DISPLAY_UNITS[k]
+        if isinstance(v, (list, tuple)):
+            vals = [f"{float(x):g}" for x in v if isinstance(x, (int, float)) and not isinstance(x, bool)]
+            if vals:
+                bits.append(f"{len(vals)} x " + "/".join(vals[:4]) + (f" {unit}" if unit else ""))
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            pre = "\u00d8" if k == "diameter" else ("R" if k == "radius" else "")
+            bits.append(f"{pre}{float(v):g}" + (f" {unit}" if unit else ""))
+        elif isinstance(v, str):
+            bits.append(v[:60])
+        if len(bits) >= 3:
+            break
+    return " \u00b7 ".join(bits)[:200] or None
+
+
+_ANGLE_UNITS = ("deg", "\u00b0", "degree", "degrees", "rad")
+
+
+def _is_angle(item: dict) -> bool:
+    return str(item.get("unit") or "").strip().lower() in _ANGLE_UNITS
+
+
+def _angle(row, item, measured, want_deg):
+    """An angle item is judged against the angles the kernel measured, at 0.5 degrees (X6 of 10 Dec 2026).
+
+    Before this, `_dimension` skipped every item whose `value_mm` was None, so a 90 deg bend was `not_checked`
+    with "the item states no length in mm" while the worker had measured that very angle.
+    """
+    got = [a for a in (measured or {}).get("angles") or [] if isinstance(a, dict)]
+    vals = [round(float(a.get("angle_deg")), 3) for a in got if _num(a.get("angle_deg")) is not None]
+    if want_deg is None:
+        return _skip(row, "the angle item states no number")
+    if not vals:
+        return _skip(row, "the item is an angle and the worker measured no angle on this part")
+    near = [v for v in vals if abs(v - want_deg) <= 0.5]
+    if near:
+        return _pass(row, {"angle_deg": near[0]}, "dimension angle", "an angle between two measured faces")
+    return _fail(row, {"angles_deg": vals[:8]}, "dimension angle", "an angle between two measured faces",
+                 f"no measured angle is {want_deg:g} deg (tolerance 0.5 deg)")
 
 
 def _dimension(row, item, measured, recipe):
     want = _num(item.get("value_mm"))
+    if _is_angle(item) or item.get("value_deg") is not None:
+        want_deg = _num(item.get("value_deg"))
+        if want_deg is None:
+            want_deg = _num(item.get("value"))
+            if str(item.get("unit") or "").strip().lower() == "rad" and want_deg is not None:
+                want_deg = math.degrees(want_deg)
+        return _angle(row, item, measured, want_deg)
     if want is None:
         return _skip(row, "the item states no length in mm (a count, an angle or a name)")
     target = " ".join(str(item.get(k) or "") for k in ("target", "note", "quote")).lower()
@@ -333,6 +486,16 @@ def _dimension(row, item, measured, recipe):
                 v = (s.get(key) or {}).get("value") if isinstance(s.get(key), dict) else None
                 if v is not None:
                     cands.append((f"section {key}", v))
+    # A gear's tip and root circles are sizes the kernel reads off the tooth outline (Bagian 3.2 of 8 Dec 2026),
+    # so an assumed "tip diameter 64" is checked against the teeth that were counted, not against the box.
+    gear = (measured or {}).get("gear")
+    if isinstance(gear, dict):
+        for key, name in (("tip_diameter", "gear tip diameter"), ("root_diameter", "gear root diameter")):
+            if _num(gear.get(key)) is not None:
+                if key == "tip_diameter" and any(w in target for w in ("tip", "kepala", "outside")):
+                    cands.insert(0, (name, _num(gear.get(key))))
+                else:
+                    cands.append((name, _num(gear.get(key))))
     for g in plane_gaps(measured):
         cands.append(("gap between parallel faces", g["gap"]))
     for r in removed(measured):
@@ -453,17 +616,34 @@ def _feature(row, item, contract, measured):
                   if isinstance(i, dict) and _num(i.get("value_mm")) is not None
                   and re.search(r"[Ø⌀]", " ".join(str(i.get(k) or "") for k in ("quote", "value")))
                   and "hole" in " ".join(str(i.get(k) or "") for k in ("quote", "target", "note")).lower()]
-        got = [h for h in through_holes(measured)
-               if not stated or any(_close(h.get("diameter"), s, 0.3) for s in stated)]
         ext = extents(measured)
-        if got:
-            return _pass(row, {"count": len(got), "diameters": sorted({round(float(h.get("diameter") or 0), 3)
-                                                                       for h in got})}, "feature through hole",
-                         "a hole whose length is the part's own extent along its axis")
-        return _fail(row, {"holes": [{"diameter": h.get("diameter"), "length": h.get("length"),
-                                      "axis": h.get("axis")} for h in holes(measured)][:6], "extents": ext},
-                     "feature through hole", "a hole whose length is the part's own extent along its axis",
-                     "no measured hole runs through the part on the axis the brief states")
+        cand = [h for h in holes(measured)
+                if not stated or any(_close(h.get("diameter"), s, 0.3) for s in stated)]
+        # K3 of 12 Dec 2026: "through" is a claim about the hole's length against the part it sits in, and the
+        # row has to show both numbers. A hole whose cylinder stops inside the part (a blind hole) is not one.
+        spans = []
+        for h in cand:
+            i, length = _axis_index(h.get("axis")), _num(h.get("length"))
+            thick = ext[i] if (i is not None and len(ext) == 3) else None
+            through = bool(length is not None and thick is not None and length >= thick - 0.6)
+            spans.append({"diameter": round(float(h.get("diameter") or 0), 3), "span": length,
+                          "thickness": thick, "axis": h.get("axis"), "through": through})
+        good = [s for s in spans if s["through"]]
+        if good:
+            return _pass(row, {"span": good[0]["span"], "thickness": good[0]["thickness"], "through": True,
+                               "count": len(good),
+                               "diameters": sorted({s["diameter"] for s in good})}, "feature through hole",
+                         "the hole's cylinder spans the part's whole thickness on its axis")
+        if spans:
+            worst = max(spans, key=lambda s: s["span"] or 0)
+            return _fail(row, {"through": False, "span": worst["span"], "thickness": worst["thickness"],
+                               "holes": spans[:6]}, "feature through hole",
+                         "the hole's cylinder spans the part's whole thickness on its axis",
+                         (f"the hole stops inside the part: it spans {worst['span']} mm of a "
+                          f"{worst['thickness']} mm part, so it is blind, not through"))
+        return _fail(row, {"through": False, "holes": [], "extents": ext}, "feature through hole",
+                     "the hole's cylinder spans the part's whole thickness on its axis",
+                     "no measured hole of the stated size was found, so nothing can go through the part")
     if "chamfer" in words or "chamfer" in words or "champer" in words:
         got = inclined_planes(measured)
         if got:
@@ -530,6 +710,27 @@ def _position(row, item, measured):
     hs = holes(measured)
     if not hs:
         return _skip(row, "no hole was measured, so a position has nothing to be checked against")
+    # P1 of 12 Dec 2026: "8 x M6 holes on a Ø95 mm circle" places the holes on a bolt circle, not 95 mm from the
+    # part's edge. The worker measures that circle's own diameter (`bolt_circles[].pcd`), so the row is checked
+    # against it; the datum reading below stays the check for every other position.
+    words = " ".join(str(item.get(k) or "") for k in ("quote", "note", "target", "value")).lower()
+    if re.search(r"\bpcd\b|\bcircle\b|\bcircle\b|lingkaran|bolt circle|on a \u00f8|pada \u00f8", words):
+        circles = [c for c in (measured or {}).get("bolt_circles") or [] if isinstance(c, dict)]
+        for c in circles:
+            if _close(c.get("pcd"), want, 1.0):
+                return _pass(row, {"pcd": c.get("pcd"), "count": c.get("count"), "diameter": c.get("diameter")},
+                             "position", "the bolt circle the holes really sit on")
+        # No circle was reported: the holes that share one centre still have a radius, and that is the same check.
+        import math
+        centre = [sum(float(h.get("center", [0, 0, 0])[i]) for h in hs) / len(hs) for i in range(2)]
+        radii = [round(2 * math.hypot(float((h.get("center") or [0, 0])[0]) - centre[0],
+                                      float((h.get("center") or [0, 0])[1]) - centre[1]), 2) for h in hs]
+        if any(_close(r, want, 1.0) for r in radii):
+            return _pass(row, {"circle_diameter": sorted(set(radii))[:4]}, "position",
+                         "the holes' own circle against the brief")
+        return _fail(row, {"circles": [c.get("pcd") for c in circles][:4] or sorted(set(radii))[:4]},
+                     "position", "the bolt circle the holes really sit on",
+                     f"no bolt circle of \u00d8{want:g} mm was measured")
     hits = []
     for h in hs:
         c = h.get("center") or []
@@ -645,6 +846,39 @@ def _shape(row, item, contract, measured):
                          f"the part's largest side is {side:g} mm and no cylindrical face is that wide")
         return _fail(row, {"diameters": [c.get("diameter") for c in cyl][:8]}, "shape flange",
                      "a cylindrical face of the flange diameter", f"no Ø{d:g} flange was measured")
+    if any(w in words for w in ("shaft", "poros", "axle", "spindle")):
+        # A shaft is a cylinder: two equal sides across, one longer side along its axis, and a convex cylindrical
+        # face of that diameter running the length of the long side. A stepped shaft has two such faces, so the
+        # largest one is the one the box is measured against.
+        long_i = ext.index(max(ext))
+        across = [ext[k] for k in range(3) if k != long_i]
+        if abs(across[0] - across[1]) <= max(0.3, 0.01 * max(across)):
+            axis = "xyz"[long_i]
+            cyl = [c for c in cylinders(measured) if c.get("kind") == "convex" and c.get("axis") == axis]
+            hits = [c for c in cyl if _close(c.get("diameter"), max(across), max(0.5, 0.02 * max(across)))
+                    and _num(c.get("length")) is not None and abs(float(c["length"]) - max(ext)) <= max(1.0, 0.02 * max(ext))]
+            if hits:
+                return _pass(row, {"diameter": hits[0].get("diameter"), "length": hits[0].get("length"),
+                                   "bbox": ext}, "shape shaft",
+                             "a convex cylinder whose diameter is the box across and whose length is the box along")
+            return _fail(row, {"diameters": [c.get("diameter") for c in cyl][:6], "bbox": ext}, "shape shaft",
+                         "a convex cylinder whose diameter is the box across",
+                         f"no convex cylindrical face of Ø{max(across):g} runs the length of the part")
+        return _fail(row, {"bbox": ext}, "shape shaft", "two equal sides across and one longer side along",
+                     f"the part's box is {ext}: it is not round across")
+    if "gear" in words or "gigi" in words or "toothed" in words:
+        # Bagian 2 of 9 Dec 2026: a gear is measured, not described. The kernel's mid-thickness outline gives the
+        # tooth count and the tip circle; a plain disc has no separate teeth and is never called a gear.
+        g = (measured or {}).get("gear")
+        if isinstance(g, dict) and int(g.get("teeth") or 0) >= 4:
+            return _pass(row, {"teeth": g.get("teeth"), "tip_diameter": g.get("tip_diameter"),
+                               "root_diameter": g.get("root_diameter")}, "shape gear",
+                         "separate teeth on the outline at the middle of the part's thickness")
+        if "blank" in words:
+            return _skip(row, "the brief asks for a blank, so there is no tooth profile to count")
+        return _fail(row, {"gear": g, "bbox": ext}, "shape gear",
+                     "separate teeth on the outline at the middle of the part's thickness",
+                     "the kernel read no tooth profile: the part is a disc, not a gear")
     if "enclosure" in words or "behuizing" in words:
         # An enclosure is a closed body with something cut out of it: the bounding box proves the body, and a cavity
         # proves it encloses. A plain solid would be a block, not an enclosure.
@@ -697,13 +931,35 @@ def _shape(row, item, contract, measured):
     return _skip(row, "no measured check is defined for this shape yet")
 
 
+def _material_text(item, used) -> str | None:
+    """A.6: the mapped name the brief's own words resolve to, e.g. `AlMgSi 1 F31 -> EN AW-6082 T6 (resep: aluminium)`.
+
+    The contract keeps the brief's words; the material table maps them to a grade. The panel shows the mapping, not
+    a raw `{\"recipe\": \"aluminium\"}` object.
+    """
+    resolved = (item.get("resolved") or {})
+    written = str(resolved.get("written") or item.get("quote") or item.get("value") or "").strip()
+    grade = str(resolved.get("grade") or resolved.get("name") or "").strip()
+    # "AlMgSi1 F31 (EN AW-6082 T6)" reads as "AlMgSi 1 F31 -> EN AW-6082 T6": the mapped name is the one the brief
+    # did not write, and that is what the panel has to show.
+    inside = re.search(r"\(([^()]+)\)", grade)
+    mapped = (inside.group(1) if inside else grade).strip()
+    if mapped and written and mapped.lower() not in written.lower():
+        text = f"{written} \u2192 {mapped}"
+    else:
+        text = written or mapped
+    return (text + (f" (resep: {used})" if used else "")) or None
+
+
 def _material(row, item, recipe):
     resolved = (item.get("resolved") or {})
+    used = (recipe or {}).get("material")
     if not item.get("known", resolved.get("known")):
+        row["observed_display"] = _material_text(item, used)
         return _fail(row, {"material": item.get("value")}, "material", "the material table",
                      "the brief names a material IDRIS cannot resolve, so no grade may be assumed")
     fam = resolved.get("family")
-    used = (recipe or {}).get("material")
+    row["observed_display"] = _material_text(item, used)
     if not used:
         return _skip(row, "the recipe states no material, so there is nothing to compare with the brief")
     # "stainless steel" answers a brief that says "stainless": the family is honoured, and the grade the brief names
@@ -711,18 +967,75 @@ def _material(row, item, recipe):
     if fam and not (str(fam).lower() in str(used).lower() or str(used).lower() in str(fam).lower()):
         return _fail(row, {"recipe": used, "brief": fam}, "material", "the recipe's material",
                      f"the brief asks for {resolved.get('grade') or fam}; the recipe used {used}")
-    return _pass(row, {"recipe": used}, "material", "the recipe's material")
+    return _pass(row, {"recipe": used}, "material", "the recipe's material (sesuai resep, tidak diukur di part)")
+
+
+# K2 of 12 Dec 2026: a process is a word, not a substring. The enclosure's `p1` says "3-axis CNC" and the recipe
+# says "3-axis CNC machining"; both are read as the words they name, so a brief "3" (the number the reader kept in
+# `value`) can no longer pass against any process that happens to hold a 3.
+_PROCESS_WORDS = (
+    ("3-axis", r"\b3[\s-]?axis\b"),
+    ("4-axis", r"\b4[\s-]?axis\b"),
+    ("5-axis", r"\b5[\s-]?axis\b"),
+    ("cnc", r"\bcnc\b"),
+    ("milling", r"\bmill(?:ing|ed)?\b|\bfrais\b|\bfreis\b"),
+    ("turning", r"\bturn(?:ing|ed|s)?\b|\blathe(?:d)?\b|\bbubut\b"),
+    ("drilling", r"\bdrill(?:ing|ed)?\b|\bbor\b"),
+    ("grinding", r"\bgrind(?:ing)?\b|\bgerinda\b"),
+    ("edm", r"\bedm\b|electrical discharge"),
+    ("sheet metal", r"\bsheet[\s-]?metal\b|\bplat\b|\bpelat\b"),
+    ("3d printing", r"\b3[\s-]?d[\s-]?print(?:ing|ed)?\b|\badditive manufactur\w*\b|\bfdm\b|\bsls\b|\bfilament\b"),
+    ("casting", r"\bcast(?:ing)?\b|\bcor\b"),
+    ("forging", r"\bforg(?:ing|ed)\b|\btempa\b"),
+    ("laser cutting", r"\blaser\b"),
+    ("waterjet", r"\bwater[\s-]?jet\b"),
+    ("injection moulding", r"\binjection[\s-]?mould\w*\b|\binjection[\s-]?mold\w*\b"),
+    ("welding", r"\bweld(?:ing|ed)?\b|\blas\b"),
+)
+
+
+def _process_words(text) -> set:
+    """The process keywords a text names: "3-axis CNC machining" -> {"3-axis", "cnc"}."""
+    low = str(text or "").lower()
+    return {name for name, pattern in _PROCESS_WORDS if re.search(pattern, low)}
 
 
 def _process(row, item, recipe):
-    want = str(item.get("value") or "").strip().lower()
-    have = str((recipe or {}).get("process") or "").strip().lower()
+    have = str((recipe or {}).get("process") or "").strip()
     if not have:
         return _skip(row, "the recipe states no process")
-    if want and have and want not in have and have not in want:
-        return _fail(row, {"recipe": have, "brief": want}, "process", "the recipe's process",
-                     f"the brief asks for {want}; the recipe used {have}")
-    return _pass(row, {"recipe": have}, "process", "the recipe's process")
+    # The brief's own words are its `quote` and `target`; `value` is often the number the reader kept ("3"). The
+    # `note` is the reason the row exists, not a process the brief asks for, so it is not read here.
+    value = item.get("value")
+    value_text = str(value).strip() if isinstance(value, str) else ""
+    words = " ".join(x for x in (str(item.get("quote") or "").strip(),
+                                 str(item.get("target") or "").strip(), value_text) if x).strip()
+    want, got = _process_words(words), _process_words(have)
+    if not want:
+        # Nothing here names a process the table knows. A row whose name is only "process" and that states no
+        # word makes no claim, so the recipe's own word stands; a word the table does not know is still compared.
+        low = value_text.lower()
+        out = _pass(row, {"recipe": have}, "process",
+                    "sesuai resep: the recipe states this process; it is not measured on the part")
+        if low and low not in have.lower() and have.lower() not in low:
+            out = _fail(row, {"recipe": have, "brief": value_text}, "process", "the recipe's process",
+                        f"the brief asks for {value_text}; the recipe states {have}")
+        out["observed_display"] = have
+        return out
+    missing = sorted(want - got)
+    if missing:
+        out = _fail(row, {"recipe": have, "brief": words, "missing": missing}, "process",
+                    "the recipe's process",
+                    f"the brief asks for {', '.join(sorted(want))}; the recipe states {have}, which is not "
+                    f"{', '.join(missing)}")
+        out["observed_display"] = have
+        return out
+    # A.5: a process is a recipe word, not a measurement of the part. The row says which of the two it is, and the
+    # panel shows the recipe's whole process, not a piece of it.
+    out = _pass(row, {"recipe": have}, "process",
+                "sesuai resep: the recipe states this process; it is not measured on the part")
+    out["observed_display"] = have
+    return out
 
 
 def from_worker(payload: dict) -> dict:
@@ -744,6 +1057,7 @@ def from_worker(payload: dict) -> dict:
         "cylinders": faces.get("cylinders") or [],
         "angles": faces.get("angles") or [],
         "removed": faces.get("removed") or [],
+        "gear": faces.get("gear"),
         "bolt_circles": faces.get("bolt_circles") or [],
         "hole_counts": faces.get("hole_counts") or [],
         "png": payload.get("png") or {},
@@ -766,10 +1080,13 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
             continue
         row = _row(item)
         kind = str(item.get("kind") or "")
+        if kind == "name":
+            rows.append(_named(row, str(item.get("reason") or "the name of the part, not a shape to measure")))
+            continue
         if item.get("state") == "not_checked":
-            # K4: a shape the reader could not describe is kept in the contract and never checked; it cannot pass
-            # and it cannot make the job done.
-            rows.append(_skip(row, str(item.get("reason") or "the reader supplied no value for this item")))
+            # A.1 of 11 Dec 2026: only an item whose words name nothing the kernel can measure stays unchecked. A
+            # feature with no `value` still has its quote, and that is what `_feature` / `_shape` read.
+            rows.append(_skip(row, str(item.get("reason") or "no checker matches this item")))
             continue
         try:
             if kind == "dimension":
@@ -786,33 +1103,67 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
                 rows.append(_material(row, item, recipe))
             elif kind == "process":
                 rows.append(_process(row, item, recipe))
+            elif kind == "calc":
+                rows.append(_calc(row, item))
+            elif kind == "aesthetic":
+                # P6 of 13 Dec 2026: a designer's look is a report. It is shown, it is never a pass, and it never
+                # decides `done`; the words the brief used and what a look judges travel with the row.
+                rows.append(_reported(row, str(item.get("note") or "an aesthetic row is a report, not a property of "
+                                                          "the part")))
             elif kind == "standard":
-                rows.append(_skip(row, "a standard is cited, not measured: the recipe must state it and the "
-                                       "engineer reads it in the contract table"))
+                # X46: a standard is quoted, not measured. The row is shown with its own label and it does not
+                # decide `done`; a number that comes from that standard is a `dimension` item with its own label.
+                # P4 of 13 Dec 2026: the item's note (the candidate references, with their URLs) travels with the
+                # reason, so the panel shows what was found beside the row that was not judged.
+                note = str(item.get("note") or "").strip()
+                rows.append(_cited(row, "the standard is cited, not measured: a build cannot measure a citation"
+                                        + (f". {note}" if note else "")))
+            elif kind == "report":
+                rows.append(_reported(row, str(item.get("reason") or "an instruction to report, not a property of "
+                                                           "the part")))
+            elif kind == "output":
+                rows.append(_output(row, item, recipe))
             elif kind == "language":
-                rows.append(_pass(row, {"value": item.get("value")}, "language", "the solver's reply language"))
+                # X48: the reply language is not a property of the part, so it is not a row of the part's contract.
+                continue
             else:
                 rows.append(_skip(row, f"no check is defined for kind '{kind}'"))
         except Exception as e:                     # a broken check is not a pass
             rows.append(_skip(row, f"the check failed to run ({type(e).__name__}: {str(e)[:120]})"))
     for c in contract.get("conflicts") or []:
+        # X44/X37: both numbers, with the brief's own words, so the panel can show them side by side and the
+        # question that goes back to the engineer can name them.
+        ids = [i for i in (c.get("items") or []) if i is not None]
+        values = [{"id": i.get("id"), "value": i.get("value"), "value_mm": i.get("value_mm"),
+                   "unit": i.get("unit"), "quote": i.get("quote")}
+                  for i in (contract.get("items") or []) if isinstance(i, dict) and i.get("id") in ids]
         rows.append({"id": c.get("id") or "conflict", "kind": "conflict", "quote": c.get("quote"),
                      "value": None, "value_mm": None, "state": "conflict", "label": "conflict",
-                     "observed": None, "check": "conflict", "how": None,
+                     "observed": None, "observed_display": None, "check": "conflict", "how": None,
+                     "counted": True, "values": values,
                      "reason": c.get("why") or "the brief states two numbers that cannot both hold"})
+    for r in rows:
+        if r.get("observed_display") is None and r.get("observed") is not None:
+            r["observed_display"] = display(r.get("observed"))
+    # A cited standard is not a broken row: it was never going to be measured (X46). A part name is not a row of the
+    # part's sizes either (A.4 of 11 Dec 2026).
     states = [r["state"] for r in rows]
-    broken = [s for s in states if s != "pass"]
+    broken = [s for s in states if s not in ("pass", "cited", "named", "reported")]
     verdict = "pass" if rows and not broken else (
         "conflict" if "conflict" in states else ("not_checked" if measured == {} else "fail"))
     return {
         "verdict": verdict,
-        "done": bool(rows) and not broken,
+        "done": bool([s for s in states if s not in ("cited", "named", "reported")]) and not broken,
         "items": rows,
         "counts": {"items": len(rows), "pass": states.count("pass"), "fail": states.count("fail"),
                    "not_checked": states.count("not_checked"), "conflict": states.count("conflict"),
-                   "missing": states.count("missing")},
+                   "missing": states.count("missing"), "cited": states.count("cited"),
+                   "named": states.count("named"), "reported": states.count("reported")},
         "failed": [r for r in rows if r["state"] in ("fail", "conflict")],
         "unchecked": [r for r in rows if r["state"] in ("not_checked", "missing")],
+        "cited": [r for r in rows if r["state"] == "cited"],
+        "named": [r for r in rows if r["state"] == "named"],
+        "reported": [r for r in rows if r["state"] == "reported"],
         "note": ("done only when every contract item passed; a not_checked item is never a pass"),
     }
 
@@ -821,7 +1172,7 @@ def as_checks(result: dict) -> list[dict]:
     """The result as the work loop's own check rows: the red ones are what Claude is asked to fix."""
     out = []
     for r in (result or {}).get("items") or []:
-        if r["state"] == "pass":
+        if r["state"] in ("pass", "reported"):
             continue
         out.append({
             "id": f"contract:{r.get('id')}", "kind": "contract", "name": f"contract: {r.get('quote') or r.get('id')}",

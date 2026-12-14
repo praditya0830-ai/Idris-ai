@@ -107,7 +107,11 @@ def test_a_proposal_carries_the_numbers_of_an_fea_that_really_ran():
 
     def fea(cad):
         ran.append("fea")
-        return {"sf": 1.3, "source": "fea_part_3d (bench: cantilever)"}
+        # P0-A of 12 Dec 2026: a strength number decides only when its run converged, so this "FEA that really
+        # ran" carries its two-mesh study; without one the job says screening and makes no proposal.
+        return {"sf": 1.3, "source": "fea_part_3d (bench: cantilever)",
+                "mesh_convergence": {"max_displacement_mm": {"converged": True},
+                                     "von_mises_p995_MPa": {"converged": True}}}
 
     def trial(cad, target):
         ran.append("trial")

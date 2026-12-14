@@ -12,12 +12,18 @@ measured — the Studio shows that list next to the badge.
 from __future__ import annotations
 
 import importlib
+import re
 import shutil
 import subprocess
 
 from .config import Config
 
 VERSION = "0.1.0"
+
+# F3 of 12 Dec 2026: `gmsh --version` is not a binary flag, it runs a Python script. In an image without `python`
+# the command answers with a traceback or "No such file or directory", and that text was reported as the version.
+_ERROR_TEXT = re.compile(
+    r"no such file|not found|traceback|cannot execute|permission denied|is a directory|^error\b", re.I)
 
 # Analysis names the Studio asks about, in the order it shows them.
 ANALYSES = ("static_linear", "thermal_steady", "modal", "topology", "drop_test", "cfd_3d")
@@ -29,8 +35,22 @@ _NEVER = {
 _NOT_BUILT = "not built yet"
 
 
+def version_from(text):
+    """The first line of a version command, or None when that line is an error message.
+
+    A version is a version; a missing interpreter, a missing file or a traceback is not one and must never be
+    shown to the Studio as `gmsh_version` (F3 of 12 Dec 2026).
+    """
+    for line in str(text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        return None if _ERROR_TEXT.search(line) else line
+    return None
+
+
 def tool_version(exe, flag):
-    """First line of `<exe> <flag>`, or None when the program is not installed."""
+    """First line of `<exe> <flag>`, or None when the program is not installed or answers with an error."""
     path = shutil.which(exe)
     if not path:
         return None
@@ -38,12 +58,29 @@ def tool_version(exe, flag):
         p = subprocess.run([path, flag], capture_output=True, text=True, timeout=25)
     except Exception:
         return None
-    out = ((p.stdout or "") + "\n" + (p.stderr or "")).strip()
-    for line in out.splitlines():
-        line = line.strip()
-        if line:
-            return line
-    return None
+    return version_from((p.stdout or "") + "\n" + (p.stderr or ""))
+
+
+def module_version(name):
+    """`__version__` of an installed Python module, or None. The worker has gmsh as a Python module already."""
+    try:
+        mod = importlib.import_module(name)
+    except Exception:
+        return None
+    ver = str(getattr(mod, "__version__", "") or "").strip()
+    return ver or None
+
+
+def gmsh_version():
+    """-> (version or None, note or None). The module first; the CLI only if the module is not importable."""
+    ver = module_version("gmsh")
+    if ver:
+        return ver, None
+    ver = tool_version("gmsh", "--version")
+    if ver:
+        return ver, None
+    return None, ("gmsh did not report a version in this image: its CLI runs a Python script, and no python "
+                  "interpreter was found")
 
 
 def binaries(cfg=None):
@@ -91,12 +128,16 @@ def build(cfg=None):
             "benchmarks": probe.get("benchmarks") or [],
             "reason": probe.get("reason") or "",
         }
-    return {
+    gmsh_ver, gmsh_note = gmsh_version()
+    body = {
         "worker": "idris-fea",
         "version": VERSION,
         "ccx_version": tool_version("ccx", "-v"),
-        "gmsh_version": tool_version("gmsh", "--version"),
+        "gmsh_version": gmsh_ver,
         "binaries": {k: bool(v) for k, v in have.items()},
         "analyses": analyses,
         "limits": cfg.describe_limits(),
     }
+    if gmsh_note:
+        body["gmsh_version_note"] = gmsh_note
+    return body

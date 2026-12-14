@@ -46,8 +46,9 @@ def a_recipe(contract):
                 {"id": "s3", "type": "hole", "satisfies": hole_ids(contract),
                  "p": {"d": 9.0, "at": [20, 45], "thru": True}},
             ],
-            "assumed": [{"field": "hole_at_y", "value": 45, "why": "the brief places the holes from the top edge",
-                         "label": "assumed", "source": "20 mm from the 60 mm top edge"}]}
+            "assumed": [{"id": "a1", "kind": "dimension", "quote_or_name": "hole_at_y", "value": 45,
+                         "unit": "mm", "why": "the brief places the holes from the top edge",
+                         "source": "20 mm from the 60 mm top edge"}]}
 
 
 def test_a_recipe_that_satisfies_every_item_is_ok(contract):

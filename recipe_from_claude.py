@@ -109,7 +109,9 @@ object, no prose:
  "material": "the contract's material family, in its own words",
  "process": "the contract's process, in its own words",
  "steps": [{"id": "s1", "type": "sketch", "satisfies": ["d1"], "p": {...}}],
- "assumed": [{"field": "bend_radius_mm", "value": 3, "why": "...", "label": "assumed", "source": "..."}],
+ "assumed": [{"id": "a1", "kind": "dimension", "quote_or_name": "pelat tebal", "value": 5, "unit": "mm",
+               "why": "...", "source": "..."}],
+ "derived": [{"value": 7, "why": "posisi lubang = inset 7 dari tepi"}],
  "notes": ""}
 
 Rules, all checked by code:
@@ -117,8 +119,17 @@ Rules, all checked by code:
   silently: say so in `notes` and leave the shape as the contract asks.
 - Every step names the contract item ids it satisfies in `satisfies`. Every geometric contract item must be
   satisfied by at least one step.
-- A value the contract does not state is `assumed`: put it in `assumed` with `why` and `source`, and use the same
-  value in the steps.
+- A value the contract does not state is `assumed`: put it in `assumed` with `id`, `kind`, `quote_or_name`, `value`,
+  `unit`, `why` and `source`, and use the same value in the steps. Every overall size, thickness, hole diameter or
+  count, pocket or keyway size, and the material, must be a contract item or a row here: the gate merges these rows
+  into the contract and the judge measures them. A row without `kind` or `quote_or_name` rejects the recipe.
+- EVERY size in the steps must be one of those numbers: the sketch outline, an extrude or cut depth, a hole
+  diameter or blind depth, a pattern count, diameter, PCD or spacing, a fillet radius, a chamfer size, a wall
+  thickness. A size the contract does not state goes in `assumed`; arithmetic that places a feature ("posisi lubang
+  = inset 7 dari tepi") goes in `derived` as `{"value": 7, "why": "..."}`. A number in neither rejects the recipe
+  before a build is spent. A placement (`at`, `origin`, `z`, `angle`) is not a size and is not checked.
+- A keyway size the brief does not state comes from the standard table for that shaft: ANSI B17.1 for an inch shaft,
+  DIN 6885-1 for a metric one. Name the table and the row in `source`; a size off the table fails.
 - Never design at a process minimum (`wall_min`, `min_radius`): those are bounds the finished part is checked
   against, not sizes to choose.
 - Use exactly the contract's numbers for the items it states. Do not round, do not convert, do not re-read a
@@ -266,6 +277,24 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
     if not isinstance(steps, list) or not steps:
         return {"state": "rejected", "why": "the recipe has no steps", "unsatisfied": [], "unsupported": []}
     items = {str(i.get("id")): i for i in geometric_items(contract)}
+    # A.4 of 11 Dec 2026: the name of the part is not a size, so a recipe may name it in `satisfies` and it is not
+    # asked for. Before this the recorded enclosure recipe was refused ("satisfies ids that are not in the contract").
+    names = {str(i.get("id")) for i in (contract or {}).get("items") or []
+             if isinstance(i, dict) and i.get("kind") == "name"}
+    # P4 of 12 Dec 2026: the recipe's own `assumed` rows are in the contract before this check (the pipeline merges
+    # them first), so a step may name one in `satisfies` (s2 round 2 named `a1` and was refused). They are allowed,
+    # and a row the steps never name is not asked for: the recipe chose it, it is not a brief size.
+    # A row the recipe chose is `source: recipe` after the merge. The label alone is not enough: the reader also
+    # labels a brief-side row `assumed` (the L bracket's shape, the M8 mapped to its clearance hole), and those are
+    # still sizes the steps have to name.
+    assumed_ids = {str(i.get("id")) for i in (contract or {}).get("items") or []
+                   if isinstance(i, dict) and str(i.get("source") or "") == "recipe"}
+    assumed_ids |= {str(r.get("id")) for r in (recipe.get("assumed") or []) if isinstance(r, dict)}
+    # P3 of 12 Dec 2026: a row that is not a size (the part's name, an instruction to report, a property of the
+    # output) is still a contract row, so a step may name it and it is not asked for. Before this the recorded
+    # enclosure recipe was refused for naming `f1` and `r1`, which had become `output` and `report` rows.
+    allowed_extra = {str(i.get("id")) for i in (contract or {}).get("items") or []
+                     if isinstance(i, dict) and str(i.get("id")) not in items}
     unsatisfied, unknown_satisfies, unsupported, bad_steps = [], [], [], []
     satisfied = set()
     for n, step in enumerate(steps):
@@ -288,6 +317,8 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
             continue
         for sid in ids:
             sid = str(sid)
+            if sid in names or sid in assumed_ids or sid in allowed_extra:
+                continue                    # the part's name, the recipe's own assumed row, a report/output row
             if sid not in items:
                 unknown_satisfies.append({"step": step.get("id") or n, "id": sid})
             else:
@@ -310,7 +341,17 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
                 by_param.setdefault(sid, []).append(step.get("id") or n)
     satisfied |= set(by_param)
 
-    missing = [i for i in items if i not in satisfied]
+    # A row the recipe chose (merged from `assumed`, `source: recipe`) is not a size the brief states, so the steps
+    # need not name it. A row the brief itself states - even one the reader labelled `assumed` (the M8 mapped to its
+    # ISO 273 hole) - is still required.
+    required = {i for i in items if items[i].get("source") != "recipe"}
+    missing = [i for i in required if i not in satisfied]
+
+    # A.5 of 11 Dec 2026: a brief that states a process needs a recipe that states it. Without it the process row was
+    # skipped and the job could still be done without the process the brief asked for.
+    process_row = next((i for i in (contract or {}).get("items") or []
+                        if isinstance(i, dict) and i.get("kind") == "process"), None)
+    missing_process = bool(process_row) and not str(recipe.get("process") or "").strip()
 
     # An assumed value has to be labelled with a reason and a source.
     assumed = assumed if isinstance(assumed, list) else recipe.get("assumed")
@@ -319,6 +360,13 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
         if not isinstance(row, dict):
             unlabelled.append({"row": str(row)[:60], "why": "not an object"})
             continue
+        # S1.4 of 11 Dec 2026: `assumed` is a list of contract rows. A row with no kind or no name cannot be
+        # measured, and is refused here instead of being dropped by the merge.
+        if not str(row.get("kind") or "").strip():
+            unlabelled.append({"field": row.get("field") or row.get("quote_or_name"),
+                               "why": "not a contract row: no kind"})
+        if not str(row.get("quote_or_name") or row.get("name") or "").strip():
+            unlabelled.append({"field": row.get("field"), "why": "not a contract row: no quote_or_name"})
         if not str(row.get("why") or "").strip():
             unlabelled.append({"field": row.get("field"), "why": "no reason"})
         if not str(row.get("source") or "").strip():
@@ -339,7 +387,7 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
     out = {"state": "ok", "why": None, "unsatisfied": missing, "unknown_satisfies": unknown_satisfies,
            "unsupported": unsupported, "bad_steps": bad_steps, "unlabelled": unlabelled,
 
-           "design_from_minimum": from_minimum,
+           "design_from_minimum": from_minimum, "missing_process": missing_process,
            "counts": {"steps": len(steps), "items": len(items), "satisfied": len(satisfied),
                       "assumed": len(assumed) if isinstance(assumed, list) else 0}}
     if unsupported:
@@ -349,6 +397,10 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
     elif missing:
         out.update(state="rejected",
                    why="no step satisfies " + ", ".join(missing))
+    elif missing_process:
+        out.update(state="rejected",
+                   why=("the contract states a process and the recipe states none: write the contract's process "
+                        "word in `process`"))
     elif unknown_satisfies or bad_steps or unlabelled or from_minimum:
         reasons = []
         if unknown_satisfies:
@@ -357,8 +409,9 @@ def validate(recipe: dict, contract: dict, capabilities=None, assumed=None) -> d
         if bad_steps:
             reasons.append("; ".join(b["why"] for b in bad_steps)[:300])
         if unlabelled:
-            reasons.append("an assumed value has no reason/source: "
-                           + ", ".join(str(u.get("field") or u.get("row")) for u in unlabelled))
+            reasons.append("an assumed row is not usable: "
+                           + ", ".join(f"{u.get('field') or u.get('row') or '-'} ({u.get('why')})"
+                                       for u in unlabelled))
         if from_minimum:
             reasons.append("a design value is a process minimum: "
                            + ", ".join(str(u.get("field")) for u in from_minimum))
@@ -406,7 +459,14 @@ def with_contract_words(recipe: dict, contract: dict) -> dict:
             if not isinstance(item, dict) or item.get("kind") != kind:
                 continue
             resolved = item.get("resolved") or {}
-            word = resolved.get("family") or item.get("value")
+            # P1 of 12 Dec 2026: the contract's own word is in `value`, or - when the reader left `value` empty -
+            # in `quote` (k6's process row is {quote: "CNC", value: null}). Reading only `value` copied nothing, so
+            # "CNC" never reached the recipe and the recipe was refused twelve times.
+            # K2 of 12 Dec 2026: a process row's `value` is often the number the reader kept ("3" from "3-axis CNC"),
+            # and copying that number makes the recipe say a process it never claimed. The contract's own words for
+            # a process are its quote; a material keeps its resolved family, then its value, then its quote.
+            word = (item.get("quote") or item.get("value")) if kind == "process" else (
+                resolved.get("family") or item.get("value") or item.get("quote"))
             if word:
                 out[kind] = word
             break

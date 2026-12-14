@@ -180,14 +180,48 @@ def _expect(job: dict) -> dict:
     res = job.get("result") or {}
     measured = res.get("measured") or {}
     keep = {k: measured.get(k) for k in ("state", "volume", "area", "bounds", "mass_g", "sections", "holes",
-                                         "hole_counts", "bolt_circles", "faces", "error") if measured.get(k) is not None}
+                                         "hole_counts", "bolt_circles", "faces", "removed", "gear", "error")
+            if measured.get(k) is not None}
     # The shape the e2e test compares is `design_job.status()`'s `result`, which is this gate job itself: rounds,
     # built, label, checks and path live at its top level, not inside the pipeline's result.
-    return {"state": job.get("design_state") or res.get("state") or job.get("state"), "label": job.get("label"),
-            "rounds": job.get("rounds"), "built": job.get("built"), "job_status": job.get("job_status"),
+    return {"state": job.get("design_state") or res.get("state") or job.get("state"),
+            "label": job.get("label") or res.get("label"),
+            "rounds": job.get("rounds") if job.get("rounds") is not None else res.get("rounds"),
+            "built": job.get("built") if job.get("built") is not None else res.get("built"),
+            "job_status": job.get("job_status") or res.get("job_status"),
             "measured": keep, "items": (res.get("checks") or job.get("checks") or res.get("items")
                                         or job.get("items") or []),
             "path": job.get("path"), "code_reason": job.get("code_reason") or res.get("code_reason")}
+
+
+def fixture_from_run(run_path: pathlib.Path, *, rounds_budget: int = 12, recorded_date: str = "",
+                     read_model: str = "claude-sonnet-5-5") -> dict:
+    """Write a fixture from a run this tool made: its read, every recipe and its own measured result.
+
+    The read and the recipes are copied as the model wrote them, and the expect is the replay's own result - the
+    same pipeline, the same worker and the same recording, so it is the run again and not a number chosen by hand.
+    The recording says it is live (`recorded_live`), which model read and wrote it, and on which day.
+    """
+    doc = replay_run(run_path, rounds=rounds_budget, write_fixture=False,
+                     recorded_mode=f"live Sonnet run, {recorded_date}")
+    target = HERE / "tests" / "fixtures" / "gate_recipes" / f"{doc['id']}.json"
+    old = json.loads(target.read_text(encoding="utf-8")) if target.is_file() else {}
+    run = json.loads(run_path.read_text(encoding="utf-8"))
+    row = (run.get("results") or [run])[0]
+    models = sorted({m.get("model") for m in row.get("models") or [] if m.get("model")})
+    fixture = {"brief": doc["brief"], "brief_file": old.get("brief_file") or "", "read_answer": doc["read_answer"],
+               "read_calls_replayed": max(1, int(row.get("read_calls") or 1)), "recipes": doc["recipes"],
+               "expect": doc["expect"],
+               "recorded_live": True, "recorded_date": recorded_date,
+               "recorded_model": read_model, "recorded_models": models,
+               "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(run_path.stat().st_mtime)),
+               "recorded_mode": (f"live Sonnet run of {recorded_date}: the read and every recipe are the model's "
+                                 "own; the expect is that run replayed on the same worker"),
+               "seconds": row.get("seconds"), "cost_usd": row.get("cost_usd"),
+               "previews": 1, "rounds_budget": rounds_budget, "recorded_from": run_path.name}
+    target.write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    fixture["fixture"] = str(target.relative_to(HERE))
+    return fixture
 
 
 def replay_run(run_path: pathlib.Path, *, rounds: int = 4, write_fixture: bool = True,
@@ -254,7 +288,11 @@ def run_one(brief_id: str, brief: str, *, rounds: int = 4, write_fixture: bool =
         code, answer, job = _post_chat(brief, previews=previews)
     after = _usage()
     res = job.get("result") or {}
+    # The read that produced the locked contract is kept in the row itself: a later replay of this run then uses the
+    # same contract the live recipe was written against, and a fixture made from it is consistent by construction.
+    read_answer, read_calls = _accepted_read(rec, brief)
     doc = {"id": brief_id, "brief": brief, "http": code, "answer": answer.get("answer"),
+           "read_answer": read_answer, "read_calls": read_calls,
            "state": res.get("state"), "rounds": res.get("rounds"), "built": res.get("built"),
            "models": rec.models, "recipes_returned": len(rec.recipes), "recipes": rec.recipes,
            "read_calls": len(rec.read_answers), "seconds": round(time.time() - t0, 1),
@@ -263,11 +301,12 @@ def run_one(brief_id: str, brief: str, *, rounds: int = 4, write_fixture: bool =
                                                          "features", "error", "failed", "unchecked")}
                     for e in job.get("events") or []][:40]}
     if write_fixture:
-        read_answer, calls = _accepted_read(rec, brief)
+        read_answer, calls = (read_answer or "", read_calls or 0)
         fixture = {"brief": brief, "brief_file": f"tests/fixtures/briefs/bughunt-6des-{brief_id}.txt",
                    "read_answer": read_answer, "read_calls_replayed": max(1, calls),
                    "recipes": rec.recipes or [], "expect": doc["expect"],
                    "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                   "recorded_mode": "live Sonnet run (run_gate_live, this working tree)",
                    "seconds": doc["seconds"], "previews": previews, "rounds_budget": rounds}
         out = HERE / "tests" / "fixtures" / "gate_recipes" / f"{brief_id}.json"
         out.write_text(json.dumps(fixture, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -280,21 +319,24 @@ INTI30_FIXTURES = HERE / "tests" / "fixtures" / "briefs"
 
 
 def _inti30() -> list[tuple[str, str, str]]:
-    """The thirty core briefs, with the result each one must reach (Bagian 2 of 8 Dec 2026).
+    """The thirty core briefs, with the result each one must reach (Bagian 1 of 9 Dec 2026).
 
-    The brief text and the expectation are the two columns of `qa/30-brief-inti-target-23des.md`; the brief text
-    must also be the one-line fixture under `tests/fixtures/briefs/inti30-NN.txt`, so a run and a file cannot drift.
+    The table has four columns: number, origin, the brief exactly as Arya's list gives it, and the expected result.
+    The brief text must also be the one-line fixture under `tests/fixtures/briefs/inti30-NN.txt`, so a run and a
+    file cannot drift; the backticks around the brief in the table are markup and are not part of the text.
     -> [(id, brief, expected)]
     """
     out = []
     for line in INTI30_DOC.read_text(encoding="utf-8").splitlines():
         line = line.strip()
-        if not line.startswith("|") or not line[1:3].strip().isdigit():
+        if not line.startswith("|"):
             continue
         cells = [c.strip() for c in line.strip("|").split("|")]
-        if len(cells) < 3:
+        if len(cells) != 4 or not cells[0].isdigit():
             continue
-        no, brief, expected = cells[0], cells[1], cells[2]
+        no, _origin, brief, expected = cells
+        if len(brief) >= 2 and brief.startswith("`") and brief.endswith("`"):
+            brief = brief[1:-1]
         path = INTI30_FIXTURES / f"inti30-{int(no):02d}.txt"
         text = path.read_text(encoding="utf-8").strip()
         if text != brief:
@@ -330,10 +372,19 @@ def main() -> int:
     ap.add_argument("--previews", type=int, default=1)
     ap.add_argument("--write-fixture", action="store_true")
     ap.add_argument("--replay-run", help="a JSON written by this tool: replay its read and recipes, no model call")
+    ap.add_argument("--fixture-from-run", help="a JSON written by this tool: write its own row as the fixture, no model call")
+    ap.add_argument("--recorded-date", default="", help="the day the live run was made (YYYY-MM-DD)")
     ap.add_argument("--recorded-mode", default="replay of a live run",
                     help="what the fixture's own record says its recipes are (a live run, or a hand-written one)")
     ap.add_argument("--out", default="rounds_data/gate-live.json")
     args = ap.parse_args()
+
+    if args.fixture_from_run:
+        got = fixture_from_run(HERE / args.fixture_from_run, rounds_budget=args.rounds,
+                               recorded_date=args.recorded_date)
+        print(f"{got['brief'][:60]}: {got['expect'].get('state')} after {got['expect'].get('rounds')} round(s), "
+              f"{len(got['recipes'])} recipe(s) -> {got['fixture']}")
+        return 0
 
     if args.replay_run:
         doc = replay_run(HERE / args.replay_run, rounds=args.rounds, write_fixture=args.write_fixture,

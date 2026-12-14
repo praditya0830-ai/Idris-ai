@@ -170,3 +170,62 @@ def test_missing_binaries_report_null_versions(monkeypatch):
     body = capabilities.build(Config({"FEA_RUN_BENCHMARKS": "0"}))
     assert body["ccx_version"] is None and body["gmsh_version"] is None
     assert body["binaries"] == {"ccx": False, "gmsh": False}
+
+
+# --- F3 of 12 Dec 2026: a version is a version, an error message is not one -----
+def test_an_error_message_is_not_a_version():
+    """`gmsh --version` runs a Python script; an image without python answers "No such file or directory"."""
+    assert capabilities.version_from("python3: not found\nNo such file or directory") is None
+    assert capabilities.version_from("4.8.4\n") == "4.8.4"
+    assert capabilities.version_from("") is None
+
+
+def test_a_missing_python_does_not_become_the_gmsh_version(monkeypatch):
+    class Done:
+        stdout = ""
+        stderr = "/usr/bin/gmsh: 1: python: not found\nNo such file or directory\n"
+
+    monkeypatch.setattr(capabilities, "module_version", lambda _name: None)
+    monkeypatch.setattr(capabilities.shutil, "which", lambda _name: "/usr/bin/gmsh")
+    monkeypatch.setattr(capabilities.subprocess, "run", lambda *a, **k: Done())
+    ver, note = capabilities.gmsh_version()
+    assert ver is None and note and "python" in note
+    body = capabilities.build(Config({"FEA_RUN_BENCHMARKS": "0"}))
+    assert body["gmsh_version"] is None
+    assert body["gmsh_version_note"] == note
+
+
+def test_the_gmsh_version_comes_from_the_module_the_worker_has(monkeypatch):
+    monkeypatch.setattr(capabilities, "module_version", lambda name: "4.13.1" if name == "gmsh" else None)
+    assert capabilities.gmsh_version() == ("4.13.1", None)
+
+
+def test_an_stl_from_the_studio_becomes_a_volume_mesh(tmp_path):
+    """The join P0-B depends on: an STL built here is read by gmsh and filled with tets.
+
+    Written after the first real run of the plate gate (13 Dec 2026) failed twice on this join: a header of NUL bytes
+    made gmsh read the file as ASCII ("Error loading '<file>'"), and a merged surface that was never classified
+    answered "Invalid exterior boundary mesh for parametrization" on a closed, manifold box. Both are silent in any
+    test that mocks the worker, so this one runs gmsh for real, and skips with the reason where gmsh is missing.
+    """
+    pytest.importorskip("gmsh", reason="gmsh is not installed here, so no STL can be read")
+    import base64
+
+    import fea_calculix
+    from assembly3d import build_box
+    from fea_worker import mesh as meshing
+    from physics import part_fea as pf
+
+    v, f = build_box(0.0, 100.0, 0.0, 40.0, 0.0, 3.0)                 # 100 x 40 x 3 mm = 12 000 mm3
+    tri = pf.triangles_from_input({"positions": [float(x) for x in v.reshape(-1)],
+                                   "indices": [int(i) for i in f.reshape(-1)]})
+    path = tmp_path / "part.stl"
+    path.write_bytes(base64.b64decode(fea_calculix.stl_b64(tri)))
+    import numpy as np
+
+    m = meshing.geometry_mesh(meshing.stl_builder(str(path)), 2.0, 2, None)
+    assert len(m.tets) > 100
+    corners = m.nodes[m.tets[:, :4]]                      # the four corner nodes of each C3D10
+    a, b, c, d = corners[:, 0], corners[:, 1], corners[:, 2], corners[:, 3]
+    volume = float(np.abs(np.einsum("ij,ij->i", b - a, np.cross(c - a, d - a))).sum() / 6.0)
+    assert abs(volume - 12000.0) / 12000.0 < 0.02, volume

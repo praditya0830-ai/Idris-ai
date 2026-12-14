@@ -29,6 +29,32 @@ const MAX_STEPS = Number(process.env.IDRIS_CAD_WORKER_MAX_STEPS || 400);
 const COMMIT = process.env.IDRIS_COMMIT || process.env.GIT_COMMIT || "dev";
 const started = Date.now();
 
+/* The built solid as a binary STL (Part 1 of 10 Dec 2026): the Studio draws this exact mesh, so the picture and the
+ * measured numbers describe one solid. The mesh is `{vertices: [x,y,z,…], triangles: [i,j,k,…]}` in mm. */
+function stlOf(mesh) {
+  if (!mesh || !mesh.vertices || !mesh.triangles) return null;
+  const v = mesh.vertices, t = mesh.triangles;
+  const n = Math.floor(t.length / 3);
+  const buf = Buffer.alloc(84 + n * 50);
+  buf.writeUInt32LE(n, 80);
+  let o = 84;
+  for (let i = 0; i < n; i++) {
+    const a = t[i * 3] * 3, b = t[i * 3 + 1] * 3, c = t[i * 3 + 2] * 3;
+    const ux = v[b] - v[a], uy = v[b + 1] - v[a + 1], uz = v[b + 2] - v[a + 2];
+    const wx = v[c] - v[a], wy = v[c + 1] - v[a + 1], wz = v[c + 2] - v[a + 2];
+    const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    buf.writeFloatLE(nx / len, o); buf.writeFloatLE(ny / len, o + 4); buf.writeFloatLE(nz / len, o + 8);
+    o += 12;
+    for (const k of [a, b, c]) {
+      buf.writeFloatLE(v[k], o); buf.writeFloatLE(v[k + 1], o + 4); buf.writeFloatLE(v[k + 2], o + 8);
+      o += 12;
+    }
+    o += 2;                                   // attribute byte count
+  }
+  return { format: "stl", b64: buf.toString("base64"), triangles: n, bytes: buf.length };
+}
+
 let kernel = { state: "loading", error: null };
 async function initKernel() {
   try {
@@ -294,11 +320,15 @@ const server = http.createServer(async (req, res) => {
           if (VIEWS.includes(String(v))) png[v] = renderPNG(out.mesh, String(v)).toString("base64");
         }
       }
+      // Part 1 of 10 Dec 2026: the solid this worker built, as a binary STL, when the caller asks for it. The Studio
+      // shows THIS mesh, so the picture and the measured numbers are the same solid.
+      const mesh = data.mesh ? stlOf(out.mesh) : undefined;
       return json(res, 200, {
         ok: true, commit: COMMIT,
         volume: out.measured.volume, area: out.measured.area, bounds: out.measured.bounds,
         mass_g: out.measured.mass_g, sections: out.measured.sections, holes: out.measured.holes,
         faces: out.faces, probes: out.probes, dfm: out.dfm, source: out.measured.source, png, ms: out.ms,
+        mesh,
         // Part 1 of 7 Dec 2026: what each step really built, in words, so the next round is told what happened
         // instead of being asked to guess from a volume.
         built: out.built.built, built_summary: out.built.summary,

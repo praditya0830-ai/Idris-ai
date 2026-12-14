@@ -1,0 +1,79 @@
+{
+ "results": [
+  {
+   "id": "k4",
+   "brief": "Design a bracket: plate 100x60x5 mm with a Ø200 mm hole in the middle",
+   "http": 200,
+   "answer": "Rule A runs this brief as a job: read -> research -> calculate -> concept -> variants -> show_and_choose. This design is simple. Estimated about 0.1-0.1 minutes, so the result is accurate. You can keep working; I'll show each step. 5 variants are built and measured on the server and shown for you to choose; every one is judged against the same locked contract.",
+   "read_answer": "{\"language\":\"en\",\"items\":[{\"id\":\"s1\",\"kind\":\"shape\",\"quote\":\"bracket\",\"value\":null,\"unit\":null,\"target\":\"bracket\",\"note\":\"the part to be designed\"},{\"id\":\"s2\",\"kind\":\"shape\",\"quote\":\"plate\",\"value\":null,\"unit\":null,\"target\":\"bracket\",\"note\":\"the bracket is a plate\"},{\"id\":\"d1\",\"kind\":\"dimension\",\"quote\":\"100x60x5 mm\",\"value\":100,\"unit\":\"mm\",\"target\":\"plate length\",\"note\":\"first of the three plate dimensions, 100 x 60 x 5 mm\"},{\"id\":\"d2\",\"kind\":\"dimension\",\"quote\":\"100x60x5 mm\",\"value\":60,\"unit\":\"mm\",\"target\":\"plate width\",\"note\":\"second of the three plate dimensions\"},{\"id\":\"d3\",\"kind\":\"dimension\",\"quote\":\"100x60x5 mm\",\"value\":5,\"unit\":\"mm\",\"target\":\"plate thickness\",\"note\":\"third of the three plate dimensions\"},{\"id\":\"d4\",\"kind\":\"dimension\",\"quote\":\"Ø200 mm\",\"value\":200,\"unit\":\"mm\",\"target\":\"hole diameter\",\"note\":\"diameter of the hole\"},{\"id\":\"f1\",\"kind\":\"feature\",\"quote\":\"hole\",\"value\":null,\"unit\":null,\"target\":\"plate\",\"note\":\"one hole, Ø200 mm\"},{\"id\":\"p1\",\"kind\":\"position\",\"quote\":\"in the middle\",\"value\":null,\"unit\":null,\"target\":\"hole centred on the plate\",\"note\":\"centred, no numeric coordinates given\"}],\"ignored\":[],\"conflict\":{\"items\":[\"d4\",\"d1\",\"d2\"],\"why\":\"A Ø200 mm hole cannot fit in a 100 x 60 mm plate: 200 mm is larger than both the 100 mm length and the 60 mm width.\"}}",
+   "read_calls": 1,
+   "state": "conflict",
+   "rounds": 0,
+   "built": 0,
+   "models": [],
+   "recipes_returned": 0,
+   "recipes": [],
+   "seconds": 4.9,
+   "cost_usd": 0.0038,
+   "expect": {
+    "state": "conflict",
+    "label": null,
+    "rounds": null,
+    "built": 0,
+    "job_status": null,
+    "measured": {},
+    "items": [],
+    "path": null,
+    "code_reason": null
+   },
+   "feed": [
+    {
+     "stage": "read",
+     "round": 0
+    },
+    {
+     "stage": "conflict",
+     "round": 0
+    },
+    {
+     "stage": "read",
+     "round": 0
+    },
+    {
+     "stage": "variants",
+     "round": 0
+    }
+   ]
+  }
+ ],
+ "usage": {
+  "date_utc": "2026-12-11",
+  "month_utc": "2026-12",
+  "calls_today": 1,
+  "calls_today_cap": 300.0,
+  "calls_today_left": 299,
+  "calls_month": 1,
+  "tokens_today": {
+   "input": 842,
+   "output": 590
+  },
+  "estimated_cost_usd_today": 0.0038,
+  "estimated_cost_usd_month": 0.0038,
+  "monthly_budget_usd": 20.0,
+  "monthly_budget_left_usd": 19.9962,
+  "blocked": null,
+  "blocked_reason": null,
+  "price_source": "USD per 1M tokens (input, output) from each provider's public pricing page, read 2026-11-19. Every row is the price of the same model tier, not of the exact deployment model id, so the cost is an estimate for a budget guard and not a bill.",
+  "price_assumed": [
+   "claude",
+   "deepseek",
+   "gemini",
+   "kimi",
+   "nvidia",
+   "openai",
+   "qwen"
+  ],
+  "unpriced_providers": [],
+  "note": "Counted in memory and reset at 00:00 UTC (day) and on the 1st (month); a restart starts a new count. Every paid provider call goes through this counter, including calls made by background jobs."
+ }
+}
