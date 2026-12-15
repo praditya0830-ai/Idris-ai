@@ -854,14 +854,22 @@ def summary(m: dict) -> str:
     if not isinstance(m, dict):
         return "Manufacturability: not measured."
     wall = m.get("wall") or {}
-    bits = [f"measured wall {wall.get('min_mm')}-{wall.get('median_mm')} mm (5th pct {wall.get('p5_mm')} mm, "
-            f"{wall.get('method_id') or 'measured'}, resolution {wall.get('resolution_mm')} mm)"]
     failed = m.get("failed") or []
     warned = m.get("warned") or []
+    verdict = "FAILED" if failed else ("OK WITH WARNINGS" if warned else "OK")
+    bits = [f"verdict {verdict}",
+            f"measured wall {wall.get('min_mm')}-{wall.get('median_mm')} mm (5th pct {wall.get('p5_mm')} mm, "
+            f"{wall.get('method_id') or 'measured'}, resolution {wall.get('resolution_mm')} mm)"]
     if failed:
         bits.append("FAILED — " + "; ".join(f"{c['check']}: {c['message']}" for c in failed[:3]))
     if warned:
-        bits.append(f"{len(warned)} warning(s) — " + "; ".join(f"{c['check']}: {c['message']}" for c in warned[:2]))
+        # P12 of 14 Dec 2026: every guideline that did not pass is named with its number and its limit, in the one
+        # line a report shows. It used to print two and call the rest a count, so a third warning read as nothing.
+        bits.append(f"{len(warned)} warning(s), guideline not met — " + "; ".join(
+            f"{c['check']} {c.get('value')}{' ' + c.get('unit') if c.get('unit') else ''} "
+            f"(limit {c.get('limit')}{' ' + c.get('unit') if c.get('unit') else ''}): {c['message']}"
+            if c.get("value") is not None and c.get("limit") is not None else
+            f"{c['check']}: {c['message']}" for c in warned))
     if not failed and not warned:
         bits.append("every check that could be made passed")
     return "Manufacturability (" + m.get("process", "?") + "/" + m.get("material", "?") + "): " + "; ".join(bits) + "."

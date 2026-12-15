@@ -48,6 +48,10 @@ def _run(p, progress):
     out["findings"] = [dict(c) for c in m["checks"]]
     out["not_checked"] = len(m["not_checked"])
     out["summary"] = dp.summary(m)
+    # P12: a guideline row that did not pass is a warning with its number and its limit, listed by name so an
+    # OK verdict can never hide it. A clean DFM (no warned row, nothing failed) leaves this empty and stays OK.
+    out["verdict_warnings"] = [f"{c['check']}: {c['message']}" for c in m["warned"]]
+    out["verdict_failed"] = [f"{c['check']}: {c['message']}" for c in m["failed"]]
     progress("Done", 1.0)
     return {"outputs": out, "checks": checks, "warnings": warnings}
 
@@ -87,7 +91,7 @@ register(SolverSpec(
         "tool_axis": {"type": "array", "items_type": "number", "max_items": 3},
         "tool_radius_mm": {"type": "number", "min": 0.1, "max": 100},
     },
-    run=_run, progress=True,
+    run=_run, progress=True, warn_verdict=True,
     benchmarks=[
         Benchmark("plate-20x20x2-wall",
                   "Geometry self-check, not a published benchmark: a 20 x 20 x 2 mm plate has a 2 mm wall, and "
