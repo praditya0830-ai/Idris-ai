@@ -26,6 +26,17 @@ def _fallback(reason: str) -> list:
     }]
 
 
+
+def _catalog() -> dict:
+    """C7: physics/catalog.py is the single bearing catalogue; the sanity module receives it as input."""
+    try:
+        from physics import catalog
+        return {"bearings": {name: {"d": d, "D": D, "B": B, "C": C, "C0": C0, "source": src, "verified": ok}
+                             for name, (d, D, B, C, C0, src, ok) in catalog.BEARINGS.items()}}
+    except Exception:
+        return {"bearings": {}}
+
+
 def rows(phase: str, recipe=None, measured=None, brief: str = "", contract=None) -> list:
     node = shutil.which("node")
     if not node:
@@ -33,7 +44,8 @@ def rows(phase: str, recipe=None, measured=None, brief: str = "", contract=None)
     if not MODULE.exists():
         return _fallback("cad_worker/sanity.mjs is missing")
     payload = {"phase": "post" if phase == "post" else "pre", "recipe": recipe or {},
-               "measured": measured or {}, "brief": brief or "", "contract": contract or {}}
+               "measured": measured or {}, "brief": brief or "", "contract": contract or {},
+               "catalog": _catalog()}
     try:
         proc = subprocess.run([node, str(MODULE)], input=json.dumps(payload, ensure_ascii=False, default=str),
                               capture_output=True, text=True, timeout=30, cwd=str(ROOT))
