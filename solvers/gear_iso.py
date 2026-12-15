@@ -4,16 +4,12 @@ from physics.toothform import tooth_form, iso_closed_form
 
 
 def _diam_row(name, value, requested):
-    """S2-3: a numeric diameter row. With no requested value it is the self-consistent check m·z / m·(z+2);
-    with a requested value a mismatch is a decided fail (the module conflicts with the requested diameter)."""
+    """A numeric diameter check only when a target is requested; no target is not a judgment."""
     v = round(float(value), 6)
-    if requested is None:
-        return Check(name, v, v, "mm", "max", "computed from module and teeth (self-consistent)")
     lim = round(float(requested), 6)
     tol = 1e-6 * max(1.0, abs(lim))
     if abs(v - lim) <= tol:
         return Check(name, v, lim, "mm", "max", "matches the requested diameter")
-    # a mismatch is a decided fail whichever side the requested value lies on
     kind = "max" if lim < v else "min"
     return Check(name, v, lim, "mm", kind, "module does not match the requested diameter (conflict)")
 
@@ -29,15 +25,24 @@ def _run(p):
         m = float(p["module_mm"])
         pitch = m * z
         tip = m * (z + 2)
+        root = m * (z - 2.5)
         outputs.update({"module_mm": m, "pitch_diameter_mm": round(pitch, 6), "tip_diameter_mm": round(tip, 6)})
         if p.get("face_width_mm") is not None:
             outputs["face_width_mm"] = float(p["face_width_mm"])
+        if p.get("requested_pitch_diameter_mm") is not None:
+            checks.append(_diam_row("pitch diameter Ø = m·z", pitch, p.get("pitch_diameter_mm")))
+        if p.get("pitch_diameter_mm") is not None:
+            checks.append(_diam_row("pitch diameter Ø = m·z", pitch, p.get("pitch_diameter_mm")))
+        if p.get("tip_diameter_mm") is not None:
+            checks.append(_diam_row("tip diameter Ø = m·(z+2)", tip, p.get("tip_diameter_mm")))
         if p.get("bore_mm") is not None:
-            outputs["bore_mm"] = float(p["bore_mm"])
-        checks.append(_diam_row("pitch diameter Ø = m·z", pitch, p.get("pitch_diameter_mm")))
-        checks.append(_diam_row("tip diameter Ø = m·(z+2)", tip, p.get("tip_diameter_mm")))
-        if p.get("bore_mm") is not None:
-            checks.append(_diam_row("bore fits inside tip diameter", float(p["bore_mm"]), tip))
+            bore = float(p["bore_mm"])
+            outputs["bore_mm"] = bore
+            outputs["root_diameter_mm"] = round(root, 6)
+            outputs["rim_mm"] = round((root - bore) / 2.0, 6)
+            # A4: bore is limited by the root diameter df = m·(z - 2.5), not the tip diameter.
+            checks.append(Check("bore fits inside root diameter", round(bore, 6), round(root, 6), "mm", "max",
+                                "bore < root diameter; rim = (df - bore)/2 is reported in outputs.rim_mm"))
     return {"outputs": outputs, "checks": checks}
 
 

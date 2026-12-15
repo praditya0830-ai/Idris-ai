@@ -15,19 +15,34 @@ def _solve(payload):
     return body
 
 
-def test_m2_z20_has_pitch_40_tip_44_and_pass_rows():
+def test_m2_z20_outputs_diameters_but_no_self_comparison_rows():
     body = _solve({"teeth": 20, "module_mm": 2})
     assert body["outputs"]["pitch_diameter_mm"] == 40.0
     assert body["outputs"]["tip_diameter_mm"] == 44.0
     assert body["outputs"]["YF"] and body["outputs"]["YS"]
-    rows = {c["name"]: c for c in body["checks"]}
-    assert any("pitch diameter" in k for k in rows) and any("tip diameter" in k for k in rows)
-    for c in body["checks"]:
-        assert c["status"] == "pass" and c["pass"] is True
-        assert isinstance(c["value"], (int, float)) and isinstance(c["limit"], (int, float))
-    assert rows["pitch diameter Ø = m·z"]["value"] == 40.0
-    assert rows["tip diameter Ø = m·(z+2)"]["value"] == 44.0
+    assert body["checks"] == []
+    assert body["verdict"] == "RAN_NOT_JUDGED" and body["reason"]
+
+
+def test_m2_z20_with_requested_tip_44_passes_and_46_fails():
+    body = _solve({"teeth": 20, "module_mm": 2, "tip_diameter_mm": 44})
+    row = [c for c in body["checks"] if c["name"].startswith("tip diameter")][0]
+    assert row["value"] == 44.0 and row["limit"] == 44.0 and row["status"] == "pass"
     assert body["verdict"] == "PASS"
+    bad = _solve({"teeth": 20, "module_mm": 2, "tip_diameter_mm": 46})
+    row = [c for c in bad["checks"] if c["name"].startswith("tip diameter")][0]
+    assert row["value"] == 44.0 and row["limit"] == 46.0 and row["status"] == "fail"
+    assert bad["verdict"] == "FAIL"
+
+
+def test_bore_10_fits_inside_root_and_bore_36_fails():
+    body = _solve({"teeth": 20, "module_mm": 2, "bore_mm": 10})
+    row = [c for c in body["checks"] if c["name"].startswith("bore fits")][0]
+    assert row["status"] == "pass" and row["limit"] == 35.0 and body["outputs"]["rim_mm"] == 12.5
+    bad = _solve({"teeth": 20, "module_mm": 2, "bore_mm": 36})
+    row = [c for c in bad["checks"] if c["name"].startswith("bore fits")][0]
+    assert row["status"] == "fail" and row["value"] == 36.0 and row["limit"] == 35.0
+    assert bad["verdict"] == "FAIL"
 
 
 def test_without_module_the_factors_stay_ran_not_judged():
