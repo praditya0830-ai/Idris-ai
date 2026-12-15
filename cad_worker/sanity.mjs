@@ -9,7 +9,7 @@
  *
  * CLI: node cad_worker/sanity.mjs  (stdin JSON {phase, recipe, measured, brief, contract, catalog})
  */
-import { fileURLToPath } from "node:url";
+/* No Node-only static import here: the same module is imported by browsers (Studio kernel/) and run by Node (CLI). */
 
 export const SOURCES = {
   edge: "EN 1993-1-8 Table 3.3 (bolt hole edge distance e >= 1.2 d0)",
@@ -710,7 +710,15 @@ export function sanity(phase, opts = {}) {
   return phase === "post" ? sanityPost(opts.measured, opts) : sanityPre(opts.recipe, opts);
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+function isCliMain() {
+  if (typeof process === "undefined" || !process.argv || !process.argv[1]) return false;
+  try {
+    const here = decodeURIComponent(new URL(import.meta.url).pathname);
+    const arg = String(process.argv[1]).replace(/\\/g, "/");
+    return here === arg || here === "/" + arg || here.endsWith("/" + arg);
+  } catch (e) { return false; }
+}
+const isMain = isCliMain();
 if (isMain) {
   const chunks = [];
   process.stdin.on("data", (c) => chunks.push(c));
