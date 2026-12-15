@@ -1161,6 +1161,10 @@ def check(contract: dict, measured: dict | None, recipe: dict | None = None) -> 
         r["provenance"] = src["provenance"]
         if src.get("label_was"):
             r["label"], r["label_was"], r["label_fixed_why"] = src["label"], src["label_was"], src["label_fixed_why"]
+    # S3-2 of 15 Dec 2026: one decision row format on every door: measured, limit, origin, comparison,
+    # repairable_by (derived from provenance), reason and suggestion_hint (direction only, no new numbers).
+    import decision_format
+    rows = decision_format.decorate(rows, brief)
     # A cited standard is not a broken row: it was never going to be measured (X46). A part name is not a row of the
     # part's sizes either (A.4 of 11 Dec 2026).
     states = [r["state"] for r in rows]
