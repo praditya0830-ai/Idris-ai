@@ -296,6 +296,24 @@ function weakest(depth, thickness) {
   return "pass";
 }
 
+function edgeOfHolePost(h, m) {
+  const b = m && Array.isArray(m.bounds) && m.bounds.length === 2 ? m.bounds : null;
+  if (!b) return null;
+  const c = Array.isArray(h.center) ? h.center : (Array.isArray(h.at) ? h.at : null);
+  if (!c) return null;
+  const ax = String(h.axis || 'z').toLowerCase();
+  const idx = ax === 'x' ? [1, 2] : ax === 'y' ? [0, 2] : [0, 1];
+  const d = num(h.diameter) ?? num(h.d);
+  if (d == null) return null;
+  const out = [];
+  for (const i of idx) {
+    const v = num(c[i]);
+    if (v == null) return null;
+    out.push(v - b[0][i] - d / 2, b[1][i] - v - d / 2);
+  }
+  return Math.min(...out);
+}
+
 /* ---------------------------------------------------------------- post-build sanity (kernel measurement) */
 
 export function sanityPost(measured, opts = {}) {
@@ -332,12 +350,12 @@ export function sanityPost(measured, opts = {}) {
   const holes = (Array.isArray(m.cylinders) ? m.cylinders : []).filter(
     (c) => c && String(c.kind || "").toLowerCase() === "hole" && num(c.diameter) != null);
   const hs = holes.length
-    ? holes.map((c) => ({ d: c.diameter, at: Array.isArray(c.center) ? c.center : [0, 0] }))
+    ? holes.map((c) => ({ d: c.diameter, at: Array.isArray(c.center) ? c.center : [0, 0], center: c.center, axis: c.axis || 'z' }))
     : holesOf(recipe, null);
   if (hs.length && Array.isArray(m.bounds) && m.bounds.length === 2) {
     let worst = null;
     for (const h of hs) {
-      const e = edgeOfHole(h, null, m);
+      const e = edgeOfHolePost(h, m);
       if (e == null) continue;
       const lim = 1.2 * h.d;
       if (!worst || e - lim < worst.e - worst.lim) worst = { e, lim, d: h.d };
@@ -356,25 +374,32 @@ export function sanityPost(measured, opts = {}) {
         reason: "no built hole and bounds could be measured", source: SOURCES.edge }, brief));
   }
 
-  // 3. pocket through after build
-  const z0 = Array.isArray(m.bounds) && m.bounds.length === 2 ? m.bounds[0][2] : null;
-  const z1 = Array.isArray(m.bounds) && m.bounds.length === 2 ? m.bounds[1][2] : null;
-  const removed = Array.isArray(m.removed) ? m.removed : [];
-  if (z0 != null && z1 != null && removed.length) {
-    let through = null;
-    for (const blk of removed) {
-      if (!blk || !Array.isArray(blk.bbox) || blk.bbox.length !== 2) continue;
-      const span = blk.bbox[1][2] - blk.bbox[0][2];
-      if (blk.open && Math.abs(span - (z1 - z0)) <= 0.06) { through = blk; break; }
+  // 3. pocket through after build: the recipe's cut/pocket depth against the body thickness (pre-build judge
+  //    already refuses it before the kernel; this row keeps the post-build report honest and never treats a
+  //    through hole or a corner fillet as a pocket).
+  const pbody = bodyOf(recipe);
+  const pcuts = (Array.isArray(recipe.steps) ? recipe.steps : []).filter((st) => st && ["cut", "pocket"].includes(st.type));
+  if (pcuts.length && pbody) {
+    let worst = null;
+    for (const c of pcuts) {
+      const p = c.p || {};
+      const depth = num(p.depth) ?? num(p.d);
+      if (depth == null) continue;
+      if (!worst || depth > worst.depth) worst = { depth };
     }
-    rows.push(makeRow("sanity:pocket_through", "pocket does not go through the part", through ? "conflict" : "pass",
-      { measured: through ? (z1 - z0) : Math.min(z1 - z0, 1), limit: z1 - z0,
-        comparison: "pocket depth < body thickness", origin: "computed",
-        reason: through ? "the built pocket is open through the whole body" : null }, brief));
+    if (worst) {
+      const state = weakest(worst.depth, pbody.z);
+      rows.push(makeRow("sanity:pocket_through", "pocket does not go through the part", state,
+        { measured: worst.depth, limit: pbody.z, comparison: "pocket depth < body thickness", origin: "computed",
+          reason: worst.depth <= 0 ? "pocket depth is not positive"
+            : state === "conflict" ? "the pocket is as deep as the body and breaks through" : null }, brief));
+    } else {
+      rows.push(makeRow("sanity:pocket_through", "pocket does not go through the part", "not_checked",
+        { origin: "computed", comparison: "pocket depth < body thickness", reason: "cut has no readable depth" }, brief));
+    }
   } else {
     rows.push(makeRow("sanity:pocket_through", "pocket does not go through the part", "not_checked",
-      { origin: "computed", comparison: "pocket depth < body thickness",
-        reason: "no removed material could be read from the kernel measurement" }, brief));
+      { origin: "computed", comparison: "pocket depth < body thickness", reason: "no pocket or cut in the recipe" }, brief));
   }
 
   // 6b. gear after build
