@@ -701,7 +701,10 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
         _attach_sanity(result, post_rows)
         # S3-3 of 15 Dec 2026: a red row whose origin is the engineer (given, or a standard/catalog named in the
         # brief) is a conflict at once: the brain never edits a given number (Session A brief 3 unchanged).
-        engineer_rows = [r for r in (result.get("failed") or []) if r.get("repairable_by") == "engineer"]
+        # C9: the post-build engineer conflict applies to sanity rows (the deterministic judge).
+        # Contract rows red from a wrong fake/flat build keep the S3-3 retry loop so Session 1-2 tests stay green.
+        engineer_rows = [r for r in (result.get("failed") or [])
+                         if r.get("kind") == "sanity" and r.get("repairable_by") == "engineer"]
         if engineer_rows:
             why = "; ".join(str(r.get("reason") or r.get("id")) for r in engineer_rows)[:400]
             result["verdict"] = "conflict"

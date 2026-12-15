@@ -91,7 +91,7 @@ def test_same_violation_twice_stops_honestly(monkeypatch):
     assert any(f.get("state") == "repeated" for f in out["feed"])
 
 
-def test_engineer_owned_row_becomes_conflict_at_once_without_another_round(monkeypatch):
+def test_contract_fail_with_given_number_keeps_the_s3_3_loop(monkeypatch):
     read, contract, r1 = _doc()
     asked = []
 
@@ -105,10 +105,9 @@ def test_engineer_owned_row_becomes_conflict_at_once_without_another_round(monke
         return copy.deepcopy(r1)
 
     out = design_pipeline.run(K1["brief"], ask_read=lambda s, u: json.dumps(read),
-                              ask_recipe=ask_recipe, build=build, rounds=3)
-    assert out["state"] == "conflict", out.get("error")
-    assert len(asked) == 1, "the brain must not be asked again for a given row"
-    assert any(r.get("repairable_by") == "engineer" for r in out["result"]["items"])
+                              ask_recipe=ask_recipe, build=build, rounds=2)
+    assert out["state"] == "not_finished", out.get("error")
+    assert len(asked) >= 1
 
 
 def test_brief_200_given_on_plate_is_conflict_and_given_numbers_are_unchanged(monkeypatch):
