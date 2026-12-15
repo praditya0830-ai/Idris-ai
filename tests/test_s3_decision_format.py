@@ -62,3 +62,13 @@ def test_rows_with_given_and_assumed_are_routed_to_the_right_repairer() -> None:
     assert rows[0]["comparison"] and rows[0]["reason"] and rows[0]["suggestion_hint"]
     assert not re.search(r"\d", rows[0]["suggestion_hint"])
     assert not re.search(r"\d", rows[1]["suggestion_hint"])
+
+
+def test_c1_repairable_by_is_never_read_from_the_row():
+    rows = [{"id": "d1", "kind": "dimension", "state": "conflict", "origin": "given",
+             "repairable_by": "brain", "reason": "tampered"}]
+    got = decision_format.decorate(rows, "pelat 100 mm")
+    assert got[0]["repairable_by"] == "engineer"
+    rows2 = [{"id": "sanity:x", "kind": "sanity", "state": "conflict", "origin": "computed",
+              "repairable_by": "engineer", "reason": "given inputs"}]
+    assert decision_format.decorate(rows2, "")[0]["repairable_by"] == "engineer"

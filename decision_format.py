@@ -98,7 +98,12 @@ def decorate(rows: list, brief: str = "") -> list:
         origin = str(row.get("origin") or row.get("provenance") or "assumed")
         row["provenance"] = origin
         row["origin"] = origin
-        row["repairable_by"] = row.get("repairable_by") or repairable_by(origin, brief)
+        # C1: repairable_by is always derived by code from provenance, never trusted from the row.
+        # The one exception is a sanity row, whose repairable_by is computed by the sanity module (C2).
+        if row.get("kind") == "sanity" and row.get("repairable_by"):
+            row["repairable_by"] = row["repairable_by"]
+        else:
+            row["repairable_by"] = repairable_by(origin, brief)
         if "measured" not in row or row.get("measured") is None:
             row["measured"] = _measured(row)
         if "limit" not in row or row.get("limit") is None:
