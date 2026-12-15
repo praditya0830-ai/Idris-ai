@@ -114,6 +114,10 @@ def of(row: dict, brief: str = "") -> str:
     # 2b. a structured source from an outside brain: accountable only with a name and a quote, and never
     # `given` - a table or catalogue number is the source's, whatever label the row carries.
     src_obj, has_src = _structured_source(row)
+    # A1 of 15 Dec 2026: a given/conflict number that is written in the brief stays the engineer's,
+    # whatever source object is attached to it. Only a number that is not in the brief is downgraded.
+    if has_src and label in ("given", "conflict") and _in_brief(row, brief):
+        return "given"
     if has_src:
         got = _accountable(src_obj)
         return f"{got[0]}:{got[1]}" if got else "assumed"

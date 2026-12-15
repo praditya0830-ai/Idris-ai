@@ -37,9 +37,16 @@ def test_an_empty_quote_or_unnamed_url_keeps_the_row_assumed():
     assert provenance.of(no_name) == "assumed"
 
 
-def test_a_given_label_with_a_table_source_is_downgraded_with_label_was():
+def test_a_given_number_in_the_brief_keeps_given_even_with_a_table_source():
     row = {"id": "a1", "kind": "dimension", "quote": "pelat 5 mm", "value": 5, "unit": "mm",
            "value_mm": 5, "label": "given", "source": _src()}
+    provenance.stamp([row], "pelat 5 mm")
+    assert row["provenance"] == "given" and row["label"] == "given" and "label_was" not in row
+
+
+def test_a_given_label_whose_number_is_not_in_the_brief_is_downgraded_with_label_was():
+    row = {"id": "a1", "kind": "dimension", "quote": "pelat 5 mm", "value": 8, "unit": "mm",
+           "value_mm": 8, "label": "given", "source": _src()}
     provenance.stamp([row], "pelat 5 mm")
     assert row["provenance"] == "standard:ISO 6336-5:2016"
     assert row["label"] == "assumed" and row["label_was"] == "given"
