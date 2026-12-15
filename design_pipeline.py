@@ -292,11 +292,7 @@ def _attach_sanity(result: dict, rows: list) -> None:
     items = list(result.get("items") or [])
     items.extend(rows)
     result["items"] = items
-    counts = {}
-    for r in items:
-        st = str(r.get("state") or "")
-        counts[st] = counts.get(st, 0) + 1
-    result["counts"] = counts
+    # counts stays the contract-check counts (items/pass/...), as the Sesi 1-2 records assert.
     old_unchecked = list(result.get("unchecked") or [])
     sanity_bad = [r for r in rows if r.get("state") in ("fail", "conflict")]
     bad = list(result.get("failed") or [])
