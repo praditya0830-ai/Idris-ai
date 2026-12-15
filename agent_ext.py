@@ -35,10 +35,12 @@ AI_POST_ROUTES = ("/v1/designs",)
 _VERDICT_STATUS = {
     "PASS": "pass", "PASSED": "pass", "OK": "pass",
     "OK_WITH_WARNINGS": "warning", "WARNING": "warning", "WARN": "warning", "WARNINGS": "warning",
+    "RAN_NOT_JUDGED": "not_judged",
     "FAIL": "fail", "FAILED": "fail", "ERROR": "fail", "REJECT": "fail", "REJECTED": "fail",
 }
 _OK_WORDS = {"ok": "pass", "pass": "pass", "passed": "pass", "ok_with_warnings": "warning",
-             "warning": "warning", "warn": "warning", "fail": "fail", "failed": "fail", "error": "fail"}
+             "warning": "warning", "warn": "warning", "ran_not_judged": "not_judged",
+             "fail": "fail", "failed": "fail", "error": "fail"}
 
 
 def _verdict_word(reply):

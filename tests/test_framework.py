@@ -26,7 +26,7 @@ def test_every_solver_has_benchmark_and_example():
         assert s["example"], s["name"]
         code, res = handle_post(f"/solve/{s['name']}", s["example"])
         assert code == 200 and res["ok"], (s["name"], res.get("errors"))
-        assert res["contract"] == "1.0" and res["verdict"] in ("PASS", "FAIL", "OK")
+        assert res["contract"] == "1.0" and res["verdict"] in ("PASS", "FAIL", "OK", "OK_WITH_WARNINGS", "RAN_NOT_JUDGED")
 
 
 def test_schema_rejects_unknown_and_bad_types():

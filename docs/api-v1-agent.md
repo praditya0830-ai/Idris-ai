@@ -20,6 +20,7 @@ Every `/v1` reply has this shape:
 | --- | --- |
 | `verdict` = `PASS`, `PASSED`, `OK` | `pass` |
 | `verdict` = `OK_WITH_WARNINGS`, `WARNING`, `WARN`, `WARNINGS` | `warning` |
+| `verdict` = `RAN_NOT_JUDGED` | `not_judged` |
 | `verdict` = `FAIL`, `FAILED`, `ERROR`, `REJECT`, `REJECTED` | `fail` |
 | no verdict, but `status` is a word (`queued`, `done`, `pass`, `ok`, ...) | that word, with `ok`/`pass` → `pass`, `warning` → `warning`, `fail`/`error` → `fail` |
 | no verdict, `ok`/`success` true (the call ran) | `unknown` **plus** `reason`: a call that ran is not a pass |
@@ -31,6 +32,20 @@ So `OK_WITH_WARNINGS` (a guideline that did not pass) is never a `pass`:
 the agent sees `warning`, and `data.outputs.verdict_warnings` lists the rows
 with their numbers. A reply with `status: "unknown"` always carries `reason`, so
 the agent can tell "the tool did not judge" from "the tool judged and failed".
+
+### `RAN_NOT_JUDGED` (S2-2 of 15 Dec 2026)
+
+Plain `OK` needs at least one `checks` row with a numeric value, a numeric
+limit and a pass. A solver that only returns numbers or factors (no checks, or
+only rows without a limit, or a watermarked screening row marked `not_checked`)
+answers `RAN_NOT_JUDGED` with a top-level `reason` ("no limit/yield was given;
+the numbers are returned, the result is not judged"). The v1 status is
+`not_judged`: never `pass`. A solver that only returns factors
+(`gear_tooth_form_iso`, ...) keeps sending its numbers under this verdict.
+`fea_solid_block` always carries `method: "voxel screening"` and
+`screening: true`; a `yield_MPa` / `required_sf` pair adds a stress row marked
+`not_checked`, not a verdict. Strength verdicts come only from CalculiX
+(`/part-check`).
 
 ## Routes
 
