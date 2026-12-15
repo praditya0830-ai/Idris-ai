@@ -303,10 +303,15 @@ def _attach_sanity(result: dict, rows: list) -> None:
         st = str(r.get("state") or "")
         counts[st] = counts.get(st, 0) + 1
     result["counts"] = counts
-    bad = [r for r in items if r.get("state") in ("fail", "conflict")]
-    result["failed"] = bad
-    result["unchecked"] = [r for r in items if r.get("state") == "not_checked"]
+    old_unchecked = list(result.get("unchecked") or [])
     sanity_bad = [r for r in rows if r.get("state") in ("fail", "conflict")]
+    bad = list(result.get("failed") or [])
+    for r in sanity_bad:
+        if r not in bad:
+            bad.append(r)
+    result["failed"] = bad
+    # sanity `not_checked` rows stay in items (with their reason); the old contract `unchecked` list keeps its meaning.
+    result["unchecked"] = old_unchecked
     if sanity_bad:
         result["done"] = False
         result["verdict"] = "conflict" if any(r.get("state") == "conflict" for r in sanity_bad) else "fail"
