@@ -587,12 +587,13 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
             job_state = state
         elif root_state in ("ai_unavailable", "ai_timeout", "stopped", "not_checked"):
             job_state = root_state
-        elif state in ("ai_timeout", "ai_budget_reached", "conflict", "needs_feature", "read_failed"):
+        elif state in ("ai_timeout", "ai_budget_reached", "conflict", "needs_feature", "read_failed",
+                       "needs_input"):
             job_state = state
         else:
             job_state = "not_finished"
         job_status = ("ai_timeout" if job_state == "ai_timeout" else
-                      "needs_input" if job_state == "conflict" else
+                      "needs_input" if job_state in ("conflict", "needs_input") else
                       "not_finished" if job_state in ("not_finished", "needs_feature", "not_checked") else
                       "ai_unavailable" if job_state == "ai_unavailable" else "failed")
     # X42 of 10 Dec 2026: the Studio's contract panel reads `contract.check.items`, and only a recheck ever wrote
@@ -611,6 +612,7 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                                   "source": "the contract check of this job"}}
     # X37: a conflict is a question the engineer can answer, with both numbers and the brief's own words.
     questions = _questions(contract_out or {})
+    questions += [q for q in out.get("questions") or [] if isinstance(q, dict)]
     # S2 of 11 Dec 2026: the answer's DFM and strength sentence is written from the statuses this job really has,
     # never from a fixed sentence. The one status is the first source; the variant's own reason comes next.
     out = {**out, "dfm_status": out.get("dfm_status") or root.get("dfm_status"),
@@ -627,7 +629,8 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
                     for i in (contract_out or {}).get("items") or []
                     if isinstance(i, dict) and i.get("changed_from_given")],
         "job_reason_code": (None if done else (
-            "conflict" if job_state == "conflict" else "not_finished" if job_state in ("not_finished", "needs_feature")
+            "conflict" if job_state == "conflict" else "needs_input" if job_state == "needs_input"
+            else "not_finished" if job_state in ("not_finished", "needs_feature")
             else "ai_timeout" if job_state == "ai_timeout" else "ai_unavailable" if job_state == "ai_unavailable"
             else "failed")),
         "views": out.get("views"), "rounds": out.get("rounds") or 0, "recipe": out.get("recipe"),
