@@ -691,8 +691,10 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                     "error": why}
         # S3-3: the brain gets one chance per distinct violation. If the same red rows come back a second time,
         # stop honestly instead of burning rounds on the same answer.
+        # S3-3: only the same sanity violation twice stops early; old contract-only rounds keep their own loop.
+        san_bad = [r for r in (result.get("failed") or []) if r.get("kind") == "sanity"]
         sig = tuple(sorted((str(r.get("id")), str(r.get("state")), str(r.get("measured")),
-                            str(r.get("reason"))) for r in (result.get("failed") or [])))
+                            str(r.get("reason"))) for r in san_bad))
         if sig and sig == prev_red_sig:
             rem = [r.get("id") for r in (result.get("failed") or [])]
             _say(feed, stage="round", round=round_no, state="repeated", why="the same violation came back twice",
