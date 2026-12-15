@@ -255,6 +255,11 @@ def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
                      f"{json.dumps(want, ensure_ascii=False) if want else ''}. "
                      f"The part measured {json.dumps(row.get('observed'), ensure_ascii=False)[:300]}. "
                      f"Why it is red: {row.get('reason')}")
+    for row in (result or {}).get("sanity") or []:
+        if row.get("state") in ("conflict", "fail", "warning"):
+            lines.append(f"- sanity {row.get('id')}: {row.get('check')}: measured {row.get('measured')} vs limit {row.get('limit')} "
+                         f"({row.get('comparison')}); {row.get('reason')}; repairable_by={row.get('repairable_by')} "
+                         f"inputs={json.dumps(row.get('inputs') or [], ensure_ascii=False)}")
     for row in (result or {}).get("unchecked") or []:
         lines.append(f"- {row.get('id')} ({row.get('kind')}): not checked yet - {row.get('reason')}")
     for row in (result or {}).get("items") or []:
@@ -412,6 +417,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     measured = None
     code_rejects = 0
     refused = {"why": None, "n": 0}
+    prev_sanity_sig = None
     started = time.monotonic()
     limit = job_limit_s()
 
@@ -620,20 +626,41 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             pre_block = [r for r in pre_rows if r.get("state") in ("conflict", "fail")]
             if pre_block:
                 why = "; ".join(str(r.get("reason") or r.get("check") or "") for r in pre_block)[:400]
-                _say(feed, stage="sanity", round=round_no, state="conflict", why=why,
-                     failed=[r.get("id") for r in pre_block])
                 counts = {}
                 for r in pre_rows:
                     counts[r.get("state")] = counts.get(r.get("state"), 0) + 1
                 result = {"verdict": "conflict" if any(r.get("state") == "conflict" for r in pre_block) else "fail",
-                          "done": False, "items": pre_rows, "counts": counts,
+                          "done": False, "items": pre_rows, "sanity": pre_rows, "counts": counts,
                           "failed": [r for r in pre_rows if r.get("state") in ("conflict", "fail")],
                           "unchecked": [r for r in pre_rows if r.get("state") == "not_checked"]}
-                return {"state": "conflict", "contract": merged or contract, "rounds": round_no, "feed": feed,
-                        "result": result, "measured": measured, "views": contract_check.views(measured or {}),
-                        "recipe": recipe, "code_path": used_code, "code_reason": code_reason,
-                        "conflicts": [{"id": r.get("id"), "reason": r.get("reason")} for r in pre_block],
-                        "error": why}
+                # C9: pre-build stops at once only when every bad row belongs to the engineer (given inputs).
+                # Any brain-owned row becomes feedback for the next round, without building the kernel.
+                all_engineer = all(r.get("repairable_by") == "engineer" for r in pre_block)
+                if all_engineer:
+                    _say(feed, stage="sanity", round=round_no, state="conflict", why=why,
+                         failed=[r.get("id") for r in pre_block], repairable_by="engineer")
+                    return {"state": "conflict", "contract": merged or contract, "rounds": round_no, "feed": feed,
+                            "result": result, "measured": measured, "views": contract_check.views(measured or {}),
+                            "recipe": recipe, "code_path": used_code, "code_reason": code_reason,
+                            "conflicts": [{"id": r.get("id"), "reason": r.get("reason")} for r in pre_block],
+                            "error": why}
+                sig = tuple(sorted((str(r.get("id")), str(r.get("state")), str(r.get("measured")),
+                                    str(r.get("reason"))) for r in pre_block))
+                _say(feed, stage="sanity", round=round_no, state="brain_retry", why=why,
+                     failed=[r.get("id") for r in pre_block], repairable_by="brain",
+                     inputs=[r.get("inputs") for r in pre_block])
+                if sig and sig == prev_sanity_sig:
+                    rem = [r.get("id") for r in pre_block]
+                    _say(feed, stage="round", round=round_no, state="repeated",
+                         why="the same violation came back twice", remaining=rem)
+                    return {"state": "not_finished", "contract": merged or contract, "rounds": round_no, "feed": feed,
+                            "result": result, "measured": measured, "views": contract_check.views(measured or {}),
+                            "recipe": recipe, "code_path": used_code, "code_reason": code_reason,
+                            "remaining": rem, "stopped": "same_violation_twice",
+                            "error": "the same sanity violation came back twice; stopping honestly: " + ", ".join(map(str, rem))}
+                prev_sanity_sig = sig
+                last = result
+                continue
             try:
                 # the worker's own spelling (see `recipe_from_claude.worker_steps`): a name difference is not a
                 # failed design
