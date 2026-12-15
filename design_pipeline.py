@@ -22,6 +22,7 @@ import time
 
 import assembly_contract
 import contract_assumed
+import geometry_sensitivity
 import contract_check
 import design_dfm
 import recipe_from_claude as rfc
@@ -384,6 +385,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     measured = None
     code_rejects = 0
     refused = {"why": None, "n": 0}
+    sens_tries = {}
     started = time.monotonic()
     limit = job_limit_s()
 
@@ -613,6 +615,28 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
         _say(feed, stage="check", round=round_no, verdict=result["verdict"], done=result["done"],
              failed=[r.get("id") for r in result.get("failed") or []],
              unchecked=[r.get("id") for r in result.get("unchecked") or []], views=views.get("state"))
+        # L3 of 15 Dec 2026: assumed thickness and radius are tried at the ends of their range by rebuilding
+        # with that one number changed and re-running the same check. A verdict that moves in the range is
+        # `needs_input`; a verdict that holds keeps the assumption and records the range. Probe attempts are
+        # capped at two per assumed row per job.
+        sens = geometry_sensitivity.analyse(
+            contract=contract, merged=merged, recipe=recipe, result=result, measured=measured or {},
+            build=build, views=VIEWS, tries=sens_tries)
+        if sens.get("state") == "needs_input":
+            question = str(sens.get("question") or "an assumed geometry value decides the result")
+            _say(feed, stage="sensitivity", round=round_no, state="needs_input", why=question)
+            return {"state": "needs_input", "contract": sens["contract"], "rounds": round_no, "feed": feed,
+                    "result": sens["result"], "measured": measured, "views": views,
+                    "recipe": sens["recipe"], "code_path": used_code, "code_reason": code_reason,
+                    "question": question,
+                    "questions": [{"k": "needs_input", "kind": "needs_input", "reason_code": "needs_input",
+                                   "question": question,
+                                   "values": [{"id": sens["sensitivity"].get("row")}],
+                                   "free_text": True}],
+                    "sensitivity": sens.get("sensitivity"), "error": question}
+        contract = sens.get("contract", contract)
+        recipe = sens.get("recipe", recipe)
+        result = sens.get("result", result)
         last = result
         if result["done"]:
             return {"state": "done", "contract": contract, "rounds": round_no, "feed": feed, "result": result,

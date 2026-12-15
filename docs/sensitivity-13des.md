@@ -14,3 +14,12 @@ value and the result at each end. If the verdict holds, the assumption is kept a
 
 A value the brief states is not swept. Scope today: the physics rows of `design_calc` (bearing, gear, pipe, thermal).
 Assumed geometry (a recipe's assumed thickness or radius) needs a rebuild per probe and is the next step.
+| thickness (recipe `assumed`) | e.g. 3 mm | nearest standard plate size below and above: 2 and 4 mm | stock plate series (0.5, 0.8, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30 mm, ...); one standard size each way |
+| radius (recipe `assumed`) | e.g. R4 | R2 and R6 | half and one and a half times the assumed radius (radius ±50%) |
+
+L3 (15 Dec 2026): assumed geometry also comes from a recipe's `assumed` rows. Each probe rebuilds the recipe
+with that one thickness or radius changed and re-runs the same `contract_check.check`; there is no second judge.
+To bound the cost, geometry probing runs only when the check has a `pass` or `fail` row in the last 20% of its
+tolerance boundary, and each assumed row is probed at most twice (the two ends of its range) per job. If the
+verdict moves inside the range, the row becomes `needs_input` with a question; if it holds, the assumption is kept
+and the range is recorded in the row's `sensitivity`.
