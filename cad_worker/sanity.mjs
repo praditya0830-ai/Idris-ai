@@ -34,6 +34,15 @@ function catalogOf(opts) {
   return c;
 }
 
+function hasCatalog(opts) {
+  const c = opts && opts.catalog;
+  if (!c) return false;
+  if (Array.isArray(c)) return c.length > 0;
+  if (Array.isArray(c.bearings)) return c.bearings.length > 0;
+  if (c.bearings && typeof c.bearings === "object") return Object.keys(c.bearings).length > 0;
+  return Object.keys(c).length > 0;
+}
+
 function matchInputs(values, opts, stepIds) {
   const rows = itemsOf(opts && opts.contract);
   const out = [], seen = new Set();
@@ -348,6 +357,7 @@ export function sanityPre(recipe, opts = {}) {
   const brief = opts.brief || "";
   const contract = opts.contract || null;
   const catalog = catalogOf(opts);
+  const catalogReady = hasCatalog(opts);
   const rows = [];
   const body = bodyOf(recipe);
   const holes = holesOf(recipe, null);
@@ -500,6 +510,16 @@ export function sanityPre(recipe, opts = {}) {
   // 6a. bearing catalogue cross-check (C5): context only, catalog from physics/catalog.py (C7)
   const bearings = bearingInfo(recipe, brief, contract);
   for (const name of bearings) {
+    if (!catalogReady) {
+      rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "not_checked",
+        { measured: null, limit: null, comparison: "designation found in catalog",
+          origin: `catalog:bearing ${name}`, reason: "the bearing catalog was not provided; the designation cannot be looked up",
+          source: "physics/catalog.py BEARINGS" }, brief));
+      rows.push(makeRow("sanity:bearing_bore", `housing bore accepts bearing ${name}`, "not_checked",
+        { origin: `catalog:bearing ${name}`, comparison: "housing bore == bearing outer diameter D",
+          reason: "the bearing catalog was not provided; D is not known", source: "physics/catalog.py BEARINGS" }, brief));
+      continue;
+    }
     const b = catalog[name];
     if (!b) {
       rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "warning",
@@ -509,8 +529,8 @@ export function sanityPre(recipe, opts = {}) {
       continue;
     }
     const inputsB = [{ id: null, value: b.D, provenance: `catalog:bearing ${name}` }];
-    rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "pass",
-      { measured: b.D, limit: b.D, comparison: "bearing outer diameter from catalog",
+    rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "cited",
+      { measured: b.D, limit: b.D, comparison: "bearing dimensions cited from catalog (not a comparison)",
         origin: `catalog:bearing ${name}`, source: b.source || SOURCES.bearing, inputs: inputsB }, brief));
     const seats = holes.filter((h) => isSeatHole(h, brief, contract, recipe));
     if (seats.length) {
