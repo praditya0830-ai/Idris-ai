@@ -104,8 +104,14 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     cd = [c.to_dict() if isinstance(c, Check) else c for c in checks]
     # A screening number is neither a pass nor a fail. The verdict keeps its three words: PASS only when every
     # check decided and passed, FAIL when one decided and failed, OK when the solver ran and no check could decide.
-    status = [(c.get("status") or ("pass" if c.get("pass") else "fail")) if _has_limit(c) else "not_checked"
-              for c in cd]
+    # A3 of 15 Dec 2026: a row without a numeric value/limit may never be a pass, but a row that itself says
+    # fail (`pass: False` or status fail) stays a fail so a decided failure is never hidden as not_checked.
+    def _row_status(c):
+        s = c.get("status") or ("pass" if c.get("pass") else "fail")
+        if _has_limit(c):
+            return s
+        return "fail" if (s == "fail" or c.get("pass") is False) else "not_checked"
+    status = [_row_status(c) for c in cd]
     # P12 of 14 Dec 2026: a solver that sets `warn_verdict` reports its guideline rows that did not pass as
     # OK_WITH_WARNINGS, and a failed row without a numeric value/limit (the drill series) as FAIL. A plain OK is
     # kept only for a run where nothing warned and nothing failed.
