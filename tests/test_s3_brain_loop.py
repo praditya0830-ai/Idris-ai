@@ -111,23 +111,52 @@ def test_engineer_owned_row_becomes_conflict_at_once_without_another_round(monke
     assert any(r.get("repairable_by") == "engineer" for r in out["result"]["items"])
 
 
-def test_brief_200_on_100x60_is_conflict_and_given_numbers_are_unchanged(monkeypatch):
-    read, contract, _ = _doc()
-    before = copy.deepcopy(contract["items"])
-    bad = {"approach": "wrong", "material": "steel", "process": "cnc",
-           "steps": [{"id": "s1", "type": "sketch", "satisfies": [i["id"] for i in contract["items"]], "p": {"shape": "rect", "w": 100, "h": 60}},
-                     {"id": "s2", "type": "push", "satisfies": [i["id"] for i in contract["items"]], "p": {"depth": 10}},
-                     {"id": "s3", "type": "hole", "satisfies": [i["id"] for i in contract["items"]], "p": {"d": 200, "at": [50, 30], "thru": True}}],
-           "derived": [{"value": 200, "why": "oversized hole"}, {"value": 100, "why": "plate"}, {"value": 60, "why": "plate"},
-                       {"value": 10, "why": "plate"}, {"value": 50, "why": "centre"}, {"value": 30, "why": "centre"}]}
+def test_brief_200_given_on_plate_is_conflict_and_given_numbers_are_unchanged(monkeypatch):
+    read, contract, recipe = _doc()
+    before = {i["id"]: i.get("value") for i in contract["items"]}
+    brief = K1["brief"] + " 200 mm"
+    read2 = copy.deepcopy(read)
+    read2["items"].append({"id": "d200", "kind": "dimension", "quote": "200 mm", "value": 200,
+                           "unit": "mm", "label": "given"})
+    bad = copy.deepcopy(recipe)
+    bad["steps"][2]["p"]["d"] = 200
 
     def build(*a, **k):
         raise AssertionError("the kernel must not be called")
 
-    out = design_pipeline.run(K1["brief"], ask_read=lambda s, u: json.dumps(read),
+    out = design_pipeline.run(brief, ask_read=lambda s, u: json.dumps(read2),
                               ask_recipe=lambda p: bad, build=build, rounds=2)
     assert out["state"] == "conflict", out.get("error")
+    assert out["rounds"] == 1
     assert any(r["id"] == "sanity:feature_parent" and r["state"] == "conflict" for r in out["result"]["items"])
-    # every given number of the contract is still the same: the judge never edits a recipe or contract number
+    assert all(r["repairable_by"] == "engineer" for r in out["result"]["failed"])
     after = {i["id"]: i.get("value") for i in out["contract"]["items"]}
-    assert after == {i["id"]: i.get("value") for i in before}
+    assert all(after.get(k) == v for k, v in before.items())
+
+
+def test_c9_brain_repeating_a_pre_violation_stops_honestly_on_round_two(monkeypatch):
+    read, contract, recipe = _doc()
+    bad = copy.deepcopy(recipe)
+    bad["approach"] = "hole too large, assumed"
+    bad["steps"][2]["p"]["d"] = 200
+    bad["assumed"] = [{"id": "a200", "kind": "dimension", "quote_or_name": "hole", "value": 200,
+                       "unit": "mm", "why": "assumed hole", "source": "assumed by the test"}]
+    bad2 = _recipe2(bad)
+
+    def build(*a, **k):
+        raise AssertionError("the kernel must not be called for a pre-build violation")
+
+    asked = []
+    def ask_recipe(payload):
+        asked.append(payload)
+        return bad if len(asked) == 1 else bad2
+
+    out = design_pipeline.run(K1["brief"], ask_read=lambda s, u: json.dumps(read),
+                              ask_recipe=ask_recipe, build=build, rounds=4)
+    assert out["state"] == "not_finished"
+    assert out.get("stopped") == "same_violation_twice", out.get("error")
+    assert out["rounds"] == 2
+    assert len(asked) == 2
+    assert any(f.get("state") == "brain_retry" for f in out["feed"])
+    assert any(f.get("state") == "repeated" for f in out["feed"])
+    assert all(r.get("repairable_by") == "brain" for r in out["result"]["failed"])
