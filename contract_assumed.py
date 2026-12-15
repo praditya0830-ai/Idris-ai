@@ -153,13 +153,20 @@ def merge(contract: dict, recipe: dict) -> tuple:
         value, unit = row.get("value"), row.get("unit") or "mm"
         value_mm = _to_mm(value, unit) if kind != "material" else None
         why = str(row.get("why") or "").strip()
-        source = str(row.get("source") or "").strip()
+        raw_source = row.get("source")
+        source_obj = raw_source if isinstance(raw_source, dict) else None
+        source = (str(source_obj.get("name") or "").strip() if source_obj is not None
+                  else str(raw_source or "").strip())
         item = {"id": iid, "kind": kind, "quote": name, "value": value, "unit": unit,
                 "value_mm": value_mm, "target": str(row.get("target") or "part"),
                 "note": why, "source": "recipe", "label": "assumed",
                 "assumed_why": why or "dipilih Claude, sumber tidak disebut (peringatan)",
                 "assumed_source": source or None,
-                "unlabelled": not (why and source)}
+                "unlabelled": not (why and (source or source_obj is not None))}
+        if source_obj is not None:
+            # L2 of 15 Dec 2026: keep the structured source for provenance.py. An unaccountable source
+            # (no name, or no quote) stays on the row as assumed; it is never promoted to given.
+            item["assumed_source_obj"] = dict(source_obj)
         if kind == "material":
             written = str(value or "").strip()
             got = materials.resolve(written) if written else {"known": False}

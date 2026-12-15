@@ -8,6 +8,11 @@ Every row of a design contract carries `provenance`, one of:
     assumed               chosen without a table behind it; the row says why
     computed              worked out by a solver, the kernel or a rule from other numbers
 
+An outside brain may send an assumed row with a structured source:
+`source: {kind: "standard"|"catalog", name, table|url, quote}`. A source is accountable only when it names
+the source and carries its quote; then the row is `standard:<name>` or `catalog:<name>` (never `given`).
+A missing name or an empty quote leaves the row `assumed`.
+
 The enum is decided from the row's structured fields, never from the words a model wrote, so a label cannot be
 pasted on. Two rules hold whatever the row says about itself:
 
@@ -70,6 +75,25 @@ def _in_brief(row: dict, brief: str) -> bool:
     return bool(quote) and quote in brief.lower()
 
 
+def _structured_source(row: dict):
+    """-> (source dict, present). The source an outside brain wrote, if it wrote one as an object."""
+    for key in ("assumed_source_obj", "source_obj", "source"):
+        got = row.get(key)
+        if isinstance(got, dict):
+            return got, True
+    return None, False
+
+
+def _accountable(src: dict) -> tuple[str, str] | None:
+    """-> (kind, name) only when the source names itself and quotes the value; otherwise None."""
+    kind = str((src or {}).get("kind") or "").strip().lower()
+    name = str((src or {}).get("name") or "").strip()
+    quote = str((src or {}).get("quote") or "").strip()
+    if kind in ("standard", "catalog") and name and quote:
+        return kind, name
+    return None
+
+
 def of(row: dict, brief: str = "") -> str:
     """-> the provenance of one contract row (see the module doc)."""
     label = str(row.get("label") or "").lower()
@@ -87,6 +111,12 @@ def of(row: dict, brief: str = "") -> str:
     # 2. computed by a solver, the kernel or a rule
     if label in ("derived", "computed") or row.get("solver") or row.get("method"):
         return "computed"
+    # 2b. a structured source from an outside brain: accountable only with a name and a quote, and never
+    # `given` - a table or catalogue number is the source's, whatever label the row carries.
+    src_obj, has_src = _structured_source(row)
+    if has_src:
+        got = _accountable(src_obj)
+        return f"{got[0]}:{got[1]}" if got else "assumed"
     # 3. the brief's own number
     if label == "given" and _in_brief(row, brief):
         return "given"
