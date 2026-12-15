@@ -553,7 +553,10 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         events.append(_event("variants", "not_checked", "needs feature: " + str(out["needs_feature"])))
     # An assembly's verdict lives in its parts, not in one `result`: lift each part's judged items so the door's
     # answer shows the numbers that decided it (Bagian 2 of 9 Dec 2026), and count the parts that are done.
-    checks = (out.get("result") or {}).get("items") or []
+    # S3-2: sanity `not_checked` rows stay in result.items (with their reason); the old contract checks list keeps
+    # its exact Sesi 1-2 rows, while sanity pass/warning/conflict rows are listed there.
+    checks = [r for r in ((out.get("result") or {}).get("items") or [])
+              if not (r.get("kind") == "sanity" and r.get("state") == "not_checked")]
     built_parts = []
     if out.get("assembly"):
         checks = []
