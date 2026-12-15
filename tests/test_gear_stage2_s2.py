@@ -45,6 +45,25 @@ def test_bore_10_fits_inside_root_and_bore_36_fails():
     assert bad["verdict"] == "FAIL"
 
 
+def test_d1_rim_thickness_pass_warning_and_fail_for_m2_z20():
+    # h_t = 2.25 * m = 4.5 mm; s_R = (d_f - bore) / 2
+    body = _solve({"teeth": 20, "module_mm": 2, "bore_mm": 10})
+    row = [c for c in body["checks"] if c["name"].startswith("rim thickness")][0]
+    assert row["status"] == "pass" and abs(row["value"] - 2.777778) < 1e-3
+    assert body["outputs"]["h_t_mm"] == 4.5 and body["outputs"]["rim_mm"] == 12.5
+    assert body["outputs"]["rim_check_label"].startswith("assumed")
+
+    warn = _solve({"teeth": 20, "module_mm": 2, "bore_mm": 28})
+    wrow = [c for c in warn["checks"] if c["name"].startswith("rim thickness")][0]
+    assert wrow["status"] == "warning" and abs(wrow["value"] - 0.777778) < 1e-3
+    assert warn["verdict"] == "OK_WITH_WARNINGS"
+
+    bad = _solve({"teeth": 20, "module_mm": 2, "bore_mm": 34.9})
+    brow = [c for c in bad["checks"] if c["name"].startswith("rim thickness")][0]
+    assert brow["status"] == "fail" and brow["value"] < 0.5
+    assert bad["verdict"] == "FAIL" and bad["verdict"] != "PASS"
+
+
 def test_without_module_the_factors_stay_ran_not_judged():
     body = _solve({"teeth": 20})
     assert body["outputs"]["YF"] and body["outputs"]["YS"]

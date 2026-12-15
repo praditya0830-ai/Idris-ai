@@ -39,7 +39,31 @@ def _run(p):
             bore = float(p["bore_mm"])
             outputs["bore_mm"] = bore
             outputs["root_diameter_mm"] = round(root, 6)
-            outputs["rim_mm"] = round((root - bore) / 2.0, 6)
+            rim = (root - bore) / 2.0
+            ht = 2.25 * m
+            ratio = rim / ht if ht > 0 else None
+            outputs["rim_mm"] = round(rim, 6)
+            outputs["h_t_mm"] = round(ht, 6)
+            if ratio is not None:
+                outputs["rim_ratio"] = round(ratio, 6)
+                # D1: ISO 6336-3 rim factor Y_B. Thresholds 1.2 and 0.5 are not quoted from a source read
+                # in this repo, so the label is honestly assumed, not standard.
+                label = ("assumed — ISO 6336-3 (Y_B): thresholds s_R/h_t 1.2 and 0.5 are from the brief; "
+                         "the standard text was not read in this repo")
+                outputs["rim_check_label"] = label
+                if ratio >= 1.2:
+                    rim_status = "pass"
+                    rim_note = f"{label}; s_R/h_t = {ratio:.4f} >= 1.2, Y_B = 1"
+                elif ratio >= 0.5:
+                    rim_status = "warning"
+                    rim_note = f"{label}; s_R/h_t = {ratio:.4f} in [0.5, 1.2), root strength falls (Y_B > 1)"
+                else:
+                    rim_status = "fail"
+                    rim_note = f"{label}; s_R/h_t = {ratio:.4f} < 0.5, outside the ISO 6336-3 method range"
+                checks.append(Check("rim thickness s_R/h_t (ISO 6336-3 Y_B)", round(ratio, 6), 1.2, "-", "min",
+                                    rim_note, status=rim_status))
+                if rim_status == "warning":
+                    outputs["verdict_warnings"] = ["rim thickness s_R/h_t: " + rim_note]
             # A4: bore is limited by the root diameter df = m·(z - 2.5), not the tip diameter.
             checks.append(Check("bore fits inside root diameter", round(bore, 6), round(root, 6), "mm", "max",
                                 "bore < root diameter; rim = (df - bore)/2 is reported in outputs.rim_mm"))
@@ -69,6 +93,8 @@ register(SolverSpec(
                           "consistent with the standard's Y_Fa/Y_Sa charts (e.g. z = 20: Y_Fa ≈ 2.80, Y_Sa ≈ 1.55)",
                           {"teeth": z}, {"outputs.YF": round(_ref[z]["YF"], 4), "outputs.YS": round(_ref[z]["YS"], 4)},
                           0.02) for z in _ref],
-    limitations=["profile shift x = 0 only", "no protuberance / grinding notch", "spur gears (β = 0)"],
+    limitations=["profile shift x = 0 only", "no protuberance / grinding notch", "spur gears (β = 0)",
+                 "rim thickness s_R/h_t uses the brief's assumed ISO 6336-3 Y_B thresholds 1.2 and 0.5; not quoted from the standard here"],
+    warn_verdict=True,
     example={"teeth": 20},
 ))
