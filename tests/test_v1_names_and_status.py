@@ -35,6 +35,7 @@ def test_the_prefixed_and_the_bare_name_run_the_same_solver():
 @pytest.mark.parametrize("word,status", [
     ("PASS", "pass"), ("OK", "pass"), ("pass", "pass"),
     ("OK_WITH_WARNINGS", "warning"), ("WARNING", "warning"),
+    ("RAN_NOT_JUDGED", "not_judged"),
     ("FAIL", "fail"), ("FAILED", "fail"), ("ERROR", "fail"),
 ])
 def test_the_solver_verdict_becomes_the_v1_status(word, status):

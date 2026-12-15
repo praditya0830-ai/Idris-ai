@@ -65,7 +65,7 @@ def run(name, payload, on_progress=None):
     checks = [c if isinstance(c, Check) else Check(**c) for c in r.get("checks", [])]
     return _clean(envelope(spec, ok=r.get("ok", True), inputs=clean, outputs=r.get("outputs"),
                            checks=checks, warnings=r.get("warnings"), errors=r.get("errors"),
-                           iterations=r.get("iterations"), elapsed_ms=ms))
+                           iterations=r.get("iterations"), elapsed_ms=ms, method=r.get("method")))
 
 
 def _dig(d, path):
