@@ -31,8 +31,12 @@ def test_status_judged_unknown_when_missing():
     """
     import agent_ext
     assert agent_ext._judge_status({}) == "unknown"
-    assert agent_ext._judge_status({"success": True}) == "pass"
+    # Review 15 Dec: success / ok say the call ran, not that the design passed; without a verdict that is unknown.
+    assert agent_ext._judge_status({"success": True}) == "unknown"
+    assert agent_ext._judge_status({"ok": True, "checks": [{"pass": False}]}) == "unknown"
     assert agent_ext._judge_status({"success": False}) == "fail"
+    assert agent_ext._judge_status({"ok": True, "verdict": "FAIL"}) == "fail"
+    assert agent_ext._judge_status({"ok": True, "verdict": "OK_WITH_WARNINGS"}) == "warning"
 
 
 def test_v1_capabilities_returns_wrapped():

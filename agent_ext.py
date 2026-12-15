@@ -66,10 +66,14 @@ def _judge(reply):
         if isinstance(reply.get("status"), str) and reply.get("status"):
             word = str(reply["status"]).strip()
             return _OK_WORDS.get(word.lower(), word), None
-        if isinstance(reply.get("ok"), bool):
-            return ("pass" if reply["ok"] else "fail"), None
-        if isinstance(reply.get("success"), bool):
-            return ("pass" if reply["success"] else "fail"), None
+        # Review 15 Dec: `ok` and `success` say the CALL worked (the solver ran), not that the design passed: a
+        # bearing that misses its life still answers ok: true. Without a verdict they are never `pass`; a call that
+        # did not run is still a failure of the call, reported as `fail` with the solver's own errors.
+        ran = reply.get("ok") if isinstance(reply.get("ok"), bool) else reply.get("success")
+        if ran is False:
+            return "fail", "the call did not run: " + "; ".join(str(e) for e in (reply.get("errors") or [])[:3])
+        if ran is True:
+            return "unknown", "the solver ran but sent no verdict; read the checks in data before calling it a pass"
     return "unknown", "the reply carries no verdict, no ok flag and no status"
 
 
@@ -81,7 +85,7 @@ def _judge_status(old):
 def _wrapped(code, data):
     status, reason = _judge(data)
     body = {"api": "v1", "status": status, "data": data}
-    if status == "unknown":
+    if reason:
         body["reason"] = reason
     return code, body
 

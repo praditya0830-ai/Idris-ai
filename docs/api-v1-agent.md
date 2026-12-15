@@ -22,7 +22,8 @@ Every `/v1` reply has this shape:
 | `verdict` = `OK_WITH_WARNINGS`, `WARNING`, `WARN`, `WARNINGS` | `warning` |
 | `verdict` = `FAIL`, `FAILED`, `ERROR`, `REJECT`, `REJECTED` | `fail` |
 | no verdict, but `status` is a word (`queued`, `done`, `pass`, `ok`, ...) | that word, with `ok`/`pass` → `pass`, `warning` → `warning`, `fail`/`error` → `fail` |
-| no verdict, but `ok` or `success` is a boolean | `pass` / `fail` |
+| no verdict, `ok`/`success` true (the call ran) | `unknown` **plus** `reason`: a call that ran is not a pass |
+| no verdict, `ok`/`success` false (the call did not run) | `fail` **plus** the solver's errors |
 | no verdict, no `status`, no `ok`/`success` | `unknown` **plus** `reason` |
 | a verdict word this table does not hold | `unknown` **plus** `reason` |
 

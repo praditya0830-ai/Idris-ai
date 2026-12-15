@@ -58,11 +58,13 @@ def test_no_verdict_at_all_is_unknown_with_a_reason():
     assert body["status"] == "unknown" and body["reason"]
 
 
-def test_a_job_state_is_kept_and_a_boolean_still_judges():
+def test_a_job_state_is_kept_and_a_call_that_ran_is_not_a_pass():
     import agent_ext
     assert agent_ext._wrapped(202, {"success": True, "status": "queued"})[1]["status"] == "queued"
     assert agent_ext._wrapped(200, {"ok": False})[1]["status"] == "fail"
-    assert agent_ext._wrapped(200, {"success": True})[1]["status"] == "pass"
+    # review 15 Dec: success/ok only say the solver ran; without a verdict the agent must read the checks itself
+    ran = agent_ext._wrapped(200, {"success": True})[1]
+    assert ran["status"] == "unknown" and "no verdict" in ran["reason"]
     assert agent_ext._wrapped(200, {"success": False})[1]["status"] == "fail"
 
 
