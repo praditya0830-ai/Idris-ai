@@ -326,6 +326,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         ok: true, commit: COMMIT,
         volume: out.measured.volume, area: out.measured.area, bounds: out.measured.bounds,
+        solids: out.measured.solids,
         mass_g: out.measured.mass_g, sections: out.measured.sections, holes: out.measured.holes,
         faces: out.faces, probes: out.probes, dfm: out.dfm, source: out.measured.source, png, ms: out.ms,
         mesh,

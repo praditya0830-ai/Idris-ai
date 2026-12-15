@@ -13,6 +13,7 @@ answers and the real run uses `cad_worker_client`. Nothing here reads the brief 
 calls a variant done: `contract_check.check()` is the only thing that can say the part is the part.
 """
 from __future__ import annotations
+import sanity_bridge
 
 import hashlib
 import inspect
@@ -282,6 +283,30 @@ def _add_assumed_rejections(result: dict, rejected: list) -> None:
             "check": "assumed row", "how": None, "reason": str((row or {}).get("why") or "")[:300]})
         result["done"] = False
         result["verdict"] = "fail"
+
+
+def _attach_sanity(result: dict, rows: list) -> None:
+    """S3-2/S3-1: append sanity rows to the round result and refresh counts/verdict without touching numbers."""
+    if not rows:
+        return
+    items = list(result.get("items") or [])
+    items.extend(rows)
+    result["items"] = items
+    counts = {}
+    for r in items:
+        st = str(r.get("state") or "")
+        counts[st] = counts.get(st, 0) + 1
+    result["counts"] = counts
+    bad = [r for r in items if r.get("state") in ("fail", "conflict")]
+    result["failed"] = bad
+    result["unchecked"] = [r for r in items if r.get("state") == "not_checked"]
+    sanity_bad = [r for r in rows if r.get("state") in ("fail", "conflict")]
+    if sanity_bad:
+        result["done"] = False
+        result["verdict"] = "conflict" if any(r.get("state") == "conflict" for r in sanity_bad) else "fail"
+    elif not result.get("done"):
+        pass
+    return
 
 
 def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_code=None,
@@ -584,6 +609,28 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                     return stop
                 continue
             tried[h] = round_no
+            # S3-1 of 15 Dec 2026: deterministic sanity before the kernel. A feature larger than its parent
+            # (or a negative wall / through pocket) is a conflict before a build is spent; the numbers are never edited.
+            pre_rows = sanity_bridge.rows("pre", recipe=recipe, measured=measured or {},
+                                          brief=str((merged or contract).get("brief_text") or ""),
+                                          contract=merged or contract)
+            pre_block = [r for r in pre_rows if r.get("state") in ("conflict", "fail")]
+            if pre_block:
+                why = "; ".join(str(r.get("reason") or r.get("check") or "") for r in pre_block)[:400]
+                _say(feed, stage="sanity", round=round_no, state="conflict", why=why,
+                     failed=[r.get("id") for r in pre_block])
+                counts = {}
+                for r in pre_rows:
+                    counts[r.get("state")] = counts.get(r.get("state"), 0) + 1
+                result = {"verdict": "conflict" if any(r.get("state") == "conflict" for r in pre_block) else "fail",
+                          "done": False, "items": pre_rows, "counts": counts,
+                          "failed": [r for r in pre_rows if r.get("state") in ("conflict", "fail")],
+                          "unchecked": [r for r in pre_rows if r.get("state") == "not_checked"]}
+                return {"state": "conflict", "contract": merged or contract, "rounds": round_no, "feed": feed,
+                        "result": result, "measured": measured, "views": contract_check.views(measured or {}),
+                        "recipe": recipe, "code_path": used_code, "code_reason": code_reason,
+                        "conflicts": [{"id": r.get("id"), "reason": r.get("reason")} for r in pre_block],
+                        "error": why}
             try:
                 # the worker's own spelling (see `recipe_from_claude.worker_steps`): a name difference is not a
                 # failed design
@@ -609,6 +656,12 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                  process=(result.get("dfm") or {}).get("process"),
                  failed=[r.get("id") for r in (result.get("dfm") or {}).get("failed") or []])
         _add_assumed_rejections(result, assumed_rejected)
+        # S3-1 of 15 Dec 2026: deterministic sanity after the build, from the kernel measurement. Warning rows
+        # are shown but do not block done; a conflict/fail sanity row blocks done and makes the verdict red.
+        post_rows = sanity_bridge.rows("post", recipe=recipe, measured=measured or {},
+                                       brief=str((merged or contract).get("brief_text") or ""),
+                                       contract=merged or contract)
+        _attach_sanity(result, post_rows)
         views = contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed")
         _say(feed, stage="check", round=round_no, verdict=result["verdict"], done=result["done"],
              failed=[r.get("id") for r in result.get("failed") or []],
