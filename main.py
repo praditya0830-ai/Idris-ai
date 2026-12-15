@@ -1314,6 +1314,9 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             length = int(self.headers.get("Content-Length", 0))
+            if base == "/v1/judge" and length > 200 * 1024:
+                self._send_json(413, {"success": False, "error": "request larger than 200 KB (/v1/judge limit)"})
+                return
             if length > 8_000_000:
                 self._send_json(413, {"success": False, "error": "request larger than 8 MB (send renders at about 768 px)"})
                 return
