@@ -117,3 +117,15 @@ def test_expired_or_wrongly_signed_tokens_are_rejected(clean_env, tmp_path, rsa_
         http_ext.set_request_headers({"Authorization": f"Bearer {t}"})
         code, body = account_ext.handle_get("/v1/account")
         assert code == 401, body
+
+
+def test_a_token_without_exp_is_rejected(clean_env, tmp_path, rsa_key):
+    priv, pub = rsa_key
+    clean_env.setenv("IDRIS_DATABASE_URL", f"sqlite:///{tmp_path}/accounts.db")
+    clean_env.setenv("CLERK_ISSUER", "https://test.clerk.local")
+    clean_env.setenv("CLERK_JWT_KEY", pub)
+    raw = jwt.encode({"sub": "user_1", "email": "a@example.com", "iss": "https://test.clerk.local",
+                      "iat": int(time.time())}, priv, algorithm="RS256")
+    http_ext.set_request_headers({"Authorization": f"Bearer {raw}"})
+    code, body = account_ext.handle_get("/v1/account")
+    assert code == 401, body

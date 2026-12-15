@@ -13,7 +13,7 @@ Environment variables (set on Render by Arya; Freebuff does not log in to Neon o
 | `CLERK_JWKS_URL` | Optional; defaults to `<CLERK_ISSUER>/.well-known/jwks.json`. |
 | `CLERK_JWT_KEY` | Optional PEM public key for local JWT verification (CI uses a test key). |
 | `CLERK_PUBLISHABLE_KEY` | Public key returned by `/v1/account/config` for the Studio sign-in button. |
-| `CLERK_AUTHORIZED_PARTIES` | Optional comma-separated `azp` values allowed to use the session. |
+| `CLERK_AUTHORIZED_PARTIES` | Required in production: comma-separated `azp` values allowed to use the session. Arya must set this to the Studio origin `https://praditya0830-ai.github.io` so tokens issued for another site are rejected. |
 
 Routes:
 

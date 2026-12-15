@@ -261,7 +261,7 @@ def verify_token(token: str) -> tuple[dict | None, str | None]:
         except Exception as ex:             # noqa: BLE001
             return None, f"Clerk signing key is unusable: {ex}"
     issuer = _issuer()
-    kwargs = {"algorithms": [alg], "options": {"verify_aud": False, "require": ["sub"]}}
+    kwargs = {"algorithms": [alg], "options": {"verify_aud": False, "require": ["sub", "exp"]}}
     if issuer:
         kwargs["issuer"] = issuer
     try:
