@@ -142,3 +142,10 @@ def test_sweep_every_solver_in_capabilities_has_no_ok_with_empty_checks():
         if verdict == "RAN_NOT_JUDGED" and not data.get("reason"):
             bad.append((name, "RAN_NOT_JUDGED without reason"))
     assert not bad, bad
+
+
+def test_a_fail_row_without_a_numeric_limit_stays_fail():
+    spec = registry.get("gear_tooth_form_iso")
+    rows = [{"name": "bad", "value": 2.0, "limit": None, "unit": "-", "pass": False, "status": "fail"}]
+    env = envelope(spec, ok=True, outputs={}, checks=rows)
+    assert env["verdict"] == "FAIL", env
