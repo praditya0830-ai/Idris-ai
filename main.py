@@ -607,7 +607,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.split("?")[0].rstrip("/") == "/ai/usage":
             # Review item 7d: what the AI guard has spent. Counts and money only, never a key or a user.
             import ai_budget
-            self._send_json(200, {"success": True, **ai_budget.usage(), "solver_version": SOLVER_VERSION})
+            # P5 (14 Dec 2026): the same one provider and its status as /health, so the spend page cannot say the
+            # brain is fine while the job that spent the calls came back `ai_unavailable`.
+            self._send_json(200, {"success": True, **ai_budget.usage(), "ai": ai_status.health(),
+                                  "solver_version": SOLVER_VERSION})
             return
 
         if self.path.split("?")[0] == "/occt/selftest":

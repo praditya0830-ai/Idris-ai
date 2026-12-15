@@ -285,6 +285,9 @@ def test_all_busy_message_blames_the_service_not_the_sentence(monkeypatch):
     monkeypatch.setenv("NVIDIA_API_KEY", "x")
     monkeypatch.setenv("IDRIS_CAD_ORDER", "gemini,nvidia")
     monkeypatch.setenv("IDRIS_LLM_RETRY_SLEEP", "0")
+    # P5 of 14 Dec 2026: three Gemini models are named here, because two of the old defaults (3.8 and 3.7-flash) are
+    # no longer used at all - they timed out on every call. "3 models tried" below is the same assertion as before.
+    monkeypatch.setenv("IDRIS_MODEL_GEMINI", "g-a,g-b,g-c")
 
     def down(prov, system, user, max_tokens=500, timeout=None, **kw):
         if prov.startswith("gemini"):
