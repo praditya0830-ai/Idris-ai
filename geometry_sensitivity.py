@@ -108,7 +108,9 @@ def _thin_rows(result: dict) -> list[dict]:
         diff = abs(got - want)
         if row["state"] == "pass" and diff >= 0.8 * tol:
             out.append(row)
-        elif row["state"] == "fail" and diff <= 1.2 * tol:
+        elif row["state"] == "fail" and 0.8 * tol < diff <= 1.2 * tol:
+            # a fail row whose observed number matches the target (diff 0) failed for another reason (e.g. it
+            # found 0 holes); it is not a thin numeric tolerance row and must not trigger geometry probes.
             out.append(row)
     return out
 
