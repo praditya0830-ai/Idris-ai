@@ -34,8 +34,10 @@ def _num(v):
 
 
 def _words(row: dict) -> str:
+    # The name of the assumed size decides whether it is a thickness or a radius. The `why` prose is not read:
+    # an enclosure pocket width whose reason mentions "thick walls" is still a pocket width, not a plate thickness.
     return " ".join(str(row.get(k) or "") for k in
-                    ("quote_or_name", "name", "quote", "target", "note", "why", "id")).lower()
+                    ("quote_or_name", "name", "quote", "target", "id")).lower()
 
 
 def _parameter(row: dict) -> str | None:
