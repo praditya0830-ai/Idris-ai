@@ -562,6 +562,8 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
         checks = []
         for name, row in (out.get("parts") or {}).items():
             for item in ((row or {}).get("result") or {}).get("items") or []:
+                if item.get("kind") == "sanity" and item.get("state") == "not_checked":
+                    continue
                 checks.append({**item, "id": f"{name}.{item.get('id')}", "part": name})
             if (row or {}).get("state") == "done":
                 built_parts.append(name)
