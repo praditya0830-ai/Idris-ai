@@ -295,9 +295,12 @@ def _attach_sanity(result: dict, rows: list) -> None:
     """S3-2/S3-1: append sanity rows to the round result and refresh counts/verdict without touching numbers."""
     if not rows:
         return
-    items = list(result.get("items") or [])
-    items.extend(rows)
-    result["items"] = items
+    contract_items = list(result.get("items") or [])
+    # S3-1: all sanity rows live in result["sanity"] (with measured/limit/state/reason); the round result items
+    # list keeps contract rows plus the sanity rows that decide the round (pass/conflict/fail), so the old
+    # contract-only records (all items pass on K1) stay exact while conflicts/fails are visible in items/failed.
+    result["sanity"] = list(rows)
+    result["items"] = contract_items + [r for r in rows if r.get("state") in ("pass", "conflict", "fail")]
     # counts stays the contract-check counts (items/pass/...), as the Sesi 1-2 records assert.
     old_unchecked = list(result.get("unchecked") or [])
     sanity_bad = [r for r in rows if r.get("state") in ("fail", "conflict")]
@@ -306,7 +309,6 @@ def _attach_sanity(result: dict, rows: list) -> None:
         if r not in bad:
             bad.append(r)
     result["failed"] = bad
-    # sanity `not_checked` rows stay in items (with their reason); the old contract `unchecked` list keeps its meaning.
     result["unchecked"] = old_unchecked
     if sanity_bad:
         result["done"] = False
