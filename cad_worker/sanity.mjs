@@ -44,11 +44,17 @@ function matchInputs(values, opts, stepIds) {
     const hits = rows.filter((r) => { const iv = itemValue(r); return iv != null && Math.abs(iv - v) <= 1e-6 * Math.max(1, Math.abs(v)); });
     const ordered = hits.slice().sort((a, b) => (preferred.has(String(b.id)) ? 1 : 0) - (preferred.has(String(a.id)) ? 1 : 0));
     if (ordered.length) {
+      /* Same value may exist on a given contract row and an assumed recipe duplicate. The strongest
+       * provenance wins so an assumed duplicate of a given number does not turn engineer ownership into brain. */
+      const rank = (p) => p === "given" ? 3 : (p && (p.startsWith("standard:") || p.startsWith("catalog:"))) ? 2 : p ? 1 : 0;
+      const top = Math.max(...ordered.map((r) => rank(itemProv(r))));
       for (const r of ordered) {
-        const key = String(r.id) + "|" + String(itemProv(r));
+        const pv = itemProv(r);
+        if (rank(pv) !== top) continue;
+        const key = String(r.id) + "|" + String(pv);
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push({ id: r.id, value: v, provenance: itemProv(r) || null });
+        out.push({ id: r.id, value: v, provenance: pv || null });
       }
     } else {
       const key = "null|" + String(v);
