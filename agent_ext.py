@@ -9,6 +9,13 @@ Routes:
   GET  /v1/jobs/{id}      -> design_job.status
   POST /v1/designs        -> /design/job (via design_job.handle_submit)
   POST /v1/solve/{tool}   -> /solve/{tool} (via ace_core.http_routes)
+  POST /v1/judge          -> design_gate.run_job with an outside contract and recipe
+
+L1 of 15 Dec 2026: /v1/judge lets an outside brain (Idris-ai) supply the locked
+contract and the recipe. It calls the same design_gate.run_job door with those
+two injected; no judgment path is copied. The route is not an AI route: it calls
+no model and spends no ai_budget. The body is capped at 200 KB and the recipe at
+400 steps.
 
 P11 of 14 Dec 2026: every name the catalog lists can be called exactly as written
 (`ace_dfm_part` and `dfm_part` both work), and the solver verdict is lifted into
@@ -19,6 +26,9 @@ ok/pass/OK -> pass, fail/FAIL/ERROR -> fail, a warning verdict -> warning.
 """
 from __future__ import annotations
 
+import copy
+import json
+
 try:
     import solvers  # noqa: F401
     from ace_core import registry
@@ -26,10 +36,12 @@ try:
 except Exception:
     _TOOL_NAMES = []
 
-POST_ROUTES = (("/v1/designs",)
+POST_ROUTES = (("/v1/designs", "/v1/judge")
                + tuple("/v1/solve/" + n for n in _TOOL_NAMES)
                + tuple("/v1/solve/ace_" + n for n in _TOOL_NAMES))
 AI_POST_ROUTES = ("/v1/designs",)
+MAX_JUDGE_BYTES = 200 * 1024
+MAX_JUDGE_STEPS = 400
 
 # The verdict words a solver can send (ace_core.contract.envelope) and the v1 status each one means.
 _VERDICT_STATUS = {
@@ -124,8 +136,107 @@ def _solve(tool, params):
     return res
 
 
+def _judge_fail(code, error, **extra):
+    data = {"success": False, "verdict": "FAIL", "status": "fail", "error": str(error), **extra,
+            "brain": "external"}
+    code, body = _wrapped(code, data)
+    body["data"] = data
+    body["brain"] = "external"
+    return code, body
+
+
+def _judge_reply(code, job):
+    """Wrap a design_gate reply using the v1 verdict mapping already in this module.
+
+    No verdict from the check -> the existing mapping returns `unknown` with its reason; the route never
+    turns a missing verdict into a pass.
+    """
+    result = job.get("result") if isinstance(job.get("result"), dict) else {}
+    verdict = result.get("verdict") if isinstance(result, dict) else None
+    probe = {"verdict": verdict} if isinstance(verdict, str) and verdict else {}
+    code, body = _wrapped(code if code is not None else 200, probe)
+    data = {**job, "brain": "external"}
+    body["data"] = data
+    body["brain"] = "external"
+    return code, body
+
+
+def _judge_external(params):
+    """POST /v1/judge {contract, recipe, rounds: 1} -> the gate runs with both injected.
+
+    The contract and recipe come from the outside brain; `design_gate.run_job` still does the build, the
+    measurement and `contract_check`. A step type the worker schema does not hold is refused by name,
+    before any build is spent.
+    """
+    if not isinstance(params, dict):
+        return _judge_fail(400, "body must be a JSON object")
+    try:
+        size = len(json.dumps(params, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    except (TypeError, ValueError):
+        return _judge_fail(400, "body must be JSON-serialisable")
+    if size > MAX_JUDGE_BYTES:
+        return _judge_fail(413, f"request is {size} bytes; the /v1/judge limit is {MAX_JUDGE_BYTES} bytes (200 KB)")
+    contract = params.get("contract")
+    recipe = params.get("recipe")
+    if isinstance(contract, str):
+        try:
+            contract = json.loads(contract)
+        except ValueError:
+            contract = None
+    if isinstance(recipe, str):
+        try:
+            recipe = json.loads(recipe)
+        except ValueError:
+            recipe = None
+    if not isinstance(contract, dict):
+        return _judge_fail(400, "send `contract`: the locked contract object")
+    if not isinstance(recipe, dict):
+        return _judge_fail(400, "send `recipe`: the recipe object")
+    steps = recipe.get("steps")
+    if not isinstance(steps, list) or not steps:
+        return _judge_fail(400, "the recipe has no steps")
+    if len(steps) > MAX_JUDGE_STEPS:
+        return _judge_fail(400, f"the recipe has {len(steps)} steps; the /v1/judge limit is {MAX_JUDGE_STEPS} steps")
+    try:
+        import design_pipeline
+        import recipe_from_claude as rfc
+        schema = design_pipeline.capabilities_schema()
+        caps = {str(c).lower() for c in (rfc.capabilities_from(schema) or rfc.DEFAULT_CAPABILITIES)}
+    except Exception:
+        caps = set()
+    for i, step in enumerate(steps):
+        if not isinstance(step, dict):
+            return _judge_fail(200, f"step {i + 1} is not an object")
+        typ = str(step.get("type") or "").strip().lower()
+        sid = str(step.get("id") or f"step {i + 1}")
+        if caps and typ not in caps:
+            return _judge_fail(200, f"step {sid} uses type '{typ or '?'}' which is not in the worker schema",
+                               step=sid, type=typ or None)
+    brief = str(contract.get("brief_text") or params.get("brief_text") or contract.get("brief") or "").strip()
+    if not brief:
+        return _judge_fail(400, "the contract needs `brief_text`: the brief the contract was locked from")
+    answer = {"items": contract.get("items") or []}
+    if isinstance(contract.get("ignored"), list) and contract.get("ignored"):
+        answer["ignored"] = contract.get("ignored")
+
+    def ask_read(system, user):
+        return json.dumps(answer, ensure_ascii=False)
+
+    def ask_recipe(payload):
+        return copy.deepcopy(recipe)
+
+    try:
+        import design_gate
+        job = design_gate.run_job(brief, ask_read=ask_read, ask_recipe=ask_recipe, rounds=1)
+    except Exception as ex:
+        return _judge_fail(500, f"{type(ex).__name__}: {ex}")
+    return _judge_reply(200, job)
+
+
 def handle_post(base, params):
     path = str(base or "").split("?")[0].rstrip("/")
+    if path == "/v1/judge":
+        return _judge_external(params if isinstance(params, dict) else {})
     if path == "/v1/designs":
         try:
             import design_job
