@@ -43,23 +43,51 @@ def _run_block(p):
            "tip_displacement_x_mm": float(r["u"][end, 0].mean()),
            "sigma_x_mid_span_MPa": float(np.median(r["stress"][mid, 0])),
            "max_von_mises_MPa": float(r["von_mises"].max()),
-           "elements": len(m.elems), "nodes": m.n_nodes, "cg_iterations": r["iterations"]}
-    return {"outputs": out}
+           "elements": len(m.elems), "nodes": m.n_nodes, "cg_iterations": r["iterations"],
+           # S2-2: this route is voxel screening only, never a strength verdict.
+           "method": "voxel screening", "screening": True,
+           "screening_reason": "voxel screening only: the peak stress can be far below theory (-37 % on brief 23 "
+                               "of Sesi 2); a strength verdict comes only from CalculiX (/part-check)"}
+    warnings = ["Voxel screening only: the peak stress can be far below theory (-37 % on brief 23 of Sesi 2). "
+                "Strength verdict only from CalculiX (/part-check)."]
+    checks = []
+    if p.get("yield_MPa"):
+        sy = float(p["yield_MPa"])
+        sf = float(p.get("required_sf") or 1.0)
+        checks.append(Check("peak von Mises vs yield (voxel screening)", out["max_von_mises_MPa"],
+                            sy / sf, "MPa", "max",
+                            f"screening only, not a decision: yield {sy:g} MPa / required SF {sf:g}; "
+                            "the voxel peak can be far below theory; use /part-check (CalculiX) for a verdict",
+                            status="not_checked"))
+    elif p.get("required_sf"):
+        warnings.append("required_sf was given without yield_MPa, so no stress check row was made.")
+    return {"outputs": out, "checks": checks, "warnings": warnings, "method": "voxel screening"}
 
 
 register(SolverSpec(
     name="fea_solid_block", version="0.1.0", domain="structural_fea", fidelity="L2",
-    summary="3D FEA of a solid rectangular block clamped at x=0 with an axial and/or tip load (engine check).",
-    method="3D FEM, 8-node hexahedra with incompatible modes, matrix-free PCG",
+    summary=("3D FEA of a solid rectangular block clamped at x=0 with an axial (+x) and/or tip (-y) load "
+             "(engine check). Axis convention: x = length_mm (0..L), y = width_mm (the cross-section depth "
+             "against the tip load, 0..W), z = height_mm (0..H). Voxel screening only: never a strength verdict."),
+    method="voxel screening: 3D FEM, 8-node hexahedra with incompatible modes, matrix-free PCG",
     schema={
-        "length_mm": {"type": "number", "exclusive_min": 0, "max": 1e4, "required": True},
-        "width_mm": {"type": "number", "exclusive_min": 0, "max": 1e4, "required": True},
-        "height_mm": {"type": "number", "exclusive_min": 0, "max": 1e4, "required": True},
+        "length_mm": {"type": "number", "exclusive_min": 0, "max": 1e4, "required": True,
+                      "desc": "x length: x in [0, length_mm], clamped at x=0, loaded at x=length_mm"},
+        "width_mm": {"type": "number", "exclusive_min": 0, "max": 1e4, "required": True,
+                     "desc": "y depth of the cross-section: the direction of the tip load (y in [0, width_mm])"},
+        "height_mm": {"type": "number", "exclusive_min": 0, "max": 1e4, "required": True,
+                      "desc": "z height of the cross-section: neutral axis for the tip load (z in [0, height_mm])"},
         "element_size_mm": {"type": "number", "exclusive_min": 0, "required": True},
-        "axial_load_N": {"type": "number", "default": 0.0},
-        "tip_load_N": {"type": "number", "default": 0.0, "desc": "+ = downward (-y)"},
+        "axial_load_N": {"type": "number", "default": 0.0,
+                         "desc": "uniform on the x=length_mm end face along +x"},
+        "tip_load_N": {"type": "number", "default": 0.0,
+                       "desc": "+ = downward (-y) on the x=length_mm end face; width_mm is the depth against it"},
         "E_MPa": {"type": "number", "exclusive_min": 0, "default": 200000.0},
         "nu": {"type": "number", "min": 0, "max": 0.49, "default": 0.3},
+        "yield_MPa": {"type": "number", "exclusive_min": 0, "max": 1e4,
+                      "desc": "yield strength for a screening check row; the row is not_checked, not a strength verdict"},
+        "required_sf": {"type": "number", "min": 1, "max": 10,
+                        "desc": "required safety factor on yield; limit = yield_MPa / required_sf (default 1)"},
     },
     run=_run_block,
     benchmarks=[
@@ -73,7 +101,9 @@ register(SolverSpec(
                   {"outputs.tip_deflection_y_mm": 1000 * 100**3 / (3 * 200000 * 10**4 / 12)
                    + 1000 * 100 / (5 / 6 * 200000 / 2.6 * 100)}, 0.02),
     ],
-    limitations=["voxel (cube) elements only", "linear elastic, small displacement"],
+    limitations=["voxel (cube) elements only", "linear elastic, small displacement",
+                 "screening only: the voxel peak stress can be far below theory (-37 % on brief 23 of Sesi 2); "
+                 "a strength verdict comes only from CalculiX (/part-check)"],
     example={"length_mm": 100, "width_mm": 10, "height_mm": 10, "element_size_mm": 2.5, "tip_load_N": 1000},
 ))
 

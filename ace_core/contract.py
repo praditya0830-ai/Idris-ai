@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 CONTRACT_VERSION = "1.0"
+NOT_JUDGED_REASON = ("no limit/yield was given; the numbers are returned, the result is not judged")
 
 # How "deep" the physics is. Each tier is slower and more general than the one above.
 FIDELITY = {
@@ -89,32 +90,53 @@ class SolverSpec:
                 "limitations": self.limitations, "example": self.example}
 
 
+def _has_limit(row: dict) -> bool:
+    """A check row counts for a verdict only with a numeric value and a numeric limit."""
+    v, lim = row.get("value"), row.get("limit")
+    return (isinstance(v, (int, float)) and not isinstance(v, bool)
+            and isinstance(lim, (int, float)) and not isinstance(lim, bool))
+
+
 def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
-             warnings=None, errors=None, iterations=None, elapsed_ms=None):
+             warnings=None, errors=None, iterations=None, elapsed_ms=None, method=None):
     """The ONE response shape every solver returns."""
     checks = checks or []
     cd = [c.to_dict() if isinstance(c, Check) else c for c in checks]
     # A screening number is neither a pass nor a fail. The verdict keeps its three words: PASS only when every
     # check decided and passed, FAIL when one decided and failed, OK when the solver ran and no check could decide.
-    status = [c.get("status") or ("pass" if c.get("pass") else "fail") for c in cd]
+    # A3 of 15 Dec 2026: a row without a numeric value/limit may never be a pass, but a row that itself says
+    # fail (`pass: False` or status fail) stays a fail so a decided failure is never hidden as not_checked.
+    def _row_status(c):
+        s = c.get("status") or ("pass" if c.get("pass") else "fail")
+        if _has_limit(c):
+            return s
+        return "fail" if (s == "fail" or c.get("pass") is False) else "not_checked"
+    status = [_row_status(c) for c in cd]
     # P12 of 14 Dec 2026: a solver that sets `warn_verdict` reports its guideline rows that did not pass as
     # OK_WITH_WARNINGS, and a failed row without a numeric value/limit (the drill series) as FAIL. A plain OK is
     # kept only for a run where nothing warned and nothing failed.
     verdict_warnings = list((outputs or {}).get("verdict_warnings") or []) if spec.warn_verdict else []
     verdict_failed = list((outputs or {}).get("verdict_failed") or []) if spec.warn_verdict else []
-    verdict = ("PASS" if ok and cd and all(c.get("pass") for c in cd) and "fail" not in status
-               and not verdict_warnings and not verdict_failed else
+    # S2-2 of 15 Dec 2026: plain OK means at least one check had a value, a limit and a pass. A solver that only
+    # returns factors (no checks, or no decided pass row) ran, but did not judge: RAN_NOT_JUDGED, never OK.
+    judged_pass = any(s == "pass" and _has_limit(c) for c, s in zip(cd, status))
+    verdict = ("PASS" if ok and cd and all(c.get("pass") for c in cd) and all(s == "pass" for s in status)
+               and "fail" not in status and not verdict_warnings and not verdict_failed else
                "FAIL" if ok and (verdict_failed or (cd and "fail" in status)) else
                "OK_WITH_WARNINGS" if ok and verdict_warnings else
-               ("OK" if ok else "ERROR"))
-    return {
+               "OK" if ok and judged_pass else
+               "RAN_NOT_JUDGED" if ok else "ERROR")
+    body = {
         "contract": CONTRACT_VERSION,
         "ok": bool(ok),
         "solver": spec.name, "version": spec.version, "domain": spec.domain,
-        "fidelity": spec.fidelity, "method": spec.method,
+        "fidelity": spec.fidelity, "method": method or spec.method,
         "verdict": verdict,
         "inputs": inputs or {}, "outputs": outputs or {}, "checks": cd,
         "warnings": warnings or [], "errors": errors or [],
         "iterations": iterations or [], "limitations": spec.limitations,
         "elapsed_ms": elapsed_ms,
     }
+    if verdict == "RAN_NOT_JUDGED":
+        body["reason"] = NOT_JUDGED_REASON
+    return body
