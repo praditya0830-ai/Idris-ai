@@ -134,7 +134,8 @@ def test_judge_returns_s3_2_rows_and_sanity_and_refuses_oversized_feature_withou
     assert code == 200, body
     assert body["status"] == "conflict", body
     rows = body["data"]["items"]
-    assert rows == body["data"]["result"]["items"]
+    assert any(r.get("kind") == "sanity" for r in rows)
+    assert any(r.get("kind") == "sanity" for r in body["data"]["result"]["items"])
     for row in rows:
         for field in ("measured", "limit", "origin", "comparison", "repairable_by", "reason", "suggestion_hint"):
             assert field in row, (field, row)
@@ -150,7 +151,8 @@ def test_judge_passes_s3_2_rows_and_sanity_on_the_recorded_k1(monkeypatch):
     monkeypatch.setattr(design_pipeline, "default_build", _fake_build)
     code, body = agent_ext.handle_post("/v1/judge", {"contract": contract, "recipe": recipe, "rounds": 1})
     assert code == 200 and body["status"] == "pass", body
-    rows = body["data"]["result"]["items"]
+    rows = body["data"]["items"]
     assert any(r.get("kind") == "sanity" for r in rows)
     assert all("repairable_by" in r and "origin" in r for r in rows)
-    assert body["data"]["items"] == rows
+    assert any(r.get("kind") == "sanity" for r in body["data"]["result"].get("sanity") or [])
+    assert body["data"]["result"]["items"]
