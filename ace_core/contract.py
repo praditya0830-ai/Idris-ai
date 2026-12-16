@@ -124,10 +124,13 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     # S2-2 of 15 Dec 2026: plain OK means at least one check had a value, a limit and a pass. A solver that only
     # returns factors (no checks, or no decided pass row) ran, but did not judge: RAN_NOT_JUDGED, never OK.
     judged_pass = any(s == "pass" and _has_limit(c) for c, s in zip(cd, status))
+    # F1 of 16 Dec 2026: a judged pass beside not_checked rows is not a plain OK — those checks were
+    # not assessed, so the verdict warns and the reason names them (below).
+    not_checked_names = [str(c.get("name") or "?") for c, s in zip(cd, status) if s == "not_checked"]
     verdict = ("PASS" if ok and cd and all(c.get("pass") for c in cd) and all(s == "pass" for s in status)
                and "fail" not in status and not verdict_warnings and not verdict_failed else
                "FAIL" if ok and (verdict_failed or (cd and "fail" in status)) else
-               "OK_WITH_WARNINGS" if ok and verdict_warnings else
+               "OK_WITH_WARNINGS" if ok and (verdict_warnings or (judged_pass and not_checked_names)) else
                "OK" if ok and judged_pass else
                "RAN_NOT_JUDGED" if ok else "ERROR")
     body = {
@@ -143,4 +146,6 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     }
     if verdict == "RAN_NOT_JUDGED":
         body["reason"] = NOT_JUDGED_REASON
+    elif verdict == "OK_WITH_WARNINGS" and judged_pass and not_checked_names:
+        body["reason"] = f"{len(not_checked_names)} cek belum dinilai: {', '.join(not_checked_names)}"
     return body
