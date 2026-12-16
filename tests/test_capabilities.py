@@ -81,3 +81,10 @@ def test_the_module_alone_answers_without_a_server():
     d = capabilities.get()
     json.dumps(d)                     # plain JSON, nothing left as a tuple or a set
     assert d["solvers"]["function_declarations"]
+
+
+def test_iso273_clearance_fine_medium_coarse_are_not_swapped():
+    bolts = capabilities.tables()["hole_sizes"]["bolts"]
+    assert bolts["M12"]["clearance_iso273_mm"] == {"fine": 13.0, "medium": 13.5, "coarse": 14.5}
+    assert bolts["M6"]["clearance_iso273_mm"] == {"fine": 6.4, "medium": 6.6, "coarse": 7.0}
+    assert bolts["M8"]["clearance_iso273_mm"] == {"fine": 8.4, "medium": 9.0, "coarse": 10.0}
