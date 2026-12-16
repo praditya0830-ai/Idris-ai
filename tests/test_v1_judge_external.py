@@ -116,3 +116,49 @@ def test_without_a_verdict_the_status_is_unknown_with_a_reason(monkeypatch):
     assert code == 200 and body["status"] == "unknown"
     assert body["reason"], body
     assert body["brain"] == "external"
+
+
+# ---- L1b of 15 Dec 2026: /v1/judge returns the S3-2 rows plus sanity, without a kernel on a pre-build conflict.
+
+def test_judge_returns_s3_2_rows_and_sanity_and_refuses_oversized_feature_without_the_kernel(monkeypatch):
+    import copy
+    read, contract, recipe = _doc()
+    contract = copy.deepcopy(contract)
+    # C9: an oversized hole stated as given in the brief is engineer-owned, so it stops in round 1.
+    brief = K1["brief"] + " 200 mm"
+    contract["brief_text"] = brief
+    contract["items"].append({"id": "d200", "kind": "dimension", "quote": "200 mm", "value": 200,
+                              "value_mm": 200, "unit": "mm", "label": "given", "provenance": "given"})
+    bad = copy.deepcopy(recipe)
+    bad["steps"][2]["p"]["d"] = 200
+    bad.setdefault("derived", []).append({"value": 200, "why": "oversized hole"})
+
+    def no_kernel(*a, **k):
+        raise AssertionError("the kernel must not be called for a feature larger than its parent")
+    monkeypatch.setattr(design_pipeline, "default_build", no_kernel)
+    code, body = agent_ext.handle_post("/v1/judge", {"contract": contract, "recipe": bad, "rounds": 1, "brief_text": brief})
+    assert code == 200, body
+    assert body["status"] == "conflict", body
+    rows = body["data"]["items"]
+    assert any(r.get("kind") == "sanity" for r in rows)
+    assert any(r.get("kind") == "sanity" for r in body["data"]["result"]["items"])
+    for row in rows:
+        for field in ("measured", "limit", "origin", "comparison", "repairable_by", "reason", "suggestion_hint"):
+            assert field in row, (field, row)
+        if row.get("suggestion_hint"):
+            assert not any(ch.isdigit() for ch in row["suggestion_hint"])
+    san = [r for r in rows if r.get("kind") == "sanity"]
+    assert any(r["id"] == "sanity:feature_parent" and r["state"] == "conflict" for r in san)
+    assert body["data"]["state"] == "conflict"
+
+
+def test_judge_passes_s3_2_rows_and_sanity_on_the_recorded_k1(monkeypatch):
+    read, contract, recipe = _doc()
+    monkeypatch.setattr(design_pipeline, "default_build", _fake_build)
+    code, body = agent_ext.handle_post("/v1/judge", {"contract": contract, "recipe": recipe, "rounds": 1})
+    assert code == 200 and body["status"] == "pass", body
+    rows = body["data"]["items"]
+    assert any(r.get("kind") == "sanity" for r in rows)
+    assert all("repairable_by" in r and "origin" in r for r in rows)
+    assert any(r.get("kind") == "sanity" for r in body["data"]["result"].get("sanity") or [])
+    assert body["data"]["result"]["items"]
