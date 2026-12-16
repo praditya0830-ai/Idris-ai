@@ -18,6 +18,7 @@ from solvers.part_fea import BOX_EX
 # safety factor is yield / max von Mises, so _fea scales the stress to the
 # safety factor under test and flips convergence / equilibrium as asked.
 ANSWER = {
+    "ok": True,
     "solver": "calculix",
     "material": "Aluminium 6061-T6",
     "yield_mpa": 276.0,
@@ -26,7 +27,7 @@ ANSWER = {
     "max_displacement_mm": 0.42,
     "mesh": {"elements": 1200, "nodes": 2100},
     "equilibrium": {"pass": True, "relative_error": 0.0002},
-    "convergence": {"converged": True, "change_pct": 1.2},
+    "convergence": {"converged": True, "delta_disp_pct": 1.2, "limit_pct": 5.0},
     "surface": {"max_von_mises_mpa": 102.7},
 }
 
