@@ -266,6 +266,12 @@ def feedback_block(round_no: int, result: dict, measured: dict | None) -> str:
     for row in (result or {}).get("items") or []:
         if row.get("kind") in ("build", "recipe", "code"):
             lines.append(f"- {row.get('kind')}: {row.get('quote')} ({row.get('reason')})")
+    # S3-3 of 15 Dec 2026: sanity rows are feedback too, with who may repair them and the direction only.
+    for row in (result or {}).get("items") or []:
+        if row.get("kind") == "sanity" and row.get("state") in ("fail", "conflict", "warning"):
+            lines.append(f"- sanity {row.get('id')} ({row.get('state')}): measured {row.get('measured')} "
+                         f"vs limit {row.get('limit')}; repair by {row.get('repairable_by')}; "
+                         f"{row.get('reason') or ''}. Hint: {row.get('suggestion_hint') or ''}")
     if measured and measured.get("built_summary"):
         lines.append("What the worker built, step by step: " + str(measured.get("built_summary"))[:1500])
     if measured and measured.get("state") == "failed":
@@ -414,6 +420,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     # Phase 2 of 12 Dec 2026: the brief's own process word decides whether the worker runs a DFM rule at all.
     dfm_req = design_dfm.request(contract)
     tried, used_code, code_reason = {}, False, None
+    prev_red_sig = None
     last = None
     measured = None
     code_rejects = 0
@@ -694,6 +701,41 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                                        brief=str((merged or contract).get("brief_text") or ""),
                                        contract=merged or contract)
         _attach_sanity(result, post_rows)
+        # S3-3 of 15 Dec 2026: a red row whose origin is the engineer (given, or a standard/catalog named in the
+        # brief) is a conflict at once: the brain never edits a given number (Session A brief 3 unchanged).
+        # C9: the post-build engineer conflict applies to sanity rows (the deterministic judge).
+        # Contract rows red from a wrong fake/flat build keep the S3-3 retry loop so Session 1-2 tests stay green.
+        engineer_rows = [r for r in (result.get("failed") or [])
+                         if r.get("kind") == "sanity" and r.get("repairable_by") == "engineer"]
+        if engineer_rows:
+            why = "; ".join(str(r.get("reason") or r.get("id")) for r in engineer_rows)[:400]
+            result["verdict"] = "conflict"
+            result["done"] = False
+            _say(feed, stage="conflict", round=round_no, state="conflict", why=why,
+                 conflicts=[{"id": r.get("id"), "reason": r.get("reason")} for r in engineer_rows])
+            return {"state": "conflict", "contract": contract, "rounds": round_no, "feed": feed,
+                    "result": result, "measured": measured,
+                    "views": contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed"),
+                    "recipe": recipe, "code_path": used_code, "code_reason": code_reason,
+                    "conflicts": [{"id": r.get("id"), "reason": r.get("reason")} for r in engineer_rows],
+                    "error": why}
+        # S3-3: the brain gets one chance per distinct violation. If the same red rows come back a second time,
+        # stop honestly instead of burning rounds on the same answer.
+        # S3-3: only the same sanity violation twice stops early; old contract-only rounds keep their own loop.
+        san_bad = [r for r in (result.get("failed") or []) if r.get("kind") == "sanity"]
+        sig = tuple(sorted((str(r.get("id")), str(r.get("state")), str(r.get("measured")),
+                            str(r.get("reason"))) for r in san_bad))
+        if sig and sig == prev_red_sig:
+            rem = [r.get("id") for r in (result.get("failed") or [])]
+            _say(feed, stage="round", round=round_no, state="repeated", why="the same violation came back twice",
+                 remaining=rem)
+            return {"state": "not_finished", "contract": contract, "rounds": round_no, "feed": feed,
+                    "result": result, "measured": measured,
+                    "views": contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed"),
+                    "recipe": recipe, "code_path": used_code, "code_reason": code_reason,
+                    "error": "the same violation came back twice; stopping honestly: " + ", ".join(map(str, rem)),
+                    "remaining": rem, "stopped": "same_violation_twice"}
+        prev_red_sig = sig
         views = contract_check.views(measured or {}, worker_alive=(measured or {}).get("state") != "failed")
         _say(feed, stage="check", round=round_no, verdict=result["verdict"], done=result["done"],
              failed=[r.get("id") for r in result.get("failed") or []],
