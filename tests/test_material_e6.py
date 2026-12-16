@@ -1,0 +1,63 @@
+"""E6 of 16 Dec 2026: a material outside the Studio catalog gets no density in the block the Studio reads.
+
+Brief 77 (unobtainium) got 30.4 g with aluminium's density; briefs 3, 9-12, 74, 76 (EN AW-6082 T6, bronze, C45,
+4140) were mapped silently to another material's family. validate() now writes material_resolved with the
+engineer's own words; only a catalog grade or an explicit assumed substitute carries a density.
+"""
+import cad_codegen as cg
+
+GOOD = {"title": "Bracket", "kind": "functional", "process": "cnc", "material": "aluminium",
+        "params": [{"k": "L", "value": 80, "unit": "mm", "label": "length", "source": "user"}],
+        "code": "return { body };", "expect": [], "holes": [], "note": ""}
+
+
+def test_unobtainium_is_not_given_aluminium_density():
+    cad, errs, warns = cg.validate({**GOOD, "material": "aluminium"}, "bracket 80 mm from unobtainium")
+    assert not errs
+    assert cad["material"] != "aluminium"
+    assert cad["material_known"] is False
+    block = cad["material_resolved"]
+    assert block["known"] is False
+    assert block["density_kg_m3"] is None and block["density_source"] is None
+    assert "unobtainium" in (block["text"] or "").lower()
+    assert any("unobtainium" in w.lower() and "not shown" in w.lower() for w in warns)
+
+
+def test_c45_without_a_substitute_carries_no_density():
+    cad, errs, warns = cg.validate({**GOOD, "material": "aluminium"}, "shaft 80 mm from C45")
+    assert not errs
+    block = cad["material_resolved"]
+    assert block["known"] is True and "C45" in block["grade"]
+    assert block["density_kg_m3"] is None and block["density_source"] is None
+    assert block["provenance"] == "given" and block["substitute"] is False
+    assert "C45" in block["text"]
+
+
+def test_4140_and_en_aw_6082_are_not_the_s235_or_6061_row():
+    for brief, grade_part in (("bracket 80 mm, 4140", "42CrMo4"), ("housing EN AW-6082 T6", "6082")):
+        cad, errs, _ = cg.validate({**GOOD, "material": "steel"}, brief)
+        assert not errs
+        block = cad["material_resolved"]
+        assert grade_part in block["grade"]
+        assert block["density_kg_m3"] is None
+        assert cad["material"] not in ("steel", "aluminium")
+
+
+def test_bronze_is_an_assumed_substitute_with_its_original_word():
+    cad, errs, _ = cg.validate({**GOOD, "material": "steel"}, "bushing 80 mm from bronze")
+    assert not errs
+    block = cad["material_resolved"]
+    assert "CuSn8" in block["grade"]
+    assert block["text"].lower() == "bronze"
+    assert block["provenance"] == "assumed" and block["substitute"] is True
+    assert block["assumed_why"]
+    assert block["density_kg_m3"] == 8800.0
+
+
+def test_a_catalog_grade_keeps_its_density():
+    cad, errs, _ = cg.validate({**GOOD, "material": "steel"}, "bracket 80 mm, S235JR")
+    assert not errs
+    block = cad["material_resolved"]
+    assert "S235JR" in block["grade"]
+    assert block["density_kg_m3"] == 7850.0
+    assert block["substitute"] is False

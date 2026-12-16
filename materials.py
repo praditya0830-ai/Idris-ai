@@ -187,6 +187,22 @@ def from_text(text: str) -> dict | None:
     return None
 
 
+def text_of(text: str) -> str | None:
+    """The exact words of the material designation in a sentence (keeps the engineer's spelling), or None."""
+    src = str(text or "")
+    if not src.strip():
+        return None
+    for alias in _BY_LENGTH:
+        if len(alias) < 3:
+            continue
+        parts = [re.escape(p) for p in alias.split()]
+        pat = r"(?<![A-Za-z0-9])" + r"\s+".join(parts) + r"(?![A-Za-z0-9])"
+        hit = re.search(pat, src, re.IGNORECASE)
+        if hit:
+            return hit.group(0).strip()
+    return None
+
+
 def properties(name_or_resolved) -> dict | None:
     """The exact engine row for this material, or None. Never another grade's row."""
     got = name_or_resolved if isinstance(name_or_resolved, dict) else resolve(name_or_resolved)
