@@ -78,7 +78,7 @@ def test_unconverged_sf_0_048_is_fail_not_ok(monkeypatch):
 def test_unconverged_sf_above_limit_is_not_checked_never_pass(monkeypatch):
     result = _fea(monkeypatch, 2.5, converged=False)
     assert _row(result, "part safety factor")["status"] == "not_checked"
-    assert result["verdict"] != "PASS"
+    assert result["verdict"] not in ("PASS", "OK")
 
 
 def test_converged_sf_2_69_still_passes(monkeypatch):
@@ -106,7 +106,8 @@ def test_gear_brief_71_without_sigma_flim_is_not_a_full_pass():
     row = _row(result, "S_F pinion")
     assert row["value"] is None and row["status"] == "not_checked"
     assert "σFlim" in row["note"]
-    assert result["verdict"] != "PASS"
+    assert result["verdict"] == "OK_WITH_WARNINGS"
+    assert result["reason"] == "2 cek belum dinilai: S_F pinion, S_F wheel"
 
 
 def test_gear_brief_96_carries_both_s_h_and_s_f_rows():
