@@ -16,6 +16,7 @@ Spend guard (ai_budget.py, review of PR #5-#8): every paid call is counted at _p
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import os
 import re
@@ -147,6 +148,52 @@ def redact(s: str) -> str:
 # ------------------------------------------------------------------ rate limiting
 _ip_hits: dict[str, deque] = defaultdict(deque)
 _day = {"d": "", "n": 0}
+
+
+def trusted_proxy_hops() -> int:
+    """How many proxies in front of this process we trust to append the real client address to X-Forwarded-For.
+
+    F6 of 16 Dec 2026: Render sets `TRUSTED_PROXY_HOPS` to 1 by default on its platform (detected with Render's own
+    env vars), because its edge proxy appends the address it saw at the right of the header. Everywhere else the
+    default is 0: a local server or a direct connection trusts no header and rates the socket address instead.
+    """
+    raw = os.environ.get("TRUSTED_PROXY_HOPS")
+    if raw is None or not str(raw).strip():
+        on_render = any(str(os.environ.get(k) or "").strip().lower() not in ("", "0", "false", "no")
+                        for k in ("RENDER", "RENDER_SERVICE_ID", "RENDER_EXTERNAL_URL"))
+        return 1 if on_render else 0
+    try:
+        return max(0, min(int(str(raw).strip()), 10))
+    except (TypeError, ValueError):
+        return 0
+
+
+def client_ip(headers, client_address) -> str:
+    """The IP address used for the per-IP rate limit, never the raw X-Forwarded-For value.
+
+    With N trusted proxy hops, the rightmost entry the nearest trusted proxy appended is parts[-N] (N=1 is the
+    rightmost entry). A missing, too-short or malformed chain cannot be trusted, so the socket peer is used.
+    """
+    if isinstance(client_address, (tuple, list)) and client_address:
+        peer = str(client_address[0] or "").strip()
+    else:
+        peer = str(client_address or "").strip()
+    hops = trusted_proxy_hops()
+    if hops <= 0:
+        return peer
+    try:
+        raw = headers.get("X-Forwarded-For") if headers is not None else ""
+    except Exception:
+        raw = ""
+    parts = [p.strip() for p in str(raw or "").split(",") if p.strip()]
+    if len(parts) < hops:
+        return peer
+    candidate = parts[-hops]
+    try:
+        ipaddress.ip_address(candidate)
+    except ValueError:
+        return peer
+    return candidate
 
 
 def check_rate(ip: str, now: float | None = None) -> None:
