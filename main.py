@@ -494,7 +494,7 @@ class Handler(BaseHTTPRequestHandler):
         # allowed by the browser to call this API with fetch().
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
     def _send_json(self, status: int, payload: dict) -> None:
         if isinstance(payload, dict):
@@ -630,6 +630,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         import http_ext                    # Bagian F onward: a route that lives in its own small module
+        http_ext.set_request_headers(dict(self.headers.items()))
         res = http_ext.handle_get(self.path)
         if res is not None:
             self._send_json(*res)
@@ -1336,6 +1337,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(429, {"success": False, "error": str(e), "fallback": True})
                 return
 
+        http_ext.set_request_headers(dict(self.headers.items()))
         res = http_ext.handle_post(base, params)
         if res is not None:
             self._send_json(*res)
