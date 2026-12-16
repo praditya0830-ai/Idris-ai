@@ -108,6 +108,10 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     # fail (`pass: False` or status fail) stays a fail so a decided failure is never hidden as not_checked.
     def _row_status(c):
         s = c.get("status") or ("pass" if c.get("pass") else "fail")
+        if s == "not_checked":
+            # E1 of 15 Dec 2026: an explicitly not-checked row (e.g. gear bending without σFlim, value None)
+            # stays not_checked; its `pass: False` means "not a pass", not a decided failure.
+            return "not_checked"
         if _has_limit(c):
             return s
         return "fail" if (s == "fail" or c.get("pass") is False) else "not_checked"
@@ -120,10 +124,13 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     # S2-2 of 15 Dec 2026: plain OK means at least one check had a value, a limit and a pass. A solver that only
     # returns factors (no checks, or no decided pass row) ran, but did not judge: RAN_NOT_JUDGED, never OK.
     judged_pass = any(s == "pass" and _has_limit(c) for c, s in zip(cd, status))
+    # F1 of 16 Dec 2026: a judged pass beside a not_checked row is not a plain OK — the unjudged rows are
+    # named, so e.g. a gear pair without sigma_Flim (S_H pass, S_F not_checked) warns instead of passing clean.
+    not_checked_names = [str(c.get("name") or "?") for c, s in zip(cd, status) if s == "not_checked"]
     verdict = ("PASS" if ok and cd and all(c.get("pass") for c in cd) and all(s == "pass" for s in status)
                and "fail" not in status and not verdict_warnings and not verdict_failed else
                "FAIL" if ok and (verdict_failed or (cd and "fail" in status)) else
-               "OK_WITH_WARNINGS" if ok and verdict_warnings else
+               "OK_WITH_WARNINGS" if ok and (verdict_warnings or (judged_pass and not_checked_names)) else
                "OK" if ok and judged_pass else
                "RAN_NOT_JUDGED" if ok else "ERROR")
     body = {
@@ -139,4 +146,7 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     }
     if verdict == "RAN_NOT_JUDGED":
         body["reason"] = NOT_JUDGED_REASON
+    elif verdict == "OK_WITH_WARNINGS" and judged_pass and not_checked_names:
+        body["reason"] = (f"{len(not_checked_names)} cek belum dinilai: "
+                          + ", ".join(not_checked_names))
     return body

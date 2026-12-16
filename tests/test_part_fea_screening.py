@@ -33,7 +33,7 @@ def test_a_run_without_a_convergence_study_is_screening_and_its_sf_is_not_a_deci
 def test_the_verdict_of_a_screening_run_is_neither_pass_nor_fail():
     env = registry.run("fea_part_3d", dict(BOX_EX, element_size_mm=2.5))
     assert env["ok"] is True
-    assert env["verdict"] == "OK", env["verdict"]      # the solver ran; the safety factor could not decide
+    assert env["verdict"] == "OK_WITH_WARNINGS", env["verdict"]  # F1: solver ran, SF could not decide
     sf = [c for c in env["checks"] if c["name"].startswith("part safety factor")][0]
     assert sf["status"] == "not_checked" and sf["pass"] is False
 

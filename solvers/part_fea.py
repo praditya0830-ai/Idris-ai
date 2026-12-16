@@ -40,8 +40,17 @@ def _calculix(p: dict, progress):
     o = fea_calculix.outputs(answer, body, pf.triangles_from_input(p), float(p.get("design_factor") or 2.0))
     sf = o["min_safety_factor"]
     decided = bool(o["decided"])
+    # E1 of 15 Dec 2026: a safety factor below its limit is a decided failure even when the mesh did not
+    # converge or the reactions do not balance. Refinement usually raises the peak stress, so an unconverged
+    # failure stays a failure; only an unconverged pass remains screening (`not_checked`, never `pass`).
+    sf_failed = sf < o["design_factor"]
+    sf_note = o.get("screening_reason") or ""
+    if sf_failed and not decided:
+        sf_note = (sf_note + "; " if sf_note else "") + (
+            "mesh belum konvergen; puncak tegangan biasanya naik dengan mesh lebih halus, "
+            "jadi gagal tetap gagal")
     checks = [Check(f"part safety factor \u2014 {o['criterion']['label']}", sf, o["design_factor"], "-", "min",
-                    note=(o.get("screening_reason") or ""), status="" if decided else "not_checked"),
+                    note=sf_note, status="" if (decided or sf_failed) else "not_checked"),
               Check("force equilibrium error", o["equilibrium_error"], 5e-3, "-", "max",
                     "sum of the reactions against the applied load (worker limit 0.5 %)")]
     conv = o.get("convergence") or {}
@@ -66,7 +75,11 @@ def _calculix(p: dict, progress):
     # Said next to every CalculiX answer, so a low safety factor from that peak is read as the conservative number it is.
     warnings.append("The peak von Mises at a support edge depends on the mesh (the linear-elastic stress there is "
                     "singular); the safety factor from that peak is conservative.")
-    if not decided:
+    if not decided and sf_failed:
+        warnings.append("FAIL: " + (o.get("screening_reason") or "the mesh did not converge") +
+                        ". The safety factor is below its limit, and mesh refinement usually raises the peak "
+                        "stress, so the failure stands even though the result is not converged.")
+    elif not decided:
         warnings.append("SCREENING: " + (o.get("screening_reason") or "the mesh did not converge") +
                         ". The safety factor is shown with its limit but it is not a decision.")
     if o.get("not_checked"):

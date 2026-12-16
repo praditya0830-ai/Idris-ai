@@ -87,12 +87,26 @@ def rate_pair_full(p: dict) -> dict:
     not have a benchmark for (the TR's printed S_F) is not claimed anywhere.
     """
     out = rate_pair(p)
+    # E1 of 15 Dec 2026: the pitting safety factors are checks, always. Before this they lived only in
+    # outputs.contact, so a pair with S_H below its limit could be verdicted OK/PASS on bending alone.
+    contact = out["outputs"]["contact"]
+    out["checks"] = list(out.get("checks") or []) + [
+        {"name": "S_H pinion", "value": contact["S_H1"], "limit": contact["S_Hmin"], "unit": "-",
+         "kind": "min", "note": "ISO 6336-2 pitting"},
+        {"name": "S_H wheel", "value": contact["S_H2"], "limit": contact["S_Hmin"], "unit": "-",
+         "kind": "min", "note": "ISO 6336-2 pitting"},
+    ]
     if not p.get("sigma_Flim1"):
+        # Bending was not rated: the rows stay, marked not_checked with the reason, never silently absent.
+        out["checks"] += [
+            {"name": name, "value": None, "limit": float(p.get("S_Fmin") or 1.0), "unit": "-",
+             "kind": "min", "status": "not_checked",
+             "note": "batas lentur σFlim tidak diberikan"}
+            for name in ("S_F pinion", "S_F wheel")]
         return out
     from physics.iso6336_bending import rate_bending
     bend = rate_bending(p, out)
     out["outputs"]["bending"] = bend
-    out.setdefault("checks", [])
     out["checks"] = list(out["checks"]) + [
         {"name": "S_F pinion", "value": bend["pinion"]["S_F"], "limit": bend["S_Fmin"], "unit": "-", "kind": "min",
          "note": "ISO 6336-3 bending"},
