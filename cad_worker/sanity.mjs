@@ -630,7 +630,7 @@ export function sanityPost(measured, opts = {}) {
   const holes = (Array.isArray(m.cylinders) ? m.cylinders : []).filter(
     (c) => c && String(c.kind || "").toLowerCase() === "hole" && num(c.diameter) != null);
   const hs = holes.length
-    ? holes.map((c) => ({ d: c.diameter, center: c.center, at: Array.isArray(c.center) ? c.center : [0, 0], axis: c.axis || "z", p: {} }))
+    ? holes.map((c) => ({ d: c.diameter, center: Array.isArray(c.center) ? c.center : null, at: null, axis: c.axis || "z", p: {} }))
     : holesOf(recipe, null);
   if (hs.length && Array.isArray(m.bounds) && m.bounds.length === 2) {
     let worst = null;
@@ -657,6 +657,10 @@ export function sanityPost(measured, opts = {}) {
           reason: state === "conflict" ? "the built hole leaves no material to its edge"
             : state === "warning" ? (worst.bolt ? "built centre distance is below EN 1993-1-8 1.2*d0" : "assumed rule: material left at edge is below one part thickness")
             : null }, brief));
+    } else {
+      rows.push(makeRow("sanity:hole_edge", "bolt hole edge distance from centre", "not_checked",
+        { origin: "standard:EN 1993-1-8", comparison: "centre distance >= 1.2 * hole diameter",
+          reason: "built holes have no measured centre", source: SOURCES.edge }, brief));
     }
   } else {
     rows.push(makeRow("sanity:hole_edge", "bolt hole edge distance from centre", "not_checked",
