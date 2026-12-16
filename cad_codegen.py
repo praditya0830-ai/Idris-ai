@@ -34,8 +34,7 @@ UNLISTED_MATERIALS = ((("cast iron", "grey iron", "gray iron", "ductile iron", "
                       (("bronze", "perunggu"), "Bronze"), (("copper", "tembaga"), "Copper"),
                       (("magnesium",), "Magnesium"), (("carbon fibre", "carbon fiber", "cfrp", "carbon arm"), "Carbon fibre"),
                       (("petg",), "PETG"), (("polycarbonate",), "Polycarbonate"), (("acetal", "pom", "delrin"), "POM"),
-                      (("rubber", "karet"), "Rubber"), (("wood", "kayu", "plywood"), "Wood"),
-                      (("unobtainium",), "Unobtainium"))
+                      (("rubber", "karet"), "Rubber"), (("wood", "kayu", "plywood"), "Wood"))
 # A grade that is not the exact row of the Studio's PMAT catalog is never used as that family's density. The
 # Studio catalog rows are 6061-T6 aluminium, S235 steel, 304 stainless, Ti-6Al-4V, CW614N brass, PLA, ABS, PA12.
 CATALOG_GRADES = {
@@ -344,6 +343,14 @@ def validate(raw: dict, message: str = "") -> tuple:
                 warns.append(f"{name} is not in the IDRIS material list; no density is assumed, no other material "
                              f"is used in its place, and its mass is not shown")
             break
+    if not unlisted:
+        # F2 of 16 Dec 2026: no word list of test materials. Any material words after material/bahan/dari/from/
+        # made of/in that are not an alias in materials.py are unlisted, keeping the engineer's own spelling.
+        candidate = materials.unknown_from_text(message)
+        if candidate:
+            unlisted = candidate
+            warns.append(f"{candidate} is not in the IDRIS material list; no density is assumed, no other material "
+                         f"is used in its place, and its mass is not shown")
     nums = message_numbers(message)
     # Review item B: a material is named or it is not. The grade the engineer wrote decides the family; an unknown
     # material keeps the engineer's words and gets no density or strength, and no default (S235, PLA) is slipped in.
@@ -378,7 +385,7 @@ def validate(raw: dict, message: str = "") -> tuple:
     # E6 of 16 Dec 2026: the Studio shows a mass only for a catalog family, or for an explicit assumed substitute.
     # A known grade that is not the catalog row (C45, 42CrMo4/4140, EN AW-6082 T6, CuSn8, S355) gets no density in
     # this block; its own words travel so the Studio can say "material X tidak ada di katalog".
-    orig_word = materials.text_of(message) or (unlisted.lower() if unlisted else "")
+    orig_word = materials.text_of(message) or (unlisted if unlisted else "")
     if not orig_word:
         if got_mat.get("known"):
             orig_word = raw_mat if (raw_mat and raw_mat.lower() in (message or "").lower()) else (got_mat.get("name") or raw_mat or "")

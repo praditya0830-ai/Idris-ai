@@ -61,3 +61,39 @@ def test_a_catalog_grade_keeps_its_density():
     assert "S235JR" in block["grade"]
     assert block["density_kg_m3"] == 7850.0
     assert block["substitute"] is False
+
+
+def test_unknown_materials_are_read_from_the_brief_without_a_word_list():
+    for brief, written in (("bracket 80 mm from unobtainium", "unobtainium"),
+                           ("bracket 80 mm dari vibranium", "vibranium"),
+                           ("bracket 80 mm, material Hastelloy X", "Hastelloy X"),
+                           ("bracket made of PEEK GF30", "PEEK GF30"),
+                           ("housing in Hastelloy X", "Hastelloy X")):
+        cad, errs, _ = cg.validate({**GOOD, "material": "aluminium"}, brief)
+        assert not errs
+        block = cad["material_resolved"]
+        assert block["known"] is False, brief
+        assert block["density_kg_m3"] is None and block["density_source"] is None, brief
+        assert written in block["text"], (brief, block["text"])
+        assert block["substitute"] is False, brief
+
+
+def test_s235_and_aluminium_6061_t6_stay_known_with_mass():
+    for brief, grade in (("bracket 80 mm from S235", "S235"),
+                         ("bracket 80 mm from Aluminium 6061-T6", "Aluminium 6061-T6")):
+        cad, errs, _ = cg.validate({**GOOD, "material": "aluminium"}, brief)
+        assert not errs
+        block = cad["material_resolved"]
+        assert block["known"] is True, brief
+        assert grade in block["grade"], (brief, block["grade"])
+        assert block["density_kg_m3"] is not None and block["density_kg_m3"] > 0, brief
+        assert block["substitute"] is False, brief
+
+
+def test_c45_is_known_but_has_no_mass_row():
+    cad, errs, _ = cg.validate({**GOOD, "material": "aluminium"}, "shaft 80 mm dari C45")
+    assert not errs
+    block = cad["material_resolved"]
+    assert block["known"] is True and "C45" in block["grade"]
+    assert block["density_kg_m3"] is None and block["density_source"] is None
+    assert block["substitute"] is False

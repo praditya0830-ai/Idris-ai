@@ -203,6 +203,56 @@ def text_of(text: str) -> str | None:
     return None
 
 
+# Material named after a common word. This is how an unknown grade reaches validate() without a word list of every
+# material on earth: "bracket dari vibranium", "material Hastelloy X", "in PEEK GF30". A candidate that is an
+# alias in the table above is read by from_text(), not here.
+_MATERIAL_TRIGGER = re.compile(
+    r"\b(?:material|bahan|dari|from|made\s+of|in)\b\s*[:=]?\s*", re.IGNORECASE)
+_MATERIAL_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9+/-]*")
+# Words that follow a trigger but are not a material name (articles, units, process words, verbs).
+_MATERIAL_STOP = {
+    "a", "an", "the", "this", "that", "these", "those", "is", "are", "be", "been", "of", "for", "with",
+    "and", "or", "to", "by", "on", "at", "as", "from", "using", "use", "ini", "itu", "yang", "dan", "atau",
+    "untuk", "dengan", "di", "ke", "mm", "cm", "m", "s", "kg", "g", "3d", "2d", "cnc", "fdm", "cad", "part",
+    "parts", "benda", "bagian", "desain", "design", "model", "tolong", "please", "buat", "buatkan", "bikin",
+    "make", "create", "material", "bahan", "dari", "in", "made",
+}
+
+
+def unknown_from_text(text: str) -> str | None:
+    """The material words after material/bahan/dari/from/made of/in that are not an alias in the table, or None.
+
+    Keeps the engineer's own spelling. Used for an unlisted material that has no row: the caller says so instead of
+    borrowing a family density or secretly using the raw material the AI guessed.
+    """
+    src = str(text or "")
+    if not src.strip():
+        return None
+    for hit in _MATERIAL_TRIGGER.finditer(src):
+        tail = re.split(r"[,.;:!?()\[\]\n]", src[hit.end():], 1)[0]
+        words = []
+        for word in _MATERIAL_WORD.findall(tail):
+            low = word.lower().strip("-/")
+            if not low or low in _MATERIAL_STOP:
+                if words:
+                    break
+                continue
+            if low.isdigit() or re.fullmatch(r"\d+(?:\.\d+)?", low):
+                if words:
+                    break
+                continue
+            words.append(word)
+            if len(words) >= 4:
+                break
+        candidate = " ".join(words).strip(" -/.")[:80]
+        if len(candidate) < 2:
+            continue
+        if from_text(candidate) is not None:
+            continue
+        return candidate
+    return None
+
+
 def properties(name_or_resolved) -> dict | None:
     """The exact engine row for this material, or None. Never another grade's row."""
     got = name_or_resolved if isinstance(name_or_resolved, dict) else resolve(name_or_resolved)
