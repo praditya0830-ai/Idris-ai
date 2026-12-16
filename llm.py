@@ -150,18 +150,35 @@ _ip_hits: dict[str, deque] = defaultdict(deque)
 _day = {"d": "", "n": 0}
 
 
+def _on_render() -> bool:
+    """True when running on Render (G2).
+
+    Render sets RENDER / RENDER_SERVICE_ID / RENDER_EXTERNAL_URL; a
+    value that is empty or 0/false/no (any case) does not count.
+    """
+    return any(
+        str(os.environ.get(k) or "").strip().lower() not in ("", "0", "false", "no")
+        for k in ("RENDER", "RENDER_SERVICE_ID", "RENDER_EXTERNAL_URL")
+    )
+
+
 def trusted_proxy_hops() -> int:
     """How many proxies in front of this process we trust to append the real client address to X-Forwarded-For.
 
-    F6 of 16 Dec 2026: Render sets `TRUSTED_PROXY_HOPS` to 1 by default on its platform (detected with Render's own
-    env vars), because its edge proxy appends the address it saw at the right of the header. Everywhere else the
-    default is 0: a local server or a direct connection trusts no header and rates the socket address instead.
+    F6+G2 of 16 Dec 2026: on Render the path is client -> Cloudflare ->
+    Render proxy -> app, and Render appends to X-Forwarded-For, so the
+    header arrives as "<client>, <Cloudflare edge IP>". The default is
+    therefore 2 hops on Render (detected via _on_render()); with only 1
+    hop the rate-limit bucket would be the Cloudflare edge IP, shared by
+    many unrelated clients. Everywhere else the default is 0: a local
+    server or a direct connection trusts no header and rates the socket
+    address instead. TRUSTED_PROXY_HOPS overrides the default, clamped
+    to 0..10; an invalid value means 0.
     """
     raw = os.environ.get("TRUSTED_PROXY_HOPS")
     if raw is None or not str(raw).strip():
-        on_render = any(str(os.environ.get(k) or "").strip().lower() not in ("", "0", "false", "no")
-                        for k in ("RENDER", "RENDER_SERVICE_ID", "RENDER_EXTERNAL_URL"))
-        return 1 if on_render else 0
+        # G2: Cloudflare + Render proxy = 2 hops by default.
+        return 2 if _on_render() else 0
     try:
         return max(0, min(int(str(raw).strip()), 10))
     except (TypeError, ValueError):
@@ -171,13 +188,38 @@ def trusted_proxy_hops() -> int:
 def client_ip(headers, client_address) -> str:
     """The IP address used for the per-IP rate limit, never the raw X-Forwarded-For value.
 
-    With N trusted proxy hops, the rightmost entry the nearest trusted proxy appended is parts[-N] (N=1 is the
-    rightmost entry). A missing, too-short or malformed chain cannot be trusted, so the socket peer is used.
+    G2 Render path: client -> Cloudflare -> Render proxy -> app. On
+    Render (or when CLIENT_IP_HEADER names a header to trust), the
+    configured header, then True-Client-IP, then CF-Connecting-IP are
+    tried first, taking the first value that parses as an IP address;
+    Cloudflare sets those to the real client, while Render appends to
+    X-Forwarded-For. Otherwise, or when none of those is usable, fall
+    back to X-Forwarded-For: with N trusted proxy hops the entry is
+    parts[-N] (default N=2 on Render, 0 elsewhere). A missing,
+    too-short or malformed chain cannot be trusted, so the socket peer
+    is used.
     """
     if isinstance(client_address, (tuple, list)) and client_address:
         peer = str(client_address[0] or "").strip()
     else:
         peer = str(client_address or "").strip()
+    configured = str(os.environ.get("CLIENT_IP_HEADER") or "").strip()
+    if headers is not None and (_on_render() or configured):
+        # G2: Cloudflare sets these to the real client on the Render path
+        # (client -> Cloudflare -> Render proxy -> app); first valid wins.
+        for name in (configured, "True-Client-IP", "CF-Connecting-IP"):
+            if not name:
+                continue
+            try:
+                value = str(headers.get(name) or "").strip()
+            except Exception:
+                continue
+            if not value:
+                continue
+            try:
+                return str(ipaddress.ip_address(value))
+            except ValueError:
+                continue
     hops = trusted_proxy_hops()
     if hops <= 0:
         return peer
