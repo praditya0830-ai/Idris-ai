@@ -108,6 +108,10 @@ def envelope(spec: SolverSpec, *, ok, inputs=None, outputs=None, checks=None,
     # fail (`pass: False` or status fail) stays a fail so a decided failure is never hidden as not_checked.
     def _row_status(c):
         s = c.get("status") or ("pass" if c.get("pass") else "fail")
+        if s == "not_checked":
+            # E1 of 15 Dec 2026: an explicitly not-checked row (e.g. gear bending without σFlim, value None)
+            # stays not_checked; its `pass: False` means "not a pass", not a decided failure.
+            return "not_checked"
         if _has_limit(c):
             return s
         return "fail" if (s == "fail" or c.get("pass") is False) else "not_checked"
