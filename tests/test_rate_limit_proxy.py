@@ -26,7 +26,7 @@ def free_port():
 def running_server(**extra_env):
     port = free_port()
     env = {k: v for k, v in os.environ.items()
-           if k not in ("RENDER", "RENDER_SERVICE_ID", "RENDER_EXTERNAL_URL", "TRUSTED_PROXY_HOPS")}
+           if k not in ("RENDER", "RENDER_SERVICE_ID", "RENDER_EXTERNAL_URL", "TRUSTED_PROXY_HOPS", "CLIENT_IP_HEADER")}
     for name in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "NVIDIA_API_KEY",
                  "DEEPSEEK_API_KEY", "DASHSCOPE_API_KEY", "MOONSHOT_API_KEY"):
         env[name] = ""
@@ -62,11 +62,13 @@ def running_server(**extra_env):
             proc.wait()
 
 
-def post_chat(port, xff=None, source_address=None):
+def post_chat(port, xff=None, source_address=None, extra_headers=None):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15, source_address=source_address)
     headers = {"Content-Type": "application/json"}
     if xff is not None:
         headers["X-Forwarded-For"] = xff
+    if extra_headers:
+        headers.update(extra_headers)
     body = json.dumps({"message": ""}).encode()
     try:
         conn.request("POST", "/chat", body=body, headers=headers)
@@ -84,15 +86,24 @@ def test_fifteen_requests_with_random_xff_from_one_client_still_hit_429():
     assert statuses[12:] == [429] * 3, statuses
 
 
-def test_two_clients_behind_different_proxy_addresses_are_counted_separately():
-    with running_server(RENDER="true") as port:      # Render default: one trusted proxy hop
-        # The left part is the raw header an attacker can change; Render appends the real address at the right.
-        first = [post_chat(port, xff=f"10.0.0.{i + 1}, 203.0.113.7") for i in range(15)]
+def test_render_cloudflare_shape_counts_clients_separately():
+    # G2: client -> Cloudflare -> Render proxy -> app. Both clients share
+    # the same Cloudflare edge IP (right-hand XFF entry); only
+    # True-Client-IP tells them apart, so they must not share a bucket.
+    cf_ip = "203.0.113.7"
+    first_headers = {"True-Client-IP": "198.51.100.1"}
+    with running_server(RENDER="true") as port:
+        first = [
+            post_chat(port, xff=f"10.0.0.{i + 1}, {cf_ip}", extra_headers=first_headers)
+            for i in range(15)
+        ]
         assert first[:12] == [400] * 12, first
         assert first[12:] == [429] * 3, first
-        assert post_chat(port, xff="203.0.113.7") == 429
-        # A second client reaches Render through a different proxy address, so it has its own bucket.
-        assert post_chat(port, xff="192.0.2.9, 203.0.113.8") == 400
+        # Same True-Client-IP with a random XFF left side: still limited.
+        assert post_chat(port, xff=f"10.9.8.7, {cf_ip}", extra_headers=first_headers) == 429
+        # A different client behind the same Cloudflare IP has its own bucket.
+        second_headers = {"True-Client-IP": "198.51.100.2"}
+        assert post_chat(port, xff=f"10.0.0.99, {cf_ip}", extra_headers=second_headers) == 400
 
 
 def test_two_real_socket_clients_are_counted_separately_when_no_proxy_is_trusted():
@@ -111,3 +122,22 @@ def test_client_ip_takes_the_rightmost_trusted_hop_and_falls_back_to_socket(monk
     monkeypatch.setenv("TRUSTED_PROXY_HOPS", "1")
     assert llm.client_ip({"X-Forwarded-For": "garbage"}, ("10.0.0.1", 1)) == "10.0.0.1"
     assert llm.client_ip({}, ("10.0.0.1", 1)) == "10.0.0.1"
+
+
+def test_client_ip_cloudflare_headers_and_render_fallback(monkeypatch):
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.delenv("TRUSTED_PROXY_HOPS", raising=False)
+    monkeypatch.delenv("CLIENT_IP_HEADER", raising=False)
+    peer = ("127.0.0.1", 12345)
+    xff = {"X-Forwarded-For": "198.51.100.3, 203.0.113.7"}
+    # True-Client-IP wins over CF-Connecting-IP and X-Forwarded-For.
+    headers = {"True-Client-IP": "198.51.100.1", "CF-Connecting-IP": "198.51.100.9", **xff}
+    assert llm.client_ip(headers, peer) == "198.51.100.1"
+    # CF-Connecting-IP is the fallback Cloudflare header.
+    headers = {"CF-Connecting-IP": "198.51.100.2", **xff}
+    assert llm.client_ip(headers, peer) == "198.51.100.2"
+    # No Cloudflare headers: XFF with the Render default of 2 hops.
+    assert llm.client_ip(xff, peer) == "198.51.100.3"
+    # A malformed True-Client-IP is ignored; XFF fallback still applies.
+    headers = {"True-Client-IP": "not-an-ip", "X-Forwarded-For": "198.51.100.4, 203.0.113.7"}
+    assert llm.client_ip(headers, peer) == "198.51.100.4"
