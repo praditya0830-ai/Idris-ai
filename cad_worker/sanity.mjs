@@ -9,7 +9,7 @@
  *
  * CLI: node cad_worker/sanity.mjs  (stdin JSON {phase, recipe, measured, brief, contract, catalog})
  */
-import { fileURLToPath } from "node:url";
+/* No Node-only static import here: the same module is imported by browsers (Studio kernel/) and run by Node (CLI). */
 
 export const SOURCES = {
   edge: "EN 1993-1-8 Table 3.3 (bolt hole edge distance e >= 1.2 d0)",
@@ -32,6 +32,15 @@ function catalogOf(opts) {
   if (Array.isArray(c.bearings)) { const out = {}; for (const b of c.bearings) if (b && b.designation) out[b.designation] = b; return out; }
   if (c.bearings && typeof c.bearings === "object" && !Array.isArray(c.bearings)) return c.bearings;
   return c;
+}
+
+function hasCatalog(opts) {
+  const c = opts && opts.catalog;
+  if (!c) return false;
+  if (Array.isArray(c)) return c.length > 0;
+  if (Array.isArray(c.bearings)) return c.bearings.length > 0;
+  if (c.bearings && typeof c.bearings === "object") return Object.keys(c.bearings).length > 0;
+  return Object.keys(c).length > 0;
 }
 
 function matchInputs(values, opts, stepIds) {
@@ -348,6 +357,7 @@ export function sanityPre(recipe, opts = {}) {
   const brief = opts.brief || "";
   const contract = opts.contract || null;
   const catalog = catalogOf(opts);
+  const catalogReady = hasCatalog(opts);
   const rows = [];
   const body = bodyOf(recipe);
   const holes = holesOf(recipe, null);
@@ -500,6 +510,16 @@ export function sanityPre(recipe, opts = {}) {
   // 6a. bearing catalogue cross-check (C5): context only, catalog from physics/catalog.py (C7)
   const bearings = bearingInfo(recipe, brief, contract);
   for (const name of bearings) {
+    if (!catalogReady) {
+      rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "not_checked",
+        { measured: null, limit: null, comparison: "designation found in catalog",
+          origin: `catalog:bearing ${name}`, reason: "the bearing catalog was not provided; the designation cannot be looked up",
+          source: "physics/catalog.py BEARINGS" }, brief));
+      rows.push(makeRow("sanity:bearing_bore", `housing bore accepts bearing ${name}`, "not_checked",
+        { origin: `catalog:bearing ${name}`, comparison: "housing bore == bearing outer diameter D",
+          reason: "the bearing catalog was not provided; D is not known", source: "physics/catalog.py BEARINGS" }, brief));
+      continue;
+    }
     const b = catalog[name];
     if (!b) {
       rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "warning",
@@ -509,8 +529,8 @@ export function sanityPre(recipe, opts = {}) {
       continue;
     }
     const inputsB = [{ id: null, value: b.D, provenance: `catalog:bearing ${name}` }];
-    rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "pass",
-      { measured: b.D, limit: b.D, comparison: "bearing outer diameter from catalog",
+    rows.push(makeRow("sanity:catalog_bearing", `bearing ${name} in catalog`, "cited",
+      { measured: b.D, limit: b.D, comparison: "bearing dimensions cited from catalog (not a comparison)",
         origin: `catalog:bearing ${name}`, source: b.source || SOURCES.bearing, inputs: inputsB }, brief));
     const seats = holes.filter((h) => isSeatHole(h, brief, contract, recipe));
     if (seats.length) {
@@ -610,7 +630,7 @@ export function sanityPost(measured, opts = {}) {
   const holes = (Array.isArray(m.cylinders) ? m.cylinders : []).filter(
     (c) => c && String(c.kind || "").toLowerCase() === "hole" && num(c.diameter) != null);
   const hs = holes.length
-    ? holes.map((c) => ({ d: c.diameter, center: c.center, at: Array.isArray(c.center) ? c.center : [0, 0], axis: c.axis || "z", p: {} }))
+    ? holes.map((c) => ({ d: c.diameter, center: Array.isArray(c.center) ? c.center : null, at: null, axis: c.axis || "z", p: {} }))
     : holesOf(recipe, null);
   if (hs.length && Array.isArray(m.bounds) && m.bounds.length === 2) {
     let worst = null;
@@ -637,6 +657,10 @@ export function sanityPost(measured, opts = {}) {
           reason: state === "conflict" ? "the built hole leaves no material to its edge"
             : state === "warning" ? (worst.bolt ? "built centre distance is below EN 1993-1-8 1.2*d0" : "assumed rule: material left at edge is below one part thickness")
             : null }, brief));
+    } else {
+      rows.push(makeRow("sanity:hole_edge", "bolt hole edge distance from centre", "not_checked",
+        { origin: "standard:EN 1993-1-8", comparison: "centre distance >= 1.2 * hole diameter",
+          reason: "built holes have no measured centre", source: SOURCES.edge }, brief));
     }
   } else {
     rows.push(makeRow("sanity:hole_edge", "bolt hole edge distance from centre", "not_checked",
@@ -690,7 +714,15 @@ export function sanity(phase, opts = {}) {
   return phase === "post" ? sanityPost(opts.measured, opts) : sanityPre(opts.recipe, opts);
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+function isCliMain() {
+  if (typeof process === "undefined" || !process.argv || !process.argv[1]) return false;
+  try {
+    const here = decodeURIComponent(new URL(import.meta.url).pathname);
+    const arg = String(process.argv[1]).replace(/\\/g, "/");
+    return here === arg || here === "/" + arg || here.endsWith("/" + arg);
+  } catch (e) { return false; }
+}
+const isMain = isCliMain();
 if (isMain) {
   const chunks = [];
   process.stdin.on("data", (c) => chunks.push(c));

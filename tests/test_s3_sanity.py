@@ -84,11 +84,23 @@ def test_catalog_6209_and_housing_bore_cross_check():
     assert b and (b[0]["d"], b[0]["D"], b[0]["B"]) == (45, 85, 19) and b[0]["source"]
     r = recipe(steps=recipe()["steps"] + [{"id": 3, "type": "hole", "p": {"d": 47, "at": [50, 30], "thru": True}}])
     rows = pre(r, brief="bearing housing for bearing 6209")
-    assert rows["sanity:catalog_bearing"]["state"] == "pass" and "SKF 6209" in rows["sanity:catalog_bearing"]["source"]
+    assert rows["sanity:catalog_bearing"]["state"] == "cited" and "SKF 6209" in rows["sanity:catalog_bearing"]["source"]
     assert rows["sanity:bearing_bore"]["state"] == "conflict"
     assert rows["sanity:bearing_bore"]["measured"] == 47 and rows["sanity:bearing_bore"]["limit"] == 85
     good = recipe(steps=recipe()["steps"] + [{"id": 3, "type": "hole", "p": {"d": 85, "at": [50, 30], "thru": True}}])
     assert pre(good, brief="bearing housing for bearing 6209")["sanity:bearing_bore"]["state"] == "pass"
+
+
+def test_d5_missing_catalog_is_not_checked_not_warning_or_pass():
+    import json, subprocess, shutil
+    node = shutil.which("node")
+    assert node
+    payload = {"phase": "pre", "recipe": recipe(steps=recipe()["steps"] + [{"id": 3, "type": "hole", "p": {"d": 47, "at": [50, 30], "thru": True}}]),
+               "brief": "bearing housing for bearing 6209", "contract": {}}
+    out = json.loads(subprocess.run([node, str(SANITY)], input=json.dumps(payload), capture_output=True, text=True, check=True).stdout)
+    rows = {r["id"]: r for r in out}
+    assert rows["sanity:catalog_bearing"]["state"] == "not_checked"
+    assert rows["sanity:bearing_bore"]["state"] == "not_checked"
 
 
 def test_unknown_bearing_is_warning_and_gear_uses_mz_and_mz2():

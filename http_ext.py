@@ -14,14 +14,28 @@ the order in which the pull requests are merged does not matter.
 """
 from __future__ import annotations
 
+import contextvars
 import importlib
 
 MODULES = ("design_ext", "shape_ext", "assembly_ext", "report_ext", "vision_ext", "design_report",
-           "fea3d_ext", "work_loop_ext", "agent_ext")
+           "fea3d_ext", "work_loop_ext", "account_ext", "agent_ext")
 
 # Review of PR #5-#8, item 7a: module routes that can call a paid provider. main.py rate limits these per IP
 # before it hands the request over, exactly like /chat. A module may also name its own with AI_POST_ROUTES.
 AI_POSTS = ("/assembly/plan", "/assembly/design", "/shape/families", "/vision/read", "/vision/job")
+
+# The request headers of the current HTTP request (lower-case keys). ThreadingHTTPServer handles one request
+# per thread and contextvars are per thread, so a module route can read the Authorization header without
+# changing every handle_get/handle_post signature.
+_REQUEST_HEADERS = contextvars.ContextVar("idris_request_headers", default={})
+
+
+def set_request_headers(headers) -> None:
+    _REQUEST_HEADERS.set({str(k).lower(): str(v) for k, v in dict(headers or {}).items()})
+
+
+def request_headers() -> dict:
+    return _REQUEST_HEADERS.get() or {}
 
 
 def _mods():

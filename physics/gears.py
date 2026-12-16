@@ -88,8 +88,16 @@ def web_thickness_estimate(d_in, d_out):
 TAU_SHAFT = 50.0                    # MPa, allowable shear stress for shaft sizing (conservative)
 
 # Representative values (see module docstring warning)
+# L4 of 15 Dec 2026: 42CrMo4 quenched & tempered (through-hardened alloy steel) was 1050 MPa, a value that
+# belongs to a nitrided or induction-hardened variant. ISO 6336-5 (2016), quality MQ, through-hardened alloy
+# steel at about 300 HV is in the 750-800 MPa range (Karki 2021, Table 10 gives 770 MPa at 300 HV). This table
+# takes the conservative 750 MPa, the same value design_calc.py has used since #149, so the two tables agree.
 GEAR_MATERIALS = {
-    "42CrMo4":   {"label": "42CrMo4 quenched & tempered",      "sigma_F_lim": 340.0, "sigma_H_lim": 1050.0, "density": 7850.0},
+    "42CrMo4":   {"label": "42CrMo4 quenched & tempered",      "sigma_F_lim": 340.0, "sigma_H_lim": 750.0, "density": 7850.0,
+                  "sigma_H_lim_source": ("ISO 6336-5:2016, quality MQ, through-hardened alloy steel ~300 HV: "
+                                         "750 MPa (conservative end of 750-800 MPa; Karki 2021 Table 10: 770 MPa at 300 HV)"),
+                  "sigma_H_lim_source_url": "https://www.iso.org/standard/55353.html",
+                  "sigma_H_lim_not_checked": False},
     "17CrNiMo6": {"label": "17CrNiMo6 carburized & ground",    "sigma_F_lim": 460.0, "sigma_H_lim": 1500.0, "density": 7850.0},
     "AMS6265":   {"label": "AMS 6265 (9310) carburized, aero", "sigma_F_lim": 500.0, "sigma_H_lim": 1650.0, "density": 7850.0},
 }
