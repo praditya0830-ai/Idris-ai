@@ -92,7 +92,7 @@ def test_a_worker_answer_that_did_not_converge_is_screening(monkeypatch):
     assert o["screening"] is True and "mesh sizes" in o["screening_reason"]
     sf = [c for c in env["checks"] if c["name"].startswith("part safety factor")][0]
     assert sf["status"] == "not_checked" and sf["pass"] is False
-    assert env["verdict"] == "OK"
+    assert env["verdict"] == "OK_WITH_WARNINGS"  # F1 of 16 Dec 2026: a not_checked SF row beside judged passes warns, not a plain OK
 
 
 def test_the_stl_header_carries_text_so_gmsh_reads_a_binary_file():
@@ -185,4 +185,4 @@ def test_without_a_worker_the_answer_falls_back_to_voxel_screening(monkeypatch):
     o = env["outputs"]
     assert o["engine"] == "voxel" and o["screening"] is True
     assert "CalculiX worker did not answer" in o["screening_reason"]
-    assert env["verdict"] == "OK"
+    assert env["verdict"] == "OK_WITH_WARNINGS"  # F1 of 16 Dec 2026: a not_checked SF row beside judged passes warns, not a plain OK
