@@ -49,6 +49,8 @@ _VERDICT_STATUS = {
     "OK_WITH_WARNINGS": "warning", "WARNING": "warning", "WARN": "warning", "WARNINGS": "warning",
     "RAN_NOT_JUDGED": "not_judged",
     "FAIL": "fail", "FAILED": "fail", "ERROR": "fail", "REJECT": "fail", "REJECTED": "fail",
+    "CONFLICT": "conflict", "NEEDS_INPUT": "needs_input", "NOT_JUDGED": "not_judged",
+    "RAN_NOT_JUDGED": "not_judged", "NOT_CHECKED": "not_checked",
 }
 _OK_WORDS = {"ok": "pass", "pass": "pass", "passed": "pass", "ok_with_warnings": "warning",
              "warning": "warning", "warn": "warning", "ran_not_judged": "not_judged",
@@ -147,17 +149,34 @@ def _judge_fail(code, error, **extra):
     return code, body
 
 
-def _judge_reply(code, job):
+def _judge_reply(code, job, brief=""):
     """Wrap a design_gate reply using the v1 verdict mapping already in this module.
 
-    No verdict from the check -> the existing mapping returns `unknown` with its reason; the route never
-    turns a missing verdict into a pass.
+    S3-2/L1b of 15 Dec 2026: every returned row is decorated with the one decision row format
+    (measured, limit, origin, comparison, repairable_by, reason, suggestion_hint) and the same rows
+    are exposed at data.items and data.result.items. No verdict from the check -> the existing mapping
+    returns `unknown` with its reason; the route never turns a missing verdict into a pass.
     """
     result = job.get("result") if isinstance(job.get("result"), dict) else {}
+    rows = result.get("items") if isinstance(result.get("items"), list) else []
+    sanity = result.get("sanity") if isinstance(result.get("sanity"), list) else []
+    all_rows = list(rows)
+    try:
+        import decision_format
+        rows = decision_format.decorate(rows, brief)
+        sanity = decision_format.decorate(list(sanity), brief)
+        all_rows = ([r for r in rows if r.get("kind") != "sanity"] + sanity) if sanity else list(rows)
+        if isinstance(result, dict) and result:
+            result["items"] = rows
+            result["sanity"] = sanity
+    except Exception:
+        pass
     verdict = result.get("verdict") if isinstance(result, dict) else None
     probe = {"verdict": verdict} if isinstance(verdict, str) and verdict else {}
     code, body = _wrapped(code if code is not None else 200, probe)
-    data = {**job, "brain": "external"}
+    data = {**job, "brain": "external", "items": all_rows}
+    if isinstance(result, dict) and result:
+        data["result"] = {**result, "items": rows, "sanity": sanity}
     body["data"] = data
     body["brain"] = "external"
     return code, body
@@ -232,7 +251,7 @@ def _judge_external(params):
         job = design_gate.run_job(brief, ask_read=ask_read, ask_recipe=ask_recipe, rounds=1)
     except Exception as ex:
         return _judge_fail(500, f"{type(ex).__name__}: {ex}")
-    return _judge_reply(200, job)
+    return _judge_reply(200, job, brief)
 
 
 def handle_post(base, params):
