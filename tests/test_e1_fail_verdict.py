@@ -18,28 +18,31 @@ from solvers.part_fea import BOX_EX
 # safety factor is yield / max von Mises, so _fea scales the stress to the
 # safety factor under test and flips convergence / equilibrium as asked.
 ANSWER = {
-    "ok": True,
-    "solver": "calculix",
-    "material": "Aluminium 6061-T6",
-    "yield_mpa": 276.0,
-    "max_von_mises_mpa": 102.7,
-    "safety_factor": 2.69,
-    "max_displacement_mm": 0.42,
-    "mesh": {"elements": 1200, "nodes": 2100},
-    "equilibrium": {"pass": True, "relative_error": 0.0002},
-    "convergence": {"converged": True, "delta_disp_pct": 1.2, "limit_pct": 5.0},
-    "surface": {"max_von_mises_mpa": 102.7},
+    "ok": True, "analysis": "static", "deployed": True,
+    "solver": {"name": "CalculiX", "version": "2.23", "element": "C3D10", "deployed": True},
+    "material": {"name": "Aluminium 6061-T6", "E_mpa": 68900.0, "nu": 0.33, "yield_mpa": 276.0},
+    "mesh": {"nodes": 900, "elements": 1200, "element_type": "C3D10", "h_mm": 10.0,
+             "refine_rounds": 1, "converged": True, "history": []},
+    "max_disp_mm": 0.012, "max_von_mises_mpa": 102.7,
+    "safety_factor": {"value": 2.69, "design_factor": 2.0, "pass": True},
+    "equilibrium": {"pass": True, "error_pct": 0.01},
+    "convergence": {"converged": True, "delta_disp_pct": 1.0, "limit_pct": 5.0},
+    "surface": {"triangles": 200, "von_mises_mpa": [102.7, 20.0, 10.0]},
+    "seconds": 1.0, "not_checked": [],
 }
 
 
 def _fea(monkeypatch, sf, converged, equilibrium_pass=True):
     answer = copy.deepcopy(ANSWER)
-    answer["safety_factor"] = sf
-    answer["max_von_mises_mpa"] = 276.0 / sf
-    answer["surface"]["max_von_mises_mpa"] = 276.0 / sf
+    vm = 276.0 / sf
+    answer["max_von_mises_mpa"] = vm
+    answer["surface"]["von_mises_mpa"] = [vm, 20.0, 10.0]
+    answer["safety_factor"] = {"value": sf, "design_factor": 2.0, "pass": sf >= 2.0}
+    answer["mesh"]["converged"] = converged
     answer["convergence"]["converged"] = converged
-    answer["equilibrium"]["pass"] = equilibrium_pass
-    answer["equilibrium"]["relative_error"] = 0.0002 if equilibrium_pass else 0.02
+    answer["convergence"]["delta_disp_pct"] = 1.0 if converged else 12.0
+    answer["equilibrium"] = {"pass": equilibrium_pass,
+                             "error_pct": 0.01 if equilibrium_pass else 2.0}
     monkeypatch.setattr(fea3d, "static_analysis", lambda *a, **k: (200, answer))
     return registry.run("fea_part_3d",
                         {**BOX_EX, "engine": "calculix", "design_factor": 2.0})
