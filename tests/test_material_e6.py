@@ -97,3 +97,28 @@ def test_c45_is_known_but_has_no_mass_row():
     assert block["known"] is True and "C45" in block["grade"]
     assert block["density_kg_m3"] is None and block["density_source"] is None
     assert block["substitute"] is False
+
+
+def test_g1_ordinary_briefs_name_no_foreign_material():
+    import materials
+
+    for brief in ("plate 100x60 with a hole in the middle",
+                  "bracket made of S235 with 2 holes in the corners",
+                  "shaft in C45, keyway in the end",
+                  "mount it in the housing",
+                  "bikin braket dari pelat 3 mm"):
+        assert materials.unknown_from_text(brief) is None, brief
+    assert materials.unknown_from_text("bracket from the drawing, material unobtainium") == "unobtainium"
+
+
+def test_g1_fixture_briefs_name_no_shape_word_as_material():
+    import glob
+
+    import materials
+
+    paths = sorted(glob.glob("tests/fixtures/briefs/*.txt"))
+    assert paths
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            unknown = materials.unknown_from_text(fh.read())
+        assert unknown is None or not (set(unknown.lower().split()) & materials._SHAPE_STOP), (path, unknown)
