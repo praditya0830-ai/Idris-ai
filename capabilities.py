@@ -43,7 +43,8 @@ def tables() -> dict:
 
     metric = {}
     for size, row in catalog.METRIC.items():
-        pitch, tap, coarse, medium, fine = row
+        # E5 of 15 Dec 2026: ISO 273 rows are (pitch, tap, fine, medium, coarse); fine/coarse were swapped.
+        pitch, tap, fine, medium, coarse = row
         metric[size] = {"pitch_mm": pitch, "tap_drill_mm": tap,
                         "clearance_iso273_mm": {"coarse": coarse, "medium": medium, "fine": fine}}
     return {
