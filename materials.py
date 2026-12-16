@@ -206,8 +206,12 @@ def text_of(text: str) -> str | None:
 # Material named after a common word. This is how an unknown grade reaches validate() without a word list of every
 # material on earth: "bracket dari vibranium", "material Hastelloy X", "in PEEK GF30". A candidate that is an
 # alias in the table above is read by from_text(), not here.
-_MATERIAL_TRIGGER = re.compile(
-    r"\b(?:material|bahan|dari|from|made\s+of|in)\b\s*[:=]?\s*", re.IGNORECASE)
+# G1: "in"/"from"/"dari" also introduce places and shapes ("a hole in the middle",
+# "bracket from the drawing"), so shape/feature nouns after a trigger are never a
+# material, and an explicit "material"/"bahan" statement decides over a later
+# "from"/"dari": "bracket from the drawing, material unobtainium" is unobtainium.
+_MATERIAL_STRONG = re.compile(r"\b(?P<trig>material(?:\s+is)?|bahan|made\s+of|made\s+from|terbuat\s+dari|dari|from)\b\s*[:=]?\s*", re.IGNORECASE)
+_MATERIAL_WEAK = re.compile(r"\bin\b\s*[:=]?\s*", re.IGNORECASE)
 _MATERIAL_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9+/-]*")
 # Words that follow a trigger but are not a material name (articles, units, process words, verbs).
 _MATERIAL_STOP = {
@@ -215,41 +219,86 @@ _MATERIAL_STOP = {
     "and", "or", "to", "by", "on", "at", "as", "from", "using", "use", "ini", "itu", "yang", "dan", "atau",
     "untuk", "dengan", "di", "ke", "mm", "cm", "m", "s", "kg", "g", "3d", "2d", "cnc", "fdm", "cad", "part",
     "parts", "benda", "bagian", "desain", "design", "model", "tolong", "please", "buat", "buatkan", "bikin",
-    "make", "create", "material", "bahan", "dari", "in", "made",
+    "make", "create", "material", "bahan", "dari", "in", "made", "other", "each",
+    "short", "long",
+}
+_SHAPE_STOP = {
+    "middle", "end", "corner", "corners", "hole", "holes", "housing", "plate", "pelat", "drawing",
+    "side", "top", "bottom", "center", "centre", "tengah", "sisi", "ujung", "edge", "face",
+    "surface", "front", "back", "left", "right", "inside", "outside", "wall", "base", "flange",
+    "bracket", "shaft", "mount", "cover", "lid", "box", "block", "bar", "rod", "tube",
+    "pipe", "ring", "disc", "disk", "gear", "pin", "sudut", "lubang", "permukaan", "dinding",
+    "alas", "poros", "gambar", "datum", "edges", "leg", "legs", "angle", "right-angle",
+    "pendek", "panjang", "lainnya", "indonesian", "english", "bahasa",
 }
 
 
+def _material_candidate(src: str, start: int) -> str | None:
+    """Material words starting at ``start``, or None for a known grade or a shape noun.
+
+    G1: a shape/feature noun first ("dari pelat", "from the drawing") names no
+    material at all, while a stop word first ("from the unobtainium") is skipped.
+    """
+    tail = re.split(r"[,.;:!?()\[\]\n]", src[start:], 1)[0]
+    words = []
+    for word in _MATERIAL_WORD.findall(tail):
+        low = word.lower().strip("-/")
+        if (not low or low in _MATERIAL_STOP or low in _SHAPE_STOP or low.isdigit()
+                or re.fullmatch(r"\d+(?:\.\d+)?", low)):
+            if words:
+                break
+            if low in _SHAPE_STOP:
+                return None
+            continue
+        words.append(word)
+        if len(words) >= 4:
+            break
+    candidate = " ".join(words).strip(" -/.")[:80]
+    if len(candidate) < 2 or from_text(candidate) is not None:
+        return None
+    return candidate
+
+
 def unknown_from_text(text: str) -> str | None:
-    """The material words after material/bahan/dari/from/made of/in that are not an alias in the table, or None.
+    """The material words after a material trigger that are not an alias in the table, or None.
 
     Keeps the engineer's own spelling. Used for an unlisted material that has no row: the caller says so instead of
     borrowing a family density or secretly using the raw material the AI guessed.
+
+    G1: strong triggers (material/bahan/made of/made from/terbuat dari/dari/from)
+    are read first, and an explicit material/bahan statement decides, so a known
+    grade there returns None with no fallback to a later from/dari. Weak "in" is
+    read last and only before a word with a digit or a capital, so "a hole in the
+    middle" never makes "middle" a material, while "housing in Hastelloy X" does.
     """
     src = str(text or "")
     if not src.strip():
         return None
-    for hit in _MATERIAL_TRIGGER.finditer(src):
+    strong = list(_MATERIAL_STRONG.finditer(src))
+    explicit = [hit for hit in strong if hit.group("trig").lower().startswith(("material", "bahan"))]
+    if explicit:
+        for hit in explicit:
+            candidate = _material_candidate(src, hit.end())
+            if candidate:
+                return candidate
+        return None
+    for hit in strong:
+        candidate = _material_candidate(src, hit.end())
+        if candidate:
+            return candidate
+    for hit in _MATERIAL_WEAK.finditer(src):
         tail = re.split(r"[,.;:!?()\[\]\n]", src[hit.end():], 1)[0]
-        words = []
-        for word in _MATERIAL_WORD.findall(tail):
-            low = word.lower().strip("-/")
-            if not low or low in _MATERIAL_STOP:
-                if words:
-                    break
-                continue
-            if low.isdigit() or re.fullmatch(r"\d+(?:\.\d+)?", low):
-                if words:
-                    break
-                continue
-            words.append(word)
-            if len(words) >= 4:
-                break
-        candidate = " ".join(words).strip(" -/.")[:80]
-        if len(candidate) < 2:
+        first = _MATERIAL_WORD.search(tail)
+        if first is None:
             continue
-        if from_text(candidate) is not None:
+        word = first.group(0)
+        if word.lower().strip("-/") in _MATERIAL_STOP or word.lower().strip("-/") in _SHAPE_STOP:
             continue
-        return candidate
+        if not any(ch.isdigit() or ch.isupper() for ch in word):
+            continue
+        candidate = _material_candidate(src, hit.end())
+        if candidate:
+            return candidate
     return None
 
 
