@@ -117,6 +117,8 @@ export function measurePart(shape, record, opts = {}) {
   }
   return {
     mesh, volume, area, bounds,
+    // S3-1 of 15 Dec 2026: separate solids of the built mesh, so sanity can count bodies without a second mesh.
+    solids: meshSolids(mesh),
     mass_g: opts.density ? volume * opts.density * 1e-3 : null,     // mm^3 * g/cm^3 / 1000
     holes: record ? record.holes : [],
     sections, probes,

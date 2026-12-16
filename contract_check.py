@@ -1053,6 +1053,7 @@ def from_worker(payload: dict) -> dict:
         "bounds": payload.get("bounds"),
         "volume": payload.get("volume"),
         "area": payload.get("area"),
+        "solids": payload.get("solids"),
         "sections": payload.get("sections") or {},
         "holes": payload.get("holes") or [],
         "planes": faces.get("planes") or [],

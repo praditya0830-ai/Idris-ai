@@ -56,7 +56,9 @@ BEARINGS = {   # designation: d, D, B, C kN, C0 kN, source, verified
     # The boundary dimensions are the ISO 15 general plan (the same 20 / 47 / 14 every maker lists); the load
     # ratings are NOT held for this one, so they stay None rather than borrowed from a neighbour.
     "6204": (20, 47, 14, None, None, "ISO 15:2017 boundary dimensions (ratings not read)", True),
-    "6205": (25, 52, 15, 15.4, 7.85, "NSK 6205 product page", True)}
+    "6205": (25, 52, 15, 15.4, 7.85, "NSK 6205 product page", True),
+    # S3-1 of 15 Dec 2026: 6209 read from the SKF 6209 catalogue table (d 45, D 85, B 19, C 35.1, C0 21.6).
+    "6209": (45, 85, 19, 35.1, 21.6, "SKF 6209 catalogue table", True)}
 ENGAGEMENT_D = {"steel": 1.0, "stainless": 1.0, "titanium": 1.0, "cast_iron": 1.25, "brass": 1.25,
                 "aluminium": 1.5, "pla": 2.0, "abs": 2.0, "nylon": 2.0}
 
