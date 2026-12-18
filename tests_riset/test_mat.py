@@ -215,3 +215,19 @@ def test_hashin_indices():
     assert r["fiber_index"] == pytest.approx(0.619, abs=0.001)
     assert r["matrix_index"] == pytest.approx(0.267, abs=0.001)
     assert r["failed"] is False
+
+
+def test_k1_mat47_astm_b1031_guide_tidak_tersedia_terbuka():
+    e = next(x for x in mat.ENTRIES if x["code"] == "MAT-4.7")
+    assert e["source"] == "ASTM B1031-26 (guide, berbayar)"
+    assert e["status_raw"] == "tidak tersedia terbuka"
+    assert e["confident"] is False and e["impl"] is None
+    r = mat.evaluate("MAT-4.7")
+    assert r["status"] == "not_checked" and "rumus belum terverifikasi" in r["reason"]
+
+
+def test_k2_hashin_fiber_compression_quadratic():
+    # pilihan (a): (sigma1/Xc)^2 — sigma1=-Xc -> 1, sigma1=-Xc/2 -> 0.25
+    kw = dict(sigma2=0, tau12=0, xt=2000, xc=1200, yt=50, yc=200, s12=80, s23=80)
+    assert mat.hashin_indices(sigma1=-1200, **kw)["fiber_index"] == 1.0
+    assert mat.hashin_indices(sigma1=-600, **kw)["fiber_index"] == 0.25
