@@ -26,10 +26,13 @@ import re
 # name (normalised) -> one row. `family` is the Studio's density class, `grade` the specific designation, and
 # `properties` an exact row of ai.engineer.MATERIALS only when that row really is this grade.
 _ROWS = (
-    {"names": ("x5crni18-10", "x5crni1810", "1.4301", "aisi 304", "aisi304", "304", "en 1.4301"),
+    {"names": ("x5crni18-10", "x5crni1810", "1.4301", "aisi 304", "aisi304", "304", "en 1.4301",
+               "ss304", "sus304", "ss 304", "sus 304"),
      "family": "stainless", "grade": "X5CrNi18-10 (1.4301, AISI 304)", "properties": None,
      "standard": "EN 10088-1 (steel), EN 10027-2 (number 1.4301)",
-     "source": "X5CrNi18-10 is the EN 10027-1 name of 1.4301, the austenitic stainless also sold as AISI 304"},
+     "source": "X5CrNi18-10 is the EN 10027-1 name of 1.4301, the austenitic stainless also sold as AISI 304",
+     "rho_kg_m3": 8000.0,
+     "rho_source": "ASM Handbook Vol. 2: AISI 304, 8.00 g/cm^3"},
     {"names": ("42crmo4", "1.7225", "aisi 4140", "aisi4140", "4140", "en 1.7225"),
      "family": "steel", "grade": "42CrMo4 (1.7225, AISI 4140)", "properties": None,
      "standard": "EN 10083-3 (steel), EN 10027-2 (number 1.7225)",
@@ -245,6 +248,10 @@ def _material_candidate(src: str, start: int) -> str | None:
         low = word.lower().strip("-/")
         if (not low or low in _MATERIAL_STOP or low in _SHAPE_STOP or low.isdigit()
                 or re.fullmatch(r"\d+(?:\.\d+)?", low)):
+            if words and (low.isdigit() or re.fullmatch(r"\d+(?:\.\d+)?", low)) \
+                    and from_text(" ".join(words + [word])) is not None:
+                words.append(word)   # H1: grade number of a known alias, e.g. Inconel 718
+                break
             if words:
                 break
             if low in _SHAPE_STOP:

@@ -122,3 +122,22 @@ def test_g1_fixture_briefs_name_no_shape_word_as_material():
         with open(path, encoding="utf-8") as fh:
             unknown = materials.unknown_from_text(fh.read())
         assert unknown is None or not (set(unknown.lower().split()) & materials._SHAPE_STOP), (path, unknown)
+
+
+def test_h1_stainless_aliases_known_with_mass():
+    import materials
+    for brief in ("bracket in SS304", "bracket in SUS304", "bracket in SS 304", "bracket in AISI 304"):
+        got = materials.from_text(brief)
+        assert got is not None and got["known"] is True, brief
+        assert got["density_kg_m3"] == 8000.0, brief
+        assert materials.unknown_from_text(brief) is None, brief
+
+
+def test_h1_inconel_718_full_grade_text_no_mass():
+    import materials
+    brief = "bracket in Inconel 718"
+    got = materials.from_text(brief)
+    assert got is not None and got["grade"].startswith("Inconel 718")
+    assert got["density_kg_m3"] is None          # known grade, no density row: mass stays not_checked
+    assert materials.text_of(brief) == "Inconel 718"
+    assert materials.unknown_from_text(brief) is None
