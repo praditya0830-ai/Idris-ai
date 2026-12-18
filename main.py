@@ -662,7 +662,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {"success": False, "error": "add ?q=your sentence, e.g. /design-part?q=kubus 50 mm"})
                 return
             try:
-                ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+                ip = llm.client_ip(self.headers, self.client_address)
                 llm.check_rate(ip)
             except llm.LLMError as e:
                 self._send_json(429, {"success": False, "error": str(e)})
@@ -714,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {"success": False, "error": "add ?q=your sentence"})
                 return
             try:
-                llm.check_rate((self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip())
+                llm.check_rate(llm.client_ip(self.headers, self.client_address))
             except llm.LLMError as e:
                 self._send_json(429, {"success": False, "error": str(e)})
                 return
@@ -731,7 +731,7 @@ class Handler(BaseHTTPRequestHandler):
             from urllib.parse import urlparse, parse_qs
             prov = (parse_qs(urlparse(self.path).query).get("provider") or ["nvidia"])[0]
             try:
-                llm.check_rate(self.client_address[0])
+                llm.check_rate(llm.client_ip(self.headers, self.client_address))
             except llm.LLMError as e:
                 self._send_json(429, {"success": False, "error": str(e)})
                 return
@@ -823,7 +823,7 @@ class Handler(BaseHTTPRequestHandler):
                           "options": [{k: o.get(k) for k in ("kind", "label", "change", "oil_temp_c", "pass",
                                                              "added_mass_kg", "assumption")}
                                       for o in (r.get("options") or [])[:8]]}
-                ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+                ip = llm.client_ip(self.headers, self.client_address)
                 res = llm.selftest({"advice": advice}, ip)
                 self._send_json(200, {"success": True, "context_used": advice, "results": res,
                                       "how_to_read": "numbers_verified=false means the AI said a number that is "
@@ -838,7 +838,7 @@ class Handler(BaseHTTPRequestHandler):
             from urllib.parse import urlparse, parse_qs
             qs = parse_qs(urlparse(self.path).query)
             try:
-                ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+                ip = llm.client_ip(self.headers, self.client_address)
                 llm.check_rate(ip)
                 res = llm.interpret((qs.get("provider") or [None])[0], (qs.get("q") or [""])[0])
                 self._send_json(200, {"success": True, **res})
@@ -1332,7 +1332,7 @@ class Handler(BaseHTTPRequestHandler):
         # counted in ai_budget (llm._post), which also covers the calls a background job makes later.
         if base == "/design/job" or http_ext.calls_ai(base):
             try:
-                llm.check_rate((self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip())
+                llm.check_rate(llm.client_ip(self.headers, self.client_address))
             except llm.LLMError as e:
                 self._send_json(429, {"success": False, "error": str(e), "fallback": True})
                 return
@@ -1376,7 +1376,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if base == "/chat":
             try:
-                ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+                ip = llm.client_ip(self.headers, self.client_address)
                 llm.check_rate(ip)
                 ctx = params.get("context") if isinstance(params.get("context"), dict) else None
                 ctx, _sf = _clean_shape_family(ctx)   # UI v65: the Studio's shape family, checked before any prompt
@@ -1770,7 +1770,7 @@ class Handler(BaseHTTPRequestHandler):
         if base == "/cad/review":
             # Browser sends renders of the built part; AI looks and returns verdict ok / revise (+ new cad).
             try:
-                ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+                ip = llm.client_ip(self.headers, self.client_address)
                 llm.check_rate(ip)
             except llm.LLMError as e:
                 self._send_json(429, {"success": False, "error": str(e)})
