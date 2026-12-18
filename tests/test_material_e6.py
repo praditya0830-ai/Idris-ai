@@ -1,0 +1,124 @@
+"""E6 of 16 Dec 2026: a material outside the Studio catalog gets no density in the block the Studio reads.
+
+Brief 77 (unobtainium) got 30.4 g with aluminium's density; briefs 3, 9-12, 74, 76 (EN AW-6082 T6, bronze, C45,
+4140) were mapped silently to another material's family. validate() now writes material_resolved with the
+engineer's own words; only a catalog grade or an explicit assumed substitute carries a density.
+"""
+import cad_codegen as cg
+
+GOOD = {"title": "Bracket", "kind": "functional", "process": "cnc", "material": "aluminium",
+        "params": [{"k": "L", "value": 80, "unit": "mm", "label": "length", "source": "user"}],
+        "code": "return { body };", "expect": [], "holes": [], "note": ""}
+
+
+def test_unobtainium_is_not_given_aluminium_density():
+    cad, errs, warns = cg.validate({**GOOD, "material": "aluminium"}, "bracket 80 mm from unobtainium")
+    assert not errs
+    assert cad["material"] != "aluminium"
+    assert cad["material_known"] is False
+    block = cad["material_resolved"]
+    assert block["known"] is False
+    assert block["density_kg_m3"] is None and block["density_source"] is None
+    assert "unobtainium" in (block["text"] or "").lower()
+    assert any("unobtainium" in w.lower() and "not shown" in w.lower() for w in warns)
+
+
+def test_c45_without_a_substitute_carries_no_density():
+    cad, errs, warns = cg.validate({**GOOD, "material": "aluminium"}, "shaft 80 mm from C45")
+    assert not errs
+    block = cad["material_resolved"]
+    assert block["known"] is True and "C45" in block["grade"]
+    assert block["density_kg_m3"] is None and block["density_source"] is None
+    assert block["provenance"] == "given" and block["substitute"] is False
+    assert "C45" in block["text"]
+
+
+def test_4140_and_en_aw_6082_are_not_the_s235_or_6061_row():
+    for brief, grade_part in (("bracket 80 mm, 4140", "42CrMo4"), ("housing EN AW-6082 T6", "6082")):
+        cad, errs, _ = cg.validate({**GOOD, "material": "steel"}, brief)
+        assert not errs
+        block = cad["material_resolved"]
+        assert grade_part in block["grade"]
+        assert block["density_kg_m3"] is None
+        assert cad["material"] not in ("steel", "aluminium")
+
+
+def test_bronze_is_an_assumed_substitute_with_its_original_word():
+    cad, errs, _ = cg.validate({**GOOD, "material": "steel"}, "bushing 80 mm from bronze")
+    assert not errs
+    block = cad["material_resolved"]
+    assert "CuSn8" in block["grade"]
+    assert block["text"].lower() == "bronze"
+    assert block["provenance"] == "assumed" and block["substitute"] is True
+    assert block["assumed_why"]
+    assert block["density_kg_m3"] == 8800.0
+
+
+def test_a_catalog_grade_keeps_its_density():
+    cad, errs, _ = cg.validate({**GOOD, "material": "steel"}, "bracket 80 mm, S235JR")
+    assert not errs
+    block = cad["material_resolved"]
+    assert "S235JR" in block["grade"]
+    assert block["density_kg_m3"] == 7850.0
+    assert block["substitute"] is False
+
+
+def test_unknown_materials_are_read_from_the_brief_without_a_word_list():
+    for brief, written in (("bracket 80 mm from unobtainium", "unobtainium"),
+                           ("bracket 80 mm dari vibranium", "vibranium"),
+                           ("bracket 80 mm, material Hastelloy X", "Hastelloy X"),
+                           ("bracket made of PEEK GF30", "PEEK GF30"),
+                           ("housing in Hastelloy X", "Hastelloy X")):
+        cad, errs, _ = cg.validate({**GOOD, "material": "aluminium"}, brief)
+        assert not errs
+        block = cad["material_resolved"]
+        assert block["known"] is False, brief
+        assert block["density_kg_m3"] is None and block["density_source"] is None, brief
+        assert written in block["text"], (brief, block["text"])
+        assert block["substitute"] is False, brief
+
+
+def test_s235_and_aluminium_6061_t6_stay_known_with_mass():
+    for brief, grade in (("bracket 80 mm from S235", "S235"),
+                         ("bracket 80 mm from Aluminium 6061-T6", "Aluminium 6061-T6")):
+        cad, errs, _ = cg.validate({**GOOD, "material": "aluminium"}, brief)
+        assert not errs
+        block = cad["material_resolved"]
+        assert block["known"] is True, brief
+        assert grade in block["grade"], (brief, block["grade"])
+        assert block["density_kg_m3"] is not None and block["density_kg_m3"] > 0, brief
+        assert block["substitute"] is False, brief
+
+
+def test_c45_is_known_but_has_no_mass_row():
+    cad, errs, _ = cg.validate({**GOOD, "material": "aluminium"}, "shaft 80 mm dari C45")
+    assert not errs
+    block = cad["material_resolved"]
+    assert block["known"] is True and "C45" in block["grade"]
+    assert block["density_kg_m3"] is None and block["density_source"] is None
+    assert block["substitute"] is False
+
+
+def test_g1_ordinary_briefs_name_no_foreign_material():
+    import materials
+
+    for brief in ("plate 100x60 with a hole in the middle",
+                  "bracket made of S235 with 2 holes in the corners",
+                  "shaft in C45, keyway in the end",
+                  "mount it in the housing",
+                  "bikin braket dari pelat 3 mm"):
+        assert materials.unknown_from_text(brief) is None, brief
+    assert materials.unknown_from_text("bracket from the drawing, material unobtainium") == "unobtainium"
+
+
+def test_g1_fixture_briefs_name_no_shape_word_as_material():
+    import glob
+
+    import materials
+
+    paths = sorted(glob.glob("tests/fixtures/briefs/*.txt"))
+    assert paths
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            unknown = materials.unknown_from_text(fh.read())
+        assert unknown is None or not (set(unknown.lower().split()) & materials._SHAPE_STOP), (path, unknown)

@@ -35,6 +35,27 @@ UNLISTED_MATERIALS = ((("cast iron", "grey iron", "gray iron", "ductile iron", "
                       (("magnesium",), "Magnesium"), (("carbon fibre", "carbon fiber", "cfrp", "carbon arm"), "Carbon fibre"),
                       (("petg",), "PETG"), (("polycarbonate",), "Polycarbonate"), (("acetal", "pom", "delrin"), "POM"),
                       (("rubber", "karet"), "Rubber"), (("wood", "kayu", "plywood"), "Wood"))
+# A grade that is not the exact row of the Studio's PMAT catalog is never used as that family's density. The
+# Studio catalog rows are 6061-T6 aluminium, S235 steel, 304 stainless, Ti-6Al-4V, CW614N brass, PLA, ABS, PA12.
+CATALOG_GRADES = {
+    "aluminium": ("aluminium 6061-t6", "al 6061-t6", "al_6061_t6"),
+    "steel": ("structural steel s235", "s235jr", "s235jrg1", "s235"),
+    "stainless": ("stainless 304", "x5crni18-10", "1.4301", "aisi 304"),
+    "titanium": ("ti-6al-4v", "titanium"),
+    "brass": ("brass cw614n", "cw614n"),
+    "pla": ("pla",), "abs": ("abs",), "nylon": ("nylon pa12", "pa12"),
+}
+
+
+def _catalog_family(got: dict) -> str | None:
+    """The Studio PMAT family only when this grade really is that catalog row (never another alloy)."""
+    if not got.get("known"):
+        return None
+    fam = got.get("family")
+    grade = str(got.get("grade") or "").lower()
+    if fam in CATALOG_GRADES and any(p in grade for p in CATALOG_GRADES[fam]):
+        return fam
+    return None
 FORBIDDEN = ("import", "eval", "Function", "constructor", "prototype", "globalThis", "self", "window", "document",
              "fetch", "XMLHttpRequest", "WebSocket", "setTimeout", "setInterval", "WebAssembly", "arguments",
              "require", "process", "__proto__")
@@ -305,8 +326,10 @@ def validate(raw: dict, message: str = "") -> tuple:
         return None, ["answer is not a JSON object"], warns
     raw = _normalise(raw, warns)
     low = (message or "").lower()
+    unlisted = None
     for words, name in UNLISTED_MATERIALS:
         if any(w in low for w in words):
+            unlisted = name
             sid = SOLVER_IDS.get(name)
             used = raw.get("material") or "the nearest listed material"
             if sid:
@@ -317,33 +340,79 @@ def validate(raw: dict, message: str = "") -> tuple:
                              f"{row.get('rho', 0):g} kg/m^3, strength {row.get('Sy', 0):g} MPa "
                              f"(POST /part-check)")
             else:
-                warns.append(f"{name} is not in the IDRIS material list yet, so mass is computed with {used}; "
-                             f"check the mass with the real density")
+                warns.append(f"{name} is not in the IDRIS material list; no density is assumed, no other material "
+                             f"is used in its place, and its mass is not shown")
             break
+    if not unlisted:
+        # F2 of 16 Dec 2026: no word list of test materials. Any material words after material/bahan/dari/from/
+        # made of/in that are not an alias in materials.py are unlisted, keeping the engineer's own spelling.
+        candidate = materials.unknown_from_text(message)
+        if candidate:
+            unlisted = candidate
+            warns.append(f"{candidate} is not in the IDRIS material list; no density is assumed, no other material "
+                         f"is used in its place, and its mass is not shown")
     nums = message_numbers(message)
     # Review item B: a material is named or it is not. The grade the engineer wrote decides the family; an unknown
     # material keeps the engineer's words and gets no density or strength, and no default (S235, PLA) is slipped in.
     named = materials.from_text(message)
     raw_mat = str(raw.get("material") or "").strip()
-    got_mat = named or (materials.resolve(raw_mat) if raw_mat else materials.resolve(""))
-    if got_mat.get("known") and got_mat.get("family") in MATERIALS:
-        cad_mat = got_mat["family"]
+    if unlisted and not named:
+        # an unknown material named in the brief is never replaced by whatever material the AI wrote in raw
+        raw_res = materials.resolve(raw_mat) if raw_mat else {}
+        if raw_mat and not raw_res.get("known") and unlisted.lower() in raw_mat.lower():
+            got_mat = raw_res
+        else:
+            got_mat = materials.resolve(unlisted)
+            if not got_mat.get("known"):
+                got_mat = {**got_mat, "name": unlisted}
+    else:
+        got_mat = named or (materials.resolve(raw_mat) if raw_mat else materials.resolve(""))
+    catalog_fam = _catalog_family(got_mat)
+    if catalog_fam:
+        cad_mat = catalog_fam
     elif got_mat.get("name"):
         cad_mat = got_mat["name"][:40]
     else:
         cad_mat = None
+    if unlisted and not named:
+        cad_mat = (got_mat.get("name") or unlisted)[:40]
     if got_mat.get("name") and not (got_mat.get("known") and got_mat.get("properties")):
         why = ("is not in the IDRIS material table" if not got_mat.get("known") else
                f"is known ({got_mat.get('standard')}), but IDRIS has no density or strength row for it")
         warns.append(f"{got_mat.get('grade') or got_mat['name']} {why}, so no density, strength or family is "
                      f"assumed and no other grade is used in its place. The mass stays unknown until you give the "
                      f"density")
+    # E6 of 16 Dec 2026: the Studio shows a mass only for a catalog family, or for an explicit assumed substitute.
+    # A known grade that is not the catalog row (C45, 42CrMo4/4140, EN AW-6082 T6, CuSn8, S355) gets no density in
+    # this block; its own words travel so the Studio can say "material X tidak ada di katalog".
+    orig_word = materials.text_of(message) or (unlisted if unlisted else "")
+    if not orig_word:
+        if got_mat.get("known"):
+            orig_word = raw_mat if (raw_mat and raw_mat.lower() in (message or "").lower()) else (got_mat.get("name") or raw_mat or "")
+        else:
+            orig_word = got_mat.get("name") or raw_mat or ""
+    assumed = bool(got_mat.get("assumed"))
+    known = bool(got_mat.get("known"))
+    rho = materials.density_kg_m3(got_mat) if known else None
+    rho_src = got_mat.get("density_source") if known else None
+    show_density = bool(assumed or catalog_fam)
+    resolved_block = {
+        "text": str(orig_word or "")[:120], "known": known,
+        "grade": got_mat.get("grade") or got_mat.get("name") or (orig_word or None),
+        "standard": got_mat.get("standard"), "source": got_mat.get("source"),
+        "density_kg_m3": float(rho) if (rho is not None and show_density) else None,
+        "density_source": rho_src if (rho is not None and show_density) else None,
+        "provenance": "assumed" if assumed else "given",
+        "assumed_why": got_mat.get("assumed_why"),
+        "substitute": bool(assumed and known and not catalog_fam),
+    }
     cad = {"title": str(raw.get("title") or "Part")[:60],
            "kind": raw.get("kind") if raw.get("kind") in KINDS else "functional",
            "process": raw.get("process") if raw.get("process") in PROCESSES else None,
            "material": cad_mat,
            "material_grade": got_mat.get("grade"), "material_standard": got_mat.get("standard"),
-           "material_source": got_mat.get("source"), "material_known": bool(got_mat.get("known")),
+           "material_source": got_mat.get("source"), "material_known": known,
+           "material_resolved": resolved_block,
            "note": str(raw.get("note") or "")[:400]}
     missing = []
     for m in (raw.get("missing") or [])[:8]:
