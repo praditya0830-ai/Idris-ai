@@ -40,21 +40,34 @@ _ROWS = (
      "rho_kg_m3": 8000.0,
      "rho_source": "ASM Handbook Vol. 2: AISI 304, 8.00 g/cm^3"},
     {"names": ("42crmo4", "1.7225", "aisi 4140", "aisi4140", "4140", "en 1.7225"),
-     "family": "steel", "grade": "42CrMo4 (1.7225, AISI 4140)", "properties": None,
-     "standard": "EN 10083-3 (steel), EN 10027-2 (number 1.7225)",
-     "source": "42CrMo4 is the EN 10027-1 name of 1.7225, the quenched and tempered alloy steel also sold as AISI 4140"},
+     "family": "steel", "catalog": "42crmo4", "grade": "42CrMo4 (1.7225, AISI 4140)", "properties": None,
+     "standard": "EN ISO 683-2 (steel, formerly EN 10083-3), EN 10027-2 (number 1.7225)",
+     "source": "42CrMo4 is the EN 10027-1 name of 1.7225, the quenched and tempered alloy steel also sold as AISI 4140; "
+               "4140 and 42CrMo4 are near-equivalents, not certificate-identical",
+     "rho_kg_m3": 7850.0,
+     "rho_source": "catalog:Saf Steel 4140/42CrMo4/1.7225 page (accessed 2026-12-19): density approx. 7.85 g/cm3, "
+                   "E approx. 210000 N/mm2",
+     "e_mpa": 210000.0,
+     "condition": "assumed +QT (quenched and tempered) when the brief names no condition; confirm the condition",
+     "strength_source": "standard:EN ISO 683-2 +QT minimums by ruling section (Siderticino 42CrMo4 datasheet Rev.7, "
+                        "accessed 2026-12-19): d<=16 ReH>=900 Rm1100-1300; 16<d<=40 ReH>=750 Rm1000-1200; "
+                        "40<d<=100 ReH>=650 Rm900-1100 MPa; no single yield is used without section+condition"},
     # The 5 Dec 2026 enclosure brief wrote "AlMgSi 1 F31" with a space, which the table did not know: the alloy
     # was read as no material at all. The aliases below are the same designation as written in EN 573-3 / EN 515
     # (AlMgSi1 = EN AW-6082, F31 = T6) and its EN 10027-2 number, 3.2315. Nothing here is invented.
     {"names": ("almgsi1 f31", "almgsi 1 f31", "almgsi1", "almgsi 1", "almgsi-1 f31", "al mgsi 1",
                "en aw-6082 t6", "en aw-6082", "en aw 6082 t6", "en aw 6082", "6082 t6", "6082-t6", "6082",
                "aw-6082", "3.2315", "en 3.2315"),
-     "family": "aluminium", "grade": "AlMgSi1 F31 (EN AW-6082 T6)", "properties": None,
-     "standard": "EN 573-3 (composition), EN 515 (temper F31 = T6)",
+     "family": "aluminium", "catalog": "en_aw_6082_t6", "grade": "AlMgSi1 F31 (EN AW-6082 T6)", "properties": None,
+     "standard": "EN 573-3 (composition), EN 515 (temper F31 = T6), EN 755-2 (extruded properties)",
      "source": "AlMgSi1 is the EN AW-6082 alloy; temper F31 is the EN 515 name of T6",
-     "rho_kg_m3": 2700.0,
-     "rho_source": "ASM Handbook Vol. 2, aluminium alloys: EN AW-6082 density 2.70 g/cm3 (the 6000 series; the "
-                   "6061 row is not borrowed for it, its temper and strength differ)"},
+     "rho_kg_m3": 2710.0,
+     "rho_source": "catalog:Hydro EN AW-6082 extruded datasheet Rev.4 03/2023 p.2 (accessed 2026-12-19): "
+                   "density 2.71 g/cm3, E 70 GPa (the 6061 row is not borrowed for it)",
+     "e_mpa": 70000.0,
+     "condition": "T6 (solution heat treated and artificially aged)",
+     "strength_source": "standard:EN 755-2 minimums, Hydro Rev.4 03/2023 p.1: T6 open/hollow profile t<=5 mm "
+                        "Rp0.2>=250 Rm>=290 MPa; 5<t<=25 mm Rp0.2>=260 Rm>=310 MPa"},
     {"names": ("s235jrg1", "s235jr", "s235j0", "s235", "1.0038"),
      "family": "steel", "grade": "S235JR / S235JRG1 (EN 10025-2)", "properties": "steel_s235",
      "standard": "EN 10025-2",
@@ -93,26 +106,38 @@ _ROWS = (
     # are the standard's; the density is the one its material group is listed with, and the source says which.
     # C45 is a ferritic-pearlitic carbon steel; CuSn8 (CW453K) is a phosphor bronze strip grade of EN 1652.
     {     "names": ("c45", "1.0503", "en 1.0503", "c45 steel", "45 steel", "steel 45", "c 45"),
-     "family": "steel", "grade": "C45 (1.0503)", "properties": None,
-     "standard": "EN 10083-2 (steel), EN 10027-2 (number 1.0503)",
+     "family": "steel", "catalog": "c45", "grade": "C45 (1.0503)", "properties": None,
+     "standard": "EN ISO 683-1 (steel, formerly EN 10083-2), EN 10027-2 (number 1.0503)",
      "source": "C45 is the EN 10027-1 name of 1.0503, the medium-carbon quench-and-temper steel also sold as 1045",
      "rho_kg_m3": 7850.0,
-     "rho_source": "ASM Handbook Vol. 1, carbon steel 7.85 g/cm3 (typical for the ferritic-pearlitic C45 group); "
-                   "EN 10083-2 names the grade and its mechanical values, not the density"},
+     "rho_source": "catalog:Siderticino C45 datasheet Table 5 (accessed 2026-12-19): density 7.85 g/cm3, "
+                   "E 210 GPa indicative",
+     "e_mpa": 210000.0,
+     "condition": "not stated in the brief: +N and +QT differ, so no single yield is used until the condition is named",
+     "strength_source": "standard:EN ISO 683-1 minimums (Siderticino C45 Tables 2-3, accessed 2026-12-19): "
+                        "+N d<=16 Rp0.2>=340 Rm>=620 MPa; +QT d<=16 Rp0.2>=490 Rm700-850 MPa"},
     {"names": ("cusn8", "cw453k", "en cw453k", "cu sn8", "cusn 8", "bronze cusn8", "phosphor bronze"),
-     "family": None, "grade": "CuSn8 (CW453K)", "properties": None,
-     "standard": "EN 1652 (copper and copper alloys, plate/sheet/strip)",
+     "family": None, "catalog": "bronze_cusn8", "grade": "CuSn8 (CW453K)", "properties": None,
+     "standard": "EN 1652 / EN 12163 (copper and copper alloys)",
      "source": "CuSn8 is the EN 1412 name of CW453K, the phosphor bronze of EN 1652; it is a bronze, so the brass "
                "row's density and strength are not borrowed for it",
-     "rho_kg_m3": 8800.0,
-     "rho_source": "EN 12163 / EN 12167 tables and supplier data for CW453K (CuSn8): 8.8 g/cm3"},
+     "rho_kg_m3": 8790.0,
+     "rho_source": "catalog:Alumeco CuSn8/CW453K datasheet 02-04-2025 p.1 (accessed 2026-12-19): density 8.79 g/cm3, "
+                   "E 109000 N/mm2",
+     "e_mpa": 109000.0,
+     "condition": "assumed R450 when the brief names no temper; confirm the temper",
+     "strength_source": "standard:EN 12163 R450 (Alumeco 02-04-2025 p.1): Rm>=450 Rp0.2>=280 MPa"},
     # A word without a grade is a grade chosen as an approach, never presented as the engineer's word (P9).
     {"names": ("bronze", "perunggu"),
-     "family": None, "grade": "CuSn8 (CW453K)", "properties": None,
-     "standard": "EN 1652 (copper and copper alloys, plate/sheet/strip)",
+     "family": None, "catalog": "bronze_cusn8", "grade": "CuSn8 (CW453K)", "properties": None,
+     "standard": "EN 1652 / EN 12163 (copper and copper alloys)",
      "source": "the brief says bronze without a grade; CuSn8 (CW453K) is the bronze of EN 1652 in this table",
-     "rho_kg_m3": 8800.0,
-     "rho_source": "EN 12163 / EN 12167 tables and supplier data for CW453K (CuSn8): 8.8 g/cm3",
+     "rho_kg_m3": 8790.0,
+     "rho_source": "catalog:Alumeco CuSn8/CW453K datasheet 02-04-2025 p.1 (accessed 2026-12-19): density 8.79 g/cm3, "
+                   "E 109000 N/mm2",
+     "e_mpa": 109000.0,
+     "condition": "assumed grade CuSn8 and temper R450; confirm the grade and temper",
+     "strength_source": "standard:EN 12163 R450 (Alumeco 02-04-2025 p.1): Rm>=450 Rp0.2>=280 MPa",
      "assumed": True,
      "assumed_why": "the brief says 'bronze' without a grade; CuSn8 (CW453K) of EN 1652 is used as the nearest "
                     "grade in the table, so confirm the grade"},
@@ -172,13 +197,16 @@ def resolve(name: str) -> dict:
     raw = str(name or "").strip()
     row = _INDEX.get(_norm(raw))
     if row is None:
-        return {"name": raw[:60], "known": False, "family": None, "grade": raw[:60] or None,
+        return {"name": raw[:60], "known": False, "family": None, "catalog": None, "grade": raw[:60] or None,
+                "e_mpa": None, "condition": None, "strength_source": None,
                 "standard": None, "source": None, "properties": None,
                 "density_kg_m3": None, "density_source": None, "assumed": False, "assumed_why": None,
                 "why": "this material is not in the IDRIS table, so no density, strength or family is assumed"}
     short = str(row["grade"]).split(" (")[0]      # the designation without its equivalents, for a compact label
     rho, rho_src = _density_of(row)
-    return {"name": short[:60], "known": True, "family": row["family"], "grade": row["grade"],
+    return {"name": short[:60], "known": True, "family": row["family"], "catalog": row.get("catalog"),
+            "e_mpa": row.get("e_mpa"), "condition": row.get("condition"),
+            "strength_source": row.get("strength_source"), "grade": row["grade"],
             "standard": row["standard"], "source": row["source"], "properties": row["properties"],
             "density_kg_m3": rho, "density_source": rho_src,
             "assumed": bool(row.get("assumed")), "assumed_why": row.get("assumed_why"),
