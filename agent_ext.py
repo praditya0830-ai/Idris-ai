@@ -17,6 +17,20 @@ two injected; no judgment path is copied. The route is not an AI route: it calls
 no model and spends no ai_budget. The body is capped at 200 KB and the recipe at
 400 steps.
 
+J2 of 20 Dec 2026: the body may also carry `measured`, the geometry the Studio
+kernel measured on the part it really built, in the same shape `contract_check`
+reads in the chat path (the worker measurement after `cad_worker_client._flat` /
+`contract_check.from_worker`: bounds, volume, area, solids, planes, cylinders
+with kind/diameter/center/axis/length, angles, removed, bolt_circles,
+hole_counts, sections, gear). When it is there, the gate judges the contract
+rows against that measurement instead of rebuilding the recipe on the server,
+so a correct recipe can pass and a wrong one fails on its measured numbers.
+Without it the route behaves exactly as before (server build; rows nobody could
+measure stay not_checked with their reason). Client measurements are labelled
+"measured (Studio kernel)", never `given`: the brief's numbers keep their own
+provenance, the measured numbers are the client's kernel speaking. Verdict
+blocks a client could fake (dfm, png, state) are not accepted from the body.
+
 P11 of 14 Dec 2026: every name the catalog lists can be called exactly as written
 (`ace_dfm_part` and `dfm_part` both work), and the solver verdict is lifted into
 `status` with the mapping written down in docs/api-v1-agent.md:
@@ -149,7 +163,55 @@ def _judge_fail(code, error, **extra):
     return code, body
 
 
-def _judge_reply(code, job, brief=""):
+MEASURED_SOURCE = "measured (Studio kernel)"
+# The keys `contract_check` reads off a chat-path measurement. Anything else a client sends in
+# `measured` (a dfm verdict, a render, a state) is dropped, never judged as if the server made it.
+_MEASURED_KEYS = ("bounds", "volume", "area", "solids", "sections", "holes", "planes", "cylinders",
+                  "angles", "removed", "gear", "bolt_circles", "hole_counts", "solid_count")
+
+
+def _client_measured(raw):
+    """(measured dict or None, error or None) for the body's optional `measured` field.
+
+    None means the field is absent (or empty): the old server-build path. A present but malformed
+    measurement is refused by name, so a broken client cannot turn into a silent not_checked.
+    """
+    if raw is None:
+        return None, None
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None, "`measured` must be the measured-geometry object, not text"
+    if not isinstance(raw, dict):
+        return None, "`measured` must be an object: the geometry the Studio kernel measured"
+    if not raw:
+        return None, None
+    if isinstance(raw.get("faces"), dict):
+        # The worker's nested spelling: the one adapter the chat path already uses.
+        import contract_check
+        raw = contract_check.from_worker(raw)
+    measured = {k: copy.deepcopy(raw[k]) for k in _MEASURED_KEYS if raw.get(k) is not None}
+    bounds = measured.get("bounds")
+    if bounds is not None:
+        ok = (isinstance(bounds, list) and len(bounds) == 2
+              and all(isinstance(side, list) and len(side) == 3
+                      and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in side)
+                      for side in bounds))
+        if not ok:
+            return None, "`measured.bounds` must be [[minx, miny, minz], [maxx, maxy, maxz]] in mm"
+    for key in ("planes", "cylinders", "angles", "removed", "bolt_circles", "hole_counts", "holes"):
+        if measured.get(key) is not None and not isinstance(measured[key], list):
+            return None, f"`measured.{key}` must be a list, the way the worker measurement carries it"
+    if not measured:
+        return None, ("`measured` carries none of the measured-geometry keys contract_check reads "
+                      f"({', '.join(_MEASURED_KEYS)})")
+    measured["state"] = "ok"
+    measured["source"] = MEASURED_SOURCE
+    return measured, None
+
+
+def _judge_reply(code, job, brief="", measured_source=None):
     """Wrap a design_gate reply using the v1 verdict mapping already in this module.
 
     S3-2/L1b of 15 Dec 2026: every returned row is decorated with the one decision row format
@@ -171,10 +233,19 @@ def _judge_reply(code, job, brief=""):
             result["sanity"] = sanity
     except Exception:
         pass
+    if measured_source:
+        # J2: the numbers these rows were judged against came from the client's kernel. That label
+        # travels on every row; it never rewrites a row's origin/provenance (the brief's own numbers
+        # stay `given`, a measured number is never labelled `given`).
+        for r in all_rows:
+            if isinstance(r, dict):
+                r["measured_source"] = measured_source
     verdict = result.get("verdict") if isinstance(result, dict) else None
     probe = {"verdict": verdict} if isinstance(verdict, str) and verdict else {}
     code, body = _wrapped(code if code is not None else 200, probe)
     data = {**job, "brain": "external", "items": all_rows}
+    if measured_source:
+        data["measured_source"] = measured_source
     if isinstance(result, dict) and result:
         data["result"] = {**result, "items": rows, "sanity": sanity}
     body["data"] = data
@@ -183,11 +254,13 @@ def _judge_reply(code, job, brief=""):
 
 
 def _judge_external(params):
-    """POST /v1/judge {contract, recipe, rounds: 1} -> the gate runs with both injected.
+    """POST /v1/judge {contract, recipe, rounds: 1, measured?} -> the gate runs with both injected.
 
     The contract and recipe come from the outside brain; `design_gate.run_job` still does the build, the
     measurement and `contract_check`. A step type the worker schema does not hold is refused by name,
-    before any build is spent.
+    before any build is spent. J2: with `measured` (the Studio kernel's measurement of the part it
+    built) the gate's build is that measurement, so contract rows are judged on the real geometry;
+    without it the server builds the recipe as before.
     """
     if not isinstance(params, dict):
         return _judge_fail(400, "body must be a JSON object")
@@ -233,6 +306,9 @@ def _judge_external(params):
         if caps and typ not in caps:
             return _judge_fail(200, f"step {sid} uses type '{typ or '?'}' which is not in the worker schema",
                                step=sid, type=typ or None)
+    measured, measured_error = _client_measured(params.get("measured"))
+    if measured_error:
+        return _judge_fail(400, measured_error)
     brief = str(contract.get("brief_text") or params.get("brief_text") or contract.get("brief") or "").strip()
     if not brief:
         return _judge_fail(400, "the contract needs `brief_text`: the brief the contract was locked from")
@@ -248,10 +324,13 @@ def _judge_external(params):
 
     try:
         import design_gate
-        job = design_gate.run_job(brief, ask_read=ask_read, ask_recipe=ask_recipe, rounds=1)
+        # J2: with `measured` the part already exists in the Studio kernel and its measurement is
+        # judged; without it the gate builds the recipe on the server exactly as before.
+        job = design_gate.run_job(brief, ask_read=ask_read, ask_recipe=ask_recipe, rounds=1,
+                                  measured=measured)
     except Exception as ex:
         return _judge_fail(500, f"{type(ex).__name__}: {ex}")
-    return _judge_reply(200, job, brief)
+    return _judge_reply(200, job, brief, measured_source=MEASURED_SOURCE if measured is not None else None)
 
 
 def handle_post(base, params):

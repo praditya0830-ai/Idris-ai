@@ -492,7 +492,8 @@ def _assumed_line(items: list) -> str:
 
 def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=None, material=None,
             process=None, rounds: int = design_pipeline.MAX_ROUNDS, feed: list | None = None,
-            on_event=None, previews: int = 1, decision: dict | None = None) -> dict:
+            on_event=None, previews: int = 1, decision: dict | None = None,
+            measured: dict | None = None) -> dict:
     """One brief through the one door -> the result shape `design_job` and the Studio poll.
 
     No `cad_fn`, no template, no rules: the engine and the judge are the pipeline. `ask_read`, `ask_recipe` and
@@ -526,7 +527,7 @@ def run_job(brief: str, *, provider=None, ask_read=None, ask_recipe=None, build=
     else:
         out = design_pipeline.run(str(brief or ""), provider=provider, ask_read=ask_read, ask_recipe=ask_recipe,
                                   build=build, material=material, process=process, rounds=rounds, feed=feed,
-                                  decision=decision)
+                                  decision=decision, measured=measured)
     state = str(out.get("state") or "")
     rows = _stages(out)
     events = []
