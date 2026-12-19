@@ -31,7 +31,46 @@ METRIC = {
 # property class: proof S_p, yield S_y, ultimate S_u [MPa] (ISO 898-1, d ≤ 16 mm)
 CLASSES = {"8.8": (580.0, 640.0, 800.0), "10.9": (830.0, 940.0, 1040.0), "12.9": (970.0, 1100.0, 1220.0)}
 E_STEEL = 207000.0
+# Clamped-member modulus by named material (design values): steel EN 1993-1-1 §3.2.6
+# E = 210 000 N/mm²; aluminium alloys EN 1999-1-1 §3.2.5 E = 70 000 N/mm².
+CLAMP_MATERIALS = {
+    "steel": (210000.0, "catalog: steel E = 210000 MPa (EN 1993-1-1 §3.2.6)"),
+    "aluminium": (70000.0, "catalog: aluminium alloy E = 70000 MPa (EN 1999-1-1 §3.2.5)"),
+}
 WILEMAN = {"steel": (0.78715, 0.62873), "aluminum": (0.79670, 0.63816)}
+
+# EN 1993-1-8 (Eurocode 3, joints) Table 3.4 shear resistance per shear plane:
+# Fv,Rd = αv·fub·A/γM2. fub nominal by class (Table 3.1: 8.8 -> 800, 10.9 -> 1000 MPa;
+# 12.9 is not a Table 3.1 class, so no EN 1993-1-8 value is claimed for it).
+# αv: shear plane through the threads A = As, αv = 0.6 (8.8) / 0.5 (10.9);
+#     shear plane through the shank  A = gross area, αv = 0.6 for all classes.
+# γM2 = 1.25 is the recommended value (National Annex may set another).
+EN1993_FUB = {"8.8": 800.0, "10.9": 1000.0}
+EN1993_ALPHA_V_THREAD = {"8.8": 0.6, "10.9": 0.5}
+EN1993_GAMMA_M2 = 1.25
+
+
+def bolt_shear_resistance(d_mm, pitch_mm, cls, shear_plane="thread"):
+    """EN 1993-1-8 Table 3.4 design shear resistance of one bolt, per shear plane.
+
+    Returns None for a property class the standard's Table 3.1 does not cover
+    (12.9) — the caller reports that as not_checked, never an invented value.
+    Worked-example check: M20 class 8.8, thread in plane, As = 245 mm² ->
+    Fv,Rd = 0.6·800·245/1.25 = 94.1 kN (public EN 1993-1-8 examples, PR R sources).
+    """
+    if cls not in EN1993_FUB:
+        return None
+    fub = EN1993_FUB[cls]
+    if shear_plane == "shank":
+        alpha_v, area = 0.6, math.pi / 4.0 * d_mm ** 2
+    else:
+        alpha_v, area = EN1993_ALPHA_V_THREAD[cls], tensile_area(d_mm, pitch_mm)
+    return {"Fv_Rd_n": alpha_v * fub * area / EN1993_GAMMA_M2, "alpha_v": alpha_v,
+            "fub_mpa": fub, "gamma_M2": EN1993_GAMMA_M2, "shear_area_mm2": area,
+            "shear_plane": shear_plane,
+            "basis": ("catalog: EN 1993-1-8 Table 3.4 Fv,Rd = αv·fub·A/γM2, "
+                      f"αv = {alpha_v} ({shear_plane} in shear plane), fub = {fub:.0f} MPa "
+                      f"(Table 3.1, class {cls}), γM2 = {EN1993_GAMMA_M2} (recommended)")}
 
 
 def tensile_area(d, P):
@@ -109,28 +148,55 @@ def joint_check(size, cls, h_cover, E_cover, E_body, bolt_xy, shear_v, moment, a
            "member_stiffness_n_mm": round(km, 0), "joint_constant": round(C, 4),
            "external_tension_max_n": round(Pmax, 1), "shear_n": round(shear_v, 1),
            "tightening_torque_nm": round(0.2 * Fi * d / 1000.0, 2), "friction": mu}
-    checks = {}
-    checks["yield"] = Sp * At / (Fi_max + C * Pmax)
-    checks["load_factor"] = (Sp * At - Fi_max) / (C * Pmax) if Pmax > 1e-9 else math.inf
-    checks["separation"] = Fi_min / (Pmax * (1 - C)) if Pmax > 1e-9 else math.inf
+    # A check with nothing to check (no separating load, no shear, no dowels, or a
+    # member strength that was never stated) is not applicable: its safety factor
+    # is None with a named reason — never inf / 1e9 dressed up as a pass — and it
+    # cannot govern. Only applicable checks decide pass/governing.
+    checks, applicable, reasons = {}, {}, {}
+
+    def _add(name, value, is_applicable, reason):
+        checks[name] = value if is_applicable else math.inf
+        applicable[name] = bool(is_applicable)
+        if not is_applicable:
+            reasons[name] = reason
+
+    _add("yield", Sp * At / (Fi_max + C * Pmax), True, "")
+    _add("load_factor", (Sp * At - Fi_max) / (C * Pmax) if Pmax > 1e-9 else math.inf,
+         Pmax > 1e-9, "not applicable: no external separating (axial/moment) load given")
+    _add("separation", Fi_min / (Pmax * (1 - C)) if Pmax > 1e-9 else math.inf,
+         Pmax > 1e-9, "not applicable: no external separating (axial/moment) load given")
     clamp = sum(max(0.0, Fi_min - (1 - C) * p) for p in Pi)
-    checks["slip"] = mu * clamp / shear_v if shear_v > 1e-9 else math.inf
+    _add("slip", mu * clamp / shear_v if shear_v > 1e-9 else math.inf,
+         shear_v > 1e-9, "not applicable: no in-plane shear load given")
     dd = d_dowel or d
     tau = shear_v / (n_dowels * math.pi / 4.0 * dd ** 2) if n_dowels else math.inf
-    checks["dowel"] = 0.577 * Sy_dowel / tau if shear_v > 1e-9 and n_dowels else math.inf
+    _add("dowel", 0.577 * Sy_dowel / tau if shear_v > 1e-9 and n_dowels else math.inf,
+         shear_v > 1e-9 and bool(n_dowels),
+         "not applicable: no in-plane shear load given" if shear_v <= 1e-9
+         else "not applicable: no dowels in this joint (dowels = 0)")
     if Su_body:
         Le = 2.0 * d
         tau_s = (Fi_max + C * Pmax) / (0.5 * math.pi * d * Le)
-        checks["stripping"] = 0.6 * Su_body / tau_s
+        _add("stripping", 0.6 * Su_body / tau_s, True, "")
         out["thread_engagement_mm"] = Le
+    else:
+        _add("stripping", math.inf, False,
+             "not checked: tapped-body ultimate strength Su_body not stated")
     if Sy_cover:
         p_head = Fi_max / (math.pi / 4.0 * (dk ** 2 - dh ** 2))
-        checks["head_pressure"] = Sy_cover / p_head
+        _add("head_pressure", Sy_cover / p_head, True, "")
         out["head_pressure_mpa"] = round(p_head, 1)
-    out["safety_factors"] = {k: (round(float(v), 3) if math.isfinite(v) else None) for k, v in checks.items()}
+    else:
+        _add("head_pressure", math.inf, False,
+             "not checked: cover yield strength Sy_cover not stated")
+    out["safety_factors"] = {k: (round(float(v), 3) if applicable[k] and math.isfinite(v) else None)
+                             for k, v in checks.items()}
+    out["applicable"] = applicable
+    out["not_checked_reasons"] = reasons
     out["targets"] = t
-    out["pass"] = all(v >= t[k] - 1e-9 for k, v in checks.items())
-    out["governing"] = min(checks, key=lambda k: checks[k] / t[k])
+    decided = [k for k in checks if applicable[k]]
+    out["pass"] = all(checks[k] >= t[k] - 1e-9 for k in decided)
+    out["governing"] = min(decided, key=lambda k: checks[k] / t[k]) if decided else None
     return out
 
 
