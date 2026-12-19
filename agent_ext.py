@@ -31,6 +31,13 @@ measure stay not_checked with their reason). Client measurements are labelled
 provenance, the measured numbers are the client's kernel speaking. Verdict
 blocks a client could fake (dfm, png, state) are not accepted from the body.
 
+K1 of 19 Dec 2026 (N1 trust label): every /v1/judge verdict summary carries
+`contract_basis` — "client_measured" when the contract rows were judged from
+the client's `measured`, "server_built" when the server built the recipe and
+measured it itself, "none" when no measurement judged the rows. It is a label
+only: it never changes pass/fail, so a pass that rests on numbers the client
+supplied can never read as server-verified.
+
 P11 of 14 Dec 2026: every name the catalog lists can be called exactly as written
 (`ace_dfm_part` and `dfm_part` both work), and the solver verdict is lifted into
 `status` with the mapping written down in docs/api-v1-agent.md:
@@ -155,8 +162,10 @@ def _solve(tool, params):
 
 
 def _judge_fail(code, error, **extra):
+    # K1: a refused call judged no rows from any measurement.
     data = {"success": False, "verdict": "FAIL", "status": "fail", "error": str(error), **extra,
-            "brain": "external"}
+            "brain": "external", "contract_basis": "none",
+            "summary": {"verdict": "fail", "contract_basis": "none"}}
     code, body = _wrapped(code, data)
     body["data"] = data
     body["brain"] = "external"
@@ -211,7 +220,31 @@ def _client_measured(raw):
     return measured, None
 
 
-def _judge_reply(code, job, brief="", measured_source=None):
+# K1 (N1): the measurement keys that mean a part was really measured, the same
+# evidence design_gate counts as built/measured. A failed build carries none.
+_BASIS_KEYS = ("bounds", "volume", "area", "solids", "solid_count", "sections",
+               "planes", "cylinders", "angles", "removed", "bolt_circles",
+               "hole_counts", "holes", "gear")
+
+
+def _contract_basis(job, client_measured):
+    """K1 trust label for the verdict summary; a label only, never a verdict input.
+
+    "client_measured" when the rows were judged from the client's `measured`
+    (the measurement the gate actually used is in the job), "server_built"
+    when the server built the recipe and measured it, "none" when the job
+    carries no measurement (build failed, or the gate stopped before any
+    measurement judged the rows).
+    """
+    measured = job.get("measured") if isinstance(job, dict) else None
+    if not isinstance(measured, dict) or measured.get("state") == "failed":
+        return "none"
+    if not any(measured.get(k) not in (None, [], {}) for k in _BASIS_KEYS):
+        return "none"
+    return "client_measured" if client_measured else "server_built"
+
+
+def _judge_reply(code, job, brief="", measured_source=None, client_measured=False):
     """Wrap a design_gate reply using the v1 verdict mapping already in this module.
 
     S3-2/L1b of 15 Dec 2026: every returned row is decorated with the one decision row format
@@ -243,11 +276,25 @@ def _judge_reply(code, job, brief="", measured_source=None):
     verdict = result.get("verdict") if isinstance(result, dict) else None
     probe = {"verdict": verdict} if isinstance(verdict, str) and verdict else {}
     code, body = _wrapped(code if code is not None else 200, probe)
-    data = {**job, "brain": "external", "items": all_rows}
+    # K1 (N1): the trust label rides the verdict summary at every level a reader
+    # already looks (data, data.result, data.summary, contract.check) so a pass
+    # judged from client-supplied numbers cannot be read as server-verified.
+    # It is written after the verdict is decided and changes no pass/fail.
+    basis = _contract_basis(job, client_measured)
+    summary = {"verdict": body.get("status"), "contract_basis": basis}
+    if isinstance(result, dict) and isinstance(result.get("counts"), dict):
+        summary["counts"] = result["counts"]
+    data = {**job, "brain": "external", "items": all_rows,
+            "contract_basis": basis, "summary": summary}
     if measured_source:
         data["measured_source"] = measured_source
     if isinstance(result, dict) and result:
-        data["result"] = {**result, "items": rows, "sanity": sanity}
+        data["result"] = {**result, "items": rows, "sanity": sanity,
+                          "contract_basis": basis, "summary": summary}
+    contract = data.get("contract")
+    if isinstance(contract, dict) and isinstance(contract.get("check"), dict):
+        data["contract"] = {**contract, "check": {**contract["check"],
+                                                  "contract_basis": basis}}
     body["data"] = data
     body["brain"] = "external"
     return code, body
@@ -330,7 +377,8 @@ def _judge_external(params):
                                   measured=measured)
     except Exception as ex:
         return _judge_fail(500, f"{type(ex).__name__}: {ex}")
-    return _judge_reply(200, job, brief, measured_source=MEASURED_SOURCE if measured is not None else None)
+    return _judge_reply(200, job, brief, measured_source=MEASURED_SOURCE if measured is not None else None,
+                        client_measured=measured is not None)
 
 
 def handle_post(base, params):
