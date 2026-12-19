@@ -30,7 +30,9 @@ def _run(p, progress):
             continue
         if not isinstance(c.get("value"), (int, float)) or not isinstance(c.get("limit"), (int, float)):
             continue
-        kind = "min" if c["id"] == "min_wall" else "max"     # a wall passes when it is at least the minimum
+        # E2: bend radius, hole-to-bend, inside corner and fillet leg pass at or above their limit, like a wall
+        kind = "min" if c["id"] in ("min_wall", "sheet_bend", "sheet_hole_bend", "bend_radius",
+                                    "hole_to_bend", "inside_corner_radius", "weld_min_fillet") else "max"
         # a warning is shown beside its limit but is not a decision: a guideline whose source is not verified
         # must never turn the panel into a FAIL (contract.Check: status="not_checked")
         checks.append(Check(str(c["check"]), float(c["value"]), float(c["limit"]), str(c.get("unit") or "mm"),
@@ -50,9 +52,21 @@ def _run(p, progress):
     out["summary"] = dp.summary(m)
     # P12: a guideline row that did not pass is a warning with its number and its limit, listed by name so an
     # OK verdict can never hide it. A clean DFM (no warned row, nothing failed) leaves this empty and stays OK.
+    # E2: an applicable rule that could not be judged is named here too, so the envelope gives
+    # OK_WITH_WARNINGS instead of a plain PASS over an unchecked registered rule (briefs 40/41/43/99).
     out["verdict_warnings"] = [f"{c['check']}: {c['message']}" for c in m["warned"]]
+    out["verdict_warnings"] += [f"belum dicek: {c['check']}: {c['message']}" for c in m["not_checked"]
+                                if c.get("applicable", True)]
     out["verdict_failed"] = [f"{c['check']}: {c['message']}" for c in m["failed"]]
     progress("Done", 1.0)
+    if m.get("winding_inconsistent"):
+        # E2 (briefs 46/99): inconsistent winding is an ERROR, not a quiet not_checked beside a PASS — a
+        # normal there does not say which side the material is on, so no verdict is issued for this mesh.
+        wd = m.get("winding") or {}
+        return {"ok": False, "outputs": out, "checks": checks, "warnings": warnings,
+                "errors": [f"orientasi muka tidak konsisten: {wd.get('same_direction')} dari "
+                           f"{wd.get('shared_edges')} shared edges are traversed the same way by both faces; "
+                           f"fix the mesh winding and re-run — no DFM verdict is issued for this mesh"]}
     return {"outputs": out, "checks": checks, "warnings": warnings}
 
 
@@ -67,7 +81,7 @@ PLATE = {**_box_mesh(20, 20, 2), "process": "cnc", "material": "aluminium"}
 BLOCK = {**_box_mesh(40, 20, 10), "process": "fdm", "material": "pla"}
 
 register(SolverSpec(
-    name="dfm_part", version="1.2.0", domain="manufacturing", fidelity="L2",
+    name="dfm_part", version="1.3.0", domain="manufacturing", fidelity="L2",
     summary="Manufacturability of any part from its triangle mesh: measured wall thickness (exact ray-triangle "
             "cast), undercuts and 3-axis tool access, inside corners, FDM overhang, cast draft, declared hole "
             "diameters against the drill series, each with the rule's source and source status.",
@@ -90,6 +104,19 @@ register(SolverSpec(
         "draft_deg": {"type": "number", "min": 0, "max": 20, "default": 1.0},
         "tool_axis": {"type": "array", "items_type": "number", "max_items": 3},
         "tool_radius_mm": {"type": "number", "min": 0.1, "max": 100},
+        # E2: the registered sheet/weld rules need their declared numbers; bend fields used to be rejected
+        # as unknown, so brief 40 could not even state its bend radius.
+        "sheet": {"type": "object"},
+        "bends": {"type": "array", "max_items": 200, "items_type": "object"},
+        "bend_radius_mm": {"type": "number", "min": 0, "max": 1000},
+        "sheet_thickness_mm": {"type": "number", "min": 0, "max": 1000},
+        "thickness_mm": {"type": "number", "min": 0, "max": 1000},
+        "flange_mm": {"type": "number", "min": 0, "max": 10000},
+        "flange_length_mm": {"type": "number", "min": 0, "max": 10000},
+        "weld": {"type": "object"},
+        "fillet_leg_mm": {"type": "number", "min": 0, "max": 1000},
+        "weld_fillet_leg_mm": {"type": "number", "min": 0, "max": 1000},
+        "weld_thickness_mm": {"type": "number", "min": 0, "max": 1000},
     },
     run=_run, progress=True, warn_verdict=True,
     benchmarks=[
@@ -113,13 +140,21 @@ register(SolverSpec(
         "reaches is a true undercut and fails; a surface another direction reaches costs a setup, and the number "
         "of setups is reported as a line-of-sight count (cutter length is the separate reach row). A declared "
         "tool_axis judges that single setup instead",
-        "an inside corner is measured only where the mesh folds: a sharp crease is R0 and warns, but the radius "
-        "of an already rounded corner cannot be separated from the facet size, so it is not_checked",
+        "an inside corner is measured only where the mesh folds: a sharp crease is R0 and warns; a faceted "
+        "corner gets a facet-chord radius estimate judged against a declared tool_radius_mm, and without a "
+        "declared tool it is not_checked with the reason, never absent",
         "tool reach is measured per surface (depth below the top face to the first surface a downward ray "
         "meets), not by recognising a pocket: a step and a pocket give the same measurement, which is what the "
         "cutter sees; the 4 x diameter limit is a shop guideline, so it warns",
-        "a mesh that is not wound consistently is not judged for undercuts or inside corners: a normal there "
-        "does not say which side the material is on",
+        "a mesh that is not wound consistently is an ERROR (orientasi muka tidak konsisten) and gets no DFM "
+        "verdict: a normal there does not say which side the material is on",
+        "every registered rule for the requested process emits a numeric row or not_checked with its reason; "
+        "an applicable not_checked row blocks a plain PASS and is named in the summary as belum dicek",
+        "sheet bend/hole-to-bend and weld fillet are judged from declared numbers (bend_radius_mm, "
+        "sheet_thickness_mm, holes[].to_bend_mm edge distance or center_to_bend_mm, fillet_leg_mm); an "
+        "undeclared thickness falls back to the measured wall and is labelled assumed",
+        "a closed cavity is detected as a closed internal shell inside the part; a cavity formed by one "
+        "connected shell with no internal shell is not detected by this check",
         "overhang and draft limits are workshop guidelines, not clauses in a standard, so they are warnings",
         "the wall minimum for cnc, fdm, sls, sheet and cast is a guideline (unverified source); only the weld "
         "fillet leg and the drill series are quoted from a standard",

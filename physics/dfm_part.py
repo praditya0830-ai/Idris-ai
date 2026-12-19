@@ -580,15 +580,34 @@ def concave_folds(tri, min_fold_deg: float = 10.0) -> dict:
             continue                                    # the neighbour folds away from the normal: convex
         fold = float(np.degrees(np.arccos(np.clip(float(nrm[f0] @ nrm[f1]), -1.0, 1.0))))
         at = (P[lo[i]] + P[hi[i]]) / 2.0
+        # E2: a faceted arc's radius can be estimated from the facet chord and the fold angle between the two
+        # facet normals (the central angle of one facet): R = (chord/2) / sin(fold/2). The chord is the smaller
+        # facet width beside the shared edge (distance from the opposite vertex to the edge line). It is an
+        # estimate from the tessellation, labelled as such wherever it is used, never a measured radius.
+        edge = P[hi[i]] - P[lo[i]]
+        edge_len = float(np.linalg.norm(edge))
+        widths = []
+        for q in (P[opp[i]], P[opp[i + 1]]):
+            rel = q - P[lo[i]]
+            proj = rel - edge * (float(rel @ edge) / (edge_len * edge_len)) if edge_len > 0 else rel
+            widths.append(float(np.linalg.norm(proj)))
+        chord = min(widths) if widths else 0.0
+        est = (chord / 2.0) / float(np.sin(np.radians(fold) / 2.0)) if fold >= 2.0 and chord > 0 else None
         folds.append({"fold_deg": round(fold, 3), "at": [round(float(x), 2) for x in at],
-                      "length_mm": round(float(np.linalg.norm(P[hi[i]] - P[lo[i]])), 3),
+                      "length_mm": round(edge_len, 3),
+                      "facet_width_mm": round(chord, 3),
+                      "radius_estimate_mm": round(float(est), 3) if est is not None else None,
                       "area_mm2": round(float(area[f0] + area[f1]), 3)})
     folds.sort(key=lambda r: -r["fold_deg"])
     big = [r for r in folds if r["fold_deg"] >= float(min_fold_deg)]
+    ests = [r for r in folds if r["radius_estimate_mm"] is not None and r["fold_deg"] < SHARP_FOLD_DEG]
+    tightest = min(ests, key=lambda r: r["radius_estimate_mm"]) if ests else None
     return {"edges": int(len(lo)), "concave_edges": len(folds), "at_least_min_deg": len(big),
             "min_fold_deg": float(min_fold_deg),
             "max_fold_deg": folds[0]["fold_deg"] if folds else None,
             "sharpest_at": folds[0]["at"] if folds else None,
+            "min_radius_estimate_mm": tightest["radius_estimate_mm"] if tightest else None,
+            "min_radius_estimate_at": tightest["at"] if tightest else None,
             "area_mm2": round(sum(r["area_mm2"] for r in big), 3),
             "folds": folds[:6]}
 
@@ -602,16 +621,35 @@ def inside_corner_radius(tri, tool_radius_mm=None) -> tuple:
             "source": dfm_rules.INSIDE_CORNER_SOURCE, "source_status": dfm_rules.UNVERIFIED,
             "folds": f["folds"], "concave_edges": f["concave_edges"]}
     if not f["concave_edges"]:
-        return {**base, "status": "not_checked",
+        return {**base, "status": "not_checked", "applicable": False,
                 "message": "no concave fold in this mesh: the part has no inside corner, so no corner radius "
                            "applies"}, f
     top = float(f["max_fold_deg"])
     if top < SHARP_FOLD_DEG:
-        return {**base, "status": "not_checked", "max_fold_deg": top,
+        # E2 (brief 99): a faceted corner is never absent and never silently passed. With a declared tool the
+        # facet-chord estimate is judged against that tool radius (R1 against a Ø6 cutter warns); without one
+        # the row stays not_checked with the reason, and an applicable not_checked blocks a plain PASS.
+        est = f.get("min_radius_estimate_mm")
+        if tool is not None and est is not None:
+            ok = float(est) + 1e-9 >= tool
+            return {**base, "status": "pass" if ok else "warn", "value": float(est), "limit": tool,
+                    "applicable": True, "max_fold_deg": top, "tool_radius_mm": tool,
+                    "radius_estimate_mm": float(est), "at": f.get("min_radius_estimate_at"),
+                    "message": (f"faceted inside corner: estimated radius R~{float(est):g} mm from the facet "
+                                f"chord and fold angle (an estimate from the tessellation, not a measured "
+                                f"radius) against the declared tool radius R{tool:g} mm"
+                                + ("; the cutter fits the corner" if ok else
+                                   f"; R~{float(est):g} is below the tool radius R{tool:g} mm, so this cutter "
+                                   f"cannot leave that corner (a guideline, so this warns)"))}, f
+        return {**base, "status": "not_checked", "applicable": True, "max_fold_deg": top,
+                "radius_estimate_mm": est,
                 "message": (f"the sharpest inside corner folds {top:g} deg, so the corner is already rounded or "
                             f"faceted; the radius cannot be separated from the facet size at this mesh "
-                            f"tolerance, so no radius is claimed")}, f
-    return {**base, "status": "warn", "value": 0.0, "max_fold_deg": top, "tool_radius_mm": limit,
+                            f"tolerance, so no radius is claimed"
+                            + (f" (facet-chord estimate R~{float(est):g} mm; declare tool_radius_mm to judge "
+                               f"it against a cutter)" if est is not None else ""))}, f
+    return {**base, "status": "warn", "value": 0.0, "limit": limit, "applicable": True,
+            "max_fold_deg": top, "tool_radius_mm": limit,
             "at": f["sharpest_at"],
             "message": (f"sharp inside corner: two faces meet at {top:g} deg with no radius between them (at "
                         f"{f['sharpest_at']}). A round cutter leaves at least its own radius (R{limit:g} mm), so "
@@ -619,8 +657,12 @@ def inside_corner_radius(tri, tool_radius_mm=None) -> tuple:
 
 
 def _check(cid, name, status, *, value=None, limit=None, unit=None, source=None, source_status=None, message="",
-           extra=None):
-    out = {"id": cid, "check": name, "status": status, "unit": unit, "message": message}
+           extra=None, applicable=True):
+    # E2: `applicable` separates a rule that applies to the requested process/feature and could not be judged
+    # (not_checked, blocks a plain PASS) from a rule of another process that is listed only so it is never
+    # absent. Both carry their reason; only the first counts as "belum dicek".
+    out = {"id": cid, "check": name, "status": status, "unit": unit, "message": message,
+           "applicable": bool(applicable)}
     if value is not None:
         out["value"] = value
     if limit is not None:
@@ -632,6 +674,252 @@ def _check(cid, name, status, *, value=None, limit=None, unit=None, source=None,
     if extra:
         out.update(extra)
     return out
+
+
+# ---------------------------------------------------------------- E2 (18 Dec 2026): registered rules run here
+# capabilities registers sheet_bend, sheet_hole_bend, cavity and inside_corner, but dfm_part never ran the
+# first three, so briefs 40/41/43/99 passed on min_wall alone. Every registered rule for the requested
+# process now emits a numeric pass/warn/fail row or a not_checked row with its reason.
+def _shells(tri) -> list:
+    """Connected shells of the mesh (faces joined by a shared welded edge), each with bbox/volume/closed."""
+    tri, _nrm, area = _normals_areas(tri)
+    F, P = _welded(tri)
+    parent = list(range(len(F)))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    a = F[:, [0, 1, 2]].ravel()
+    b = F[:, [1, 2, 0]].ravel()
+    fid = np.repeat(np.arange(len(F)), 3)
+    lo_e, hi_e = np.minimum(a, b), np.maximum(a, b)
+    order = np.lexsort((hi_e, lo_e))
+    lo_e, hi_e, fid = lo_e[order], hi_e[order], fid[order]
+    same = (lo_e[1:] == lo_e[:-1]) & (hi_e[1:] == hi_e[:-1])
+    for i in np.flatnonzero(same):
+        r0, r1 = find(int(fid[i])), find(int(fid[i + 1]))
+        if r0 != r1:
+            parent[r1] = r0
+    # edge multiplicity per component decides whether that shell is closed
+    edge_count: dict = {}
+    for i in range(len(lo_e)):
+        key = (find(int(fid[i])), int(lo_e[i]), int(hi_e[i]))
+        edge_count[key] = edge_count.get(key, 0) + 1
+    comps: dict = {}
+    for i in range(len(F)):
+        comps.setdefault(find(i), []).append(i)
+    out = []
+    for root, faces in comps.items():
+        faces = np.asarray(faces)
+        pts = tri[faces].reshape(-1, 3)
+        vol = float(np.einsum("ij,ij->i", tri[faces, 0],
+                              np.cross(tri[faces, 1], tri[faces, 2])).sum() / 6.0)
+        closed = all(v == 2 for (r, _l, _h), v in edge_count.items() if r == root)
+        out.append({"faces": int(len(faces)), "closed": bool(closed),
+                    "signed_volume_mm3": round(vol, 3),
+                    "bbox_lo": [round(float(x), 3) for x in pts.min(0)],
+                    "bbox_hi": [round(float(x), 3) for x in pts.max(0)],
+                    "area_mm2": round(float(area[faces].sum()), 3)})
+    out.sort(key=lambda s: -abs(s["signed_volume_mm3"]))
+    return out
+
+
+def cavity_check(tri, process: str) -> tuple:
+    """Closed internal shell -> cavity row. -> (row, measurement)."""
+    shells = _shells(tri)
+    internal, open_internal = [], []
+    for s in shells:
+        for o in shells:
+            if o is s:
+                continue
+            if all(s["bbox_lo"][k] > o["bbox_lo"][k] + 1e-6 and s["bbox_hi"][k] < o["bbox_hi"][k] - 1e-6
+                   for k in range(3)):
+                (internal if s["closed"] else open_internal).append(s)
+                break
+    meas = {"shells": len(shells), "closed_internal_shells": len(internal),
+            "open_internal_shells": len(open_internal), "shell_detail": shells}
+    powder = dfm_rules.CAVITY_RULE["powder_bed"]
+    no_tool = dfm_rules.CAVITY_RULE["no_tool_access"]
+    if internal:
+        if process in powder["processes"]:
+            row = _check("cavity", "closed internal cavity", "fail", value=len(internal), limit=0,
+                         unit="count", source=powder["source"], source_status=dfm_rules.CAVITY_RULE["status"],
+                         message=(f"{powder['message']}: {len(internal)} closed internal shell(s) inside the part "
+                                  f"trap powder with no escape; {powder['fit']}"),
+                         extra={"powder_escape_min_mm": powder["powder_escape_min_mm"]})
+        elif process in no_tool["processes"]:
+            row = _check("cavity", "closed internal cavity", "fail", value=len(internal), limit=0,
+                         unit="count", source=no_tool["source"],
+                         source_status=dfm_rules.CAVITY_RULE["status"],
+                         message=(f"{no_tool['message']}: {len(internal)} closed internal shell(s) inside the "
+                                  f"part; {no_tool['fit']}"))
+        else:
+            row = _check("cavity", "closed internal cavity", "not_checked", value=len(internal), unit="count",
+                         source=dfm_rules.CAVITY_RULE["powder_bed"]["source"],
+                         source_status=dfm_rules.CAVITY_RULE["status"],
+                         message=(f"{len(internal)} closed internal shell(s) inside the part, but no "
+                                  f"closed-cavity rule is registered for process '{process}', so the cavity "
+                                  f"is not judged"))
+        return row, meas
+    if open_internal:
+        return _check("cavity", "closed internal cavity", "not_checked", value=len(open_internal),
+                      unit="count", source=no_tool["source"],
+                      source_status=dfm_rules.CAVITY_RULE["status"],
+                      message=(f"{len(open_internal)} internal shell(s) inside the part are not closed, so a "
+                               f"closed cavity can neither be confirmed nor ruled out from this mesh")), meas
+    return _check("cavity", "closed internal cavity", "pass", value=0, limit=0, unit="count",
+                  source=(powder["source"] if process in powder["processes"] else no_tool["source"]),
+                  source_status=dfm_rules.CAVITY_RULE["status"],
+                  message=(f"no closed internal shell in this mesh ({len(shells)} shell(s) measured); every "
+                           f"void the mesh shows is open to the outside")), meas
+
+
+def _num(*vals):
+    for v in vals:
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+    return None
+
+
+def sheet_rows(payload: dict, process: str, wall_ref) -> list:
+    """sheet_bend + sheet_hole_bend rows (briefs 40/41), judged when sheet or when a bend is declared."""
+    sh = payload.get("sheet") if isinstance(payload.get("sheet"), dict) else {}
+    bends = payload.get("bends") if isinstance(payload.get("bends"), list) else sh.get("bends")
+    bend_r = _num(payload.get("bend_radius_mm"), sh.get("bend_radius_mm"))
+    if bend_r is None and isinstance(bends, list) and bends:
+        radii = [_num(b.get("radius_mm"), b.get("bend_radius_mm")) if isinstance(b, dict) else _num(b)
+                 for b in bends]
+        radii = [r for r in radii if r is not None]
+        bend_r = min(radii) if radii else None
+    holes = [h for h in (payload.get("holes") or []) if isinstance(h, dict)]
+    hole_bend_declared = any(_num(h.get("to_bend_mm"), h.get("center_to_bend_mm"),
+                                  h.get("distance_to_bend_mm")) is not None for h in holes)
+    declared = bend_r is not None or isinstance(bends, list) or hole_bend_declared or bool(sh)
+    if process not in ("sheet", "sheet-metal", "sheet_metal", "laser-cut", "waterjet") and not declared:
+        return [_check("sheet_bend", "inside bend radius against the sheet thickness", "not_checked",
+                       applicable=False,
+                       message="sheet bend radius is a sheet-metal rule; this part is not sheet"),
+                _check("sheet_hole_bend", "hole edge to the bend line", "not_checked", applicable=False,
+                       message="hole-to-bend distance is a sheet-metal rule; this part is not sheet")]
+    t_decl = _num(payload.get("sheet_thickness_mm"), sh.get("thickness_mm"), payload.get("thickness_mm"))
+    t = t_decl if t_decl is not None else _num(wall_ref)
+    t_label = ("declared sheet thickness" if t_decl is not None else
+               "assumed: sheet thickness taken as the measured wall (no thickness was declared)")
+    rows = []
+    if isinstance(bends, list) and not bends and bend_r is None:
+        rows.append(_check("sheet_bend", "inside bend radius against the sheet thickness", "pass",
+                           unit="mm", source=dfm_rules.SHEET_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_BEND_RULE["status"],
+                           message="no bend declared (bends: []), so no bend radius applies"))
+    elif t is None or t <= 0:
+        rows.append(_check("sheet_bend", "inside bend radius against the sheet thickness", "not_checked",
+                           unit="mm", source=dfm_rules.SHEET_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_BEND_RULE["status"],
+                           message="no sheet thickness was declared and none could be measured, so the bend "
+                                   "radius cannot be judged"))
+    elif bend_r is None:
+        rows.append(_check("sheet_bend", "inside bend radius against the sheet thickness", "not_checked",
+                           limit=dfm_rules.sheet_bend_min_mm(t), unit="mm",
+                           source=dfm_rules.SHEET_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_BEND_RULE["status"],
+                           message=(f"the sheet is {t:g} mm ({t_label}) and no bend radius was given, so the "
+                                    f"{t:g} mm minimum (R >= t) cannot be compared; declare bend_radius_mm "
+                                    f"or bends: [] for a flat sheet")))
+    else:
+        limit = dfm_rules.sheet_bend_min_mm(t)
+        ok = bend_r + 1e-9 >= limit
+        rows.append(_check("sheet_bend", "inside bend radius against the sheet thickness",
+                           "pass" if ok else "warn", value=bend_r, limit=limit, unit="mm",
+                           source=dfm_rules.SHEET_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_BEND_RULE["status"],
+                           message=(f"inside bend radius R{bend_r:g} mm against sheet thickness {t:g} mm "
+                                    f"({t_label}): " + (f"R >= t holds" if ok else
+                                                        f"R{bend_r:g} < t{t:g} mm, below the R >= t shop rule; "
+                                                        f"the bend would crack the outer fibre (a workshop "
+                                                        f"rule, source not verified, so this warns)"))))
+    # hole-to-bend: to_bend_mm is edge-to-bend-line; center_to_bend_mm / distance_to_bend_mm are centre
+    # distances, converted with the declared hole diameter. No declared radius -> assumed R = t, labelled.
+    edges = []
+    for h in holes:
+        edge = _num(h.get("to_bend_mm"))
+        if edge is None:
+            centre = _num(h.get("center_to_bend_mm"), h.get("distance_to_bend_mm"))
+            d = _num(h.get("d"), h.get("diameter_mm"))
+            if centre is not None:
+                edge = centre - (d / 2.0 if d is not None else 0.0)
+        if edge is not None:
+            edges.append(edge)
+    if payload.get("holes") is not None and not holes:
+        rows.append(_check("sheet_hole_bend", "hole edge to the bend line", "pass", unit="mm",
+                           source=dfm_rules.SHEET_HOLE_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_HOLE_BEND_RULE["status"],
+                           message="no holes declared (holes: []), so no hole-to-bend distance applies"))
+    elif not holes:
+        rows.append(_check("sheet_hole_bend", "hole edge to the bend line", "not_checked", applicable=False,
+                           unit="mm", source=dfm_rules.SHEET_HOLE_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_HOLE_BEND_RULE["status"],
+                           message="no holes were declared, so no hole-to-bend distance can be checked"))
+    elif not edges:
+        rows.append(_check("sheet_hole_bend", "hole edge to the bend line", "not_checked", unit="mm",
+                           source=dfm_rules.SHEET_HOLE_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_HOLE_BEND_RULE["status"],
+                           message=("holes were declared without a distance to the bend line (to_bend_mm edge "
+                                    "distance, or center_to_bend_mm), so the hole-to-bend rule is not guessed")))
+    elif t is None or t <= 0:
+        rows.append(_check("sheet_hole_bend", "hole edge to the bend line", "not_checked",
+                           value=min(edges), unit="mm", source=dfm_rules.SHEET_HOLE_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_HOLE_BEND_RULE["status"],
+                           message="no sheet thickness, so no hole-to-bend minimum can be applied"))
+    else:
+        r_used = bend_r if bend_r is not None else t
+        r_label = "declared bend radius" if bend_r is not None else "assumed bend radius R = t (none declared)"
+        limit = dfm_rules.sheet_hole_bend_min_mm(t, r_used)
+        worst = min(edges)
+        ok = worst + 1e-9 >= limit
+        rows.append(_check("sheet_hole_bend", "hole edge to the bend line", "pass" if ok else "warn",
+                           value=round(worst, 3), limit=limit, unit="mm",
+                           source=dfm_rules.SHEET_HOLE_BEND_RULE["source"],
+                           source_status=dfm_rules.SHEET_HOLE_BEND_RULE["status"],
+                           message=(f"closest hole edge {worst:g} mm from the bend line against the "
+                                    f"{limit:g} mm (r + t) zone, r = {r_used:g} mm ({r_label}), "
+                                    f"t = {t:g} mm ({t_label})"
+                                    + ("; every hole stays outside the bend zone" if ok else
+                                       "; the hole sits inside the zone the bend stretches and pulls oval or "
+                                       "tears (a workshop rule, source not verified, so this warns)"))))
+    return rows
+
+
+def weld_row(payload: dict, process: str, wall_ref) -> dict:
+    """weld_min_fillet row: registered in capabilities, previously never run by dfm_part."""
+    w = payload.get("weld") if isinstance(payload.get("weld"), dict) else {}
+    leg = _num(payload.get("fillet_leg_mm"), payload.get("weld_fillet_leg_mm"), w.get("fillet_leg_mm"))
+    if process != "weld" and leg is None and not w:
+        return _check("weld_min_fillet", "minimum fillet weld leg", "not_checked", applicable=False,
+                      message="minimum fillet leg is a weld rule; this part is not welded")
+    t_decl = _num(payload.get("weld_thickness_mm"), w.get("thickness_mm"),
+                  payload.get("sheet_thickness_mm"), payload.get("thickness_mm"))
+    t = t_decl if t_decl is not None else _num(wall_ref)
+    t_label = "declared base-metal thickness" if t_decl is not None else \
+        "assumed: base-metal thickness taken as the measured wall"
+    if t is None or t <= 0:
+        return _check("weld_min_fillet", "minimum fillet weld leg", "not_checked", unit="mm",
+                      source=dfm_rules.WELD_SOURCE, source_status=dfm_rules.VERIFIED,
+                      message="no base-metal thickness, so the AWS D1.1 Table 7.7 minimum cannot be applied")
+    limit = dfm_rules.weld_fillet_min_mm(t)
+    if leg is None:
+        return _check("weld_min_fillet", "minimum fillet weld leg", "not_checked", limit=limit, unit="mm",
+                      source=dfm_rules.WELD_SOURCE, source_status=dfm_rules.VERIFIED,
+                      message=(f"base metal {t:g} mm ({t_label}) takes at least a {limit:g} mm fillet leg "
+                               f"(AWS D1.1 Table 7.7), but no fillet leg was declared; declare fillet_leg_mm"))
+    ok = leg + 1e-9 >= limit
+    return _check("weld_min_fillet", "minimum fillet weld leg", "pass" if ok else "fail",
+                  value=leg, limit=limit, unit="mm", source=dfm_rules.WELD_SOURCE,
+                  source_status=dfm_rules.VERIFIED,
+                  message=(f"fillet leg {leg:g} mm against the {limit:g} mm AWS D1.1 Table 7.7 minimum for "
+                           f"{t:g} mm base metal ({t_label})" + ("" if ok else "; the leg is below the minimum")))
 
 
 def measure(payload: dict) -> dict:
@@ -684,9 +972,12 @@ def measure(payload: dict) -> dict:
     if holes:
         rule_r = dfm_rules.check({"process": process, "material": material, "params": [], "holes": holes})
         drill = [c for c in rule_r["checks"] if c["id"] == "drill_size"]
+        for c in drill:
+            c.setdefault("applicable", True)
         checks.extend(drill)
     else:
         checks.append(_check("drill_size", "hole diameters in the drill series", "not_checked",
+                             applicable=False,
                              message="no holes were declared; a hole cannot be recognised reliably in a "
                                      "triangle mesh, so send {\"holes\": [{\"d\": ...}]} to have them checked"))
 
@@ -705,7 +996,7 @@ def measure(payload: dict) -> dict:
         oh = None
         for cid, why in (("overhang", "overhang is an FDM rule; this part is not FDM"),
                          ("support", "support is an FDM rule; this part is not FDM")):
-            checks.append(_check(cid, cid, "not_checked", message=why))
+            checks.append(_check(cid, cid, "not_checked", applicable=False, message=why))
 
     if process == "cast":
         dr = draft(tri, payload.get("pull_direction") or BUILD_DIR, float(payload.get("draft_deg") or 1.0))
@@ -718,7 +1009,8 @@ def measure(payload: dict) -> dict:
                              source_status=dfm_rules.UNVERIFIED, message=msg))
     else:
         dr = None
-        checks.append(_check("draft", "draft", "not_checked", message="draft is a casting rule; this part is not cast"))
+        checks.append(_check("draft", "draft", "not_checked", applicable=False,
+                             message="draft is a casting rule; this part is not cast"))
 
     # 4) P1a: the two CNC questions a triangle mesh CAN answer, measured here
     wd = winding(tri)
@@ -773,7 +1065,7 @@ def measure(payload: dict) -> dict:
                                            f"long-reach cutter ({ta['method']})")),
                                  extra={"tool_access": ta}))
             checks.append(_check("tool_access", "tool access (setups needed)", "not_checked",
-                                 value=ta["setups"], unit="count",
+                                 applicable=False, value=ta["setups"], unit="count",
                                  source=TOOL_ACCESS_SOURCE, source_status=dfm_rules.VERIFIED,
                                  message=(f"{ta['setups']} setup(s) reach every face by line of sight: {axes_txt}"
                                           f" (a lower bound: the reach row judges the cutter length)"),
@@ -791,7 +1083,7 @@ def measure(payload: dict) -> dict:
             tool_d = 2.0 * tool_r
             if not pr.get("depth_mm"):
                 checks.append(_check("tool_reach", "tool reach (pocket depth against the cutter diameter)",
-                                     "not_checked", unit="ratio",
+                                     "not_checked", applicable=False, unit="ratio",
                                      message=(f"the deepest surface a tool can see from above is the top face "
                                               f"itself, so there is no reach to compare with the cutter "
                                               f"diameter ({tool_d:g} mm)"), extra={"pocket_reach": pr}))
@@ -813,7 +1105,15 @@ def measure(payload: dict) -> dict:
         for cid, why in (("undercuts", "tool access is a machining rule; this part is not machined"),
                          ("inside_corner_radius", "the inside corner radius is a machining rule; this part is not "
                                                    "machined")):
-            checks.append(_check(cid, cid.replace("_", " "), "not_checked", message=why))
+            checks.append(_check(cid, cid.replace("_", " "), "not_checked", applicable=False, message=why))
+
+    # 5) E2: the registered rules dfm_part used to skip — cavity (all processes, measured from the shells),
+    # sheet bend / hole-to-bend (sheet, or a declared bend), weld fillet (weld, or a declared leg). Each
+    # emits a numeric row or not_checked with its reason; none is absent.
+    cavity_row, cavity_meas = cavity_check(tri, process)
+    checks.append(cavity_row)
+    checks.extend(sheet_rows(payload, process, ref))
+    checks.append(weld_row(payload, process, ref))
 
     failed = [c for c in checks if c["status"] == "fail"]
     warned = [c for c in checks if c["status"] == "warn"]
@@ -841,6 +1141,8 @@ def measure(payload: dict) -> dict:
         "volume_mm3": round(vol, 2), "surface_area_mm2": round(float(_a.sum()), 2),
         "wall": wall,
         "overhang": oh, "draft": dr, "tool_access": ta, "winding": wd,
+        "winding_inconsistent": bool(wd["same_direction"] > max(2, WINDING_TOL * wd["shared_edges"])),
+        "cavity": cavity_meas,
         "pocket_reach": pr if ta is not None else None,
         "checks": checks, "failed": failed, "warned": warned,
         "not_checked": [c for c in checks if c["status"] == "not_checked"],
@@ -856,7 +1158,9 @@ def summary(m: dict) -> str:
     wall = m.get("wall") or {}
     failed = m.get("failed") or []
     warned = m.get("warned") or []
-    verdict = "FAILED" if failed else ("OK WITH WARNINGS" if warned else "OK")
+    _belum = [c for c in (m.get("checks") or [])
+              if c.get("status") == "not_checked" and c.get("applicable", True)]
+    verdict = "FAILED" if failed else ("OK WITH WARNINGS" if (warned or _belum) else "OK")
     bits = [f"verdict {verdict}",
             f"measured wall {wall.get('min_mm')}-{wall.get('median_mm')} mm (5th pct {wall.get('p5_mm')} mm, "
             f"{wall.get('method_id') or 'measured'}, resolution {wall.get('resolution_mm')} mm)"]
@@ -870,6 +1174,12 @@ def summary(m: dict) -> str:
             f"(limit {c.get('limit')}{' ' + c.get('unit') if c.get('unit') else ''}): {c['message']}"
             if c.get("value") is not None and c.get("limit") is not None else
             f"{c['check']}: {c['message']}" for c in warned))
-    if not failed and not warned:
-        bits.append("every check that could be made passed")
+    # E2: "every check that could be made passed" is forbidden while an applicable rule is not_checked — it
+    # read as a clean pass over rules that never ran (briefs 40/41/43/99). The line always counts what
+    # passed and names what is still unchecked; rules of another process (applicable=False) are not counted.
+    checks = m.get("checks") or []
+    passed = [c for c in checks if c.get("status") == "pass"]
+    belum = [c for c in checks if c.get("status") == "not_checked" and c.get("applicable", True)]
+    bits.append(f"{len(passed)} cek lulus, {len(belum)} belum dicek"
+                + (": " + ", ".join(str(c.get("check") or c.get("id")) for c in belum) if belum else ""))
     return "Manufacturability (" + m.get("process", "?") + "/" + m.get("material", "?") + "): " + "; ".join(bits) + "."
