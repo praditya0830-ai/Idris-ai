@@ -581,9 +581,15 @@ def concave_folds(tri, min_fold_deg: float = 10.0) -> dict:
         fold = float(np.degrees(np.arccos(np.clip(float(nrm[f0] @ nrm[f1]), -1.0, 1.0))))
         at = (P[lo[i]] + P[hi[i]]) / 2.0
         # E2: a faceted arc's radius can be estimated from the facet chord and the fold angle between the two
-        # facet normals (the central angle of one facet): R = (chord/2) / sin(fold/2). The chord is the smaller
-        # facet width beside the shared edge (distance from the opposite vertex to the edge line). It is an
-        # estimate from the tessellation, labelled as such wherever it is used, never a measured radius.
+        # facet normals (the central angle of one facet): R = (chord/2) / sin(fold/2). It is an estimate from
+        # the tessellation, labelled as such wherever it is used, never a measured radius.
+        # J1 (brief 99, kernel tray R1/R3/R5): the chord is the LARGER facet width beside the shared edge
+        # (distance from the opposite vertex to the edge line). The smaller width is the altitude of whichever
+        # skinny triangle a diagonal split or a spherical corner patch left behind, and taking the minimum
+        # estimate over all edges let those artifacts report R~0.08-0.38 for true R1/R3/R5 corners. The
+        # aggregate below is the edge-length-weighted 1st percentile of the per-edge estimates, which reads
+        # back the true radius at every tessellation density tried (deflection 0.02-0.1, angle 0.15-0.5)
+        # while a genuine tight corner, which runs along real edge length, still dominates it.
         edge = P[hi[i]] - P[lo[i]]
         edge_len = float(np.linalg.norm(edge))
         widths = []
@@ -591,7 +597,7 @@ def concave_folds(tri, min_fold_deg: float = 10.0) -> dict:
             rel = q - P[lo[i]]
             proj = rel - edge * (float(rel @ edge) / (edge_len * edge_len)) if edge_len > 0 else rel
             widths.append(float(np.linalg.norm(proj)))
-        chord = min(widths) if widths else 0.0
+        chord = max(widths) if widths else 0.0
         est = (chord / 2.0) / float(np.sin(np.radians(fold) / 2.0)) if fold >= 2.0 and chord > 0 else None
         folds.append({"fold_deg": round(fold, 3), "at": [round(float(x), 2) for x in at],
                       "length_mm": round(edge_len, 3),
@@ -600,8 +606,21 @@ def concave_folds(tri, min_fold_deg: float = 10.0) -> dict:
                       "area_mm2": round(float(area[f0] + area[f1]), 3)})
     folds.sort(key=lambda r: -r["fold_deg"])
     big = [r for r in folds if r["fold_deg"] >= float(min_fold_deg)]
-    ests = [r for r in folds if r["radius_estimate_mm"] is not None and r["fold_deg"] < SHARP_FOLD_DEG]
-    tightest = min(ests, key=lambda r: r["radius_estimate_mm"]) if ests else None
+    ests = sorted((r for r in folds
+                   if r["radius_estimate_mm"] is not None and r["fold_deg"] < SHARP_FOLD_DEG),
+                  key=lambda r: r["radius_estimate_mm"])
+    tightest = None
+    if ests:
+        # length-weighted 1st percentile (see J1 note above): skinny-triangle artifacts carry almost
+        # no edge length, a real corner does
+        total_len = sum(r["length_mm"] for r in ests) or 1.0
+        acc = 0.0
+        for r in ests:
+            acc += r["length_mm"]
+            if acc >= 0.01 * total_len:
+                tightest = r
+                break
+        tightest = tightest or ests[-1]
     return {"edges": int(len(lo)), "concave_edges": len(folds), "at_least_min_deg": len(big),
             "min_fold_deg": float(min_fold_deg),
             "max_fold_deg": folds[0]["fold_deg"] if folds else None,

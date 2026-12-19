@@ -50,17 +50,28 @@ def mesh_checks(positions, indices) -> list:
                       "" if not degenerate else f"{degenerate} zero-area triangles"))
 
     edges = {}
+    directed = {}
     for t in range(tri):
         i, j, k = indices[3 * t:3 * t + 3]
         for u, v in ((i, j), (j, k), (k, i)):
             key = (u, v) if u < v else (v, u)
             edges[key] = edges.get(key, 0) + 1
+            directed[(u, v)] = directed.get((u, v), 0) + 1
     boundary = sum(1 for c in edges.values() if c == 1)
     over = sum(1 for c in edges.values() if c > 2)
     out.append(_check("mesh.manifold", over == 0,
                       "" if over == 0 else f"{over} edges shared by more than two triangles"))
     out.append(_check("mesh.closed", boundary == 0,
                       "" if boundary == 0 else f"{boundary} boundary edges (the surface is open)"))
+    # J1 (brief 99): closed + manifold does not imply oriented. Two faces sharing an edge must
+    # traverse it in opposite directions; a mesh that does not (the kernel tessellator before the
+    # REVERSED-face flip: 354 same-direction edges on a pocket tray) has normals that do not say
+    # which side the material is on, so no normal-based check may judge it.
+    same_direction = sum(1 for c in directed.values() if c >= 2)
+    out.append(_check("mesh.oriented", same_direction == 0,
+                      "" if same_direction == 0 else
+                      f"{same_direction} directed edges traversed the same way by both faces "
+                      f"(winding inconsistent)"))
     return out
 
 
