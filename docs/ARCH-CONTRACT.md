@@ -62,7 +62,7 @@ Regeneration contract (`model/regenerate.py`):
 Check ids are contract:
 
 - mesh: `mesh.nonempty`, `mesh.indices_in_range`, `mesh.no_degenerate_triangles`, `mesh.manifold`,
-  `mesh.closed`
+  `mesh.closed`, `mesh.oriented`
 - solid: `solid.single`, `solid.watertight`, `solid.volume_positive`, `solid.bbox_positive`,
   `solid.has_faces`, `solid.no_degenerate_faces`
 

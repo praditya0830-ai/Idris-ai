@@ -201,7 +201,7 @@ def tessellate(shape, deflection: float = 0.1, angle: float = 0.5):
     require()
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
     from OCP.TopExp import TopExp_Explorer
     from OCP.TopLoc import TopLoc_Location
 
@@ -228,9 +228,21 @@ def tessellate(shape, deflection: float = 0.1, angle: float = 0.5):
         if tri is not None:
             trsf = loc.Transformation()
             local = [vid(tri.Node(i).Transformed(trsf)) for i in range(1, tri.NbNodes() + 1)]
+            # J1 (brief 99): a face's triangulation is wound for the face's own surface, not for
+            # the solid. Faces a boolean cut leaves REVERSED (pocket walls/floor: 13 of 23 faces
+            # on the brief-99 tray) must be flipped, or the exported mesh is wound inconsistently
+            # (354 of 3474 shared edges same-direction, signed volume 14.3k vs the solid's 32.2k)
+            # and every normal-based judge rightly refuses it. A plain box has no reversed face,
+            # which is why the selftest never saw this.
+            reversed_face = face.Orientation() == TopAbs_REVERSED
             for i in range(1, tri.NbTriangles() + 1):
                 a, b, c = tri.Triangle(i).Get()
-                indices += [local[a - 1], local[b - 1], local[c - 1]]
+                if reversed_face:
+                    b, c = c, b
+                a, b, c = local[a - 1], local[b - 1], local[c - 1]
+                if len({a, b, c}) < 3:
+                    continue        # degenerate after welding (spherical corner patches leave 4)
+                indices += [a, b, c]
         exp.Next()
     return positions, indices
 
