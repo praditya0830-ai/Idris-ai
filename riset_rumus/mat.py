@@ -43,7 +43,7 @@ ENTRIES = (
     {'code': 'MAT-4.4', 'name': 'Difusi keluar slab C̄/C0 deret eksponensial', 'source': 'Crank, Mathematics of Diffusion bab 4 via FireCAD', 'range': 'Pelat, D konstan, permukaan C=0', 'status_raw': 'yakin', 'confident': True, 'formula_text': None, 'impl': 'hydrogen_slab_desorption', 'reason': None},
     {'code': 'MAT-4.5', 'name': 'ASTM F519 SLT 200 jam @75% NFS', 'source': 'ASTM F519 via ringkasan + pratinjau resmi', 'range': 'Spesimen 4340 51–53 HRC, proses plating', 'status_raw': 'yakin', 'confident': True, 'formula_text': None, 'impl': None, 'reason': 'spesifikasi uji ASTM F519 (teks lengkap berbayar), bukan rumus hitung; catatan riset: Teks lengkap berbayar/terkunci'},
     {'code': 'MAT-4.6', 'name': 'ISO 24251-1:2025 kerangka pencegahan', 'source': 'ISO (pratinjau terbuka)', 'range': 'Rm >1000 MPa, bukan H2 bertekanan', 'status_raw': 'tidak tersedia terbuka', 'confident': False, 'formula_text': None, 'impl': None, 'reason': 'tidak tersedia terbuka/berbayar dalam riset — tidak diimplementasikan, jangan karang nilai; catatan riset: Isi klausul 5–6 berbayar'},
-    {'code': 'MAT-4.7', 'name': 'ASTM B1031', 'source': '—', 'range': '—', 'status_raw': 'tidak yakin', 'confident': False, 'formula_text': None, 'impl': None, 'reason': 'status riset tidak yakin — tidak diimplementasikan sampai terverifikasi; catatan riset: Tidak ditemukan; kemungkinan salah kode'},
+    {'code': 'MAT-4.7', 'name': 'ASTM B1031', 'source': 'ASTM B1031-26 (guide, berbayar)', 'range': '—', 'status_raw': 'tidak tersedia terbuka', 'confident': False, 'formula_text': None, 'impl': None, 'reason': 'ASTM B1031-26 Standard Guide for Pre- and Post-Coating Heat Treatments of Steel (Stress Relief and Baking) for Reducing the Risk of Internal Hydrogen Embrittlement — guide berbayar tanpa persyaratan wajib; tidak tersedia terbuka, tidak ada angka diisi'},
     {'code': 'MAT-5.1', 'name': '1. Jendela suhu elastomer (screening keluarga)', 'source': 'Pascalor; FITCO; Kastaş via Hidroteknik', 'range': 'Compound standar, udara kering/fluida khas', 'status_raw': 'tidak yakin', 'confident': False, 'formula_text': None, 'impl': None, 'reason': 'status riset tidak yakin — tidak diimplementasikan sampai terverifikasi; catatan riset: Antar-sumber berbeda; wajib datasheet compound'},
     {'code': 'MAT-5.2', 'name': '2. Tg / HDT / CUT-RTI polimer termoplastik', 'source': 'Panduan suhu plastik terbuka', 'range': 'Grade tak terisi/terisi, beban rendah', 'status_raw': 'tidak yakin', 'confident': False, 'formula_text': None, 'impl': None, 'reason': 'status riset tidak yakin — tidak diimplementasikan sampai terverifikasi; catatan riset: Tg ≠ suhu layanan untuk semi-kristalin'},
     {'code': 'MAT-5.3', 'name': '3. Kecocokan oli/bahan bakar (matriks keluarga)', 'source': 'Parker ORD 5700 §VII (judul); panduan terbuka', 'range': 'Screening awal', 'status_raw': 'tidak yakin', 'confident': False, 'formula_text': None, 'impl': None, 'reason': 'status riset tidak yakin — tidak diimplementasikan sampai terverifikasi; catatan riset: Konsentrasi+suhu+aditif menentukan'},
@@ -326,8 +326,9 @@ def tsai_wu_index(sigma1, sigma2, tau12, xt, xc, yt, yc, s,
 
 # --- MAT-6.6: Hashin plane stress ------------------------------------------------
 def hashin_indices(sigma1, sigma2, tau12, xt, xc, yt, yc, s12, s23):
-    """Indeks Hashin (varian Springer riset MAT-6 §6): serat tarik/tekan,
-    matriks tarik/tekan. Gagal bila indeks mode aktif >= 1.
+    """Indeks Hashin 1980 (riset MAT-6 §6): serat tarik/tekan (serat tekan
+    kuadrat (sigma1/Xc)^2, pilihan K2 (a) 17 Des), matriks tarik/tekan.
+    Gagal bila indeks mode aktif >= 1.
     S23 wajib dari pemanggil; tidak diganti S12 diam-diam."""
     for nm, v in (("xt", xt), ("xc", xc), ("yt", yt), ("yc", yc),
                   ("s12", s12), ("s23", s23)):
@@ -336,7 +337,7 @@ def hashin_indices(sigma1, sigma2, tau12, xt, xc, yt, yc, s12, s23):
         fiber = (sigma1 / xt) ** 2 + (tau12 / s12) ** 2
         fiber_mode = "fiber_tension"
     else:
-        fiber = sigma1 / (-xc)
+        fiber = (sigma1 / xc) ** 2   # K2 pilihan (a): bentuk kuadrat Hashin 1980
         fiber_mode = "fiber_compression"
     if sigma2 >= 0:
         matrix = (sigma2 / yt) ** 2 + (tau12 / s12) ** 2
