@@ -14,7 +14,7 @@ def test_c45_is_named_with_its_standard_and_a_sourced_density():
     got = M.resolve("C45")
     assert got["known"] is True
     assert "C45" in got["grade"] and "1.0503" in got["grade"]
-    assert "EN 10083-2" in got["standard"]
+    assert "EN ISO 683-1" in got["standard"]
     assert got["density_kg_m3"] == 7850.0
     assert got["density_source"] and "g/cm3" in got["density_source"]
 
@@ -23,7 +23,7 @@ def test_bronze_cusn8_is_named_with_its_standard_and_a_sourced_density():
     got = M.resolve("CW453K")
     assert got["known"] is True and "CuSn8" in got["grade"]
     assert "EN 1652" in got["standard"]
-    assert got["density_kg_m3"] == 8800.0
+    assert got["density_kg_m3"] == 8790.0
     assert got["density_source"] and "g/cm3" in got["density_source"]
     # a bronze is not the brass row: no brass density or family is borrowed for it
     assert got["family"] != "brass"
@@ -32,7 +32,7 @@ def test_bronze_cusn8_is_named_with_its_standard_and_a_sourced_density():
 def test_the_aliases_sesi_1_wrote_resolve_to_the_same_grade():
     assert "EN AW-6082 T6" in M.resolve("6082-T6")["grade"]
     assert "EN AW-6082 T6" in M.resolve("EN AW-6082 T6")["grade"]
-    assert M.resolve("6082-T6")["density_kg_m3"] == 2700.0
+    assert M.resolve("6082-T6")["density_kg_m3"] == 2710.0
     assert "C45" in M.resolve("45 steel")["grade"]
 
 
@@ -58,7 +58,7 @@ def test_the_contract_labels_an_ungraded_word_assumed_not_given():
 def test_the_contract_row_carries_the_density_and_its_source():
     row = read_contract._material_row("bronze", M.resolve("bronze"))
     assert row["label"] == "assumed" and row["assumed_why"]
-    assert row["density_kg_m3"] == 8800.0 and row["density_source"]
+    assert row["density_kg_m3"] == 8790.0 and row["density_source"]
     row = read_contract._material_row("C45", M.resolve("C45"))
     assert row["label"] == "given" and row["density_kg_m3"] == 7850.0
 

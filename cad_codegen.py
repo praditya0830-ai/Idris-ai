@@ -39,6 +39,12 @@ UNLISTED_MATERIALS = ((("cast iron", "grey iron", "gray iron", "ductile iron", "
 # Studio catalog rows are 6061-T6 aluminium, S235 steel, 304 stainless, Ti-6Al-4V, CW614N brass, PLA, ABS, PA12.
 CATALOG_GRADES = {
     "aluminium": ("aluminium 6061-t6", "al 6061-t6", "al_6061_t6"),
+    # PR M (19 Dec 2026): these grades are their own Studio PMAT catalog rows now, with sourced
+    # density/E/strength labels in materials.py; they never borrow the 6061/S235/brass row.
+    "en_aw_6082_t6": ("en aw-6082 t6", "almgsi1 f31"),
+    "c45": ("c45",),
+    "42crmo4": ("42crmo4",),
+    "bronze_cusn8": ("cusn8",),
     "steel": ("structural steel s235", "s235jr", "s235jrg1", "s235"),
     "stainless": ("stainless 304", "x5crni18-10", "1.4301", "aisi 304"),
     "titanium": ("ti-6al-4v", "titanium"),
@@ -51,10 +57,10 @@ def _catalog_family(got: dict) -> str | None:
     """The Studio PMAT family only when this grade really is that catalog row (never another alloy)."""
     if not got.get("known"):
         return None
-    fam = got.get("family")
     grade = str(got.get("grade") or "").lower()
-    if fam in CATALOG_GRADES and any(p in grade for p in CATALOG_GRADES[fam]):
-        return fam
+    for fam in (got.get("catalog"), got.get("family")):
+        if fam in CATALOG_GRADES and any(p in grade for p in CATALOG_GRADES[fam]):
+            return fam
     return None
 FORBIDDEN = ("import", "eval", "Function", "constructor", "prototype", "globalThis", "self", "window", "document",
              "fetch", "XMLHttpRequest", "WebSocket", "setTimeout", "setInterval", "WebAssembly", "arguments",
@@ -382,9 +388,10 @@ def validate(raw: dict, message: str = "") -> tuple:
         warns.append(f"{got_mat.get('grade') or got_mat['name']} {why}, so no density, strength or family is "
                      f"assumed and no other grade is used in its place. The mass stays unknown until you give the "
                      f"density")
-    # E6 of 16 Dec 2026: the Studio shows a mass only for a catalog family, or for an explicit assumed substitute.
-    # A known grade that is not the catalog row (C45, 42CrMo4/4140, EN AW-6082 T6, CuSn8, S355) gets no density in
-    # this block; its own words travel so the Studio can say "material X tidak ada di katalog".
+    # E6 of 16 Dec 2026, extended by PR M (19 Dec 2026): the Studio shows a mass only for a catalog row, or for an
+    # explicit assumed substitute. EN AW-6082 T6, C45, 42CrMo4/4140 and bronze CuSn8 are catalog rows now with a
+    # sourced density, so their density travels; a known grade still outside the catalog (S355, Inconel 718) gets
+    # no density in this block and its own words travel so the Studio can say so. Unknown stays density-free.
     orig_word = materials.text_of(message) or (unlisted if unlisted else "")
     if not orig_word:
         if got_mat.get("known"):
@@ -395,7 +402,7 @@ def validate(raw: dict, message: str = "") -> tuple:
     known = bool(got_mat.get("known"))
     rho = materials.density_kg_m3(got_mat) if known else None
     rho_src = got_mat.get("density_source") if known else None
-    show_density = bool(assumed or catalog_fam)
+    show_density = bool(catalog_fam or (assumed and known and rho is not None and rho_src))
     resolved_block = {
         "text": str(orig_word or "")[:120], "known": known,
         "grade": got_mat.get("grade") or got_mat.get("name") or (orig_word or None),
@@ -403,8 +410,13 @@ def validate(raw: dict, message: str = "") -> tuple:
         "density_kg_m3": float(rho) if (rho is not None and show_density) else None,
         "density_source": rho_src if (rho is not None and show_density) else None,
         "provenance": "assumed" if assumed else "given",
+        "catalog": catalog_fam, "e_mpa": got_mat.get("e_mpa"),
+        "condition": got_mat.get("condition"), "strength_source": got_mat.get("strength_source"),
         "assumed_why": got_mat.get("assumed_why"),
-        "substitute": bool(assumed and known and not catalog_fam),
+        # an assumed grade chosen for an ungraded word (bronze -> CuSn8) is a substitute even when that
+        # grade is a catalog row now; the label, not the catalog, decides
+        "substitute": bool(assumed and known and str(orig_word or "").strip().lower()
+                           not in str(got_mat.get("grade") or "").lower()),
     }
     cad = {"title": str(raw.get("title") or "Part")[:60],
            "kind": raw.get("kind") if raw.get("kind") in KINDS else "functional",

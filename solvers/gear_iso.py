@@ -1,6 +1,7 @@
 """ISO 6336-3 tooth-form factors as an ACE solver (benchmark for the "iso6336" reference)."""
 from ace_core import SolverSpec, Benchmark, Check, register
 from physics.toothform import tooth_form, iso_closed_form
+import materials
 
 
 def _diam_row(name, value, requested):
@@ -63,10 +64,27 @@ def _run(p):
                 checks.append(Check("rim thickness s_R/h_t (ISO 6336-3 Y_B)", round(ratio, 6), 1.2, "-", "min",
                                     rim_note, status=rim_status))
                 if rim_status == "warning":
-                    outputs["verdict_warnings"] = ["rim thickness s_R/h_t: " + rim_note]
+                    outputs.setdefault("verdict_warnings", []).append("rim thickness s_R/h_t: " + rim_note)
             # A4: bore is limited by the root diameter df = m·(z - 2.5), not the tip diameter.
             checks.append(Check("bore fits inside root diameter", round(bore, 6), round(root, 6), "mm", "max",
                                 "bore < root diameter; rim = (df - bore)/2 is reported in outputs.rim_mm"))
+    if p.get("material"):
+        # PR M (brief 64): the material is named and resolved against the sourced catalog, but a tooth-form
+        # factor is not a rating. Without torque/rpm/life no ISO 6336 rating is claimed.
+        got = materials.from_text(str(p["material"])) or materials.resolve(str(p["material"]))
+        outputs["material"] = str(p["material"])[:60]
+        outputs["material_known"] = bool(got.get("known"))
+        outputs["material_grade"] = got.get("grade")
+        outputs["material_catalog"] = got.get("catalog")
+        outputs["material_density_kg_m3"] = got.get("density_kg_m3")
+        outputs["material_density_source"] = got.get("density_source")
+        outputs["material_condition"] = got.get("condition")
+        outputs["material_strength_source"] = got.get("strength_source")
+        note = ("rating ISO 6336 belum dicek (not_checked): torsi/rpm/umur tidak disebut, jadi faktor bentuk gigi "
+                "YF/YS bukan rating kekuatan; material " +
+                (str(got.get("grade")) if got.get("known") else f"{p['material']} tidak ada di katalog material"))
+        outputs.setdefault("verdict_warnings", []).append(note)
+        checks.append(Check("gear rating ISO 6336", 0.0, 0.0, "-", "max", note, status="not_checked"))
     return {"outputs": outputs, "checks": checks}
 
 
@@ -86,7 +104,10 @@ register(SolverSpec(
             "pitch_diameter_mm": {"type": "number", "exclusive_min": 0, "max": 100000,
                                   "desc": "requested pitch diameter; a mismatch with m·z fails the check"},
             "tip_diameter_mm": {"type": "number", "exclusive_min": 0, "max": 100000,
-                                "desc": "requested tip diameter; a mismatch with m·(z+2) fails the check"}},
+                                "desc": "requested tip diameter; a mismatch with m·(z+2) fails the check"},
+            "material": {"type": "string",
+                         "desc": "gear material as written (e.g. 4140); resolved against the sourced catalog, "
+                                 "rating stays not_checked without torque/rpm"}},
     run=_run,
     benchmarks=[Benchmark(f"iso6336-3-closed-form-z{z}",
                           f"ISO 6336-3:2006 §6 closed-form equations (independent implementation), z = {z}, x = 0; "
