@@ -376,7 +376,7 @@ def validate(raw: dict, message: str = "") -> tuple:
         cad_mat = None
     if unlisted and not named:
         cad_mat = (got_mat.get("name") or unlisted)[:40]
-    if got_mat.get("name") and not (got_mat.get("known") and got_mat.get("properties")):
+    if got_mat.get("name") and not (got_mat.get("known") and (got_mat.get("properties") or got_mat.get("density_kg_m3"))):
         why = ("is not in the IDRIS material table" if not got_mat.get("known") else
                f"is known ({got_mat.get('standard')}), but IDRIS has no density or strength row for it")
         warns.append(f"{got_mat.get('grade') or got_mat['name']} {why}, so no density, strength or family is "

@@ -122,3 +122,57 @@ def test_g1_fixture_briefs_name_no_shape_word_as_material():
         with open(path, encoding="utf-8") as fh:
             unknown = materials.unknown_from_text(fh.read())
         assert unknown is None or not (set(unknown.lower().split()) & materials._SHAPE_STOP), (path, unknown)
+
+
+def test_h1_stainless_aliases_known_with_mass():
+    import materials
+    for brief in ("bracket in SS304", "bracket in SUS304", "bracket in SS 304", "bracket in AISI 304"):
+        got = materials.from_text(brief)
+        assert got is not None and got["known"] is True, brief
+        assert got["density_kg_m3"] == 8000.0, brief
+        assert materials.unknown_from_text(brief) is None, brief
+
+
+def test_h1_inconel_718_full_grade_text_no_mass():
+    import materials
+    brief = "bracket in Inconel 718"
+    got = materials.from_text(brief)
+    assert got is not None and got["grade"].startswith("Inconel 718")
+    assert got["density_kg_m3"] is None          # known grade, no density row: mass stays not_checked
+    assert materials.text_of(brief) == "Inconel 718"
+    assert materials.unknown_from_text(brief) is None
+
+
+def test_h1b_plain_304_is_a_size_not_a_material():
+    import materials
+    for brief in ("plate 304 x 200 x 5 mm", "bracket length 304 mm"):
+        assert materials.from_text(brief) is None, brief
+        assert materials.text_of(brief) is None, brief
+        assert materials.unknown_from_text(brief) is None, brief
+    got = materials.resolve("304")
+    assert got["known"] is False and got["density_kg_m3"] is None
+
+
+def test_h1b_304_with_a_material_word_is_x5crni18_10_with_mass():
+    import materials
+    reference = materials.from_text("bracket in SS304")
+    for brief in ("bracket in SS304", "bracket in SUS304", "bracket in AISI 304",
+                  "bracket in stainless 304", "bracket in stainless steel 304",
+                  "bracket in inox 304", "bracket, grade 304",
+                  "bracket, material 304", "bracket, bahan 304"):
+        got = materials.from_text(brief)
+        assert got is not None and got["known"] is True, brief
+        assert got["grade"].startswith("X5CrNi18-10"), (brief, got["grade"])
+        assert got["density_kg_m3"] == 8000.0, brief
+        # one material, one source: every spelling resolves to the same row as SS304
+        assert got == reference, brief
+        assert "304" in materials.text_of(brief), brief
+        assert materials.unknown_from_text(brief) is None, brief
+
+
+def test_h1b_inconel_718_unchanged_known_grade_no_mass():
+    import materials
+    got = materials.from_text("bracket in Inconel 718")
+    assert got is not None and got["known"] is True
+    assert got["grade"].startswith("Inconel 718")
+    assert got["density_kg_m3"] is None          # known grade, no density row: mass stays not_checked
