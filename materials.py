@@ -26,8 +26,14 @@ import re
 # name (normalised) -> one row. `family` is the Studio's density class, `grade` the specific designation, and
 # `properties` an exact row of ai.engineer.MATERIALS only when that row really is this grade.
 _ROWS = (
-    {"names": ("x5crni18-10", "x5crni1810", "1.4301", "aisi 304", "aisi304", "304", "en 1.4301",
-               "ss304", "sus304", "ss 304", "sus 304"),
+    # H1b (18 Dec 2026): no plain "304" alias - a bare 304 is a size ("plate 304 x 200 x 5 mm",
+    # "bracket length 304 mm"), not a material. 304 names this grade only with a material word in
+    # front of it (stainless/SS/SUS/AISI/inox/grade/material/bahan), and "stainless 304" is this
+    # same row - one material, one density, one source - not the generic stainless row below.
+    {"names": ("x5crni18-10", "x5crni1810", "1.4301", "aisi 304", "aisi304", "en 1.4301",
+               "ss304", "sus304", "ss 304", "sus 304",
+               "stainless 304", "stainless steel 304", "stainless-304", "inox 304",
+               "grade 304", "material 304", "bahan 304"),
      "family": "stainless", "grade": "X5CrNi18-10 (1.4301, AISI 304)", "properties": None,
      "standard": "EN 10088-1 (steel), EN 10027-2 (number 1.4301)",
      "source": "X5CrNi18-10 is the EN 10027-1 name of 1.4301, the austenitic stainless also sold as AISI 304",
@@ -65,6 +71,8 @@ _ROWS = (
      "family": "aluminium", "grade": "Aluminium 6061-T6", "properties": "al_6061_t6",
      "standard": "ASTM B221 / Shigley App. A-5 (typical)",
      "source": "the engine's aluminium row is 6061-T6"},
+    # Generic stainless with no grade stated: family only, no density row (H1b - "stainless 304"
+    # itself resolves to the X5CrNi18-10 row above, with its sourced density).
     {"names": ("stainless", "stainless steel", "baja stainless"),
      "family": "stainless", "grade": "Stainless 304", "properties": None,
      "standard": "AISI 304 / EN 1.4301",
