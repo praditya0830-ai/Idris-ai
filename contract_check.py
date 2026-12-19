@@ -508,8 +508,13 @@ def _dimension(row, item, measured, recipe):
             return _pass(row, {"value": round(float(got), 3), "from": name}, "dimension", name)
     if not cands:
         return _skip(row, "nothing was measured that could carry this size")
-    return _fail(row, {"nearest": [{"from": n, "value": round(float(v), 3)} for n, v in cands[:6]]},
-                 "dimension", "closest measured size", f"no measured size is {want:g} mm (tolerance {TOL_MM} mm)")
+    hole_ds = sorted({round(float(h.get("diameter") or 0), 3) for h in holes(measured)})
+    return _fail(row, {"nearest": [{"from": n, "value": round(float(v), 3)} for n, v in cands[:6]],
+                       "hole_diameters": hole_ds},
+                 "dimension", "closest measured size",
+                 f"no measured size is {want:g} mm (tolerance {TOL_MM} mm)"
+                 + (f"; the measured holes are " + ", ".join(f"Ø{x:g}" for x in hole_ds)
+                    if hole_ds and "hole" in target else ""))
 
 
 def _teeth(row, item, measured, want):
@@ -546,10 +551,17 @@ def _count(row, item, contract, measured):
         d = _num(pick[0].get("value_mm"))
         got = [h for h in holes(measured) if _close(h.get("diameter"), d, 0.1)]
         if got or any(w in words for w in ("hole", "holes", "lubang")):
-            return (_pass(row, {"count": len(got), "diameter": d}, "count", "holes of that bolt clearance")
-                    if len(got) == int(want) else
-                    _fail(row, {"count": len(got), "diameter": d}, "count", "holes of that bolt clearance",
-                          f"the brief states {int(want)} hole(s) of Ø{d:g}; the kernel found {len(got)}"))
+            if len(got) == int(want):
+                return _pass(row, {"count": len(got), "diameter": d}, "count", "holes of that bolt clearance")
+            # J2: say what was measured instead (6 holes of Ø8 against 8 x M6), not only "found 0".
+            all_holes = holes(measured)
+            diameters = sorted({round(float(h.get("diameter") or 0), 3) for h in all_holes})
+            return _fail(row, {"count": len(got), "diameter": d, "holes": len(all_holes),
+                               "diameters": diameters},
+                         "count", "holes of that bolt clearance",
+                         f"the brief states {int(want)} hole(s) of Ø{d:g}; the kernel found {len(got)}"
+                         + (f" (it measured {len(all_holes)} hole(s) of "
+                            + ", ".join(f"Ø{x:g}" for x in diameters) + ")" if all_holes and not got else ""))
     if any(w in words for w in ("teeth", "tooth", "gigi")):
         return _teeth(row, item, measured, want)
     circles = (measured or {}).get("bolt_circles") or []

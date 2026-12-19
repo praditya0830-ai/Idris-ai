@@ -327,7 +327,8 @@ def _attach_sanity(result: dict, rows: list) -> None:
 def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_code=None,
         build=None, capabilities=None, schema: dict | None = None, process=None, material=None,
         rounds: int = MAX_ROUNDS, feed: list | None = None, assembly_check=None,
-        contract: dict | None = None, decision: dict | None = None) -> dict:
+        contract: dict | None = None, decision: dict | None = None,
+        measured: dict | None = None) -> dict:
     """One part, from the brief to a judged result. -> {state, contract, rounds, result, measured, views, ...}.
 
     `state` is `done` only when every contract item passed. It is `not_finished` with the remaining items after
@@ -396,6 +397,16 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
                 "measured": None, "views": None, "conflicts": contract["conflicts"],
                 "error": "the brief states two numbers that cannot both hold; no build can make them both true"}
     parts, _loose = assembly_contract.parts_of(contract)
+    if measured is not None and len(parts) >= 2:
+        # J2: one measured part cannot judge an assembly contract part by part; say so, never guess.
+        why = "the measured geometry is one part; an assembly contract is judged part by part, not from one measurement"
+        row = {"id": "contract:assembly", "kind": "contract", "quote": why, "state": "not_checked",
+               "reason": why, "label": "assumed"}
+        return {"state": "not_finished", "contract": contract, "rounds": 0, "feed": feed,
+                "result": {"verdict": "not_checked", "done": False, "items": [row], "sanity": [],
+                           "counts": {"items": 1, "not_checked": 1}, "failed": [], "unchecked": [row]},
+                "measured": measured, "views": contract_check.views(measured or {}, worker_alive=False),
+                "error": why}
     if len(parts) >= 2:
         return run_assembly(contract, parts=parts, assembly_check=assembly_check, provider=provider,
                             ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
@@ -403,12 +414,13 @@ def run(brief_text: str, *, provider=None, ask_read=None, ask_recipe=None, ask_c
                             record_gaps=real_build and real_writer)
     return _run_part(contract, ask_recipe=ask_recipe, ask_code=ask_code, build=build, capabilities=caps,
                      schema=schema, provider=provider, record_gaps=real_build and real_writer,
-                     process=process, material=material, rounds=rounds, feed=feed)
+                     process=process, material=material, rounds=rounds, feed=feed, measured=measured)
 
 
 def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, capabilities=None,
               schema: dict | None = None, process=None, material=None, rounds: int = MAX_ROUNDS,
-              feed: list | None = None, provider=None, record_gaps: bool = False) -> dict:
+              feed: list | None = None, provider=None, record_gaps: bool = False,
+              measured: dict | None = None) -> dict:
     """One locked contract: recipe (or code) -> the worker -> the judge, for at most `rounds` rounds.
 
     Round 3 is the escalation (K6): two rounds on this part have been rejected, so the next one is written with the
@@ -422,6 +434,11 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
     tried, used_code, code_reason = {}, False, None
     prev_red_sig = None
     last = None
+    # J2 of 20 Dec 2026: a part the Studio kernel already built and measured. The measurement is the
+    # build, so the gates that guard a brain's recipe before build spend (validate / orphan numbers /
+    # pre-build sanity) do not apply: the executor's recipe names its own feature ids and its wrong
+    # sizes are exactly what the contract rows must fail on. contract_check + post-build sanity decide.
+    measured_override = measured if isinstance(measured, dict) and measured else None
     measured = None
     code_rejects = 0
     refused = {"why": None, "n": 0}
@@ -563,7 +580,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             # P4 of 12 Dec 2026: the recipe's own `assumed` rows are merged into the contract before it is judged,
             # so a step may name one in `satisfies` (s2 round 2 named `a1` and was refused). The merge's own
             # rejections are the next thing said, with the row and the reason.
-            merged, assumed_rejected = contract_assumed.merge(contract, recipe)
+            merged, assumed_rejected = (contract, []) if measured_override else contract_assumed.merge(contract, recipe)
             if assumed_rejected:
                 why = "; ".join(str(r.get("why") or "") for r in assumed_rejected)[:400]
                 _say(feed, stage="round", round=round_no, state="rejected", why=why)
@@ -574,7 +591,8 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
                 if stop:
                     return stop
                 continue
-            verdict = rfc.validate(recipe or {}, merged, caps, assumed=recipe.get("assumed"))
+            verdict = ({"state": "ok", "why": None} if measured_override
+                       else rfc.validate(recipe or {}, merged, caps, assumed=recipe.get("assumed")))
             if verdict["state"] == "unsupported":
                 need = sorted({str(r.get("type")) for r in verdict.get("unsupported") or [] if r.get("type")})
                 if ask_code is None:
@@ -602,7 +620,7 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             # S1 (B.4): every size in the steps is a contract number, an `assumed` row, or arithmetic the recipe
             # states in `derived`. A recipe with a number nobody can source is refused before a build is spent.
             import recipe_numbers
-            orphan = recipe_numbers.orphans(recipe, contract)
+            orphan = [] if measured_override else recipe_numbers.orphans(recipe, contract)
             if orphan:
                 why = recipe_numbers.feedback(orphan)
                 _say(feed, stage="round", round=round_no, state="rejected", why=why)
@@ -629,9 +647,9 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             tried[h] = round_no
             # S3-1 of 15 Dec 2026: deterministic sanity before the kernel. A feature larger than its parent
             # (or a negative wall / through pocket) is a conflict before a build is spent; the numbers are never edited.
-            pre_rows = sanity_bridge.rows("pre", recipe=recipe, measured=measured or {},
-                                          brief=str((merged or contract).get("brief_text") or ""),
-                                          contract=merged or contract)
+            pre_rows = [] if measured_override else sanity_bridge.rows(
+                "pre", recipe=recipe, measured=measured or {},
+                brief=str((merged or contract).get("brief_text") or ""), contract=merged or contract)
             pre_block = [r for r in pre_rows if r.get("state") in ("conflict", "fail")]
             if pre_block:
                 why = "; ".join(str(r.get("reason") or r.get("check") or "") for r in pre_block)[:400]
@@ -673,7 +691,11 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
             try:
                 # the worker's own spelling (see `recipe_from_claude.worker_steps`): a name difference is not a
                 # failed design
-                measured = _build_with_dfm(build, rfc.worker_steps(recipe["steps"]), VIEWS, dfm_req)
+                if measured_override:
+                    import copy as _copy
+                    measured = _copy.deepcopy(measured_override)
+                else:
+                    measured = _build_with_dfm(build, rfc.worker_steps(recipe["steps"]), VIEWS, dfm_req)
             except Exception as e:
                 _say(feed, stage="round", round=round_no, state="build_failed", error=str(e)[:300])
                 last = {"verdict": "build_failed", "failed": [], "unchecked": [], "items": [
@@ -689,7 +711,8 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
         result = contract_check.check(merged, measured or {}, recipe)
         # Phase 2 of 12 Dec 2026: every rule the worker judged becomes a row of this round, and a failed rule makes
         # the round red; a rule nobody could judge is `not_checked` and does not decide `done`.
-        result = design_dfm.attach(result, measured or {}, merged, request_sent=not used_code)
+        result = design_dfm.attach(result, measured or {}, merged,
+                                   request_sent=not used_code and not measured_override)
         if dfm_req:
             _say(feed, stage="dfm", round=round_no, state=(result.get("dfm") or {}).get("state"),
                  process=(result.get("dfm") or {}).get("process"),
@@ -744,9 +767,9 @@ def _run_part(contract: dict, *, ask_recipe=None, ask_code=None, build=None, cap
         # with that one number changed and re-running the same check. A verdict that moves in the range is
         # `needs_input`; a verdict that holds keeps the assumption and records the range. Probe attempts are
         # capped at two per assumed row per job.
-        sens = geometry_sensitivity.analyse(
+        sens = ({"state": "skipped"} if measured_override else geometry_sensitivity.analyse(
             contract=contract, merged=merged, recipe=recipe, result=result, measured=measured or {},
-            build=build, views=VIEWS, tries=sens_tries)
+            build=build, views=VIEWS, tries=sens_tries))
         if sens.get("state") == "needs_input":
             question = str(sens.get("question") or "an assumed geometry value decides the result")
             _say(feed, stage="sensitivity", round=round_no, state="needs_input", why=question)
