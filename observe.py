@@ -88,6 +88,9 @@ def init() -> bool:
         )
         _SDK, _ON = sentry_sdk, True
         install()
+        if os.environ.get("SENTRY_STARTUP_EVENT", "1") != "0":
+            # one info event per start: proves the DSN, the network and the project without a fake error
+            message("IDRIS solver started", level="info", kind="startup")
         return True
     except Exception as e:  # pragma: no cover - a broken SDK never stops the server
         print(f"[observe] Sentry not started: {type(e).__name__}", file=sys.stderr)

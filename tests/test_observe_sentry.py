@@ -69,6 +69,7 @@ def test_init_options_keep_data_out(monkeypatch, fake_sdk):
     assert kw["traces_sample_rate"] == 0.0 and kw["max_request_body_size"] == "never" and kw["max_breadcrumbs"] == 0
     assert kw["default_integrations"] is False and kw["environment"] == "production" and kw["release"] == "abcdef012345"
     assert kw["before_send"] is observe.before_send
+    assert rec["msg"] == [("IDRIS solver started", "info")]        # one controlled event proves the pipeline
 
 
 def test_print_exc_reports_once_with_route(monkeypatch, fake_sdk, capsys):
