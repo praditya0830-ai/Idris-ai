@@ -83,7 +83,7 @@ def test_print_exc_reports_once_with_route(monkeypatch, fake_sdk, capsys):
         traceback.print_exc()                      # what every handler already calls
         observe.report_status(500)                 # the same exception answered as 500 is not sent twice
     assert len(rec["exc"]) == 1 and str(rec["exc"][0]) == "boom"
-    assert rec["scopes"][0].tags["route"] == "POST /chat"          # never the query
+    assert rec["scopes"][-1].tags["route"] == "POST /chat"          # never the query
     assert "Traceback" in capsys.readouterr().err                 # the log still shows it
 
 
