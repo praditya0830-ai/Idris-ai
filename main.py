@@ -41,6 +41,7 @@ from assembly3d import build_assembly
 import numpy as np
 import ai_status
 import llm
+import observe
 from part_view import PART_VIEW_HTML
 
 # ACE solver framework (ace_core/ + solvers/): /fea, /solve/<name>, /solvers, /verify.
@@ -496,7 +497,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
+    def parse_request(self):
+        ok = super().parse_request()
+        if ok:
+            observe.set_route(self.command, self.path)     # Sentry tag: method + path, never the query
+        return ok
+
     def _send_json(self, status: int, payload: dict) -> None:
+        observe.report_status(status)                       # a 5xx is reported with its route (no-op without DSN)
         if isinstance(payload, dict):
             payload = {**payload, "solver_version": SOLVER_VERSION}
         body = json.dumps(payload, indent=2).encode("utf-8")
@@ -1857,6 +1865,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    if observe.init():                                       # SENTRY_DSN set and sentry_sdk installed
+        print("Sentry error reporting on (errors only, scrubbed; see observe.py)")
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Idris Core POC backend running on http://{HOST}:{PORT}")
     print(f"Generated files are saved to: {OUTPUT_DIR}")

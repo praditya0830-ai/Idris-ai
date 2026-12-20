@@ -7,3 +7,6 @@ cadquery-ocp>=7.7
 # L5 accounts stage 1 (15 Dec 2026): Clerk JWT verification and optional Neon Postgres driver.
 PyJWT[crypto]>=2.8
 psycopg[binary]>=3.1
+
+# Error reporting (20 Dec 2026): optional; observe.py does nothing without SENTRY_DSN
+sentry-sdk>=2.0
