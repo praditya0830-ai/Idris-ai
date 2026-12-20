@@ -346,9 +346,17 @@ function keywaySpec(recipe, brief) {
     if (m) shaft = { d: Number(m[1]), stepIds: [] };
   }
   if (!kwStep) {
-    const b = String(brief || "");
-    const mk = b.match(/keyway[^.;\n]{0,30}?([0-9]+(?:\.[0-9]+)?)/i);
-    if (mk) kwStep = { w: Number(mk[1]), depth: null, stepIds: [] };
+    /* Uji final 20 Dec (brief 10): "a 6 x 6 mm keyway 40 mm long" was read as width 40 (the first number after the
+       word), so a Ø20 shaft got a keyway_width conflict 40/20 and was never built. A width is read only where the
+       brief says it: "W x H keyway", "keyway W x H", or "keyway ... width W"; a length is never a width, and a
+       keyway whose width is not written stays unread (the row says not_checked, nothing is guessed). */
+    const b = String(brief || ""), n = "([0-9]+(?:[.,][0-9]+)?)";
+    const mk = b.match(new RegExp(n + "\\s*(?:mm\\s*)?[x×]\\s*" + n + "\\s*(?:mm)?\\s*(?:key\\s*way|keyway|keyseat|alur pasak|pasak)", "i"))
+      || b.match(new RegExp("(?:key\\s*way|keyway|keyseat|alur pasak|pasak)\\s*(?:of\\s*)?" + n + "\\s*(?:mm\\s*)?[x×]\\s*" + n, "i"))
+      || b.match(new RegExp("(?:key\\s*way|keyway|keyseat|alur pasak|pasak)[^.;\\n]{0,30}?(?:width|wide|lebar)\\s*(?:of\\s*|=\\s*)?" + n, "i"))
+      || b.match(new RegExp("(?:key\\s*way|keyway|keyseat|alur pasak|pasak)[^.;\\n]{0,30}?" + n + "\\s*(?:mm\\s*)?(?:wide|lebar)", "i"));
+    if (mk) kwStep = { w: Number(String(mk[1]).replace(",", ".")), depth: null, stepIds: [] };
+    else if (/key\s*way|keyway|keyseat|alur pasak/i.test(b)) kwStep = { w: null, depth: null, stepIds: [] };   /* named, width not written: not_checked */   /* the key height is not the keyseat depth (DIN 6885 t1 / ANSI H/2): not read */
   }
   return { shaft, kw: kwStep };
 }
