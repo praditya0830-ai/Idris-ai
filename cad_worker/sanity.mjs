@@ -286,6 +286,8 @@ function bearingInfo(recipe, brief, contract) {
 
 function isSeatHole(h, brief, contract, recipe) {
   const p = h.p || {};
+  /* PR S: a tapped/clearance bolt hole is never the bearing seat, even in a housing brief. */
+  if (p.M || p.bolt || p.thread || p.tap || p.type === "tap" || p.type === "clear") return false;
   const mark = String(p.bearing || p.seat || p.for || p.role || p.use || p.purpose || "").toLowerCase();
   if (/bearing|seat|housing|dudukan|rumah/.test(mark)) return true;
   const bt = String(brief || "").toLowerCase();
@@ -349,6 +351,58 @@ function keywaySpec(recipe, brief) {
     if (mk) kwStep = { w: Number(mk[1]), depth: null, stepIds: [] };
   }
   return { shaft, kw: kwStep };
+}
+
+/* PR S (brief 34): wall/cavity geometry. For a shell of thickness t on a body dim x dim x dim,
+ * the cavity inner size per axis is dim - 2t, except the open face axis which keeps one wall
+ * (dim - t). Any inner <= 0 is a named conflict: the wall leaves no cavity, whatever the
+ * kernel later measures (a failed shell must not become a solid pass). */
+function wallCavity(recipe, dims) {
+  const steps = Array.isArray(recipe && recipe.steps) ? recipe.steps : [];
+  let wall = null;
+  for (const st of steps) {
+    if (!st || st.type !== "wall") continue;
+    const q = st.p || {};
+    const t = num(q.t) ?? num(q.thickness) ?? num(q.wall);
+    wall = { t, open: String(q.open || "").toLowerCase() || null, err: q.err || st.err || null, stepIds: st.satisfies || [] };
+  }
+  if (!wall) return null;
+  if (wall.t == null || wall.t <= 0) return { ...wall, bad: { axis: "wall", dim: null, inner: wall.t }, inners: [] };
+  if (!dims || dims.some((d) => d == null || !(d > 0))) return { ...wall, inners: null };
+  const axes = ["x", "y", "z"];
+  const openAxis = wall.open === "top" || wall.open === "bottom" ? "z"
+    : wall.open === "front" || wall.open === "back" ? "y"
+    : wall.open === "left" || wall.open === "right" ? "x"
+    /* Tim solver review: the Studio kernel's wall always removes one Z face (top if open = "top", else bottom),
+       so an unstated open face is still a Z opening with one wall, never a closed box */
+    : "z";
+  const inners = dims.map((dim, i) => {
+    const walls = axes[i] === openAxis ? 1 : 2;
+    return { axis: axes[i], dim, walls, inner: dim - walls * wall.t };
+  });
+  const bad = inners.filter((r) => r.inner <= 0).sort((a, b) => a.inner - b.inner)[0] || null;
+  return { ...wall, inners, bad };
+}
+function wallRow(cav, opts, brief, phase) {
+  const t = cav.t;
+  if (cav.err) return makeRow("sanity:wall_positive", "wall and cavity stay positive", "conflict",
+    { measured: t, limit: 0, comparison: "shell builds a cavity (inner = dim - 2t per axis, open face dim - t)",
+      origin: "computed", inputs: matchInputs([t], opts, cav.stepIds),
+      reason: `the shell failed (${String(cav.err).slice(0, 120)}); the remaining solid is not a pass` }, brief);
+  if (cav.bad && cav.bad.axis === "wall") return makeRow("sanity:wall_positive", "wall and cavity stay positive", "conflict",
+    { measured: t, limit: 0, comparison: "wall thickness > 0", origin: "computed",
+      inputs: matchInputs([t], opts, cav.stepIds), reason: "a wall or cavity size is negative or zero" }, brief);
+  if (!cav.inners) return makeRow("sanity:wall_positive", "wall and cavity stay positive", "not_checked",
+    { measured: t, limit: 0, comparison: "cavity inner = dim - 2t per axis (open face dim - t) > 0",
+      origin: "computed", inputs: matchInputs([t], opts, cav.stepIds),
+      reason: "body dimensions could not be read, so the cavity inner size was not checked" }, brief);
+  const worst = cav.inners.slice().sort((a, b) => a.inner - b.inner)[0];
+  const detail = cav.inners.map((r) => `inner_${r.axis} = ${r3(r.dim)} - ${r.walls}x${r3(t)} = ${r3(r.inner)}`).join(", ");
+  return makeRow("sanity:wall_positive", "wall and cavity stay positive", cav.bad ? "conflict" : "pass",
+    { measured: worst.inner, limit: 0,
+      comparison: "cavity inner = dim - 2t per axis (open face dim - t) > 0",
+      origin: "computed", inputs: matchInputs([t, ...cav.inners.map((r) => r.dim)], opts, cav.stepIds),
+      reason: cav.bad ? `wall ${r3(t)} leaves no cavity: ${detail} mm; inner_${cav.bad.axis} <= 0` : null }, brief);
 }
 
 /* ---------------------------------------------------------------- pre-build sanity */
@@ -479,27 +533,12 @@ export function sanityPre(recipe, opts = {}) {
         reason: isPocketContext(brief, contract) ? "no pocket in the recipe" : "cut is not a pocket (window, slot or through cut is allowed)" }, brief));
   }
 
-  // 4. wall or cavity positive (C6): read real recipe values, never invent 1
-  let bad = null; const read = [];
-  for (const s of steps) {
-    if (!s) continue;
-    const p = s.p || {};
-    if (s.type === "wall") {
-      for (const k of ["t", "thickness", "wall", "d", "w", "h"]) {
-        const v = num(p[k]);
-        if (v == null) continue;
-        if (v <= 0 && !bad) bad = { v };
-        else if (v > 0) read.push(v);
-      }
-    }
-  }
-  if (body) read.push(body.w, body.h, body.z);
-  if (bad) {
-    rows.push(makeRow("sanity:wall_positive", "wall and cavity stay positive", "conflict",
-      { measured: bad.v, limit: 0, comparison: "wall thickness > 0", origin: "computed", inputs: matchInputs([bad.v], opts),
-        reason: "a wall or cavity size is negative or zero" }, brief));
-  } else if (read.length) {
-    const smallest = Math.min(...read.filter((v) => v > 0));
+  // 4. wall or cavity positive (C6, PR S brief 34): inner = dim - 2t per axis (open face dim - t)
+  const cavPre = wallCavity(recipe, body ? [body.w, body.h, body.z] : null);
+  if (cavPre) {
+    rows.push(wallRow(cavPre, opts, brief, "pre"));
+  } else if (body) {
+    const smallest = Math.min(body.w, body.h, body.z);
     rows.push(makeRow("sanity:wall_positive", "wall and cavity stay positive", "pass",
       { measured: smallest, limit: 0, comparison: "wall thickness > 0", origin: "computed", inputs: matchInputs([smallest], opts) }, brief));
   } else {
@@ -534,7 +573,7 @@ export function sanityPre(recipe, opts = {}) {
         origin: `catalog:bearing ${name}`, source: b.source || SOURCES.bearing, inputs: inputsB }, brief));
     const seats = holes.filter((h) => isSeatHole(h, brief, contract, recipe));
     if (seats.length) {
-      const seat = seats[0];
+      const seat = seats.slice().sort((a, b) => b.d - a.d)[0]; /* the bore, not a smaller bolt hole */
       const fit = fitOf(brief, contract);
       const ok = Math.abs(seat.d - b.D) <= 0.05;
       const inputs = matchInputs([seat.d], opts, seat.stepIds).concat([{ id: null, value: b.D, provenance: `catalog:bearing ${name}` }]);
@@ -615,9 +654,16 @@ export function sanityPost(measured, opts = {}) {
         reason: "the kernel measurement did not report separate solids" }, brief));
   }
 
-  // 4. positive volume after build
+  // 4. wall/cavity after build (PR S brief 34): a shell recipe is judged on its cavity inner
+  // sizes from the measured bounds, never on volume alone (a failed shell leaves a solid).
   const vol = num(m.volume);
-  if (vol != null) {
+  const boundsDims = Array.isArray(m.bounds) && m.bounds.length === 2
+    ? [0, 1, 2].map((i) => num(m.bounds[1][i]) - num(m.bounds[0][i])) : null;
+  const pbodyDims = (() => { const b = bodyOf(recipe); return b ? [b.w, b.h, b.z] : null; })();
+  const cavPost = wallCavity(recipe, boundsDims && boundsDims.every((d) => d > 0) ? boundsDims : pbodyDims);
+  if (cavPost) {
+    rows.push(wallRow(cavPost, opts, brief, "post"));
+  } else if (vol != null) {
     rows.push(makeRow("sanity:wall_positive", "wall and cavity stay positive", vol > 0 ? "pass" : "conflict",
       { measured: vol, limit: 0, unit: "mm3", comparison: "volume > 0", origin: "computed",
         reason: vol > 0 ? null : "the built shape has no material or negative volume" }, brief));
