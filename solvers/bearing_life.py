@@ -11,7 +11,8 @@ def _run_aiso(p):
 
 def _run_life(p):
     d, D, B, C, C0 = DEEP_GROOVE[p["designation"]]
-    r = modified_life(d, D, C * 1e3, C0 * 1e3, p["radial_load_n"], p["rpm"], p["viscosity_mm2_s"], p["contamination"])
+    r = modified_life(d, D, C * 1e3, C0 * 1e3, p["radial_load_n"], p["rpm"], p["viscosity_mm2_s"],
+                      p["contamination"], Fa_n=p.get("axial_load_n", 0.0))
     checks = []
     if p.get("required_life_h") and r["L_nm_h"] is not None:
         checks.append(Check("modified rating life L_nm", r["L_nm_h"], p["required_life_h"], "h", "min"))
@@ -38,10 +39,14 @@ register(SolverSpec(
 
 register(SolverSpec(
     name="bearing_life_iso281", version="0.1.0", domain="machine_elements", fidelity="L0",
-    summary="Modified rating life L_nm = a_ISO · L10 of a catalogue deep-groove ball bearing (90 % reliability).",
-    method="ISO 281:2007: κ = ν/ν1, C_u = C0/22, e_C by cleanliness class, a_ISO (benchmarked in bearing_aiso)",
+    summary="Modified rating life L_nm = a_ISO · L10 of a catalogue deep-groove ball bearing (90 % reliability), "
+            "with the ISO 281 equivalent dynamic load P = X·Fr + Y·Fa when an axial load is given.",
+    method="ISO 281:2007: P = X·Fr + Y·Fa with catalog e/X/Y vs Fa/C0 (Shigley 10e Table 11-1, X2 = 0.56; "
+           "Fa/Fr <= e -> P = Fr), κ = ν/ν1, C_u = C0/22, e_C by cleanliness class, a_ISO (benchmarked in bearing_aiso)",
     schema={"designation": {"type": "string", "enum": sorted(DEEP_GROOVE), "default": "6206"},
             "radial_load_n": {"type": "number", "exclusive_min": 0, "default": 2000.0},
+            "axial_load_n": {"type": "number", "min": 0, "default": 0.0,
+                             "desc": "axial load Fa; P = X·Fr + Y·Fa with catalog e/X/Y from Fa/C0"},
             "rpm": {"type": "number", "exclusive_min": 0, "default": 3000.0},
             "viscosity_mm2_s": {"type": "number", "exclusive_min": 0, "default": 20.0},
             "contamination": {"type": "string", "enum": list(E_C), "default": "normal_cleanliness"},
@@ -50,8 +55,18 @@ register(SolverSpec(
     benchmarks=[Benchmark("iso281-6206-cu",
                           "C_u of 6206 from C0 = 11.2 kN: C0/22 = 0.509 kN, as used in the MTM 2020 ISO 281 example",
                           {"designation": "6206", "radial_load_n": 9700.0, "rpm": 3000.0, "viscosity_mm2_s": 20.0},
-                          {"outputs.Cu_n": 509.0}, 0.002)],
-    limitations=["catalogue C, C0 are approximate SKF values", "pure radial load (spur gears)",
+                          {"outputs.Cu_n": 509.0}, 0.002),
+                Benchmark("iso281-6205-axial-worked-example",
+                          "Public worked example (cn-bearing.com, accessed 2026-12-19): 6205, Fr = 1.8 kN, "
+                          "Fa = 0.7 kN, C0 = 7.8 kN -> Fa/C0 ≈ 0.09, e ≈ 0.31, Y ≈ 1.5, Fa/Fr > e, "
+                          "P = 0.56·Fr + Y·Fa ≈ 2.06 kN",
+                          {"designation": "6205", "radial_load_n": 1800.0, "axial_load_n": 700.0,
+                           "rpm": 1200.0, "viscosity_mm2_s": 20.0},
+                          {"outputs.P_n": 2060.0}, 0.02)],
+    limitations=["catalogue C, C0 are approximate SKF values",
+                 "e/X/Y are the generic deep-groove catalog table vs Fa/C0 (normal clearance); "
+                 "maker-specific f0/clearance factors are not modelled",
                  "bearing temperature taken equal to the oil temperature"],
-    example={"designation": "6206", "radial_load_n": 2000.0, "rpm": 3000.0, "viscosity_mm2_s": 20.0},
+    example={"designation": "6209", "radial_load_n": 5000.0, "axial_load_n": 1000.0,
+             "rpm": 3000.0, "viscosity_mm2_s": 20.0, "required_life_h": 10000.0},
 ))

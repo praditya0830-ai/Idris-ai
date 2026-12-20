@@ -14,8 +14,17 @@ Sources and checks
 - Fatigue load limit C_u = C0 / 22 for ball bearings with D_pw ≤ 100 mm, × (100/D_pw)^0.5 above
   (ISO 281 Annex; reproduces C_u = 0.509 kN of the 6206 example from C0 = 11.2 kN).
 - Contamination factor e_C (NTN Table 3.4, D_pw < 100 mm): the lower end of each class is used.
+- Equivalent dynamic load P = X·Fr + Y·Fa (ISO 281): e/Y vs Fa/C0 from the single-row
+  deep-groove catalog table in physics/bearings.py (Shigley 10e Table 11-1, X2 = 0.56);
+  Fa/Fr <= e -> P = Fr. Worked-example check: Fr = 4.0 kN, Fa = 1.5 kN, C0 = 15 kN ->
+  Fa/C0 = 0.10, e ≈ 0.29, Y ≈ 1.49, P ≈ 4.5 kN (public worked example, see PR R source table).
 """
 import math
+
+try:
+    from .bearings import equivalent_load
+except ImportError:  # imported as a top-level module
+    from physics.bearings import equivalent_load
 
 A_B = ((0.1, 0.4, 2.2649, 0.054381), (0.4, 1.0, 1.9987, 0.19087), (1.0, 4.0001, 1.9987, 0.071739))
 E_C = {  # D_pw < 100 mm, D_pw >= 100 mm (lower end of the range = conservative)
@@ -51,12 +60,25 @@ def a_iso(kappa, eC, Cu_n, P_n):
     return (min(a, 50.0), "a_ISO capped at 50" if a > 50 else None)
 
 
-def modified_life(d, D, C_n, C0_n, Fr_n, n_rpm, nu_mm2s, contamination="normal_cleanliness"):
+def modified_life(d, D, C_n, C0_n, Fr_n, n_rpm, nu_mm2s, contamination="normal_cleanliness", Fa_n=0.0):
+    """L_nm with the ISO 281 equivalent dynamic load P = X·Fr + Y·Fa.
+
+    Fa_n defaults to 0 (pure radial, the historical behaviour); with an axial
+    load, e/X/Y come from the deep-groove catalog table vs Fa/C0
+    (physics.bearings.equivalent_load) and P — not Fr — drives L10 and a_ISO.
+    """
     dpw = 0.5 * (d + D)
     k = nu_mm2s / nu1(n_rpm, dpw)
     eC = E_C[contamination][0 if dpw < 100 else 1]
     Cu = fatigue_load_limit(C0_n, dpw)
-    L10_h = (C_n / Fr_n) ** 3 * 1e6 / (60.0 * n_rpm) if Fr_n > 0 else math.inf
-    a, note = a_iso(k, eC, Cu, Fr_n) if Fr_n > 0 else (50.0, None)
+    eq = equivalent_load(Fr_n, Fa_n, C0_n)
+    P_n = eq["P"]
+    L10_h = (C_n / P_n) ** 3 * 1e6 / (60.0 * n_rpm) if P_n > 0 else math.inf
+    a, note = a_iso(k, eC, Cu, P_n) if P_n > 0 else (50.0, None)
+    notes = [n for n in (note, eq.get("xy_note")) if n]
     return {"dpw_mm": dpw, "nu1_mm2_s": nu1(n_rpm, dpw), "kappa": k, "e_C": eC, "contamination": contamination,
-            "Cu_n": Cu, "L10_h": L10_h, "a_ISO": a, "L_nm_h": (a * L10_h) if a is not None else None, "note": note}
+            "Cu_n": Cu, "radial_load_n": Fr_n, "axial_load_n": Fa_n,
+            "P_n": P_n, "X": eq["X"], "Y": eq["Y"], "Y_table": eq["Y_table"], "e": eq["e"],
+            "Fa_C0": eq["Fa_C0"], "Fa_Fr": eq["Fa_Fr"], "xy_basis": eq["xy_basis"],
+            "L10_h": L10_h, "a_ISO": a, "L_nm_h": (a * L10_h) if a is not None else None,
+            "note": "; ".join(notes) if notes else None}

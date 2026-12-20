@@ -48,20 +48,37 @@ def next_bore(d):
     return None
 
 
+XY_BASIS = ("catalog: single-row deep-groove e/Y vs Fa/C0, X2 = 0.56 "
+            "(Shigley 10e Table 11-1 / ISO 281; linear interpolation between rows)")
+
+
 def equivalent_load(Fr, Fa, C0_N, V=1.0):
-    """P = X V Fr + Y Fa (Shigley eq. 11-12)."""
+    """P = X·V·Fr + Y·Fa (Shigley eq. 11-12, ISO 281 equivalent dynamic load).
+
+    e and the table Y come from Fa/C0 (_XY, Shigley Table 11-1). Fa/Fr <= e ->
+    X = 1, Y = 0, P = V·Fr; Fa/Fr > e -> X = 0.56, Y = table Y. The returned
+    dict always carries Fa_C0, Fa_Fr, e and Y_table so the branch taken is
+    auditable; Y is the factor actually applied.
+    """
     if Fa <= 0:
-        return {"P": V * Fr, "X": 1.0, "Y": 0.0, "e": None}
-    r = Fa / C0_N
-    r = min(max(r, _XY[0][0]), _XY[-1][0])
+        return {"P": V * Fr, "X": 1.0, "Y": 0.0, "e": None, "Y_table": None,
+                "Fa_C0": 0.0, "Fa_Fr": 0.0, "xy_basis": "pure radial load: X = 1, Y = 0 (catalog)"}
+    r_raw = Fa / C0_N
+    r = min(max(r_raw, _XY[0][0]), _XY[-1][0])
+    e = Y = None
     for (r0, e0, y0), (r1, e1, y1) in zip(_XY, _XY[1:]):
         if r0 <= r <= r1:
             t = (r - r0) / (r1 - r0)
             e, Y = e0 + t * (e1 - e0), y0 + t * (y1 - y0)
             break
-    if Fa / (V * Fr if Fr > 0 else 1e-9) <= e:
-        return {"P": V * Fr, "X": 1.0, "Y": 0.0, "e": e}
-    return {"P": 0.56 * V * Fr + Y * Fa, "X": 0.56, "Y": Y, "e": e}
+    fa_fr = Fa / (V * Fr) if Fr > 0 else math.inf
+    out = {"e": e, "Y_table": Y, "Fa_C0": r_raw, "Fa_Fr": fa_fr, "xy_basis": XY_BASIS}
+    if r_raw > _XY[-1][0]:
+        out["xy_note"] = (f"Fa/C0 = {r_raw:.3f} is above the table maximum {_XY[-1][0]}; "
+                          "e/Y taken at the last row (clamped), confirm with the bearing maker")
+    if fa_fr <= e:
+        return {"P": V * Fr, "X": 1.0, "Y": 0.0, **out}
+    return {"P": 0.56 * V * Fr + Y * Fa, "X": 0.56, "Y": Y, **out}
 
 
 def _weibull_den(R):
