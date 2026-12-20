@@ -940,6 +940,9 @@ def run_variants(brief_text: str, *, count: int = 5, provider=None, ask_read=Non
             selected = i
     built = [v for v in rows if v.get("measured")]
     state = "done" if selected is not None else ("not_finished" if built else "read_failed")
+    if selected is None:                # Sentry (no-op without DSN): a design job that ended with no design
+        import observe
+        observe.message(f"design job ended without a design: {state}, {len(rows)} variant(s), {len(built)} built")
     return {"state": state, "contract": contract, "variants": rows, "selected": selected, "count": len(rows),
             "feed": feed,
             "error": None if selected is not None else f"none of the {len(rows)} designs passed every contract item"}
