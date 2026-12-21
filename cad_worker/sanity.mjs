@@ -365,7 +365,28 @@ function keywaySpec(recipe, brief) {
  * the cavity inner size per axis is dim - 2t, except the open face axis which keeps one wall
  * (dim - t). Any inner <= 0 is a named conflict: the wall leaves no cavity, whatever the
  * kernel later measures (a failed shell must not become a solid pass). */
-function wallCavity(recipe, dims) {
+/* Holdout H8 (21 Dec): "open box 100 x 40 x 50 with 20 mm wall" was built as a solid box with no wall step, and the
+ * judge fell back to "smallest dimension > 0 = pass". The judge reads the wall from the brief as well as the recipe:
+ * for a hollow body (box, enclosure, housing, case, tray) whose wall thickness the brief writes, the cavity is
+ * checked against the body even when the recipe dropped the wall. A wall the brief does not write is never guessed;
+ * a profile part (U-channel, tube, angle) is not a hollow body and is not read here. */
+const HOLLOW_BODY = /\b(?:open\s+box|box|enclosure|housing|casing|case|tray|container|kotak|wadah|rumah)\b/i;
+function wallFromBrief(recipe, brief) {
+  const b = String(brief || "");
+  if (!HOLLOW_BODY.test(b) || /\b(?:channel|tube|pipe|profile|angle|kanal|pipa)\b/i.test(b)) return null;
+  const n = "([0-9]+(?:[.,][0-9]+)?)";
+  const m = b.match(new RegExp(n + "\\s*mm\\s*(?:thick\\s+)?walls?\\b", "i"))
+    || b.match(new RegExp("\\bwalls?\\s*(?:thickness\\s*)?(?:of\\s*|=\\s*|:\\s*)?" + n + "\\s*(?:mm)?\\b", "i"))
+    || b.match(new RegExp("\\b(?:tebal\\s+)?dinding\\s*(?:tebal\\s*)?(?:=\\s*|:\\s*)?" + n + "\\s*(?:mm)?\\b", "i"));
+  if (!m) return null;
+  const steps = Array.isArray(recipe && recipe.steps) ? recipe.steps : [];
+  const first = steps.find((st) => st && st.type === "sketch");
+  if (!first || (first.p || {}).shape === "circle") return null;   /* a round body (bushing, tube housing) is not read as a box shell */
+  const hollowed = steps.some((st) => st && (["cut", "pocket", "shell", "hole"].includes(st.type) || (st.p && st.p.op === "cut")));
+  const open = /open\s+(?:at\s+the\s+)?(?:front|back)\b/i.test(b) ? "front" : /open\s+(?:at\s+the\s+)?(?:left|right|side)\b/i.test(b) ? "left" : "top";
+  return { t: Number(String(m[1]).replace(",", ".")), open, err: null, stepIds: [], fromBrief: true, hollowed };
+}
+function wallCavity(recipe, dims, brief) {
   const steps = Array.isArray(recipe && recipe.steps) ? recipe.steps : [];
   let wall = null;
   for (const st of steps) {
@@ -374,6 +395,7 @@ function wallCavity(recipe, dims) {
     const t = num(q.t) ?? num(q.thickness) ?? num(q.wall);
     wall = { t, open: String(q.open || "").toLowerCase() || null, err: q.err || st.err || null, stepIds: st.satisfies || [] };
   }
+  if (!wall) wall = wallFromBrief(recipe, brief);
   if (!wall) return null;
   if (wall.t == null || wall.t <= 0) return { ...wall, bad: { axis: "wall", dim: null, inner: wall.t }, inners: [] };
   if (!dims || dims.some((d) => d == null || !(d > 0))) return { ...wall, inners: null };
@@ -406,6 +428,10 @@ function wallRow(cav, opts, brief, phase) {
       reason: "body dimensions could not be read, so the cavity inner size was not checked" }, brief);
   const worst = cav.inners.slice().sort((a, b) => a.inner - b.inner)[0];
   const detail = cav.inners.map((r) => `inner_${r.axis} = ${r3(r.dim)} - ${r.walls}x${r3(t)} = ${r3(r.inner)}`).join(", ");
+  if (cav.fromBrief && !cav.bad && !cav.hollowed) return makeRow("sanity:wall_positive", "wall and cavity stay positive", "warning",
+    { measured: worst.inner, limit: 0, comparison: "cavity inner = dim - 2t per axis (open face dim - t) > 0",
+      origin: "computed", inputs: matchInputs([t, ...cav.inners.map((r) => r.dim)], opts, cav.stepIds),
+      reason: `the brief asks for a ${r3(t)} mm wall (${detail} mm would fit), but the recipe has no wall or cut step: the part is solid, the cavity was not built` }, brief);
   return makeRow("sanity:wall_positive", "wall and cavity stay positive", cav.bad ? "conflict" : "pass",
     { measured: worst.inner, limit: 0,
       comparison: "cavity inner = dim - 2t per axis (open face dim - t) > 0",
@@ -542,7 +568,7 @@ export function sanityPre(recipe, opts = {}) {
   }
 
   // 4. wall or cavity positive (C6, PR S brief 34): inner = dim - 2t per axis (open face dim - t)
-  const cavPre = wallCavity(recipe, body ? [body.w, body.h, body.z] : null);
+  const cavPre = wallCavity(recipe, body ? [body.w, body.h, body.z] : null, brief);
   if (cavPre) {
     rows.push(wallRow(cavPre, opts, brief, "pre"));
   } else if (body) {
@@ -668,7 +694,7 @@ export function sanityPost(measured, opts = {}) {
   const boundsDims = Array.isArray(m.bounds) && m.bounds.length === 2
     ? [0, 1, 2].map((i) => num(m.bounds[1][i]) - num(m.bounds[0][i])) : null;
   const pbodyDims = (() => { const b = bodyOf(recipe); return b ? [b.w, b.h, b.z] : null; })();
-  const cavPost = wallCavity(recipe, boundsDims && boundsDims.every((d) => d > 0) ? boundsDims : pbodyDims);
+  const cavPost = wallCavity(recipe, boundsDims && boundsDims.every((d) => d > 0) ? boundsDims : pbodyDims, brief);
   if (cavPost) {
     rows.push(wallRow(cavPost, opts, brief, "post"));
   } else if (vol != null) {
