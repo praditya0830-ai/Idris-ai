@@ -20,6 +20,7 @@ curl example.
 from __future__ import annotations
 
 import os
+import re
 
 # Render's free tier gives a fraction of one CPU. Multi-threaded BLAS (used by numpy) then
 # fights the CPU quota and gets throttled hard (FEA ran ~50-400x slower than locally).
@@ -358,6 +359,16 @@ def _new_design_message(message: str, ctx) -> bool:
     return bool(named and not (named & open_named))    # no size: only a part the open one does not name
 
 
+_POWER = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:kw|kilowatt|hp|ps)\b", re.I)
+_SPEED_OR_RATIO = re.compile(r"\b\d+(?:[.,]\d+)?\s*(?:rpm|min-1|1/min)\b|\b(?:ratio|rasio|i\s*=)\s*\d|\b\d+(?:[.,]\d+)?\s*:\s*1\b", re.I)
+
+
+def _gearbox_requirements_sentence(text) -> bool:
+    """A gearbox asked for with its numbers: the gearbox word, a power, and a speed or a ratio."""
+    t = str(text or "")
+    return bool(_gearbox_sentence(t) and _POWER.search(t) and _SPEED_OR_RATIO.search(t))
+
+
 def design_route(message: str, ctx=None) -> dict:
     """The only two routes a chat message has (7 Dec 2026): a design brief, or not a design brief.
 
@@ -368,6 +379,13 @@ def design_route(message: str, ctx=None) -> dict:
     `route` keeps the name `free_design` because the Studio and the job door already read it; it now means "the one
     gate" and never "write code in the chat".
     """
+    # Arya, 21 Dec 2026: the one exception to the one door. A sentence that asks for a gearbox and gives its power
+    # with a speed or a ratio goes to the deterministic gearbox solver (requirements -> /generate-variants), never to
+    # the AI recipe gate, which is not the gearbox solver (the 19 Dec demo failed there). "a gearbox housing
+    # 120 x 80 x 60" has no power, so it stays a part brief at the gate.
+    if _gearbox_requirements_sentence(message):
+        return {"route": "gearbox", "kind": "gearbox", "library_id": None, "query": {}, "concepts": [],
+                "reason": "a gearbox with its power and speed or ratio: the gearbox solver", "read_by": "design_route", "gate": False}
     import design_gate
     got = design_gate.classify(message)
     if got.get("kind") == "brief":
