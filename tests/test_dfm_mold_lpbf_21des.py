@@ -55,8 +55,15 @@ def test_pla_has_no_molding_row_and_is_not_borrowed():
 
 
 def test_lpbf_overhang_is_measured_not_only_fdm():
-    r = rows({**mesh((0, 60, 0, 40, 0, 2.5)), "process": "lpbf", "material": "steel"})
+    # a plate held 10 mm above the build plate by a stem: its underside overhangs (the stem's foot sits on the plate)
+    r = rows({**mesh((0, 10, 0, 40, 0, 10), (-25, 35, 0, 40, 10, 12.5)), "process": "lpbf", "material": "steel"})
     assert r["overhang"]["status"] == "warn" and "PBF-LB/M" in r["overhang"]["message"]
+
+
+def test_the_face_on_the_build_plate_is_not_an_overhang():
+    """Manual test 21 Dec 2026: a part's foot on the build plate was counted as overhang."""
+    r = rows({**mesh((0, 60, 0, 40, 0, 2.5)), "process": "lpbf", "material": "steel"})
+    assert r["overhang"]["status"] == "pass" and r["overhang"]["value"] == 0
 
 
 def test_the_sources_are_named_and_marked_as_guidelines():

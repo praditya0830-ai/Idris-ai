@@ -274,6 +274,13 @@ def overhang(tri, build=(0, 0, 1), overhang_deg: float = 45.0) -> dict:
     with np.errstate(invalid="ignore"):
         ang = np.degrees(np.arccos(np.clip(-nrm @ b, -1.0, 1.0)))   # 0 deg = facing straight down
     bad = ang < float(overhang_deg)
+    # Manual test 21 Dec 2026: a T bracket printed upright counted the face resting on the build plate (400 mm2 of
+    # 2400) as overhang. A down-facing triangle that lies on the lowest level along the build direction sits on the
+    # plate and needs no support.
+    h = tri @ b                                      # height of each vertex along the build direction
+    lo = float(h.min()) if h.size else 0.0
+    on_plate = np.all(np.abs(h - lo) <= 1e-6 * max(1.0, float(np.ptp(h)) if h.size else 1.0), axis=1)
+    bad = bad & ~on_plate
     tot = float(area.sum()) or 1.0
     return {"build_direction": [round(float(x), 3) for x in b],
             "threshold_deg": float(overhang_deg),
