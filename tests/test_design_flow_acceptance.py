@@ -514,13 +514,19 @@ def test_no_design_brief_is_diverted_by_a_method_a_standard_or_a_gear_number(mon
         assert d.get("job_id") == "job-free", name
 
 
-def test_a_sentence_that_names_a_gearbox_is_a_brief_for_the_same_door(monkeypatch):
-    """7 Dec 2026: a gearbox brief is a design brief. It is read by the gate, and Calculate says `not_run`."""
+def test_a_gearbox_with_its_numbers_goes_to_the_gearbox_solver_not_the_gate(monkeypatch):
+    """7 Dec 2026 sent a gearbox brief to the gate; Arya, 21 Dec 2026: a gearbox with its power and a speed or ratio
+    is the one exception and is read for the gearbox solver, so no AI recipe job starts. The gate itself still
+    classifies the sentence as a brief, and its Calculate stage still says `not_run` on the gate path."""
     import design_gate
+    import llm
 
+    monkeypatch.setattr(llm, "interpret", lambda *a, **k: {
+        "success": True, "intent": "design", "answer": "Gearbox requirements read.", "actions": [], "rejected": [],
+        "select": None, "compare": None, "params": {"power_kw": 15, "input_rpm": 1500, "gear_ratio": 8}})
     code, d = _post_chat_free(monkeypatch, "Design a gearbox, 15 kW, 1500 rpm, ratio 8", route=GEAR_FIXTURE)
-    assert code == 200 and d.get("route") == "design_job", d.get("answer")
-    assert d.get("job_id") == "job-free"
+    assert code == 200 and d.get("route") != "design_job" and not d.get("job_id"), d.get("answer")
+    assert (d.get("params") or {}).get("gear_ratio") == 8
     assert design_gate.classify("Design a gearbox, 15 kW, 1500 rpm, ratio 8")["kind"] == "brief"
     assert any(row["stage"] == "calculate" and row["state"] == "not_run"
                for row in design_gate._stages({"contract": {"state": "locked"}})), \

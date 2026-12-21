@@ -238,7 +238,8 @@ def test_every_exact_brief_from_main_is_a_brief_for_the_gate(monkeypatch):
     monkeypatch.setattr(design_gate, "run_job", lambda b, **kw: (seen.append(b) or dict(GATE_ANSWER)))
     for name in ("k1", "k2", "k4", "k6", "s1", "s2", "enclosure"):
         assert main.design_route(brief(name))["route"] == "free_design", name
-    assert main.design_route(GEARBOX)["route"] == "free_design"
+    # Arya 21 Dec 2026: a gearbox with its power and speed/ratio is the one exception: the gearbox solver
+    assert main.design_route(GEARBOX)["route"] == "gearbox"
     assert main.design_route(QUESTION)["route"] == "other"
     # a part name routes nowhere: the classifier is the gate's own, and no library/primitive route exists
     assert main.design_route("Design a bearing 6205")["route"] == "free_design"
@@ -256,8 +257,15 @@ def test_main_starts_one_job_per_brief_and_none_for_a_question(monkeypatch):
         assert jobs[-1] == brief(name), name
         assert out["job_id"] == "job-1" and out["stages"][0] == "read"
         assert "ai_code_step" not in json.dumps(out), "the server asked the browser to run AI code"
+    # Arya 21 Dec 2026: the gearbox sentence starts no AI recipe job; it is read for the gearbox solver
+    n_jobs = len(jobs)
+    import llm as _llm
+    monkeypatch.setattr(_llm, "interpret", lambda *a, **k: {
+        "success": True, "intent": "design", "answer": "Gearbox requirements read.", "actions": [], "rejected": [],
+        "select": None, "compare": None, "params": {"power_kw": 15, "input_rpm": 1500, "gear_ratio": 8}})
     code, out = _post_chat(monkeypatch, GEARBOX)
-    assert out["route"] == "design_job" and "gearbox" in jobs[-1]
+    assert len(jobs) == n_jobs and out.get("route") != "design_job", out.get("route")
+    assert (out.get("params") or {}).get("power_kw") == 15
     # a plain question starts nothing: the chat answers it
     import llm
     monkeypatch.setattr(llm, "interpret", lambda *a, **k: {
