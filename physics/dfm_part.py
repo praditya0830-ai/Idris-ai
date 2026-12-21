@@ -259,6 +259,8 @@ def wall_thickness(tri, max_samples: int = MAX_SAMPLES, method: str | None = Non
         "min_mm": round(float(vals.min()), 3) if len(vals) else None,
         "p5_mm": round(float(np.percentile(vals, 5)), 3) if len(vals) else None,
         "median_mm": round(float(np.median(vals)), 3) if len(vals) else None,
+        "p25_mm": round(float(np.percentile(vals, 25)), 3) if len(vals) else None,
+        "p75_mm": round(float(np.percentile(vals, 75)), 3) if len(vals) else None,
         "max_mm": round(float(vals.max()), 3) if len(vals) else None,
         "at_least_mm": round(float(0.5 * h + MAX_STEPS * h), 3) if use == "voxel" else None,
     }
@@ -675,6 +677,81 @@ def inside_corner_radius(tri, tool_radius_mm=None) -> tuple:
                         f"the drawing must state R >= {limit:g} mm; a sharp corner cannot be cut as drawn")}, f
 
 
+def mold_rows(tri, payload: dict, wall: dict, res, material: str) -> list:
+    """Plastic injection molding (21 Dec 2026): draft, wall range, wall uniformity, straight-pull undercut and
+    inside corners, each against MOLD_RULES with its source. All are molder guidelines, so they warn, never fail."""
+    R, st = dfm_rules.MOLD_RULES, dfm_rules.UNVERIFIED
+    rows = []
+    pull = payload.get("pull_direction") or BUILD_DIR
+    lim_d = float(payload.get("draft_deg") or R["draft"]["min_deg"])
+    dr = draft(tri, pull, lim_d)
+    rows.append(_check("draft", "draft on walls parallel to the pull", "warn" if dr["area_fraction"] else "pass",
+                       value=dr["area_fraction"], unit="fraction", source=R["draft"]["source"], source_status=st,
+                       message=(f"{100 * dr['area_fraction']:.1f} % of the surface ({dr['area_mm2']:g} mm2) is within "
+                                f"{lim_d:g} deg of parallel to the pull {dr['pull_direction']}, so it rubs on "
+                                f"ejection: add at least {lim_d:g} deg of draft" if dr["area_fraction"] else
+                                f"every face leans at least {lim_d:g} deg from the pull {dr['pull_direction']}"),
+                       extra={"draft": dr}))
+    # The upper wall and the uniformity are judged on robust statistics of the sampled walls: a ray from the side
+    # face of a plate crosses the whole plate, so a high percentile measures the part's length, not a wall. The
+    # median is the nominal wall; the interquartile ratio is the spread of the walls most of the surface has.
+    hi = (dfm_rules.WALL_MAX_MM.get("mold") or {}).get(material)
+    med, q1, q3 = wall.get("median_mm"), wall.get("p25_mm"), wall.get("p75_mm")
+    if hi is None or med is None:
+        rows.append(_check("max_wall", "nominal wall against the molding maximum", "not_checked", value=med, unit="mm",
+                           message=(f"no injection-molding wall range for '{material}'; not guessed" if hi is None
+                                    else "no wall could be measured from this mesh")))
+    else:
+        ok = med - float(res) <= hi + 1e-9
+        rows.append(_check("max_wall", "nominal wall against the molding maximum", "pass" if ok else "warn",
+                           value=med, limit=hi, unit="mm", source=dfm_rules.WALL_SOURCE["mold"]["text"],
+                           source_status=st,
+                           message=(f"nominal (median) wall {med:g} mm is within the {hi:g} mm upper guideline for "
+                                    f"{material}" if ok else
+                                    f"nominal (median) wall {med:g} mm is above the {hi:g} mm guideline for "
+                                    f"{material}: a thick wall sinks and voids; core it out")))
+    ratio_max = R["uniform_wall"]["max_ratio"]
+    if q3 is None or not q1:
+        rows.append(_check("wall_uniformity", "wall uniformity", "not_checked", unit="ratio",
+                           message="no wall could be measured from this mesh"))
+    else:
+        ratio = round(float(q3) / float(q1), 2)
+        ok = ratio <= ratio_max + 1e-9
+        rows.append(_check("wall_uniformity", "wall uniformity", "pass" if ok else "warn", value=ratio,
+                           limit=ratio_max, unit="ratio", source=R["uniform_wall"]["source"], source_status=st,
+                           message=(f"walls from {q1:g} to {q3:g} mm (25th to 75th percentile of the surface), "
+                                    f"ratio {ratio:g}" + ("" if ok else
+                                    f", above {ratio_max:g}:1: uneven walls cool unevenly and warp"))))
+    p = _unit(pull)
+    ta = tool_access6(tri, axes=(tuple(p), tuple(-p)))
+    frac = ta["undercut_fraction"]
+    rows.append(_check("mold_undercut", "straight-pull undercut", "warn" if frac > UNDERCUT_FRACTION_FAIL else "pass",
+                       value=frac, limit=UNDERCUT_FRACTION_FAIL, unit="fraction", source=R["undercut"]["source"],
+                       source_status=st,
+                       message=(f"{100 * frac:.2f} % of the surface ({ta['undercut_area_mm2']:g} mm2) is reached by "
+                                f"neither mold half along {[round(float(x), 3) for x in p]}: it needs a side action "
+                                f"or a redesign" if frac > UNDERCUT_FRACTION_FAIL else
+                                "every face releases along the pull or against it: a straight-pull mold"),
+                       extra={"tool_access": ta}))
+    f = concave_folds(tri)
+    lim_r = round(R["inside_corner"]["ratio_of_wall"] * float(wall["median_mm"]), 3) if wall.get("median_mm") else None
+    if not f["concave_edges"]:
+        rows.append(_check("mold_inside_corner", "inside corner radius (molding)", "not_checked", applicable=False,
+                           message="no concave fold in this mesh: no inside corner"))
+    elif float(f["max_fold_deg"]) >= SHARP_FOLD_DEG:
+        rows.append(_check("mold_inside_corner", "inside corner radius (molding)", "warn", value=0.0, limit=lim_r,
+                           unit="mm", source=R["inside_corner"]["source"], source_status=st,
+                           message=(f"sharp inside corner at {f['sharpest_at']} (two faces at {float(f['max_fold_deg']):g} "
+                                    f"deg, no radius): give it R >= {lim_r:g} mm (0.5 x the {wall['median_mm']:g} mm "
+                                    f"median wall)" if lim_r else "sharp inside corner with no radius")))
+    else:
+        rows.append(_check("mold_inside_corner", "inside corner radius (molding)", "not_checked", limit=lim_r,
+                           unit="mm", source=R["inside_corner"]["source"], source_status=st,
+                           message=("the inside corners are rounded or faceted; the radius cannot be separated from "
+                                    "the facet size at this mesh tolerance, so it is not claimed")))
+    return rows
+
+
 def _check(cid, name, status, *, value=None, limit=None, unit=None, source=None, source_status=None, message="",
            extra=None, applicable=True):
     # E2: `applicable` separates a rule that applies to the requested process/feature and could not be judged
@@ -1017,6 +1094,21 @@ def measure(payload: dict) -> dict:
                          ("support", "support is an FDM rule; this part is not FDM")):
             checks.append(_check(cid, cid, "not_checked", applicable=False, message=why))
 
+    if process == "lpbf":
+        # 21 Dec 2026: the LPBF overhang limit was registered (WALL_SOURCE["lpbf"], design_flow.LPBF_LIMITS) but only
+        # FDM was measured, so a metal print never had its overhang judged.
+        oh = overhang(tri, payload.get("build_direction") or BUILD_DIR, float(payload.get("overhang_deg") or 45.0))
+        checks = [c for c in checks if c["id"] not in ("overhang", "support")]
+        checks.append(_check("overhang", "supported overhang", "warn" if oh["area_fraction"] > 0.02 else "pass",
+                             unit="fraction", value=oh["area_fraction"],
+                             source=dfm_rules.WALL_SOURCE["lpbf"]["text"], source_status=dfm_rules.UNVERIFIED,
+                             message=(f"{100 * oh['area_fraction']:.1f} % of the surface ({oh['area_mm2']:g} mm2) "
+                                      f"leans more than {oh['threshold_deg']:g} deg from the build direction and "
+                                      f"needs support in PBF-LB/M")))
+
+    if process == "mold":
+        checks.extend(mold_rows(tri, payload, wall, res, material))
+
     if process == "cast":
         dr = draft(tri, payload.get("pull_direction") or BUILD_DIR, float(payload.get("draft_deg") or 1.0))
         msg = (f"{100 * dr['area_fraction']:.1f} % of the surface ({dr['area_mm2']:g} mm2) is within "
@@ -1026,10 +1118,12 @@ def measure(payload: dict) -> dict:
                              source="Casting practice: 1-3 deg draft on walls parallel to the pull. A workshop "
                                     "guideline, not a clause in a standard.",
                              source_status=dfm_rules.UNVERIFIED, message=msg))
-    else:
+    elif process != "mold":
         dr = None
         checks.append(_check("draft", "draft", "not_checked", applicable=False,
-                             message="draft is a casting rule; this part is not cast"))
+                             message="draft is a casting and molding rule; this part is neither cast nor molded"))
+    else:
+        dr = next((c.get("draft") for c in checks if c["id"] == "draft"), None)
 
     # 4) P1a: the two CNC questions a triangle mesh CAN answer, measured here
     wd = winding(tri)

@@ -30,7 +30,13 @@ WALL_MIN_MM = {
              "inconel": 0.3, "nylon": 0.3, "pla": 0.3, "abs": 0.3},
     "cast": {"cast_iron": 3.0, "aluminium": 2.5, "steel": 4.0, "stainless": 4.0, "brass": 1.5,
              "titanium": 2.5, "pla": 3.0, "abs": 3.0, "nylon": 3.0},
+    # 21 Dec 2026 (Arya: "tambahkan fitur CAD yang belum ada"): plastic injection molding. Only the resins the
+    # Protolabs table names and IDRIS knows as a material; PLA is not an injection resin in that table, so it has no
+    # row and the wall is `not_checked`, never borrowed from FDM. See MOLD_RULES for the source.
+    "mold": {"abs": 1.143, "nylon": 0.762},
 }
+# The upper end of the same injection-molding table: a wall thicker than this sinks and voids.
+WALL_MAX_MM = {"mold": {"abs": 3.556, "nylon": 2.921}}
 # Review of PR #5-#8, item 6: a source may only be quoted when it really contains the number. ISO 2553 is the
 # standard for welding SYMBOLS and says nothing about a minimum fillet leg, so it is gone from this table.
 # Where the document (and the table or clause) could be pinned down, the rule may fail a part; where it could
@@ -105,6 +111,12 @@ WALL_SOURCE = {
                       "gives the design recommendations; the 0.3/0.6 mm figures are a machine vendor's design guide "
                       "(BOLDseries Design Guide 2021). A guideline, not a clause in a standard.",
             "status": UNVERIFIED},
+    "mold": {"text": "Injection-molding guideline: recommended wall by resin, ABS 1.143-3.556 mm, nylon "
+                      "0.762-2.921 mm (Protolabs design tip 'Solving Wall Thickness Issues in Molded Parts', "
+                      "protolabs.com/resources/design-tips/solving-wall-thickness-issues-in-molded-parts, table "
+                      "'Recommended Wall Thickness by Plastic Type', accessed 2026-12-21). A molder's guideline, not "
+                      "a clause in a standard.",
+             "status": UNVERIFIED},
     "cast": {"text": "Foundry guideline for minimum cast wall, by alloy: about 3 mm for grey cast iron, "
                       "2.5 mm aluminium, 4 mm steel, 1.5 mm brass. A foundry rule of thumb, not a clause in a "
                       "standard.",
@@ -439,3 +451,37 @@ def summary(dfm: dict) -> str:
     passed = [c for c in (dfm.get("checks") or []) if c["status"] == "pass"]
     return (f"Manufacturability: {len(passed)} rule(s) passed"
             + (f", {len(dfm.get('not_checked') or [])} not checked" if dfm.get("not_checked") else "") + ".")
+
+
+# ------------------------------------------------------------------ plastic injection molding (21 Dec 2026)
+# Every number here is a molder's published guideline, named with its page, so each rule WARNS and never fails a
+# part. The wall range itself is WALL_MIN_MM["mold"] / WALL_MAX_MM["mold"] with WALL_SOURCE["mold"].
+MOLD_RULES = {
+    "draft": {
+        "id": "idris.mold.draft", "min_deg": 0.5,
+        "source": ("Protolabs design tip 'Solving Wall Thickness Issues in Molded Parts' (accessed 2026-12-21): "
+                   "include at least 0.5 deg of draft on all vertical faces; deep features may need up to 2 deg. "
+                   "A molder's guideline, not a clause in a standard."),
+    },
+    "uniform_wall": {
+        "id": "idris.mold.wall_ratio", "max_ratio": 3.0,
+        "source": ("Fictiv injection-molding specifications (fictiv.com/specifications/injection-molding, accessed "
+                   "2026-12-21): keep the wall uniform; wall transitions at most 3:1, core out thick areas. Taken "
+                   "here as the 75th- over the 25th-percentile measured wall. A molder's guideline, not a clause in "
+                   "a standard."),
+    },
+    "inside_corner": {
+        "id": "idris.mold.inside_radius", "ratio_of_wall": 0.5,
+        "source": ("Protolabs 'A Beginner's Guide to Injection Moulding' (accessed 2026-12-21): radii of 0.5-1 x "
+                   "the wall thickness at all inside corners. A molder's guideline, not a clause in a standard."),
+    },
+    "undercut": {
+        "id": "idris.mold.straight_pull",
+        "source": ("Straight-pull two-part mold, read from the mesh: a face the mold can release has a line of "
+                   "sight out of the part along the pull direction or against it; a face neither half reaches is "
+                   "an undercut that needs a side action or a redesign. Geometric definition; whether a side action "
+                   "is acceptable is the molder's decision, so it warns."),
+    },
+    "status": UNVERIFIED,
+}
+
