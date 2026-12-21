@@ -54,7 +54,8 @@ _MATERIALS = (("stainless", "stainless"), ("stainless steel", "stainless"), ("al
               ("aluminum", "aluminium"), ("alumunium", "aluminium"), ("titanium", "titanium"),
               ("brass", "brass"), ("nylon", "nylon"), ("pla", "pla"), ("abs", "abs"),
               ("steel", "steel"), ("baja", "steel"), ("besi", "steel"))
-_PROCESSES = (("cnc", "cnc"), ("milling", "cnc"), ("milling", "cnc"), ("lathe", "cnc"), ("turning", "cnc"),
+_PROCESSES = (("injection mold", "mold"), ("injection-mold", "mold"), ("injection mould", "mold"),
+              ("plastic molding", "mold"), ("cetak injeksi", "mold"), ("cnc", "cnc"), ("milling", "cnc"), ("milling", "cnc"), ("lathe", "cnc"), ("turning", "cnc"),
               ("sheet metal", "sheet"), ("sheet-metal", "sheet"), ("press brake", "sheet"),
               ("bending", "sheet"), ("laser cut", "sheet"), ("welding", "weld"), ("weld", "weld"),
               # Bagian 3 (4 Dec 2026): metal powder-bed fusion is its own process with its own limits. It used to be

@@ -62,10 +62,13 @@ WORKER_WORDS = {
     "metal am": "metal-am",
     "cast": "cast",
     "casting": "cast",
+    "injection molding": "mold",
+    "injection moulding": "mold",
+    "injection molded": "mold",
 }
 # A word inside a longer phrase ("3-axis CNC milling", "CNC milled 6061"), longest first so "sheet metal" wins over
 # "metal". These are the same families `physics/dfm_rules.CAVITY_RULE` names, not a new taxonomy.
-_CONTAINS = ("sheet metal", "3d printing", "3-axis", "5-axis", "cnc", "mill", "turn", "drill", "lpbf", "slm",
+_CONTAINS = ("injection molding", "injection moulding", "injection molded", "sheet metal", "3d printing", "3-axis", "5-axis", "cnc", "mill", "turn", "drill", "lpbf", "slm",
              "dmls", "pbf-lb", "cast", "sheet", "laser", "waterjet", "print", "sls", "fdm")
 
 
