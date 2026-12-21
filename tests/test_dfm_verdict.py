@@ -24,6 +24,20 @@ def _mesh(L, W, H):
 BOX = _mesh(40, 30, 10)
 
 
+def _tee():
+    """a 40 x 30 x 3 plate on a 10 x 30 x 10 stem: the plate's underside overhangs. (21 Dec 2026: a box lying on the
+    build plate used to count its own foot as overhang; it no longer does, so the overhang cases use this.)"""
+    parts = []
+    for b in ((15, 25, 0, 30, 0, 10), (0, 40, 0, 30, 10, 13)):
+        v, f = build_box(*b)
+        parts.append(np.asarray(v, float)[np.asarray(f)])
+    T = np.concatenate(parts)
+    return {"positions": T.reshape(-1).tolist(), "indices": list(range(len(T) * 3))}
+
+
+TEE = _tee()
+
+
 def _dfm(**kw):
     code, body = handle_post("/dfm/part", {**BOX, **kw})
     assert code == 200 and body["ok"] is True, body.get("errors")
@@ -39,7 +53,7 @@ def test_a_clean_dfm_has_no_warning_and_a_plain_verdict():
 
 
 def test_a_guideline_that_fails_gives_ok_with_warnings_and_names_the_row():
-    body = _dfm(process="fdm", material="pla")
+    body = _dfm(process="fdm", material="pla", **TEE)
     out = body["outputs"]
     assert body["verdict"] == "OK_WITH_WARNINGS"
     assert out["verdict_warnings"], "the warned row is not listed"
@@ -50,7 +64,7 @@ def test_a_guideline_that_fails_gives_ok_with_warnings_and_names_the_row():
 
 
 def test_a_second_guideline_is_named_too_not_only_counted():
-    body = _dfm(process="fdm", material="pla", holes=[{"d": 6.0}])
+    body = _dfm(process="fdm", material="pla", holes=[{"d": 6.0}], **TEE)
     out = body["outputs"]
     rows = out["verdict_warnings"]
     for w in rows:
@@ -59,12 +73,12 @@ def test_a_second_guideline_is_named_too_not_only_counted():
 
 
 def test_a_failed_drill_row_is_a_fail_not_a_pass():
-    body = _dfm(process="cnc", material="aluminium", holes=[{"d": 6.2}])
+    body = _dfm(process="cnc", material="aluminium", holes=[{"d": 6.23}])
     out = body["outputs"]
     drill = [c for c in out["findings"] if c["id"] == "drill_size"][0]
     assert drill["status"] == "fail"
     assert body["verdict"] == "FAIL"
-    assert out["verdict_failed"] and "6.2" in out["summary"]
+    assert out["verdict_failed"] and "6.23" in out["summary"]
 
 
 def test_a_clean_cnc_with_a_drill_in_the_series_has_no_warning():

@@ -111,9 +111,9 @@ def test_a_thin_wall_below_the_guideline_is_a_warning_not_a_failure():
 
 
 def test_a_declared_hole_outside_the_drill_series_fails_and_names_the_rule():
-    m = dp.measure(dict(PLATE, holes=[{"d": 6.0}, {"d": 6.2}]))
+    m = dp.measure(dict(PLATE, holes=[{"d": 6.0}, {"d": 6.23}]))
     drill = [c for c in m["checks"] if c["id"] == "drill_size"][0]
-    assert drill["status"] == "fail" and drill["value"] == [6.2]
+    assert drill["status"] == "fail" and drill["value"] == [6.23]
     assert "DIN 338" in drill["source"] and m["ok"] is False
 
 
@@ -261,10 +261,10 @@ def test_a_hole_count_is_never_labelled_millimetres():
     ok = dfm_rules.check({"process": "cnc", "material": "aluminium", "holes": [{"d": 6.0}, {"d": 8.0}]})
     good = [c for c in ok["checks"] if c["id"] == "drill_size"][0]
     assert good["status"] == "pass" and good["value"] == 2 and good["unit"] == "count"
-    bad = dfm_rules.check({"process": "cnc", "material": "aluminium", "holes": [{"d": 6.2}]})
+    bad = dfm_rules.check({"process": "cnc", "material": "aluminium", "holes": [{"d": 6.23}]})
     offenders = [c for c in bad["checks"] if c["id"] == "drill_size"][0]
     # the failing value is the list of diameters, so that one is in millimetres
-    assert offenders["value"] == [6.2] and offenders["unit"] == "mm"
+    assert offenders["value"] == [6.23] and offenders["unit"] == "mm"
     nothing = dfm_rules.check({"process": "cnc", "material": "aluminium"})
     assert [c for c in nothing["checks"] if c["id"] == "drill_size"][0]["unit"] is None
 
@@ -466,28 +466,28 @@ def test_a_100_mm_cube_is_measured_in_under_ten_seconds():
 
 
 def test_the_drill_check_lists_each_diameter_and_the_drill_that_makes_it():
-    m = dp.measure(dict(PLATE, holes=[{"d": 6.0}, {"d": 6.0}, {"d": 6.2}]))
+    m = dp.measure(dict(PLATE, holes=[{"d": 6.0}, {"d": 6.0}, {"d": 6.23}]))
     drill = [c for c in m["checks"] if c["id"] == "drill_size"][0]
     rows = {r["d_mm"]: r for r in drill["diameters_mm"]}
     assert rows[6.0]["standard_drill_mm"] == 6.0 and rows[6.0]["in_series"] is True
     assert rows[6.0]["holes"] == 2                     # the same diameter twice is one row, two holes
-    assert rows[6.2]["in_series"] is False and rows[6.2]["standard_drill_mm"] == 6.0
+    assert rows[6.23]["in_series"] is False and rows[6.23]["standard_drill_mm"] == 6.2
     assert drill["status"] == "fail" and drill["unit"] == "mm"
 
 
 def test_the_route_passes_the_table_on_instead_of_a_fixed_key_list():
     # the adapter used to rebuild each finding from a whitelist, which dropped diameters_mm before the answer
     code, body = handle_post("/dfm/part", dict(PLATE, process="cnc", material="aluminium",
-                                               holes=[{"d": 6.0}, {"d": 6.2}]))
+                                               holes=[{"d": 6.0}, {"d": 6.23}]))
     assert code == 200
     drill = [f for f in body["outputs"]["findings"] if f["id"] == "drill_size"][0]
     rows = {r["d_mm"]: r for r in drill["diameters_mm"]}
-    assert rows[6.0]["in_series"] is True and rows[6.2]["in_series"] is False
-    assert rows[6.2]["standard_drill_mm"] == 6.0 and drill["unit"] == "mm"
+    assert rows[6.0]["in_series"] is True and rows[6.23]["in_series"] is False
+    assert rows[6.23]["standard_drill_mm"] == 6.2 and drill["unit"] == "mm"
 
 
 def test_a_passing_drill_check_carries_the_same_table():
     ok = dfm_rules.check({"process": "cnc", "material": "aluminium", "holes": [{"d": 8.0}, {"d": 8.0}]})
     drill = [c for c in ok["checks"] if c["id"] == "drill_size"][0]
     assert drill["status"] == "pass" and drill["unit"] == "count"
-    assert drill["diameters_mm"] == [{"d_mm": 8.0, "standard_drill_mm": 8.0, "in_series": True, "holes": 2}]
+    assert drill["diameters_mm"] == [{"d_mm": 8.0, "standard_drill_mm": 8.0, "in_series": True, "holes": 2, "above_series": False}]

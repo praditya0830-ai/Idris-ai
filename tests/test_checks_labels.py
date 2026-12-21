@@ -74,7 +74,7 @@ def test_the_rounds_data_carries_the_labels_too():
 
 def test_a_failed_check_still_gets_its_label():
     cad = _cad()
-    cad["holes"] = [{"x": 20, "y": 10, "z_top": 3, "axis": "z", "d": 3.7}]     # not in the DIN 338 series
+    cad["holes"] = [{"x": 20, "y": 10, "z_top": 3, "axis": "z", "d": 3.73}]    # not in the DIN 338 series (3.7 is, 0.1 mm steps)
     res = dj.run("bracket L 40", cad_fn=lambda m, c, p: {"ok": True, "cad": cad})
     failed = [c for c in res["checks"] if c["status"] == "fail"]
     assert failed and all(c.get("label") == R.COMPUTED for c in failed), failed
