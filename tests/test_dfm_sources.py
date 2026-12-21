@@ -75,7 +75,7 @@ def test_a_process_and_material_without_a_rule_is_not_guessed():
 def test_the_drill_rule_names_the_standard_it_uses():
     assert "DIN 338" in dfm_rules.DRILL_SOURCE and "ISO 235" in dfm_rules.DRILL_SOURCE
     out = dfm_rules.check({"process": "cnc", "material": "aluminium",
-                           "holes": [{"d": 3.7}]})
+                           "holes": [{"d": 3.73}]})   # 3.7 is a DIN 338 size (0.1 mm steps); 3.73 is not
     c = _check(out, "drill_size")
     assert c["status"] == "fail" and c["source_status"] == dfm_rules.VERIFIED_SERIES
 

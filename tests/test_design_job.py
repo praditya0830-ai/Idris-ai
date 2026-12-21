@@ -28,13 +28,14 @@ def _ok(wall=3.0, user_length=40.0):
 
 
 def _cad_bad():
-    """A part the DFM table really fails: 3.7 mm is not in the DIN 338 drill series (a verified source).
+    """A part the DFM table really fails: 3.73 mm is not in the DIN 338 drill series (a verified source).
+    (21 Dec 2026: 3.7 is a DIN 338 size, 0.1 mm steps; the old 33-size list wrongly lacked it.)
 
     A wall below an unverified guideline warns instead of failing (review item 6), so a test that needs a
     failed check uses the drill series, which does come from a standard.
     """
     cad = _cad()
-    cad["holes"] = [{"x": 20, "y": 10, "z_top": 3, "axis": "z", "d": 3.7}]
+    cad["holes"] = [{"x": 20, "y": 10, "z_top": 3, "axis": "z", "d": 3.73}]
     return cad
 
 

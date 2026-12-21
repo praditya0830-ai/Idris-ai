@@ -59,12 +59,12 @@ def test_a_second_guideline_is_named_too_not_only_counted():
 
 
 def test_a_failed_drill_row_is_a_fail_not_a_pass():
-    body = _dfm(process="cnc", material="aluminium", holes=[{"d": 6.2}])
+    body = _dfm(process="cnc", material="aluminium", holes=[{"d": 6.23}])
     out = body["outputs"]
     drill = [c for c in out["findings"] if c["id"] == "drill_size"][0]
     assert drill["status"] == "fail"
     assert body["verdict"] == "FAIL"
-    assert out["verdict_failed"] and "6.2" in out["summary"]
+    assert out["verdict_failed"] and "6.23" in out["summary"]
 
 
 def test_a_clean_cnc_with_a_drill_in_the_series_has_no_warning():

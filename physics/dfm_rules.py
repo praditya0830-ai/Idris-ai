@@ -240,13 +240,21 @@ def sheet_checks(*, thickness_mm=None, bend_radius_mm=None, holes=None) -> list:
 
 
 # ------------------------------------------------------------------ drilled holes (mm)
-DRILL_MM = (1.0, 1.1, 1.2, 1.5, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0, 3.3, 3.5, 4.0, 4.2, 4.5, 5.0, 5.5, 6.0,
-            6.5, 6.8, 7.0, 8.0, 8.5, 9.0, 10.0, 10.2, 11.0, 12.0, 13.0, 14.0, 16.0, 18.0, 20.0)
-DRILL_SOURCE = ("DIN 338:2006-09 / ISO 235 twist-drill diameter series (the diameters the standard series "
-                "offers). The list above is that series; the rule that a hole outside it needs reaming or "
-                "milling is a design guideline built on the series.")
+# Manual test 21 Dec 2026: the earlier 33-size list missed most of the series (an ISO 273 clearance hole Ø6.6 for M6
+# "failed" as having no standard drill). DIN 338 jobber drills are made in 0.05 mm steps to 2.45 mm and 0.1 mm steps
+# from 2.5 to 10.0 mm, then 10.2 ... 13.0 mm (the size list of a full DIN 338 metric set, e.g. McMaster-Carr 118-piece
+# DIN 338 set: 1.0-2.45 x 0.05, 2.5-10.0 x 0.1, 10.2, 10.5, 10.8, 11.0, 11.2, 11.5, 11.8, 12.0, 12.2, 12.5, 12.8, 13.0;
+# Farnell data sheet LDS 1299 lists the same 0.1 mm steps). Above 13 mm the earlier sizes are kept.
+DRILL_MM = tuple(sorted(set(
+    [round(1.0 + 0.05 * i, 2) for i in range(30)]            # 1.00 ... 2.45
+    + [round(2.5 + 0.1 * i, 1) for i in range(76)]           # 2.5 ... 10.0
+    + [10.2, 10.5, 10.8, 11.0, 11.2, 11.5, 11.8, 12.0, 12.2, 12.5, 12.8, 13.0, 14.0, 16.0, 18.0, 20.0])))
+DRILL_SOURCE = ("DIN 338 / ISO 235 twist-drill (jobber) sizes as sold in a full metric DIN 338 set: 1.0-2.45 mm in 0.05 mm steps, "
+                "2.5-10.0 mm in 0.1 mm steps, then 10.2-13.0 mm (McMaster-Carr DIN 338 118-piece set listing; "
+                "Farnell LDS 1299 DIN 338 data sheet), and 14/16/18/20 mm. The rule that a hole outside it needs "
+                "reaming or milling is a design guideline built on the series.")
 DRILL_SOURCE_STATUS = VERIFIED_SERIES
-DRILL_TOL_MM = 0.05
+DRILL_TOL_MM = 0.01   # sizes are given to 0.01 mm; the series now steps 0.05/0.1 mm (21 Dec 2026)
 
 # ------------------------------------------------------------------ checks that need the model, not the params
 NOT_CHECKED_FROM_PARAMS = (
@@ -351,9 +359,28 @@ def check(cad: dict) -> dict:
                 by_d[d] = row
                 checked.append(row)
             row["holes"] += 1
-        odd = [row["d_mm"] for row in checked if not row["in_series"]]
+        # Manual test 21 Dec 2026: a Ø30 bore failed as "no standard drill for 30 mm", but this table ends at
+        # 20 mm; above its end the series says nothing, so such a hole is not judged against it (warned, with the
+        # usual way to make it), never failed by a table that does not reach it.
+        top = DRILL_MM[-1]
+        # Above 13 mm the table holds only 14/16/18/20 of a range that suppliers make in finer steps, so a size
+        # between them is warned like one above the table, never failed by a list that does not hold it.
+        for row in checked:
+            row["above_series"] = (row["d_mm"] > top + DRILL_TOL_MM) or (row["d_mm"] > 13.0 + DRILL_TOL_MM and not row["in_series"])
+            if row["above_series"]:
+                row["in_series"] = None
+        above = [row["d_mm"] for row in checked if row["above_series"]]
+        odd = [row["d_mm"] for row in checked if row["in_series"] is False]
         listed = ", ".join(f"{row['d_mm']:g}" for row in checked)
-        if odd:
+        if not odd and above:
+            checks.append(_check("drill_size", "hole diameters in the drill series", "warn",
+                                 value=sorted(set(above)), unit="mm", source=DRILL_SOURCE,
+                                 source_status=DRILL_SOURCE_STATUS,
+                                 message=(f"Ø{', '.join(f'{d:g}' for d in sorted(set(above)))} mm is above 13 mm, where this "
+                                          f"drill table holds only 14/16/18/20 mm, so it is not judged as a drilled "
+                                          f"hole: check the supplier's large-drill range, or bore or mill it"),
+                                 extra={"diameters_mm": checked}))
+        elif odd:
             checks.append(_check("drill_size", "hole diameters in the drill series", "fail",
                                  value=sorted(set(odd)), unit="mm", source=DRILL_SOURCE,
                                  source_status=DRILL_SOURCE_STATUS,

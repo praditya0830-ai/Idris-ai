@@ -1065,7 +1065,13 @@ def measure(payload: dict) -> dict:
     # 2) hole diameters: declared holes are checked against the drill series; the mesh is not asked to
     #    recognise a hole, because a faceted bore can also be a slot, a fillet or a tessellation artefact
     holes = [x for x in (payload.get("holes") or []) if isinstance(x, dict)]
-    if holes:
+    if holes and process in ("sheet", "sheet-metal", "sheet_metal", "laser-cut", "waterjet"):
+        # Manual test 21 Dec 2026: a 2 mm bracket failed "hole diameters in the drill series" for its Ø6.6 holes.
+        # Holes in sheet are laser cut or punched, so the twist-drill series is not their rule.
+        checks.append(_check("drill_size", "hole diameters in the drill series", "not_checked", applicable=False,
+                             message="holes in sheet metal are laser cut or punched, so the twist-drill series "
+                                     "does not apply"))
+    elif holes:
         rule_r = dfm_rules.check({"process": process, "material": material, "params": [], "holes": holes})
         drill = [c for c in rule_r["checks"] if c["id"] == "drill_size"]
         for c in drill:
