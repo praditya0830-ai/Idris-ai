@@ -13,8 +13,10 @@ from fea_worker.solvers import joint
 def test_classifier_reads_calculix_words():
     assert joint.classify("*ERROR in spooles: zero pivot", 1) == "singular"
     assert joint.classify("*ERROR: increment size smaller than minimum", 0) == "not_converged"
+    assert joint.classify("no convergence; cutback\n Job finished", 0) is None
     assert joint.classify("*ERROR reading *TIE", 0) == "failed"
     assert joint.classify("Job finished", 0) is None
+    assert joint.classify("something", 0) == "failed"
 
 
 class _M:

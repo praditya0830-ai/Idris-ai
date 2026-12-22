@@ -53,18 +53,21 @@ class SolverStopped(ValueError):
 
 
 def classify(output, returncode):
-    """Read CalculiX's own words: singular system, no convergence, or another stop."""
+    """None when CalculiX finished; otherwise why it stopped, in CalculiX's own words.
+
+    A converged run also prints 'no convergence' for the iterations it cut back, so the
+    words alone mean nothing: only a run that did not finish is classified.
+    """
     text = output or ""
     low = text.lower()
+    if returncode == 0 and "job finished" in low and "*error" not in low:
+        return None
     if "singular" in low or "zero pivot" in low or "rigid body" in low:
         return "singular"
     if ("increment size smaller" in low or "too many cutbacks" in low
-            or "did not converge" in low or "no convergence" in low
-            or "divergence" in low):
+            or "did not converge" in low or "no convergence" in low or "divergence" in low):
         return "not_converged"
-    if returncode != 0 or "*error" in low:
-        return "failed"
-    return None
+    return "failed"
 
 
 # -- meshing ----------------------------------------------------------------
