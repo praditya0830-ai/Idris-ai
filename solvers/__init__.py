@@ -21,6 +21,7 @@ from . import pipe_flow       # noqa: F401  (P2e: pipe flow, Darcy-Weisbach + Co
 from . import dfm_part        # noqa: F401  (P3: DFM of any part from its mesh)
 from . import thermal_lumped  # noqa: F401  (Batch 3: 1D wall + convection, labelled not-3D-FEA)
 from . import tolerance_stack  # noqa: F401  (21 Dec 2026: 1D worst case + RSS stack-up)
+from . import load_cases      # noqa: F401  (21 Dec 2026: IDRIS Loadbook, several load cases per part)
 
 try:                                    # new in v0.33; a fault here must not take the other solvers down
     from . import shell_plate   # noqa: F401
