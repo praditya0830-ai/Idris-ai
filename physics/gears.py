@@ -8,7 +8,8 @@ first (fast, transparent, verifiable), detailed FEA later.
 
 What is modelled (spur gears, 20 deg pressure angle, full depth):
   * Torque / speed through 1 or 2 stages (2-stage = "reverted" layout, input
-    and output shafts coaxial, both stages identical)
+    and output shafts coaxial, both stages identical); EVERY stage is rated and
+    the governing one is reported (fast stage 1 vs loaded stage 2, T4 16 Dec)
   * Tooth BENDING stress  : Lewis equation with AGMA-style load factors
   * Tooth CONTACT stress  : Hertz equation (ZE * ZH form, as in ISO 6336/AGMA)
   * Safety factors vs. material endurance limits
@@ -124,6 +125,13 @@ class Requirements:
     min_sf_contact: float = 1.1     # typical industrial minimum (1.0-1.3)
     max_ratio_error: float = 0.03   # 3 %
     bending_method: str = "lewis"    # "lewis" (textbook, conservative) or "iso" (YF*YS*Yeps from real tooth geometry)
+    gear_quality_qv: int = 7         # AGMA transmission accuracy number Q_v (6..11); sets K_v and its speed limit
+
+    def __post_init__(self):
+        q = int(self.gear_quality_qv)
+        if q != self.gear_quality_qv or not 6 <= q <= 11:
+            raise ValueError("gear_quality_qv must be a whole number from 6 to 11 (AGMA 2001 K_v range)")
+        self.gear_quality_qv = q
 
 
 def stages_for_ratio(ratio: float) -> int:
@@ -160,9 +168,9 @@ def lewis_form_factor(z: int) -> float:
     raise AssertionError("unreachable")
 
 
-def dynamic_factor(v_ms: float) -> float:
+def dynamic_factor(v_ms: float, q_v: int = Q_V) -> float:
     """AGMA dynamic factor Kv for transmission accuracy Qv, v = pitch-line velocity in m/s."""
-    B = 0.25 * (12 - Q_V) ** (2.0 / 3.0)
+    B = 0.25 * (12 - q_v) ** (2.0 / 3.0)
     A = 50 + 56 * (1 - B)
     return ((A + math.sqrt(200.0 * v_ms)) / A) ** B
 
@@ -189,8 +197,86 @@ def shaft_diameter_mm(torque_nm: float) -> float:
     return float(math.ceil(d / 5.0) * 5.0)
 
 
+def kv_velocity_limit_ms(q_v: int = Q_V) -> float:
+    """Highest pitch-line velocity for which the AGMA dynamic factor K_v formula is valid.
+
+    AGMA 2001-D04 (metric form): v_t,max = (A + (Q_v - 3))^2 / 200 m/s, with A and B as in dynamic_factor().
+    Above it the K_v curve is extrapolated, so the rating of that mesh is not checked, not passed."""
+    B = 0.25 * (12 - q_v) ** (2.0 / 3.0)
+    A = 50 + 56 * (1 - B)
+    return (A + (q_v - 3)) ** 2 / 200.0
+
+
+def stage_rating(req: Requirements, m: float, zp: int, zg: int, b: float, stage: int, stages: int) -> dict:
+    """Tooth bending and contact rating of ONE mesh of the train (stage 1 = input mesh).
+
+    All stages share module, teeth and face width in this generator; they differ in torque (stage k carries
+    T_in * (u*eta)^(k-1)) and in speed (n_in / u^(k-1)). The first stage is the fastest, the last the most
+    loaded, so each must be rated: either can govern (review 16 Dec, T4)."""
+    gm = GEAR_MATERIALS[req.gear_material]
+    u = zg / zp
+    dp = m * zp
+    t_in = 9549.0 * req.power_kw / req.input_rpm
+    t_pinion = t_in * (u * ETA_STAGE) ** (stage - 1)
+    n_pinion = req.input_rpm / u ** (stage - 1)
+    ft = 2000.0 * t_pinion / dp
+    v = math.pi * dp * n_pinion / 60000.0
+    qv = getattr(req, "gear_quality_qv", Q_V)
+    kv = dynamic_factor(v, qv)
+    k = K_A * kv * K_M
+    eps = contact_ratio(m, zp, zg)
+    z_eps = contact_ratio_factor(eps)
+    if req.bending_method == "iso":
+        y_eps = 0.25 + 0.75 / eps
+        tp, tg = tooth_form(zp), tooth_form(zg)
+        sigma_f_p = ft * k / (b * m) * tp["YF"] * tp["YS"] * y_eps
+        sigma_f_g = ft * k / (b * m) * tg["YF"] * tg["YS"] * y_eps
+        f_lim = gm["sigma_F_lim"] * Y_ST
+    else:
+        yp, yg = lewis_form_factor(zp), lewis_form_factor(zg)
+        sigma_f_p = ft * k / (b * m * yp)
+        sigma_f_g = ft * k / (b * m * yg)
+        f_lim = gm["sigma_F_lim"]
+    sigma_f = max(sigma_f_p, sigma_f_g)
+    sigma_h = ZE * ZH * z_eps * math.sqrt(k * ft / (b * dp) * (u + 1.0) / u)
+    v_max = kv_velocity_limit_ms(qv)
+    kv_ok = v <= v_max + 1e-9
+    return {
+        "stage": stage, "of": stages,
+        "pinion_torque_nm": t_pinion, "pinion_rpm": n_pinion,
+        "tangential_force_n": ft, "pitch_line_velocity_ms": v,
+        "K_v": kv, "K_total": k, "contact_ratio": eps, "Z_eps": z_eps,
+        "bending_mpa": sigma_f, "contact_mpa": sigma_h, "bending_limit_mpa": f_lim,
+        "contact_limit_mpa": gm["sigma_H_lim"],
+        "sf_bending": f_lim / sigma_f, "sf_contact": gm["sigma_H_lim"] / sigma_h,
+        "kv_valid": kv_ok, "kv_velocity_limit_ms": v_max, "gear_quality_qv": qv,
+        "status": "checked" if kv_ok else "not_checked",
+        "reason": "" if kv_ok else (
+            f"pitch-line velocity {v:.1f} m/s is above the AGMA K_v validity limit {v_max:.1f} m/s for Q_v = {qv} "
+            "(AGMA 2001-D04); a higher gear accuracy (larger Q_v) or a speed-specific dynamic factor is needed"),
+    }
+
+
+def stage_ratings(req: Requirements, m: float, zp: int, zg: int, b: float) -> list:
+    stages = stages_for_ratio(req.gear_ratio)
+    return [stage_rating(req, m, zp, zg, b, k, stages) for k in range(1, stages + 1)]
+
+
+def critical_stage(ratings: list) -> int:
+    """Stage with the lowest safety factor (bending or contact); ties go to the later (more loaded) stage."""
+    best = None
+    for r in ratings:
+        key = (min(r["sf_bending"], r["sf_contact"]), -r["stage"])
+        if best is None or key < best[0]:
+            best = (key, r["stage"])
+    return best[1]
+
+
 def evaluate(req: Requirements, m: float, zp: int, b: float) -> dict:
-    """Evaluate one gear design (module m [mm], pinion teeth zp, face width b [mm])."""
+    """Evaluate one gear design (module m [mm], pinion teeth zp, face width b [mm]).
+
+    Every mesh of the train is rated (stage_rating); the reported stresses are the governing ones and
+    `stages_detail` lists each stage, so a fast first stage can no longer hide behind the last one."""
     gm = GEAR_MATERIALS[req.gear_material]
     hm = HOUSING_MATERIALS[req.housing_material]
     stages = stages_for_ratio(req.gear_ratio)
@@ -206,35 +292,20 @@ def evaluate(req: Requirements, m: float, zp: int, b: float) -> dict:
     dap, dag = m * (zp + 2), m * (zg + 2)         # tip diameters
     a = m * (zp + zg) / 2.0                       # center distance
 
-    # --- loads (worst-loaded mesh is the LAST stage: highest torque) --------
+    # --- loads and stresses: every stage ------------------------------------
     t_in = 9549.0 * req.power_kw / req.input_rpm                      # N*m at input shaft
     eta_total = ETA_STAGE ** stages
-    t_pinion = t_in * (u * ETA_STAGE) ** (stages - 1)                 # N*m on last-stage pinion
-    n_pinion = req.input_rpm / u ** (stages - 1)                      # rpm of last-stage pinion
-    ft = 2000.0 * t_pinion / dp                                       # N, tangential force at pitch circle
-    v = math.pi * dp * n_pinion / 60000.0                             # m/s pitch-line velocity
-    kv = dynamic_factor(v)
-    k = K_A * kv * K_M
-
-    # --- stresses -----------------------------------------------------------
-    eps = contact_ratio(m, zp, zg)
-    z_eps = contact_ratio_factor(eps)
-    if req.bending_method == "iso":
-        # ISO 6336-3 Method C style: sigma_F = Ft/(b m) * YF*YS*Yeps * K ; permissible = sigma_Flim * Y_ST (=2.0)
-        y_eps = 0.25 + 0.75 / eps
-        tp, tg = tooth_form(zp), tooth_form(zg)
-        sigma_f_p = ft * k / (b * m) * tp["YF"] * tp["YS"] * y_eps
-        sigma_f_g = ft * k / (b * m) * tg["YF"] * tg["YS"] * y_eps
-        f_lim = gm["sigma_F_lim"] * Y_ST
-    else:
-        yp, yg = lewis_form_factor(zp), lewis_form_factor(zg)
-        sigma_f_p = ft * k / (b * m * yp)
-        sigma_f_g = ft * k / (b * m * yg)
-        f_lim = gm["sigma_F_lim"]
-    sigma_f = max(sigma_f_p, sigma_f_g)
-    sigma_h = ZE * ZH * z_eps * math.sqrt(k * ft / (b * dp) * (u + 1.0) / u)
-    sf_bend = f_lim / sigma_f
-    sf_cont = gm["sigma_H_lim"] / sigma_h
+    ratings = stage_ratings(req, m, zp, zg, b)
+    crit = critical_stage(ratings)
+    rc = ratings[crit - 1]
+    rb = min(ratings, key=lambda r: (r["sf_bending"], -r["stage"]))
+    rh = min(ratings, key=lambda r: (r["sf_contact"], -r["stage"]))
+    ft, v, kv, k = rc["tangential_force_n"], rc["pitch_line_velocity_ms"], rc["K_v"], rc["K_total"]
+    sigma_f, f_lim, sf_bend = rb["bending_mpa"], rb["bending_limit_mpa"], rb["sf_bending"]
+    sigma_h, sf_cont = rh["contact_mpa"], rh["sf_contact"]
+    eps, z_eps = rc["contact_ratio"], rc["Z_eps"]
+    v_max_all = max(r["pitch_line_velocity_ms"] for r in ratings)
+    not_checked = [r for r in ratings if r["status"] != "checked"]
 
     # --- housing envelope the gear train needs -------------------------------
     t = req.wall_thickness
@@ -273,6 +344,8 @@ def evaluate(req: Requirements, m: float, zp: int, b: float) -> dict:
         reasons.append("bending")
     if sf_cont < req.min_sf_contact:
         reasons.append("contact")
+    if not_checked:
+        reasons.append("speed")      # a mesh is outside the K_v validity range: not rated, so not feasible
 
     return {
         "design": {"module_mm": m, "pinion_teeth": zp, "gear_teeth": zg, "face_width_mm": b,
@@ -281,12 +354,26 @@ def evaluate(req: Requirements, m: float, zp: int, b: float) -> dict:
                        "ratio_error_pct": round(ratio_error * 100, 3),
                        "input_torque_nm": round(t_in, 3), "output_torque_nm": round(t_out, 3),
                        "output_rpm": round(req.input_rpm / ratio_actual, 2), "efficiency": round(eta_total, 4)},
-        "loads": {"critical_stage": stages, "tangential_force_n": round(ft, 2),
-                  "pitch_line_velocity_ms": round(v, 3), "K_total": round(k, 4), "K_v": round(kv, 4)},
+        "loads": {"critical_stage": crit, "tangential_force_n": round(ft, 2),
+                  "pitch_line_velocity_ms": round(v, 3), "K_total": round(k, 4), "K_v": round(kv, 4),
+                  "max_pitch_line_velocity_ms": round(v_max_all, 3),
+                  "gear_quality_qv": req.gear_quality_qv,
+                  "kv_velocity_limit_ms": round(kv_velocity_limit_ms(req.gear_quality_qv), 2)},
         "stress": {"bending_mpa": round(sigma_f, 2), "contact_mpa": round(sigma_h, 2),
                    "bending_limit_mpa": f_lim, "contact_limit_mpa": gm["sigma_H_lim"],
                    "sf_bending": round(sf_bend, 3), "sf_contact": round(sf_cont, 3),
-                   "contact_ratio": round(eps, 3), "Z_eps": round(z_eps, 4)},
+                   "bending_governing_stage": rb["stage"], "contact_governing_stage": rh["stage"],
+                   "contact_ratio": round(eps, 3), "Z_eps": round(z_eps, 4),
+                   "status": "not_checked" if not_checked else "checked",
+                   "not_checked_reasons": [f"stage {r['stage']}: {r['reason']}" for r in not_checked]},
+        "stages_detail": [{"stage": r["stage"], "pinion_torque_nm": round(r["pinion_torque_nm"], 3),
+                           "pinion_rpm": round(r["pinion_rpm"], 2),
+                           "tangential_force_n": round(r["tangential_force_n"], 2),
+                           "pitch_line_velocity_ms": round(r["pitch_line_velocity_ms"], 3),
+                           "K_v": round(r["K_v"], 4), "bending_mpa": round(r["bending_mpa"], 2),
+                           "contact_mpa": round(r["contact_mpa"], 2), "sf_bending": round(r["sf_bending"], 3),
+                           "sf_contact": round(r["sf_contact"], 3), "status": r["status"], "reason": r["reason"]}
+                          for r in ratings],
         "envelope_needed_mm": {"width": w_need, "height": h_need, "depth": d_need},
         "mass_kg": {"gears": round(gears_kg, 3), "housing": round(housing_kg, 3),
                     "total": round(gears_kg + housing_kg, 3)},

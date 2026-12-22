@@ -66,10 +66,12 @@ RANGES = {
     "power_kw": (0.1, 2000), "input_rpm": (100, 50000), "gear_ratio": (1.5, 42),
     "envelope_width": (50, 2000), "envelope_height": (50, 2000), "envelope_depth": (50, 2000),
     "wall_thickness": (1, 30), "min_sf_bending": (0.8, 5), "min_sf_contact": (0.8, 5),
+    "gear_quality_qv": (6, 11),
 }
 ENUMS = {"gear_material": ("AMS6265", "17CrNiMo6", "42CrMo4"),
          "housing_material": ("Al7075-T6", "Al6061-T6", "Steel4140"),
-         "reference": ("lewis", "iso6336")}
+         "reference": ("lewis", "iso6336"),
+         "application": ("aerospace", "industrial")}
 GOAL_RANGES = {"oil_temp_max_c": (30, 200), "mass_max_kg": (0.1, 5000), "sf_bending_min": (0.8, 5),
                "sf_contact_min": (0.8, 5)}
 COOLING_KINDS = ("natural", "fan", "fins", "efficiency", "oil_cooler")
@@ -82,7 +84,7 @@ SYSTEM = """You are the language layer of Idris Core, a gearbox design tool. A d
 
 Return ONLY one JSON object, no markdown:
 {"intent": "set_params|explain|select_variant|compare|reset|other",
- "params": {optional keys: power_kw (kW), input_rpm, gear_ratio (overall, >1), envelope_width, envelope_height, envelope_depth (mm), wall_thickness (mm), gear_material (AMS6265|17CrNiMo6|42CrMo4), housing_material (Al7075-T6|Al6061-T6|Steel4140), min_sf_bending, min_sf_contact, reference (lewis|iso6336: the calculation standard the engineer asks for, e.g. "pakai ISO 6336" -> iso6336, "Lewis" -> lewis), goals: {oil_temp_max_c, mass_max_kg, sf_bending_min, sf_contact_min, cooling_allowed: subset of [natural, fan, fins, efficiency, oil_cooler]} only for targets the engineer states (e.g. "tanpa kipas" -> cooling_allowed without fan; "oli maks 90 C" -> oil_temp_max_c 90)},
+ "params": {optional keys: power_kw (kW), input_rpm, gear_ratio (overall, >1), envelope_width, envelope_height, envelope_depth (mm), wall_thickness (mm), gear_material (AMS6265|17CrNiMo6|42CrMo4), housing_material (Al7075-T6|Al6061-T6|Steel4140), min_sf_bending, min_sf_contact, reference (lewis|iso6336: the calculation standard the engineer asks for, e.g. "pakai ISO 6336" -> iso6336, "Lewis" -> lewis), application (aerospace|industrial: aerospace when the gearbox is for an aircraft, VTOL/eVTOL, drone/UAV, helicopter/rotorcraft or another aerospace use), gear_quality_qv (AGMA accuracy number 6..11, only when the engineer states it), goals: {oil_temp_max_c, mass_max_kg, sf_bending_min, sf_contact_min, cooling_allowed: subset of [natural, fan, fins, efficiency, oil_cooler]} only for targets the engineer states (e.g. "tanpa kipas" -> cooling_allowed without fan; "oli maks 90 C" -> oil_temp_max_c 90)},
  "select": "A".."E" or null,
  "compare": ["A","C"] or null,
  "answer": "short reply in the user's language (Indonesian or English), 1-3 sentences, or empty string",
@@ -110,7 +112,7 @@ Your jobs:
 
 Return ONLY one JSON object, no markdown:
 {"intent": "set_params|explain|select_variant|compare|reset|other",
- "params": {same keys as a gearbox requirement: power_kw, input_rpm, gear_ratio, envelope_width, envelope_height, envelope_depth, wall_thickness, gear_material, housing_material, min_sf_bending, min_sf_contact, reference, goals},
+ "params": {same keys as a gearbox requirement: power_kw, input_rpm, gear_ratio, envelope_width, envelope_height, envelope_depth, wall_thickness, gear_material, housing_material, min_sf_bending, min_sf_contact, reference, application, gear_quality_qv, goals},
  "select": null, "compare": null,
  "answer": "short reply in the user's language (Indonesian or English), 1-3 sentences, or empty string",
  "language": "id|en"}
@@ -1002,6 +1004,24 @@ def salvage_json(text: str):
     return None
 
 
+_AEROSPACE = re.compile(r"\b(e?vtol|aircraft|aerospace|airframe|helicopter|helikopter|rotorcraft|rotor ?craft|drone|uav|"
+                        r"multicopter|pesawat|dirgantara|aviation|penerbangan|tiltrotor|tilt-rotor|satellite|satelit)\b",
+                        re.I)
+
+
+def application_from_text(text) -> str | None:
+    """'aerospace' when the sentence names an aircraft use. Read by a rule, so the default does not depend on the AI."""
+    return "aerospace" if _AEROSPACE.search(str(text or "")) else None
+
+
+def _add_application(res: dict, message) -> dict:
+    """A gearbox requirement without `application`: the sentence's aircraft word sets it (Arya, 22 Dec 2026)."""
+    params = res.get("params")
+    if isinstance(params, dict) and params and "application" not in params and application_from_text(message):
+        params["application"] = "aerospace"
+    return res
+
+
 def sanitize(d: dict) -> dict:
     """Hard validation: unknown keys dropped, numbers range-checked (out-of-range values are dropped, not clamped)."""
     out_params, rejected = {}, []
@@ -1117,7 +1137,7 @@ def interpret(provider, message: str, current=None, variants=None, selected=None
     for prov in candidates:
         try:
             text, used = call_provider(prov, system, user)
-            res = sanitize(extract_json(text))
+            res = _add_application(sanitize(extract_json(text)), message)
             res.update({"provider": prov, "model": used})
             if want_english(reply_language):
                 res["language"] = "en"
@@ -1399,7 +1419,7 @@ def discuss(provider, message, current, variants, selected, context, reply_langu
                 d["language"] = "id" if _looks_indonesian(str(d.get("answer") or message)) else "en"
             if en:
                 d["language"] = "en"
-            res = sanitize(d)
+            res = _add_application(sanitize(d), message)
             if d.get("intent") == "discuss":
                 res["intent"] = "discuss"
             acts, rej = sanitize_actions(d.get("actions"))

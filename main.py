@@ -128,6 +128,26 @@ def _cad_worker_status():
     return got
 
 
+GEAR_QV_INDUSTRIAL = 7     # hobbed / shaved gears
+GEAR_QV_AEROSPACE = 10     # ground gears: the normal finish of an aircraft or VTOL transmission
+
+
+def gear_quality_for(params) -> tuple:
+    """-> (AGMA Q_v, basis). Arya, 22 Dec 2026: an aerospace brief starts at ground-gear accuracy (Q_v 10), every
+    other brief at hobbed accuracy (Q_v 7). A Q_v the engineer states always wins. The basis travels with the result,
+    so the default is never hidden: ground gears cost more, and the engineer can lower it."""
+    v = params.get("gear_quality_qv")
+    if v is not None:
+        q = float(v)
+        if q != int(q):
+            raise ValueError("gear_quality_qv must be a whole number from 6 to 11")
+        return int(q), "stated by the engineer"
+    if str(params.get("application") or "").lower() == "aerospace":
+        return GEAR_QV_AEROSPACE, ("aerospace default: ground gears, AGMA Q_v 10 (costs more than hobbed gears; "
+                                   "state gear_quality_qv to change it)")
+    return GEAR_QV_INDUSTRIAL, "industrial default: hobbed gears, AGMA Q_v 7 (state gear_quality_qv to change it)"
+
+
 def _requirements_from(params):
     return Requirements(
         power_kw=float(params["power_kw"]),
@@ -142,6 +162,7 @@ def _requirements_from(params):
         min_sf_bending=float(params.get("min_sf_bending", 1.4)),
         min_sf_contact=float(params.get("min_sf_contact", 1.1)),
         bending_method=BENDING_METHOD[resolve_reference(params.get("reference"))],
+        gear_quality_qv=gear_quality_for(params)[0],
     )
 
 
@@ -968,7 +989,9 @@ class Handler(BaseHTTPRequestHandler):
             if isinstance(v.get("stress"), dict):
                 v["stress"]["basis"] = reference_basis(reference)
         used_defaults = [k for k in ("input_rpm", "gear_material", "housing_material", "wall_thickness",
-                                     "min_sf_bending", "min_sf_contact", "reference") if k not in params]
+                                     "min_sf_bending", "min_sf_contact", "reference", "gear_quality_qv")
+                         if k not in params]
+        qv_basis = gear_quality_for(params)[1]
         self._send_json(200, {
             "success": True,
             "requirements": {
@@ -978,6 +1001,8 @@ class Handler(BaseHTTPRequestHandler):
                 "housing_material": req.housing_material,
                 "min_sf_bending": req.min_sf_bending, "min_sf_contact": req.min_sf_contact,
                 "reference": reference,
+                "application": params.get("application") or "industrial",
+                "gear_quality_qv": req.gear_quality_qv, "gear_quality_basis": qv_basis,
             },
             "reference": {"key": reference, **REFERENCES[reference]},
             "design_method": method,
