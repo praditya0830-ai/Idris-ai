@@ -63,6 +63,12 @@ jobs:
             tests/test_design_loop.py \
             tests/test_fea_worker.py \
             tests/test_heatstress_22des.py \
+            tests/test_joint_22des.py \
+            tests/test_impact_22des.py \
+            tests/test_carve_22des.py \
+            tests/test_modal_ccx_22des.py \
+            tests/test_layup_shell_22des.py \
+            tests/test_endure_calculix_22des.py \
             tests/test_yield_22des.py \
             tests/test_fea_static.py \
             tests/test_fea3d_client.py \
@@ -145,8 +151,8 @@ jobs:
 
       # The thermal-stress gate (S1 Heatstress): free bar, clamped bar and NAFEMS LE11 solved by the
       # CalculiX in this image. A failed or skipped case fails the job; the JSON stays in the log.
-      - name: Heatstress benchmarks on the real CalculiX (free bar, clamped bar, NAFEMS LE11)
-        run: docker exec fea python3 -m fea_worker.bench thermal_stress nonlinear_static
+      - name: CalculiX benchmarks in the image (Heatstress, Joint)
+        run: docker exec fea python3 -m fea_worker.bench thermal_stress joint nonlinear_static drop_test topology modal layup_shell
 
       # P0-C of 12 Dec 2026, run for real (review of 13 Dec 2026, item B3). The gate was written to skip where no
       # worker answers; here the worker runs in this job, so a skip means the gate did not run and that is a
