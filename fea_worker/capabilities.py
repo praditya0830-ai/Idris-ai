@@ -26,7 +26,7 @@ _ERROR_TEXT = re.compile(
     r"no such file|not found|traceback|cannot execute|permission denied|is a directory|^error\b", re.I)
 
 # Analysis names the Studio asks about, in the order it shows them.
-ANALYSES = ("static_linear", "thermal_steady", "thermal_stress", "joint", "nonlinear_static", "modal", "topology", "drop_test", "cfd_3d")
+ANALYSES = ("static_linear", "thermal_steady", "thermal_stress", "joint", "nonlinear_static", "layup_shell", "modal", "topology", "drop_test", "cfd_3d")
 
 # Analyses that this worker will never do, whatever gets built here.
 _NEVER = {
