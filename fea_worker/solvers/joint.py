@@ -388,7 +388,7 @@ def _hertz(cfg):
 
 
 BOLT = {"L": 20.0, "rb": 2.0, "hole": 3.0, "outer": 6.0, "cap": 3.0, "alpha": 12e-6, "dT": -200.0,
-        "P": 2000.0, "E_cap": 210000.0 * 100}
+        "P": 1000.0, "E_cap": 210000.0 * 100}
 
 
 def _bolt_bodies():
@@ -415,7 +415,9 @@ def _bolt(cfg):
     100 times stiffer than steel (Shigley's rigid heads). The bolt is tied to both caps;
     the sleeve only touches them (frictionless contact), so it can separate.
     Step 1: the bolt is cooled by 200 C, the equivalent preload.
-    Step 2: P = 2000 N (quarter) pulls the top cap.
+    Step 2: P = 1000 N (quarter) pulls the top cap, half the separation load
+    F_i / (1 - C), so the members stay in contact (Shigley's relation holds only there).
+    The preload alone is checked too, from a run with step 1 only (also within 3 %).
     kb = E Ab / L, km = E Am / L, C = kb / (kb + km),
     F_i = alpha |dT| L kb km / (kb + km), F_b = F_i + C P.
     """
@@ -450,13 +452,20 @@ def _bolt(cfg):
             {"E_mpa": BOLT["E_cap"], "nu": 0.3}, {"E_mpa": BOLT["E_cap"], "nu": 0.3}]
     steps = [{"boundary": bc, "temperatures": temps, "reference_c": 0.0, "first": 0.2, "max": 0.5},
              {"boundary": bc, "cloads": pull, "temperatures": temps, "first": 0.2, "max": 0.5}]
-    data = _run(m, mats, steps, cfg, ties=ties, contacts=contacts)
-    stress = frd.stress(data)
     mid = [int(n) + 1 for n in bolt_nodes if abs(xyz[n][2] - L / 2) < 2.0]
-    szz = float(np.mean([stress[n][2] for n in mid if n in stress]))
-    measured = szz * Ab
+
+    def bolt_force(data):
+        stress = frd.stress(data)
+        return float(np.mean([stress[n][2] for n in mid if n in stress])) * Ab
+
+    preload = bolt_force(_run(m, mats, steps[:1], cfg, ties=ties, contacts=contacts))
+    data = _run(m, mats, steps, cfg, ties=ties, contacts=contacts)
+    measured = bolt_force(data)
+    szz = measured / Ab
     return {"measured": measured, "reference": reference, "unit": "N", "elements": int(len(m.tets)),
-            "extra": {"C": round(C, 5), "F_i_n": round(Fi, 3), "P_quarter_n": BOLT["P"],
+            "also": abs(preload - Fi) / Fi <= 0.03,
+            "extra": {"C": round(C, 5), "F_i_n": round(Fi, 3), "F_i_measured_n": round(preload, 3),
+                      "P_quarter_n": BOLT["P"],
                       "bolt_mean_szz_mpa": round(szz, 4),
                       "separation_load_n": round(Fi / (1.0 - C), 3)}}
 
