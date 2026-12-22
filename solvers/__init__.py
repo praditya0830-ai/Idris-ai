@@ -27,6 +27,7 @@ from . import vibration_response  # noqa: F401  (22 Dec 2026: IDRIS Resonance, h
 from . import fatigue_part    # noqa: F401  (22 Dec 2026: IDRIS Endure, stress-life fatigue from FEA stress)
 from . import cnc_cost        # noqa: F401  (22 Dec 2026: IDRIS Costline, CNC time and cost estimate)
 from . import footprint       # noqa: F401  (22 Dec 2026: IDRIS Footprint, CO2e from the engineer's factors)
+from . import dfa_assembly    # noqa: F401  (22 Dec 2026: IDRIS Buildease, design for assembly)
 
 try:                                    # new in v0.33; a fault here must not take the other solvers down
     from . import shell_plate   # noqa: F401
