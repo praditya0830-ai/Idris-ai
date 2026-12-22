@@ -296,7 +296,12 @@ function isSeatHole(h, brief, contract, recipe) {
     const k = String(r.kind || "").toLowerCase();
     const q = String(r.quote || r.label || r.id || "") + " " + String(r.value || "");
     const iv = itemValue(r);
-    if (iv != null && Math.abs(iv - h.d) <= 0.05 && /bearing|seat|dudukan|housing|rumah/.test(q)) return true;
+    /* 22 Dec 2026 (uji-100 brief 23 "bearing 6310", judged by Tim solver): the catalog item the reader adds for a
+       bearing ("6310: bore 50 mm, ...") made the bearing's OWN Ø50 bore a housing seat, and the seat check then
+       compared it with D = 110 (conflict). A cited standard is not a seat, and the word "bearing" alone names the
+       bearing itself; only a seat or housing word makes a hole the place a bearing sits in. */
+    if (k === "standard" || String(r.id || "").startsWith("std:")) continue;
+    if (iv != null && Math.abs(iv - h.d) <= 0.05 && /seat|dudukan|housing|rumah/.test(q)) return true;
     if (k === "bearing_bore" || k === "bearing_seat") return true;
   }
   return false;

@@ -455,6 +455,44 @@ def _dimension(row, item, measured, recipe):
         return _teeth(row, item, measured, want)
     if any(w in target for w in ("module", "pitch")):
         return _skip(row, "a gear's module is a design size, not a length the kernel reads off the part")
+    # 22 Dec 2026 (uji-100 brief 92 judged by Tim solver): "6 mm cable" passed on a removed block's side that happened
+    # to be 6 mm - a box side answering a diameter. A size whose words say it is a diameter (Ø, diameter, bore, or the
+    # round thing the part takes: cable, shaft, rod, pipe, pin, tube, wire) is answered only by round features: a
+    # cylinder, a bolt circle, a section diameter. When the part TAKES that thing, a hole a little larger is the fit:
+    # Ø6.5 for a 6 mm cable passes, labelled with the assumed clearance rule, never as the cable's own size.
+    round_words = ("diameter", "dia ", "bore", "cable", "kabel", "shaft", "poros", "rod", "pipe", "pipa", "pin", "tube", "wire")
+    # only the item's own quote and target say what the size is; a note ("25 mm engagement per shaft") does not
+    own = " ".join(str(item.get(k) or "") for k in ("target", "quote")).lower()
+    linear = any(w in own for w in ("length", "long", "panjang", "height", "tall", "tinggi", "thick", "tebal", "width", "wide", "lebar", "depth", "deep"))
+    is_round = (bool(re.search(r"[Ø⌀]", str(item.get("quote") or "") + str(item.get("value") or ""))) or any(w in own + " " for w in round_words)) and not linear
+    takes = any(w in own for w in ("cable", "kabel", "shaft", "poros", "rod", "pipe", "pipa", "pin", "tube", "wire")) and \
+        any(w in own for w in ("for", "take", "takes", "fit", "fits", "must", "untuk", "channel", "hold", "passes"))
+    if is_round:
+        rc = [(f"cylinder Ø{c.get('diameter')} ({c.get('kind')})", _num(c.get("diameter"))) for c in holes(measured) + bolts(measured)]
+        rc += [(f"bolt circle PCD {b.get('pcd')}", _num(b.get("pcd"))) for b in ((measured or {}).get("bolt_circles") or []) if isinstance(b, dict)]
+        for sname, sec in ((measured or {}).get("sections") or {}).items():
+            for key in ("diameter", "outer_diameter", "inner_diameter"):
+                v = (sec.get(key) or {}).get("value") if isinstance(sec.get(key), dict) else None
+                if v is not None:
+                    rc.append((f"section {key}", _num(v)))
+        for name, got in rc:
+            if _close(got, want):
+                return _pass(row, {"value": round(float(got), 3), "from": name}, "dimension", name)
+        if takes:
+            clear = max(1.0, 0.1 * want)
+            fits = sorted([(_num(h.get("diameter")), h) for h in holes(measured) if _num(h.get("diameter")) is not None
+                           and want <= _num(h.get("diameter")) <= want + clear], key=lambda x: x[0])
+            if fits:
+                d = fits[0][0]
+                row = _pass(row, {"value": round(float(d), 3), "from": f"hole Ø{d:g} takes the Ø{want:g}",
+                                  "clearance_mm": round(d - want, 3)}, "dimension fit", "hole that takes the round part")
+                row["origin"] = "assumed"
+                row["source"] = f"assumed fit rule: a hole from Ø{want:g} to Ø{want + clear:g} (clearance up to max(1 mm, 10 %)) takes a Ø{want:g} part"
+                return row
+        if rc or holes(measured):
+            return _fail(row, {"round_features": [{"from": n, "value": round(float(v), 3)} for n, v in rc[:8] if v is not None]},
+                         "dimension", "round features only",
+                         f"no round feature is Ø{want:g} mm (tolerance {TOL_MM} mm)" + (f" and no hole from Ø{want:g} to Ø{want + max(1.0, 0.1 * want):g} takes it" if takes else ""))
     ext = extents(measured)
     cands = []
     # A dimension is a size the part really has: any bounding-box side, any cylinder's diameter, any plane gap, any
