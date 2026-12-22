@@ -156,7 +156,9 @@ def write_deck(path, a, n, plies, mat, N):
                     lines.append("%d, 2, %s" % (k, _fmt(fy)))
                 if fx:
                     lines.append("%d, 1, %s" % (k, _fmt(fx)))
-    lines += ["*NODE FILE", "U", "*END STEP"]
+    # OUTPUT=2D: results on the shell's own nodes; by default CalculiX writes the expanded 3D nodes,
+    # whose numbers are not the mesh's (KeyError on the first CI run)
+    lines += ["*NODE FILE, OUTPUT=2D", "U", "*END STEP"]
     with open(path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     return ids
