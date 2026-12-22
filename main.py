@@ -142,6 +142,7 @@ def _requirements_from(params):
         min_sf_bending=float(params.get("min_sf_bending", 1.4)),
         min_sf_contact=float(params.get("min_sf_contact", 1.1)),
         bending_method=BENDING_METHOD[resolve_reference(params.get("reference"))],
+        gear_quality_qv=int(params.get("gear_quality_qv", 7)),
     )
 
 

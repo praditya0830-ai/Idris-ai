@@ -212,6 +212,10 @@ def _suggestions(rejected: Counter) -> list[str]:
                     "choose a stronger gear material, or accept lower minimum safety factors.")
     if rejected["ratio"]:
         tips.append("Some candidates miss the requested ratio: allow a larger ratio tolerance.")
+    if rejected["speed"]:
+        tips.append("Some meshes run faster than the dynamic-factor formula allows for this gear accuracy: "
+                    "specify a higher AGMA accuracy (gear_quality_qv, e.g. 10 for ground gears) or lower the "
+                    "input speed. Those meshes are not rated, so they are not offered.")
     return tips
 
 
@@ -269,7 +273,14 @@ def propose_repairs(req: Requirements, rejected: Counter, limit: int = 4) -> lis
     # 4) ratio tolerance, only if the ratio was a real blocker
     if rejected.get("ratio") and req.max_ratio_error < 0.05:
         trial({"max_ratio_error": 0.05}, "allow ±5 % ratio tolerance")
-    # 5) thinner housing wall frees space (never below 3 mm)
+    # 5) higher gear accuracy when meshes were too fast for the K_v formula (a manufacturing requirement:
+    #    ground gears cost more, so it is offered, never applied silently)
+    if rejected.get("speed"):
+        for qv in range(max(req.gear_quality_qv + 1, 9), 12):
+            if trial({"gear_quality_qv": qv},
+                     f"higher gear accuracy AGMA Q_v = {qv} (ground gears; raises cost)"):
+                break
+    # 6) thinner housing wall frees space (never below 3 mm)
     if rejected.get("envelope") and req.wall_thickness > 3.0:
         trial({"wall_thickness": 3.0}, "thinner housing wall (3 mm)")
     repairs.sort(key=lambda r: -r["feasible_variants"])
