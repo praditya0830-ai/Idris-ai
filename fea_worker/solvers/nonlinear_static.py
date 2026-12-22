@@ -49,15 +49,27 @@ class SolverStopped(ValueError):
 
 
 def classify(output, returncode):
+    """None when CalculiX finished; otherwise why it stopped, in CalculiX's own words.
+
+    A converged run also prints 'no convergence' for the iterations it cut back, so the
+    words alone mean nothing: only a run that did not finish is classified.
+    """
     low = (output or "").lower()
+    if returncode == 0 and "job finished" in low and "*error" not in low:
+        return None
     if ("increment size smaller" in low or "too many cutbacks" in low or "did not converge" in low
             or "no convergence" in low or "divergence" in low):
         return "not_converged"
     if "singular" in low or "zero pivot" in low:
         return "singular"
-    if returncode != 0 or "*error" in low:
-        return "failed"
-    return None
+    return "failed"
+
+
+def _tail(text, n=6):
+    """CalculiX's ERROR lines, or its last lines; '____' rulers carry no information."""
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip() and set(l.strip()) != {"_"}]
+    errors = [l for l in lines if "error" in l.lower()]
+    return " | ".join((errors or lines)[-n:]) or "no output"
 
 
 def hardening_slope(E, Et):
@@ -198,7 +210,7 @@ def solve(m, material, boundary, cloads, cfg, nlgeom, **steps):
         kind = classify(out, proc.returncode)
         frd_path = os.path.join(workdir, "job.frd")
         if kind is not None or not os.path.exists(frd_path):
-            raise SolverStopped(kind or "failed", "CalculiX stopped: " + sl._last_error(out))
+            raise SolverStopped(kind or "failed", "CalculiX stopped: " + _tail(out))
         data = frd.parse(frd_path)
         return data, frd_path and _copy_history(frd_path)
     finally:

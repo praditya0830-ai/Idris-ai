@@ -71,7 +71,8 @@ def test_material_needs_a_tangent_modulus():
 
 def test_classify_collapse_words():
     assert nl.classify("*ERROR: increment size smaller than minimum", 0) == "not_converged"
-    assert nl.classify("ok", 0) is None
+    assert nl.classify("ok\n Job finished", 0) is None
+    assert nl.classify("no convergence; cutback\n Job finished", 0) is None
 
 
 def test_run_is_not_checked_until_the_gate_passes(monkeypatch):
