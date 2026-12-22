@@ -58,7 +58,19 @@ BEARINGS = {   # designation: d, D, B, C kN, C0 kN, source, verified
     "6204": (20, 47, 14, None, None, "ISO 15:2017 boundary dimensions (ratings not read)", True),
     "6205": (25, 52, 15, 15.4, 7.85, "NSK 6205 product page", True),
     # S3-1 of 15 Dec 2026: 6209 read from the SKF 6209 catalogue table (d 45, D 85, B 19, C 35.1, C0 21.6).
-    "6209": (45, 85, 19, 35.1, 21.6, "SKF 6209 catalogue table", True)}
+    "6209": (45, 85, 19, 35.1, 21.6, "SKF 6209 catalogue table", True),
+    # Holdout H10, 22 Dec 2026: "housing for bearing 6206 with a 52 mm bore" was answered "6206 is not in the
+    # catalog" instead of the 52 vs 62 conflict. The boundary dimensions d / D / B of the common 60, 62 and 63 series
+    # are the ISO 15:2017 general plan (every maker lists the same three numbers); the load ratings differ by maker and
+    # are not read here, so they stay None, as for 6204, and the life calculation does not take them from this table.
+    **{k: (*v, None, None, "ISO 15:2017 boundary dimensions (ratings not read)", True) for k, v in {
+        "6001": (12, 28, 8), "6003": (17, 35, 10), "6004": (20, 42, 12), "6005": (25, 47, 12), "6006": (30, 55, 13),
+        "6007": (35, 62, 14), "6008": (40, 68, 15), "6009": (45, 75, 16), "6010": (50, 80, 16),
+        "6206": (30, 62, 16), "6207": (35, 72, 17), "6208": (40, 80, 18), "6210": (50, 90, 20),
+        "6211": (55, 100, 21), "6212": (60, 110, 22),
+        "6300": (10, 35, 11), "6301": (12, 37, 12), "6302": (15, 42, 13), "6303": (17, 47, 14), "6304": (20, 52, 15),
+        "6305": (25, 62, 17), "6306": (30, 72, 19), "6307": (35, 80, 21), "6308": (40, 90, 23), "6309": (45, 100, 25),
+        "6310": (50, 110, 27)}.items()}}
 ENGAGEMENT_D = {"steel": 1.0, "stainless": 1.0, "titanium": 1.0, "cast_iron": 1.25, "brass": 1.25,
                 "aluminium": 1.5, "pla": 2.0, "abs": 2.0, "nylon": 2.0}
 

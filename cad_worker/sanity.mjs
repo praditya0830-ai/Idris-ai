@@ -441,6 +441,17 @@ function wallRow(cav, opts, brief, phase) {
 
 /* ---------------------------------------------------------------- pre-build sanity */
 
+function tubeWallSpec(brief) {
+  const b = String(brief || ""), n = "([0-9]+(?:[.,][0-9]+)?)";
+  const num = (m) => (m ? Number(String(m[1]).replace(",", ".")) : null);
+  const od = num(b.match(new RegExp("\\b(?:OD|outer diameter|outside diameter|diameter luar)\\s*[:=]?\\s*(?:Ø|ø)?\\s*" + n, "i")))
+    ?? num(b.match(new RegExp("(?:Ø|ø)\\s*" + n + "\\s*(?:mm\\s*)?(?:OD|outer|outside)\\b", "i")));
+  const id = num(b.match(new RegExp("\\b(?:ID|inner diameter|inside diameter|bore|diameter dalam)\\s*[:=]?\\s*(?:Ø|ø)?\\s*" + n, "i")))
+    ?? num(b.match(new RegExp("(?:Ø|ø)\\s*" + n + "\\s*(?:mm\\s*)?(?:ID|inner|inside|bore)\\b", "i")));
+  if (od == null || id == null) return null;
+  if (!/\b(?:bushing|bush|sleeve|tube|pipe|spacer|ring|collar|hub|bus|selongsong|pipa|cincin)\b/i.test(b)) return null;
+  return { od, id };
+}
 export function sanityPre(recipe, opts = {}) {
   const brief = opts.brief || "";
   const contract = opts.contract || null;
@@ -474,6 +485,19 @@ export function sanityPre(recipe, opts = {}) {
   } else {
     rows.push(makeRow("sanity:feature_parent", "feature fits inside parent", "not_checked",
       { origin: "computed", comparison: "feature size <= parent size", reason: "no hole and parent body could be read from the recipe" }, brief));
+  }
+
+  // Holdout H4, 22 Dec 2026: "bushing OD 40 ID 25 length 30" built right, but the wall (OD - ID) / 2 = 7.5 mm was
+  // shown nowhere. A brief that writes both diameters of a tube, bushing or sleeve gets that wall as a row; an ID at
+  // or above the OD is a conflict before the kernel.
+  const tw = tubeWallSpec(brief);
+  if (tw) {
+    const wall = (tw.od - tw.id) / 2;
+    rows.push(makeRow("sanity:tube_wall", "tube wall (OD - ID) / 2 stays positive", wall > 0 ? "pass" : "conflict",
+      { measured: Math.round(wall * 1e4) / 1e4, limit: 0, comparison: "(OD - ID) / 2 > 0", origin: "computed",
+        inputs: matchInputs([tw.od, tw.id], opts, []),
+        reason: wall > 0 ? `wall = (${tw.od} - ${tw.id}) / 2 = ${Math.round(wall * 1e4) / 1e4} mm`
+          : `ID ${tw.id} is not smaller than OD ${tw.od}: there is no wall` }, brief));
   }
 
   // keyway vs shaft (C8, brief 33)

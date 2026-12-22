@@ -35,7 +35,7 @@ def test_refuses_non_standard_or_missing():
     assert not r["ok"] and "next standard length is 25" in r["errors"][0] and r["suggest"]["suggest_length"] == 25
     r = L.resolve("socket_head_cap_screw", {"size": "M6"})
     assert r["missing"][0]["k"] == "length" and "8, 10, 12" in r["missing"][0]["question"]
-    assert not L.resolve("ball_bearing", {"designation": "6310"})["ok"]
+    assert not L.resolve("ball_bearing", {"designation": "6999"})["ok"]   # 6310 is in the table since 22 Dec 2026
     assert "2·b" in L.resolve("parallel_key", {"shaft_d": 40, "length": 16})["errors"][0]
 
 
