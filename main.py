@@ -1312,6 +1312,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "overlapping solids of one part not united). Exact-geometry STEP needs an "
                                 "OpenCascade kernel (planned)."}
         drawings_out = None
+        gdt_out = None
         if params.get("drawings", True):
             try:
                 from physics.drawing import make_drawings
@@ -1320,7 +1321,10 @@ class Handler(BaseHTTPRequestHandler):
                              "housing_params": params["housing_params"], "loads": {},
                              "materials": params.get("materials") or {}})
                 drawings_out = []
-                for sheet, svg in make_drawings(asm, plan_, params.get("materials")).items():
+                from physics.gdt import gearbox_tolerances as _gt
+                gdt_out = _gt(plan_, params.get("design"), params.get("gear_iso_grade"))
+                for sheet, svg in make_drawings(asm, plan_, params.get("materials"), design=params.get("design"),
+                                                iso_grade=params.get("gear_iso_grade")).items():
                     fn = f"asm_{tag}_{sheet}.svg"
                     with open(os.path.join(OUTPUT_DIR, fn), "w", encoding="utf-8") as fh:
                         fh.write(svg)
@@ -1345,6 +1349,7 @@ class Handler(BaseHTTPRequestHandler):
             "bom": asm.get("bom"),
             "step": step_out,
             "drawings": drawings_out,
+            "gdt": gdt_out,
             "bom_csv": {"filename": bom_name, "download_url": f"/download/{bom_name}"},
         })
 
