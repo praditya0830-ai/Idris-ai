@@ -390,8 +390,12 @@ def _local_sizes(gmsh, refine, size_mm):
     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
 
 
-def geometry_mesh(builder, size_mm, order=2, refine=None):
-    """Mesh the geometry `builder(gmsh)` builds at roughly `size_mm`."""
+def geometry_mesh(builder, size_mm, order=2, refine=None, size_min_mm=None):
+    """Mesh the geometry `builder(gmsh)` builds at roughly `size_mm`.
+
+    `size_min_mm` lowers gmsh's floor below the default 0.2 * size_mm, so a refine
+    ball can reach a contact zone that is far smaller than the part.
+    """
     size_mm = float(size_mm)
     if not (size_mm > 0) or not math.isfinite(size_mm):
         raise MeshError("mesh.size_mm must be a positive number of millimetres")
@@ -412,7 +416,8 @@ def geometry_mesh(builder, size_mm, order=2, refine=None):
             gmsh.model.add("idris")
             builder(gmsh)
             gmsh.option.setNumber("Mesh.MeshSizeMax", size_mm)
-            gmsh.option.setNumber("Mesh.MeshSizeMin", size_mm * 0.2)
+            gmsh.option.setNumber("Mesh.MeshSizeMin",
+                                  float(size_min_mm) if size_min_mm else size_mm * 0.2)
             gmsh.option.setNumber("Mesh.ElementOrder", int(order))
             if refine:
                 _local_sizes(gmsh, refine, size_mm)
