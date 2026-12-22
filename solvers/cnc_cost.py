@@ -160,17 +160,7 @@ def _box(L, W, H):
     return {"positions": T.reshape(-1).tolist(), "indices": list(range(len(T) * 3))}
 
 
-PLATE = {**_box(100, 100, 10), "material": "aluminium", "stock_allowance_mm": 5.0, "quantity": 10}
-_Q = cutting(300.0, 0.08, 3, 10.0, 10.0, 2.5)["mrr_cm3_min"]
-
-register(SolverSpec(
-    name="cnc_cost", version="0.1.0", domain="manufacturing", fidelity="L0",
-    summary="IDRIS Costline: estimate of CNC milling time and cost of a part from its mesh - stock, removed "
-            "volume, roughing and finishing time from cutting data, setups, batch spread, and cost when the "
-            "engineer gives material price and machine rate. An estimate: never a pass/fail.",
-    method="Sandvik Coromant milling formulas (n, vf, Q = ap ae vf); volumes and area from the mesh; setups from "
-           "the six-direction tool-access test",
-    schema={
+SPEC_SCHEMA = {
         "stl_base64": {"type": "string", "max_len": 30_000_000},
         "positions": {"type": "array", "items_type": "number", "max_items": 3_000_000},
         "indices": {"type": "array", "items_type": "integer", "max_items": 3_000_000},
@@ -182,7 +172,19 @@ register(SolverSpec(
         **{k: {"type": "number", "min": 0} for k in DEFAULTS},
         "cutting_speed_m_min": {"type": "number", "exclusive_min": 0},
         "feed_per_tooth_mm": {"type": "number", "exclusive_min": 0},
-    },
+}
+
+PLATE = {**_box(100, 100, 10), "material": "aluminium", "stock_allowance_mm": 5.0, "quantity": 10}
+_Q = cutting(300.0, 0.08, 3, 10.0, 10.0, 2.5)["mrr_cm3_min"]
+
+register(SolverSpec(
+    name="cnc_cost", version="0.1.0", domain="manufacturing", fidelity="L0",
+    summary="IDRIS Costline: estimate of CNC milling time and cost of a part from its mesh - stock, removed "
+            "volume, roughing and finishing time from cutting data, setups, batch spread, and cost when the "
+            "engineer gives material price and machine rate. An estimate: never a pass/fail.",
+    method="Sandvik Coromant milling formulas (n, vf, Q = ap ae vf); volumes and area from the mesh; setups from "
+           "the six-direction tool-access test",
+    schema=SPEC_SCHEMA,
     run=_run, progress=True,
     benchmarks=[
         Benchmark("plate-roughing-time",
