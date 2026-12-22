@@ -26,7 +26,7 @@ MAX_RESPONSE = 5 * 1024 * 1024        # result fields travel to the Studio's vie
 
 # The documented URL is short (`/fea/static`); the module is named after the
 # analysis in /capabilities, which is where the Studio reads the state from.
-ROUTE_NAMES = {"static": "static_linear", "thermal": "thermal_steady", "heatstress": "thermal_stress", "yield": "nonlinear_static"}
+ROUTE_NAMES = {"static": "static_linear", "thermal": "thermal_steady", "heatstress": "thermal_stress", "yield": "nonlinear_static", "modal": "modal"}
 
 
 class State:
