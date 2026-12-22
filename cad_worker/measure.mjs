@@ -195,7 +195,25 @@ function circleRadius(edge) {
   }
 }
 
-/** Every cylindrical face of the built shape, with the axis probe that says hole or boss. */
+/** true when the cylinder face is convex (a boss), false when concave (a hole), null when it cannot be read:
+ *  the face normal at a point on the face, against the direction from the cylinder axis to that point. */
+function convexByNormal(f) {
+  const OC = typeof R.getOC === "function" ? R.getOC() : null;
+  if (!OC) return null;
+  const ad = new OC.BRepAdaptor_Surface(f.wrapped, false), cyl = ad.Cylinder(), ax = cyl.Axis(), loc = ax.Location(), dir = ax.Direction();
+  try {
+    const d = [dir.X(), dir.Y(), dir.Z()], p = f.pointOnSurface(0.5, 0.5), n = f.normalAt(p);
+    const P = pt(p), N = pt(n);
+    const px = P[0] - loc.X(), py = P[1] - loc.Y(), pz = P[2] - loc.Z(), al = px * d[0] + py * d[1] + pz * d[2];
+    const rad = [px - al * d[0], py - al * d[1], pz - al * d[2]], rl = Math.hypot(...rad);
+    if (!(rl > 1e-9)) return null;
+    const dot = (N[0] * rad[0] + N[1] * rad[1] + N[2] * rad[2]) / rl;
+    if (Math.abs(dot) < 1e-6) return null;
+    return dot > 0;
+  } finally { ad.delete(); cyl.delete(); ax.delete(); loc.delete(); dir.delete(); }
+}
+
+/** Every cylindrical face of the built shape, with the face normal (fallback: an axis probe) that says hole or boss. */
 export function cylinderFaces(shape) {
   const out = [];
   for (const f of shape.faces || []) {
@@ -222,7 +240,14 @@ export function cylinderFaces(shape) {
       axisIdx = n.indexOf(Math.max(...n));
     }
     const mid = [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2, (b[0][2] + b[1][2]) / 2];
-    const boss = hasMaterial(shape, mid);
+    /* 22 Dec 2026 (uji-100 brief 38): a hub Ø40 with a Ø12 bore from the top and a Ø14 bore from the bottom, 25 deep
+       each, has no material at its axis mid-point (the two bores meet there), so the axis probe called the OUTSIDE
+       of the hub a Ø40 hole and the edge check said "no material left". The face itself says which side the
+       material is on: its outward normal points toward the axis for a hole and away from it for a boss (the Studio
+       reads it this way too). The probe stays only as the fallback when the surface cannot be read. */
+    let boss = null;
+    try { boss = convexByNormal(f); } catch (e) { boss = null; }
+    if (boss == null) boss = hasMaterial(shape, mid);
     out.push({
       axis: ["x", "y", "z"][axisIdx],
       center: [round(mid[0]), round(mid[1]), round(mid[2])],
@@ -233,7 +258,7 @@ export function cylinderFaces(shape) {
       diameter_from_area: d_area == null ? null : round(d_area, 3),
       length: round(h, 3),
       kind: boss ? "convex" : "hole",
-      method: "diameter from the face's circular edge; kind from a point probe on the face's axis",
+      method: "diameter from the face's circular edge; kind from the face normal against the axis (point probe only if unreadable)",
       area: area == null ? null : round(area, 3),
     });
   }

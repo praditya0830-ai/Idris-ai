@@ -37,6 +37,7 @@ _ASK = re.compile(r"\b(?:design|make|create|build|draw|model|bikin|buat(?:kan)?|
 _QUESTION = re.compile(r"^(?:what|why|how|which|who|when|where|is|are|does|do|can|could|should|apa|kenapa|"
                        r"mengapa|bagaimana|gimana|berapa|mana|apakah|bisakah)\b", re.I)
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?")
+_DIGIT = re.compile(r"\d")
 
 
 def classify(text: str) -> dict:
@@ -58,6 +59,12 @@ def classify(text: str) -> dict:
     # bill of sizes, not a question.
     if len(_NUMBER.findall(body)) >= 2 and not first.endswith("?"):
         return {"kind": "brief", "why": "it states sizes to design to"}
+    # 22 Dec 2026 (uji-100 briefs 23 and 92): "bearing 6310" and "cable clip for 6 mm cable, screw mount" were sent to
+    # the chat as questions because they hold one number and no verb. A statement (not a question form, no "?") that
+    # carries a size or a designation is a bill for a part, the same as one with two sizes. Words alone ("hello",
+    # "toggle clamp base plate") still go to the chat, which asks for the sizes instead of starting a job.
+    if _DIGIT.search(body) and not body.rstrip().endswith("?") and not _QUESTION.match(first):
+        return {"kind": "brief", "why": "it names a part with a size or a designation"}
     return {"kind": "question", "why": "it asks for no part and states no sizes"}
 
 
