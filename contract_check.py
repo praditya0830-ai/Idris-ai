@@ -500,6 +500,19 @@ def _dimension(row, item, measured, recipe):
                     cands.append((name, _num(gear.get(key))))
     for g in plane_gaps(measured):
         cands.append(("gap between parallel faces", g["gap"]))
+    # 22 Dec 2026 (uji-100 brief 99, "link 300 mm with bearing seats at both ends"): a size the brief gives between
+    # two holes - centre to centre, apart, spacing - is the distance between their measured axes. Only read when the
+    # item's own words say it is a distance between features, so a plate's length is never matched to a hole pitch.
+    if any(w in target for w in ("centre", "center", "between", "apart", "spacing", "jarak", "c-c", "c/c")):
+        hs = [h for h in holes(measured) if isinstance(h.get("center"), (list, tuple)) and len(h["center"]) == 3][:40]
+        for i in range(len(hs)):
+            for j in range(i + 1, len(hs)):
+                a, b = hs[i], hs[j]
+                if (a.get("axis") or "z") != (b.get("axis") or "z"):
+                    continue
+                ax = "xyz".index(a.get("axis") or "z")
+                dd = math.hypot(*[float(a["center"][k]) - float(b["center"][k]) for k in range(3) if k != ax])
+                cands.append((f"centre distance of Ø{a.get('diameter')} and Ø{b.get('diameter')}", round(dd, 4)))
     for r in removed(measured):
         for s in r.get("size") or []:
             cands.append(("removed block side", s))
@@ -571,7 +584,8 @@ def _count(row, item, contract, measured):
     # A brief can count holes without stating their size (the exact enclosure brief: "four corner fastener
     # holes"). The count is then checked on the holes no other item names - the Ø15 cable hole is not one of the
     # four - and the missing diameter stays an assumption for the recipe, never a number invented here.
-    if any(w in words for w in ("hole", "holes", "fastener", "lubang")):
+    # 22 Dec 2026 (brief 99): a bearing seat or a bore is a hole the kernel measures, the same as "holes".
+    if any(w in words for w in ("hole", "holes", "fastener", "lubang", "seat", "seats", "bore", "bores", "dudukan")):
         # A hole another item names (a Ø15 cable hole, a Ø200 conflict) is not one of this count, whatever kind
         # the reader gave that item: the count is of the holes no other item states. Only a diameter written with
         # the brief's own mark (Ø/⌀) claims a hole; a bolt size is the clearance this count is about, not a hole
