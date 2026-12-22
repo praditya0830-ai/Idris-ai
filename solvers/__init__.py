@@ -21,6 +21,13 @@ from . import pipe_flow       # noqa: F401  (P2e: pipe flow, Darcy-Weisbach + Co
 from . import dfm_part        # noqa: F401  (P3: DFM of any part from its mesh)
 from . import thermal_lumped  # noqa: F401  (Batch 3: 1D wall + convection, labelled not-3D-FEA)
 from . import tolerance_stack  # noqa: F401  (21 Dec 2026: 1D worst case + RSS stack-up)
+from . import load_cases      # noqa: F401  (21 Dec 2026: IDRIS Loadbook, several load cases per part)
+from . import laminate_clt    # noqa: F401  (22 Dec 2026: IDRIS Layup, classical lamination theory)
+from . import vibration_response  # noqa: F401  (22 Dec 2026: IDRIS Resonance, harmonic + random response)
+from . import fatigue_part    # noqa: F401  (22 Dec 2026: IDRIS Endure, stress-life fatigue from FEA stress)
+from . import cnc_cost        # noqa: F401  (22 Dec 2026: IDRIS Costline, CNC time and cost estimate)
+from . import footprint       # noqa: F401  (22 Dec 2026: IDRIS Footprint, CO2e from the engineer's factors)
+from . import dfa_assembly    # noqa: F401  (22 Dec 2026: IDRIS Buildease, design for assembly)
 
 try:                                    # new in v0.33; a fault here must not take the other solvers down
     from . import shell_plate   # noqa: F401

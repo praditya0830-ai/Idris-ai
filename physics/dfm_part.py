@@ -31,6 +31,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import dfm_rules
+from . import shop_profile
 from .part_fea import mesh_volume, triangles_from_input, voxelize
 
 MAX_SAMPLES = 4000
@@ -684,6 +685,53 @@ def inside_corner_radius(tri, tool_radius_mm=None) -> tuple:
                         f"the drawing must state R >= {limit:g} mm; a sharp corner cannot be cut as drawn")}, f
 
 
+def cast_rows(tri, payload: dict, wall: dict) -> list:
+    """IDRIS Castcheck (#9): wall spread, cores along the pull, inside-corner radius against CAST_RULES. All are
+    foundry guidelines, so they warn, never fail; the wall spread has no sourced number and is only reported."""
+    R, st = dfm_rules.CAST_RULES, dfm_rules.UNVERIFIED
+    rows = []
+    q1, q3 = wall.get("p25_mm"), wall.get("p75_mm")
+    if q3 is None or not q1:
+        rows.append(_check("cast_wall_spread", "wall spread (casting)", "not_checked", unit="ratio",
+                           message="no wall could be measured from this mesh"))
+    else:
+        ratio = round(float(q3) / float(q1), 2)
+        rows.append(_check("cast_wall_spread", "wall spread (casting)", "not_checked", applicable=False,
+                           value=ratio, unit="ratio", source=R["uniform_wall"]["source"], source_status=st,
+                           message=(f"walls from {q1:g} to {q3:g} mm (25th to 75th percentile of the surface), ratio "
+                                    f"{ratio:g}; casting guides ask for uniform walls but give no number, so this is "
+                                    f"reported, not judged")))
+    p = _unit(payload.get("pull_direction") or BUILD_DIR)
+    ta = tool_access6(tri, axes=(tuple(p), tuple(-p)))
+    frac = ta["undercut_fraction"]
+    rows.append(_check("cast_core", "cores needed along the pull", "warn" if frac > UNDERCUT_FRACTION_FAIL else "pass",
+                       value=frac, limit=UNDERCUT_FRACTION_FAIL, unit="fraction", source=R["core"]["source"],
+                       source_status=st,
+                       message=(f"{100 * frac:.2f} % of the surface ({ta['undercut_area_mm2']:g} mm2) is reached by "
+                                f"neither mold half along {[round(float(x), 3) for x in p]}: it needs a core or a "
+                                f"loose piece (extra cost), or a redesign" if frac > UNDERCUT_FRACTION_FAIL else
+                                "every face releases along the pull or against it: no core needed"),
+                       extra={"tool_access": ta}))
+    f = concave_folds(tri)
+    lim_r = round(R["inside_corner"]["ratio_of_thicker"] * float(q3), 3) if q3 else None
+    if not f["concave_edges"]:
+        rows.append(_check("cast_inside_corner", "inside corner radius (casting)", "not_checked", applicable=False,
+                           message="no concave fold in this mesh: no inside corner"))
+    elif float(f["max_fold_deg"]) >= SHARP_FOLD_DEG:
+        rows.append(_check("cast_inside_corner", "inside corner radius (casting)", "warn", value=0.0, limit=lim_r,
+                           unit="mm", source=R["inside_corner"]["source"], source_status=st,
+                           message=(f"sharp inside corner at {f['sharpest_at']} (two faces at "
+                                    f"{float(f['max_fold_deg']):g} deg, no radius): a sharp re-entrant corner is a hot "
+                                    f"spot that tears; give it R >= {lim_r:g} mm (1/3 of the {q3:g} mm thicker wall)"
+                                    if lim_r else "sharp inside corner with no radius")))
+    else:
+        rows.append(_check("cast_inside_corner", "inside corner radius (casting)", "not_checked", limit=lim_r,
+                           unit="mm", source=R["inside_corner"]["source"], source_status=st,
+                           message=("the inside corners are rounded or faceted; the radius cannot be separated from "
+                                    "the facet size at this mesh tolerance, so it is not claimed")))
+    return rows
+
+
 def mold_rows(tri, payload: dict, wall: dict, res, material: str) -> list:
     """Plastic injection molding (21 Dec 2026): draft, wall range, wall uniformity, straight-pull undercut and
     inside corners, each against MOLD_RULES with its source. All are molder guidelines, so they warn, never fail."""
@@ -1033,6 +1081,7 @@ def measure(payload: dict) -> dict:
         raise ValueError("the geometry has no volume (is the mesh closed?)")
     process = str(payload.get("process") or "cnc").lower()
     material = str(payload.get("material") or "aluminium").lower()
+    sp = shop_profile.parse(payload.get("shop_profile"))       # IDRIS Shopfloor (#8); raises ValueError
 
     wall, _samp, per_sample, measured, res = wall_thickness(tri)
     checks: list[dict] = []
@@ -1040,6 +1089,9 @@ def measure(payload: dict) -> dict:
     # 1) minimum wall, from the rules table, against the thickness measured here
     limit_wall = (dfm_rules.WALL_MIN_MM.get(process) or {}).get(material)
     rule = dfm_rules.WALL_SOURCE.get(process) or {}
+    if sp and sp.get("min_wall_mm"):
+        # the shop's own minimum is that shop's fact: judged (pass/fail), not a guideline warning
+        limit_wall, rule = sp["min_wall_mm"], {"text": shop_profile.source(sp), "status": dfm_rules.VERIFIED}
     ref = wall["p5_mm"] if wall["p5_mm"] is not None else wall["min_mm"]
     if ref is None:
         checks.append(_check("min_wall", "minimum wall (measured)", "not_checked",
@@ -1078,6 +1130,8 @@ def measure(payload: dict) -> dict:
         checks.append(_check("drill_size", "hole diameters in the drill series", "not_checked", applicable=False,
                              message="holes in sheet metal are laser cut or punched, so the twist-drill series "
                                      "does not apply"))
+    elif holes and sp and sp.get("drill_sizes_mm"):
+        checks.append(shop_profile.drill_row(holes, sp))
     elif holes:
         rule_r = dfm_rules.check({"process": process, "material": material, "params": [], "holes": holes})
         drill = [c for c in rule_r["checks"] if c["id"] == "drill_size"]
@@ -1131,6 +1185,7 @@ def measure(payload: dict) -> dict:
                              source="Casting practice: 1-3 deg draft on walls parallel to the pull. A workshop "
                                     "guideline, not a clause in a standard.",
                              source_status=dfm_rules.UNVERIFIED, message=msg))
+        checks.extend(cast_rows(tri, payload, wall))
     elif process != "mold":
         dr = None
         checks.append(_check("draft", "draft", "not_checked", applicable=False,
@@ -1197,11 +1252,18 @@ def measure(payload: dict) -> dict:
                                           f" (a lower bound: the reach row judges the cutter length)"),
                                  extra={"setups": ta["setups"], "setup_axes": ta["setup_axes"]}))
         if ta is not None:
-            corner, _folds = inside_corner_radius(tri, payload.get("tool_radius_mm"))
+            tool_decl = payload.get("tool_radius_mm")
+            if tool_decl is None and sp and sp.get("min_tool_diameter_mm"):
+                tool_decl = sp["min_tool_diameter_mm"] / 2.0         # the shop's smallest cutter
+            corner, _folds = inside_corner_radius(tri, tool_decl)
+            if sp and sp.get("min_tool_diameter_mm") and payload.get("tool_radius_mm") is None:
+                corner["shop_profile"] = sp["name"]
+                corner["message"] = (corner.get("message") or "") + (
+                    f" (tool radius R{tool_decl:g} mm from {shop_profile.source(sp)})")
             checks.append(corner)
             pr = pocket_reach(tri, ax)
             try:
-                tool_r = float(payload.get("tool_radius_mm"))
+                tool_r = float(tool_decl)
             except (TypeError, ValueError):
                 tool_r = 0.0
             if tool_r <= 0:
@@ -1215,16 +1277,24 @@ def measure(payload: dict) -> dict:
                                               f"diameter ({tool_d:g} mm)"), extra={"pocket_reach": pr}))
             else:
                 ratio = pr["depth_mm"] / tool_d
-                ok = ratio <= REACH_RATIO_MAX + 1e-9
+                shop_reach = sp.get("max_reach_ratio") if sp else None
+                reach_max = shop_reach or REACH_RATIO_MAX
+                ok = ratio <= reach_max + 1e-9
                 checks.append(_check("tool_reach", "tool reach (pocket depth against the cutter diameter)",
-                                     "pass" if ok else "warn", value=round(ratio, 2), limit=REACH_RATIO_MAX,
-                                     unit="ratio", source=REACH_SOURCE, source_status=dfm_rules.UNVERIFIED,
+                                     "pass" if ok else ("fail" if shop_reach else "warn"), value=round(ratio, 2),
+                                     limit=reach_max, unit="ratio",
+                                     source=shop_profile.source(sp) if shop_reach else REACH_SOURCE,
+                                     source_status="shop" if shop_reach else dfm_rules.UNVERIFIED,
                                      message=(f"the deepest surface reached from above is {pr['depth_mm']:g} mm "
                                               f"below the top face (at {pr['at']}), {ratio:.2f} x the "
                                               f"{tool_d:g} mm cutter diameter" + (
-                                                  "; within the usual 4x reach" if ok else
-                                                  "; past 4x the tool deflects, so it needs a long-reach "
-                                                  "cutter or a shallower pocket (a guideline, so this warns)")),
+                                                  (f"; within the shop's {reach_max:g}x reach" if shop_reach
+                                                   else "; within the usual 4x reach") if ok else
+                                                  (f"; past the {reach_max:g}x reach the shop '{sp['name']}' "
+                                                   f"stated, so this shop cannot cut it: a shallower pocket, a "
+                                                   f"bigger cutter or another shop" if shop_reach else
+                                                   "; past 4x the tool deflects, so it needs a long-reach "
+                                                   "cutter or a shallower pocket (a guideline, so this warns)"))),
                                      extra={"pocket_reach": pr, "tool_d_mm": tool_d}))
     else:
         ta = None
@@ -1240,6 +1310,11 @@ def measure(payload: dict) -> dict:
     checks.append(cavity_row)
     checks.extend(sheet_rows(payload, process, ref))
     checks.append(weld_row(payload, process, ref))
+    if sp:
+        if sp.get("machine_travel_mm"):
+            checks.append(shop_profile.travel_row(tri, sp))
+        if sp.get("achievable_tolerance_mm"):
+            checks.append(shop_profile.tolerance_row(payload.get("tolerances"), sp))
 
     failed = [c for c in checks if c["status"] == "fail"]
     warned = [c for c in checks if c["status"] == "warn"]
@@ -1270,6 +1345,7 @@ def measure(payload: dict) -> dict:
         "winding_inconsistent": bool(wd["same_direction"] > max(2, WINDING_TOL * wd["shared_edges"])),
         "cavity": cavity_meas,
         "pocket_reach": pr if ta is not None else None,
+        "shop_profile": sp,
         "checks": checks, "failed": failed, "warned": warned,
         "not_checked": [c for c in checks if c["status"] == "not_checked"],
         "surface": {"positions": np.round(_u / 1e6, 3).ravel().tolist(),

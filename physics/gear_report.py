@@ -1,7 +1,7 @@
 """Factor report: every factor behind the gear safety factors, with its value, formula, source and basis.
 
 Research (replica CAD/CAE, 7 Nov 2026): engineers say gear sizing "feels like guessing" and that a tool is
-"no use as I need individual factors out as a check". This report recomputes the critical (last-stage) mesh
+"no use as I need individual factors out as a check". This report recomputes the governing mesh (lowest safety factor of all stages)
 from the same constants physics.gears.evaluate uses, lists each factor, and checks that the recomputed
 stresses equal the ones the variant reports (`consistent`), so the table can never drift from the numbers.
 
@@ -28,19 +28,29 @@ def _row(sym, name, value, unit, formula, source, basis, note=""):
             "source": source, "basis": basis, "note": note}
 
 
-def factor_report(req, design):
-    """req: Requirements; design: variant['design'] (module_mm, pinion_teeth, gear_teeth, face_width_mm, stages)."""
+def factor_report(req, design, stage=None):
+    """req: Requirements; design: variant['design'] (module_mm, pinion_teeth, gear_teeth, face_width_mm, stages).
+
+    stage: which mesh to report (1 = input mesh). Default: the governing stage, the same one evaluate() reports
+    (lowest safety factor), so `consistent` still compares like with like."""
     m, zp, zg, b = float(design["module_mm"]), int(design["pinion_teeth"]), int(design["gear_teeth"]), float(design["face_width_mm"])
     stages = int(design["stages"])
+    ratings = [G.stage_rating(req, m, zp, zg, b, k, stages) for k in range(1, stages + 1)]
+    if stage is None:
+        stage = G.critical_stage(ratings)
+    stage = int(stage)
+    if not 1 <= stage <= stages:
+        raise ValueError(f"stage must be 1..{stages}")
     gm = G.GEAR_MATERIALS[req.gear_material]
     u = zg / zp
     dp = m * zp
     t_in = 9549.0 * req.power_kw / req.input_rpm
-    t_p = t_in * (u * G.ETA_STAGE) ** (stages - 1)
-    n_p = req.input_rpm / u ** (stages - 1)
+    t_p = t_in * (u * G.ETA_STAGE) ** (stage - 1)
+    n_p = req.input_rpm / u ** (stage - 1)
     ft = 2000.0 * t_p / dp
     v = math.pi * dp * n_p / 60000.0
-    kv = G.dynamic_factor(v)
+    qv = getattr(req, "gear_quality_qv", G.Q_V)
+    kv = G.dynamic_factor(v, qv)
     k = G.K_A * kv * G.K_M
     eps = G.contact_ratio(m, zp, zg)
     z_eps = G.contact_ratio_factor(eps)
@@ -48,14 +58,16 @@ def factor_report(req, design):
 
     load = [
         _row("T₁", "Torque on the critical pinion", t_p, "N·m", "T_in · (u·η)^(stages−1)", "kinematics", "computed",
-             f"stage {stages} of {stages} (highest torque)"),
+             f"stage {stage} of {stages}" + (" (governing: lowest safety factor)" if stage == G.critical_stage(ratings) else "")),
         _row("n₁", "Speed of the critical pinion", n_p, "rpm", "n_in / u^(stages−1)", "kinematics", "computed"),
         _row("F_t", "Nominal tangential force", ft, "N", "2000·T₁ / d₁", ISO_GEN, "computed"),
         _row("v", "Pitch-line velocity", v, "m/s", "π·d₁·n₁ / 60000", ISO_GEN, "computed"),
         _row("K_A", "Application factor", G.K_A, "–", "fixed", ISO_GEN, "assumed",
              "moderate shocks on the driven side (rotor loads); set from the duty when known"),
-        _row("K_v", "Dynamic factor", kv, "–", f"((A+√(200v))/A)^B, Qv = {G.Q_V}", "AGMA 2001 (K_v from transmission accuracy Q_v)", "computed",
-             "AGMA form used in place of ISO 6336-1 Method B"),
+        _row("K_v", "Dynamic factor", kv, "–", f"((A+√(200v))/A)^B, Qv = {qv}", "AGMA 2001 (K_v from transmission accuracy Q_v)", "computed",
+             "AGMA form used in place of ISO 6336-1 Method B"
+             + ("" if v <= G.kv_velocity_limit_ms(qv) + 1e-9 else
+                f"; v is above the validity limit {G.kv_velocity_limit_ms(qv):.1f} m/s, so this mesh is NOT checked")),
         _row("K_Hβ = K_Fβ", "Face load factor", G.K_M, "–", "fixed", ISO_GEN, "assumed",
              "not yet from shaft deflection (planned: ISO 6336-1 Annex E)"),
         _row("K_Hα = K_Fα", "Transverse load factor", 1.0, "–", "1", ISO_GEN, "not used",
@@ -125,7 +137,11 @@ def factor_report(req, design):
         "method": ("ISO 6336 Method C style screening (spur, x = 0): ISO 6336-3 tooth form from generated geometry, "
                    "ISO 6336-2 contact, load factors partly fixed" if iso else
                    "Lewis bending + Hertz/ISO 6336-2 contact with ISO-style load factors (screening)"),
-        "critical_mesh": f"stage {stages} (highest torque), pinion z = {zp}, gear z = {zg}, m = {m:g} mm, b = {b:g} mm",
+        "critical_mesh": f"stage {stage} of {stages}, pinion z = {zp}, gear z = {zg}, m = {m:g} mm, b = {b:g} mm",
+        "stage": stage,
+        "stages": [{"stage": r["stage"], "sf_bending": round(r["sf_bending"], 3), "sf_contact": round(r["sf_contact"], 3),
+                    "pitch_line_velocity_ms": round(r["pitch_line_velocity_ms"], 3), "status": r["status"],
+                    "reason": r["reason"]} for r in ratings],
         "sections": {"loads": load, "contact": contact, "bending": bending},
         "summary": {"sigma_H_mpa": round(sigma_h, 2), "sigma_F_mpa": round(sigma_f, 2),
                     "S_H": round(gm["sigma_H_lim"] / sigma_h, 3), "S_F": round(f_lim / sigma_f, 3)},

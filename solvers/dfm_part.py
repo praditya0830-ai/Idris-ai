@@ -32,7 +32,8 @@ def _run(p, progress):
             continue
         # E2: bend radius, hole-to-bend, inside corner and fillet leg pass at or above their limit, like a wall
         kind = "min" if c["id"] in ("min_wall", "sheet_bend", "sheet_hole_bend", "bend_radius",
-                                    "hole_to_bend", "inside_corner_radius", "weld_min_fillet") else "max"
+                                    "hole_to_bend", "inside_corner_radius", "weld_min_fillet",
+                                    "shop_tolerance") else "max"
         # a warning is shown beside its limit but is not a decision: a guideline whose source is not verified
         # must never turn the panel into a FAIL (contract.Check: status="not_checked")
         checks.append(Check(str(c["check"]), float(c["value"]), float(c["limit"]), str(c.get("unit") or "mm"),
@@ -81,7 +82,7 @@ PLATE = {**_box_mesh(20, 20, 2), "process": "cnc", "material": "aluminium"}
 BLOCK = {**_box_mesh(40, 20, 10), "process": "fdm", "material": "pla"}
 
 register(SolverSpec(
-    name="dfm_part", version="1.3.0", domain="manufacturing", fidelity="L2",
+    name="dfm_part", version="1.4.0", domain="manufacturing", fidelity="L2",
     summary="Manufacturability of any part from its triangle mesh: measured wall thickness (exact ray-triangle "
             "cast), undercuts and 3-axis tool access, inside corners, FDM overhang, cast draft, declared hole "
             "diameters against the drill series, each with the rule's source and source status.",
@@ -117,6 +118,9 @@ register(SolverSpec(
         "fillet_leg_mm": {"type": "number", "min": 0, "max": 1000},
         "weld_fillet_leg_mm": {"type": "number", "min": 0, "max": 1000},
         "weld_thickness_mm": {"type": "number", "min": 0, "max": 1000},
+        # IDRIS Shopfloor (#8): one shop's own limits; rows that use them FAIL for that shop and name it
+        "shop_profile": {"type": "object"},
+        "tolerances": {"type": "array", "max_items": 500, "items_type": "object"},
     },
     run=_run, progress=True, warn_verdict=True,
     benchmarks=[
@@ -158,6 +162,9 @@ register(SolverSpec(
         "overhang and draft limits are workshop guidelines, not clauses in a standard, so they are warnings",
         "the wall minimum for cnc, fdm, sls, sheet and cast is a guideline (unverified source); only the weld "
         "fillet leg and the drill series are quoted from a standard",
+        "a shop_profile replaces the general guideline with that shop's stated capability (wall, smallest cutter, "
+        "reach, drills, machine travel, tolerance); those rows are judged pass/fail for that shop and name the "
+        "profile, because the number is the shop's fact, not a workshop rule of thumb",
         "no cost, no cycle time, no tolerance stack-up",
     ],
     example=dict(PLATE, holes=[{"d": 6.0}, {"d": 6.2}]),

@@ -483,6 +483,30 @@ def summary(dfm: dict) -> str:
 # ------------------------------------------------------------------ plastic injection molding (21 Dec 2026)
 # Every number here is a molder's published guideline, named with its page, so each rule WARNS and never fails a
 # part. The wall range itself is WALL_MIN_MM["mold"] / WALL_MAX_MM["mold"] with WALL_SOURCE["mold"].
+# IDRIS Castcheck (#9, 22 Dec 2026): sand/die casting rows beside the existing wall minimum and draft.
+CAST_RULES = {
+    "inside_corner": {
+        "id": "idris.cast.inside_radius", "ratio_of_thicker": 1.0 / 3.0,
+        "source": ("eFunda, Sand Casting Design (efunda.com/processes/metal_processing/sand_casting_design.cfm, "
+                   "accessed 2026-12-22): where sections change, use a transition radius of 1/3 of the thicker "
+                   "section. Taken here as 1/3 of the 75th-percentile measured wall. A foundry guideline, not a "
+                   "clause in a standard."),
+    },
+    "uniform_wall": {
+        "id": "idris.cast.wall_spread",
+        "source": ("Casting guides ask for uniform walls and gradual transitions (Engineers Edge, Design for Sand "
+                   "Casting; TFG USA, Sand Casting Design Guide, accessed 2026-12-22) but give no numeric ratio, so "
+                   "the measured spread is reported and not judged."),
+    },
+    "core": {
+        "id": "idris.cast.straight_pull",
+        "source": ("Two-part mold read from the mesh: a face neither mold half reaches along the pull direction "
+                   "needs a core or a loose piece. Geometric definition; a core is normal practice in casting but "
+                   "adds cost, so it warns."),
+    },
+    "status": UNVERIFIED,
+}
+
 MOLD_RULES = {
     "draft": {
         "id": "idris.mold.draft", "min_deg": 0.5,
