@@ -68,6 +68,7 @@ jobs:
             tests/test_carve_22des.py \
             tests/test_modal_ccx_22des.py \
             tests/test_layup_shell_22des.py \
+            tests/test_endure_calculix_22des.py \
             tests/test_yield_22des.py \
             tests/test_fea_static.py \
             tests/test_fea3d_client.py \

@@ -75,6 +75,34 @@ def _material(p):
     return sut, sy, "custom steel"
 
 
+MEASURES = {"signed_von_mises": "hot_spot_signed_von_mises_MPa", "max_principal": "max_principal_MPa"}
+
+
+def from_cases(d):
+    """sigma_max / sigma_min and the stress source from two Loadbook case rows (S7, Endure <- CalculiX).
+
+    `from_cases`: {"max": <case row>, "min": <case row>, "measure": "signed_von_mises" | "max_principal"}.
+    A row from the voxel engine or one still screening makes the source "voxel": computed, never judged.
+    -> (sigma_max, sigma_min, source) or None when the request has no from_cases.
+    """
+    fc = d.get("from_cases")
+    if not fc:
+        return None
+    if not isinstance(fc, dict) or not isinstance(fc.get("max"), dict) or not isinstance(fc.get("min"), dict):
+        raise ValueError("from_cases needs the two Loadbook rows: {max: row, min: row}")
+    key = MEASURES.get(str(fc.get("measure") or "signed_von_mises"))
+    if key is None:
+        raise ValueError("from_cases.measure must be signed_von_mises or max_principal")
+    vals = []
+    for which in ("max", "min"):
+        v = fc[which].get(key)
+        if v is None:
+            raise ValueError(f"the {which} case row has no {key}: run it with the CalculiX engine")
+        vals.append(float(v))
+    decided = all(str(fc[w].get("engine") or "") == "calculix" and not fc[w].get("screening") for w in ("max", "min"))
+    return max(vals), min(vals), ("calculix" if decided else "voxel")
+
+
 def _amp_mean(d):
     if d.get("sigma_max_MPa") is not None and d.get("sigma_min_MPa") is not None:
         smax, smin = float(d["sigma_max_MPa"]), float(d["sigma_min_MPa"])
@@ -89,6 +117,9 @@ def _amp_mean(d):
 def _run(p):
     try:
         sut, sy, mname = _material(p)
+        fc = from_cases(p)
+        if fc is not None:
+            p = dict(p, sigma_max_MPa=fc[0], sigma_min_MPa=fc[1], stress_source=fc[2])
         sa, sm = _amp_mean(p)
     except (ValueError, TypeError) as e:
         return {"ok": False, "errors": [str(e)]}
@@ -188,6 +219,7 @@ register(SolverSpec(
         "sigma_max_MPa": {"type": "number"}, "sigma_min_MPa": {"type": "number"},
         "sigma_a_MPa": {"type": "number"}, "sigma_m_MPa": {"type": "number"},
         "stress_source": {"type": "string", "enum": list(SOURCES), "default": "calculix"},
+        "from_cases": {"type": "object"},
         "finish": {"type": "string", "enum": list(S.SURFACE), "default": "machined"},
         "size_mm": {"type": "number", "exclusive_min": 0, "max": 1000, "required": True},
         "loading": {"type": "string", "enum": list(LOADING_KC), "default": "bending"},
