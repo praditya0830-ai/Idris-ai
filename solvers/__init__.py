@@ -22,6 +22,7 @@ from . import dfm_part        # noqa: F401  (P3: DFM of any part from its mesh)
 from . import thermal_lumped  # noqa: F401  (Batch 3: 1D wall + convection, labelled not-3D-FEA)
 from . import tolerance_stack  # noqa: F401  (21 Dec 2026: 1D worst case + RSS stack-up)
 from . import load_cases      # noqa: F401  (21 Dec 2026: IDRIS Loadbook, several load cases per part)
+from . import laminate_clt    # noqa: F401  (22 Dec 2026: IDRIS Layup, classical lamination theory)
 
 try:                                    # new in v0.33; a fault here must not take the other solvers down
     from . import shell_plate   # noqa: F401
