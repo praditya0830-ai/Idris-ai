@@ -32,7 +32,9 @@ def test_correct_assembly_has_no_false_warning():
 
 def test_bearings_labelled_unverified():
     b = c.bearings(8, 10)
-    assert {x["designation"] for x in b} == {"608", "629", "6000", "6200"} and not any(x["verified"] for x in b)
+    # 22 Dec 2026: 6300 (bore 10) joined with its ISO 15 boundary dimensions, verified, ratings not read
+    assert {x["designation"] for x in b} == {"608", "629", "6000", "6200", "6300"}
+    assert not any(x["verified"] for x in b if x["designation"] != "6300")
 
 
 def test_ui_json_keys_for_m3_to_m16():

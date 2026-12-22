@@ -11,6 +11,26 @@ CRITERIA = ["goodman", "gerber", "asme", "soderberg"]
 
 # ---------------------------------------------------------------- shaft section (L0)
 def _run_section(p):
+    # Holdout H19, 22 Dec 2026: a shaft question that only asks for the shear stress was refused ("Sut_MPa:
+    # required"). Stresses need no material; only the safety factors do. Without Sut/Sy the stresses are computed
+    # with Kf = Kt and Kfs = Kts (no notch-sensitivity relief, the conservative side), and no factor is judged.
+    if p.get("Sut_MPa") is None or p.get("Sy_MPa") is None:
+        import math
+        d = p["diameter_mm"]
+        Kf = p.get("Kf") or p["Kt"]
+        Kfs = p.get("Kfs") or p["Kts"]
+        M = (p["Ma_Nm"] + p["Mm_Nm"]) * 1e3
+        T = (p["Ta_Nm"] + p["Tm_Nm"]) * 1e3
+        sigma = Kf * 32.0 * M / (math.pi * d ** 3)
+        tau = Kfs * 16.0 * T / (math.pi * d ** 3)
+        sa, sm = von_mises_stresses(d, p["Ma_Nm"] * 1e3, p["Mm_Nm"] * 1e3, p["Ta_Nm"] * 1e3, p["Tm_Nm"] * 1e3, Kf, Kfs)
+        missing = [k for k in ("Sut_MPa", "Sy_MPa") if p.get(k) is None]
+        return {"outputs": {"Kf": Kf, "Kfs": Kfs, "sigma_bending_MPa": sigma, "tau_torsion_MPa": tau,
+                            "sigma_vm_max_MPa": math.sqrt(sigma ** 2 + 3 * tau ** 2),
+                            "sigma_a_MPa": sa, "sigma_m_MPa": sm, "n_fatigue": None, "n_yield": None},
+                "checks": [],
+                "warnings": [f"{' and '.join(missing)} not given: the stresses are computed (sigma = 32 M / (pi d^3), "
+                             f"tau = 16 T / (pi d^3), with Kf = Kt, Kfs = Kts), the safety factors are not judged"]}
     Kf = fatigue_kf(p["Kt"], p["notch_radius_mm"], p["Sut_MPa"]) if p.get("Kf") is None else p["Kf"]
     Kfs = fatigue_kf(p["Kts"], p["notch_radius_mm"], p["Sut_MPa"], torsion=True) if p.get("Kfs") is None else p["Kfs"]
     se = endurance_limit(p["Sut_MPa"], p["diameter_mm"], p["finish"], p["reliability"])
@@ -33,8 +53,8 @@ SECTION_SCHEMA = {
     "Mm_Nm": {"type": "number", "min": 0, "default": 0.0, "unit": "N*m", "desc": "mean bending moment"},
     "Ta_Nm": {"type": "number", "min": 0, "default": 0.0, "unit": "N*m", "desc": "alternating torque"},
     "Tm_Nm": {"type": "number", "min": 0, "default": 0.0, "unit": "N*m", "desc": "mean torque"},
-    "Sut_MPa": {"type": "number", "exclusive_min": 0, "max": 3000, "required": True, "unit": "MPa"},
-    "Sy_MPa": {"type": "number", "exclusive_min": 0, "max": 3000, "required": True, "unit": "MPa"},
+    "Sut_MPa": {"type": "number", "exclusive_min": 0, "max": 3000, "unit": "MPa", "desc": "needed for the safety factors only"},
+    "Sy_MPa": {"type": "number", "exclusive_min": 0, "max": 3000, "unit": "MPa", "desc": "needed for the safety factors only"},
     "Kt": {"type": "number", "min": 1, "max": 10, "default": 1.0},
     "Kts": {"type": "number", "min": 1, "max": 10, "default": 1.0},
     "notch_radius_mm": {"type": "number", "min": 0, "max": 500, "default": 0.0, "unit": "mm"},
