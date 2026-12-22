@@ -24,6 +24,7 @@ from . import tolerance_stack  # noqa: F401  (21 Dec 2026: 1D worst case + RSS s
 from . import load_cases      # noqa: F401  (21 Dec 2026: IDRIS Loadbook, several load cases per part)
 from . import laminate_clt    # noqa: F401  (22 Dec 2026: IDRIS Layup, classical lamination theory)
 from . import vibration_response  # noqa: F401  (22 Dec 2026: IDRIS Resonance, harmonic + random response)
+from . import fatigue_part    # noqa: F401  (22 Dec 2026: IDRIS Endure, stress-life fatigue from FEA stress)
 
 try:                                    # new in v0.33; a fault here must not take the other solvers down
     from . import shell_plate   # noqa: F401
