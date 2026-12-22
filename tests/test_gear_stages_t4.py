@@ -98,3 +98,47 @@ def test_factor_report_follows_the_governing_stage():
         [s for s in out["stages_detail"] if s["stage"] == rep["stage"]][0]["sf_contact"], abs=1e-3)
     one = factor_report(req, out["design"], stage=1)
     assert one["stage"] == 1 and len(one["stages"]) == 2
+
+
+# --- Arya, 22 Dec 2026 (option b): an aerospace brief starts at ground-gear accuracy -----------------------------
+
+def test_aerospace_brief_defaults_to_qv10_and_industrial_to_qv7():
+    import main
+    assert main.gear_quality_for({"application": "aerospace"})[0] == 10
+    assert main.gear_quality_for({})[0] == 7
+    assert main.gear_quality_for({"application": "industrial"})[0] == 7
+    # a stated value always wins, even on an aerospace brief
+    assert main.gear_quality_for({"application": "aerospace", "gear_quality_qv": 8}) == (8, "stated by the engineer")
+    with pytest.raises(ValueError):
+        main.gear_quality_for({"gear_quality_qv": 9.5})
+
+
+def test_requirements_carry_the_default_and_its_basis():
+    import main
+    p = {"power_kw": 60, "input_rpm": 12000, "gear_ratio": 8, "envelope_width": 400, "envelope_height": 400,
+         "envelope_depth": 400, "application": "aerospace"}
+    assert main._requirements_from(p).gear_quality_qv == 10
+    assert "ground gears" in main.gear_quality_for(p)[1]
+
+
+def test_aircraft_words_set_application_by_rule_not_by_the_ai():
+    import llm
+    for s in ("gearbox VTOL 60 kW 12000 rpm rasio 8", "reduction gearbox for a drone, 5 kW", "eVTOL rotor drive",
+              "gearbox helikopter 200 kW"):
+        assert llm.application_from_text(s) == "aerospace", s
+    for s in ("gearbox conveyor 15 kW 1500 rpm", "mixer gearbox 30 kW", "gearbox for a water pump 7.5 kW"):
+        assert llm.application_from_text(s) is None, s
+    res = llm._add_application({"params": {"power_kw": 60.0}}, "gearbox VTOL 60 kW")
+    assert res["params"]["application"] == "aerospace"
+    res = llm._add_application({"params": {"power_kw": 60.0, "application": "industrial"}}, "gearbox VTOL 60 kW")
+    assert res["params"]["application"] == "industrial"      # what was read stays
+    res = llm._add_application({"params": {}}, "VTOL")
+    assert res["params"] == {}                                # no requirement, nothing added
+
+
+def test_llm_sanitize_accepts_application_and_qv():
+    import llm
+    r = llm.sanitize({"params": {"application": "aerospace", "gear_quality_qv": 10, "power_kw": 60}})
+    assert r["params"]["application"] == "aerospace" and r["params"]["gear_quality_qv"] == 10
+    r = llm.sanitize({"params": {"application": "space elevator", "gear_quality_qv": 14}})
+    assert "application" in r["rejected"] and "gear_quality_qv" in r["rejected"]
