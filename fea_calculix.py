@@ -253,7 +253,8 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
         "applied_loads": [({"pressure_MPa": ld["pressure_mpa"], "face": ld.get("face")} if "pressure_mpa" in ld
                            else {"force_N": ld.get("force_n"), "face": ld.get("face")}) for ld in body.get("loads") or []],
         "solve_time_s": answer.get("seconds"),
-        "max_principal_MPa": None, "min_principal_MPa": None,
+        "max_principal_MPa": answer.get("max_principal_mpa"), "min_principal_MPa": answer.get("min_principal_mpa"),
+        "hot_spot": answer.get("hot_spot"),
         "safety_note": "von Mises from CalculiX, compared with the material's yield strength",
         "surface": answer.get("surface"),
         "not_checked": answer.get("not_checked") or [],

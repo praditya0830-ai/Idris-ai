@@ -446,6 +446,32 @@ NOT_CHECKED = [
 ]
 
 
+def hot_spot(result):
+    """Principal stresses for fatigue (IDRIS Endure): the extremes over all nodes, and at the
+    von Mises hot spot the three principals and a signed von Mises (the sign of the principal
+    with the larger magnitude, so a compressive hot spot reads negative)."""
+    nodes = sorted(result.stress)
+    if not nodes:
+        return {}
+    S = np.array([result.stress[n] for n in nodes], dtype=float)
+    T = np.zeros((len(nodes), 3, 3))
+    T[:, 0, 0], T[:, 1, 1], T[:, 2, 2] = S[:, 0], S[:, 1], S[:, 2]
+    T[:, 0, 1] = T[:, 1, 0] = S[:, 3]
+    T[:, 1, 2] = T[:, 2, 1] = S[:, 4]
+    T[:, 0, 2] = T[:, 2, 0] = S[:, 5]
+    w = np.linalg.eigvalsh(T)                     # ascending: p3, p2, p1
+    k = nodes.index(result.max_vm_node) if result.max_vm_node in result.stress else int(np.argmax(w[:, 2]))
+    p3, p2, p1 = (float(v) for v in w[k])
+    vm = float(result.vm.get(nodes[k], 0.0))
+    sign = 1.0 if abs(p1) >= abs(p3) else -1.0
+    return {"max_principal_mpa": round(float(w[:, 2].max()), 4),
+            "min_principal_mpa": round(float(w[:, 0].min()), 4),
+            "hot_spot": {"at_mm": [round(float(v), 3) for v in result.mesh.nodes[nodes[k]]],
+                         "von_mises_mpa": round(vm, 4), "signed_von_mises_mpa": round(sign * vm, 4),
+                         "principal_mpa": [round(p1, 4), round(p2, 4), round(p3, 4)],
+                         "note": "nodal stress at the von Mises peak; signed by the larger-magnitude principal"}}
+
+
 def _answer(spec, first, second=None):
     material = spec["material"]
     yield_mpa = spec["yield_mpa"] or material.get("yield_mpa")
@@ -463,6 +489,7 @@ def _answer(spec, first, second=None):
         "max_disp_mm": round(first.max_disp_mm, 6),
         "max_disp_at_mm": [round(float(v), 3) for v in first.mesh.nodes[first.max_disp_node]],
         "equilibrium": _equilibrium(first),
+        **hot_spot(first),
         "not_checked": NOT_CHECKED,
         "seconds": round(first.seconds, 2),
         "surface": _surface(first.mesh, first),

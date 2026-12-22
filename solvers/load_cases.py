@@ -42,7 +42,10 @@ def _case_row(name, res, df):
     return {"case": name, "engine": o.get("engine"), "von_mises_max_MPa": o.get("max_von_mises_MPa"),
             "von_mises_p995_MPa": o.get("von_mises_p995_MPa"), "min_safety_factor": sf,
             "max_displacement_mm": o.get("max_displacement_mm"), "screening": screening,
-            "screening_reason": o.get("screening_reason"), "status": status}
+            "screening_reason": o.get("screening_reason"), "status": status,
+            # S7 of 22 Dec 2026 (Endure <- CalculiX): the hot-spot stresses fatigue_part takes per case
+            "max_principal_MPa": o.get("max_principal_MPa"), "min_principal_MPa": o.get("min_principal_MPa"),
+            "hot_spot_signed_von_mises_MPa": ((o.get("hot_spot") or {}).get("signed_von_mises_mpa"))}
 
 
 def _run(p, progress):

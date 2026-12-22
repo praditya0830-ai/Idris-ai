@@ -63,6 +63,7 @@ jobs:
             tests/test_design_loop.py \
             tests/test_fea_worker.py \
             tests/test_heatstress_22des.py \
+            tests/test_endure_calculix_22des.py \
             tests/test_yield_22des.py \
             tests/test_fea_static.py \
             tests/test_fea3d_client.py \
