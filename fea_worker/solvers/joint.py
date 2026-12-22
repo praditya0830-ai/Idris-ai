@@ -255,8 +255,15 @@ def solve_deck(path, cfg):
     kind = classify(out, proc.returncode)
     frd_path = os.path.join(workdir, job + ".frd")
     if kind is not None or not os.path.exists(frd_path):
-        raise SolverStopped(kind or "failed", "CalculiX stopped: " + sl._last_error(out))
+        raise SolverStopped(kind or "failed", "CalculiX stopped: " + _tail(out))
     return frd_steps(frd_path), out
+
+
+def _tail(text, n=6):
+    """CalculiX's ERROR lines, or its last lines; '____' rulers carry no information."""
+    lines = [l.strip() for l in (text or "").splitlines() if l.strip() and set(l.strip()) != {"_"}]
+    errors = [l for l in lines if "error" in l.lower()]
+    return " | ".join((errors or lines)[-n:]) or "no output"
 
 
 def frd_steps(path):
@@ -313,7 +320,7 @@ def _tie_blocks(cfg):
                       "reference_note": "the same cantilever as one block, same 5 mm mesh"}}
 
 
-HERTZ = {"R": 50.0, "W": 100.0, "H": 100.0, "t": 1.0, "delta": 0.08, "h": 0.12}
+HERTZ = {"R": 10.0, "W": 20.0, "H": 10.0, "t": 0.12, "delta": 0.03, "h": 0.06}
 
 
 def _hertz_bodies():
@@ -326,17 +333,17 @@ def _hertz_bodies():
         occ.intersect([(3, cyl)], [(3, box)])
         occ.synchronize()
 
-    refine = [{"point": np.array([0.0, 0.0, t / 2.0]), "size_mm": h, "radius_mm": 2.5}]
-    return [{"builder": cylinder, "size_mm": 4.0, "refine": refine, "size_min_mm": h * 0.8},
-            {"builder": meshing.box_builder(W, H, t, origin=(0.0, -H, 0.0)), "size_mm": 4.0,
+    refine = [{"point": np.array([0.0, 0.0, t / 2.0]), "size_mm": h, "radius_mm": 1.2}]
+    return [{"builder": cylinder, "size_mm": 0.5, "refine": refine, "size_min_mm": h * 0.8},
+            {"builder": meshing.box_builder(W, H, t, origin=(0.0, -H, 0.0)), "size_mm": 0.5,
              "refine": refine, "size_min_mm": h * 0.8}]
 
 
 def _hertz(cfg):
     """Line contact of a cylinder on a flat, plane strain (Johnson, Contact Mechanics, 1985, 4.3).
 
-    A quarter disc R 50 on a 100 x 100 block, 1 mm slab with uz = 0 everywhere (plane
-    strain), symmetry x = 0. The top of the disc is pushed down by 0.08 mm; the force
+    A quarter disc R 10 on a 20 x 10 block, 0.12 mm slab with uz = 0 everywhere (plane
+    strain), symmetry x = 0. The top of the disc is pushed down by 0.03 mm; the force
     it took is read from the reactions and Hertz is evaluated at that force:
     b = sqrt(4 F' R / (pi E*)), p0 = 2 F' / (pi b), 1/E* = 2 (1 - nu^2) / E.
     """
@@ -347,14 +354,14 @@ def _hertz(cfg):
     sym = np.flatnonzero(np.abs(xyz[:, 0]) < 1e-6)
     bottom = np.flatnonzero(np.abs(xyz[:, 1] + HERTZ["H"]) < 1e-6)
     top = np.flatnonzero(np.abs(xyz[:, 1] - R) < 1e-6)
-    slave = surface_of(m, 0, lambda c: (np.linalg.norm(c[:, :2] - [0.0, R], axis=1) > R - 0.05)
-                       & (np.abs(c[:, 0]) < 8.0) & (c[:, 1] < 2.0))
-    master = surface_of(m, 1, lambda c: (np.abs(c[:, 1]) < 1e-6) & (c[:, 0] < 10.0))
+    slave = surface_of(m, 0, lambda c: (np.linalg.norm(c[:, :2] - [0.0, R], axis=1) > R - 0.01)
+                       & (np.abs(c[:, 0]) < 3.0) & (c[:, 1] < 0.6))
+    master = surface_of(m, 1, lambda c: (np.abs(c[:, 1]) < 1e-6) & (c[:, 0] < 4.0))
     slope = PENALTY_FACTOR * STEEL["E_mpa"] / h
     steps = [{"boundary": [{"nodes": allnodes, "dofs": [3]}, {"nodes": sym, "dofs": [1]},
                            {"nodes": bottom, "dofs": [2]},
                            {"nodes": top, "dofs": [2], "value": -delta}],
-              "first": 0.1, "max": 0.2}]
+              "first": 0.25, "max": 0.5, "increments": 40}]
     data = _run(m, [STEEL, STEEL], steps, cfg,
                 contacts=[{"slave": slave, "master": master, "friction": 0.0, "slope": slope}])
     rf = frd.reactions(data)
@@ -467,7 +474,8 @@ def _unsupported(cfg):
                  "master": surface_of(m, 0, lambda c: np.abs(c[:, 2] - 10) < 1e-6),
                  "friction": 0.0, "slope": PENALTY_FACTOR * STEEL["E_mpa"] / 5.0}]
     steps = [{"boundary": [{"nodes": base, "dofs": [1, 2, 3]}],
-              "cloads": {int(n): [100.0 / len(top), 0.0, -100.0 / len(top)] for n in top}}]
+              "cloads": {int(n): [100.0 / len(top), 0.0, -100.0 / len(top)] for n in top},
+              "increments": 15}]
     try:
         _run(m, [STEEL, STEEL], steps, cfg, contacts=contacts)
     except SolverStopped as ex:
