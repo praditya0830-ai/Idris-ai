@@ -387,8 +387,8 @@ def _hertz(cfg):
                       "contact_element_mm": h}}
 
 
-BOLT = {"L": 20.0, "rb": 2.0, "hole": 3.0, "outer": 6.0, "cap": 3.0, "alpha": 12e-6, "dT": -200.0,
-        "P": 1000.0, "E_cap": 210000.0 * 100}
+BOLT = {"L": 40.0, "rb": 1.0, "hole": 2.0, "outer": 4.0, "cap": 3.0, "alpha": 12e-6, "dT": -200.0,
+        "P_share": 0.5, "E_cap": 210000.0 * 100}
 
 
 def _bolt_bodies():
@@ -401,25 +401,28 @@ def _bolt_bodies():
         occ.cut([(3, o)], [(3, i)])
         occ.synchronize()
 
-    return [{"builder": meshing.box_builder(rb, rb, L), "size_mm": 1.0},
-            {"builder": tube, "size_mm": 1.5},
-            {"builder": meshing.box_builder(outer + 1, outer + 1, cap, origin=(0, 0, -cap)), "size_mm": 1.5},
-            {"builder": meshing.box_builder(outer + 1, outer + 1, cap, origin=(0, 0, L)), "size_mm": 1.5}]
+    return [{"builder": meshing.box_builder(rb, rb, L), "size_mm": 0.5},
+            {"builder": tube, "size_mm": 1.0},
+            {"builder": meshing.box_builder(outer + 1, outer + 1, cap, origin=(0, 0, -cap)), "size_mm": 1.0},
+            {"builder": meshing.box_builder(outer + 1, outer + 1, cap, origin=(0, 0, L)), "size_mm": 1.0}]
 
 
 def _bolt(cfg):
     """Bolted joint (Shigley, Mechanical Engineering Design, 10th ed., 8-7): F_b = F_i + C P.
 
-    Quarter model with symmetry x = 0 and y = 0: a 4 x 4 mm bolt shank (quarter 2 x 2)
-    inside a 12 x 12 / 6 x 6 sleeve (the members), both 20 mm long, between two caps
-    100 times stiffer than steel (Shigley's rigid heads). The bolt is tied to both caps;
-    the sleeve only touches them (frictionless contact), so it can separate.
+    Quarter model with symmetry x = 0 and y = 0: a 2 x 2 mm bolt shank (quarter 1 x 1)
+    inside an 8 x 8 / 4 x 4 sleeve (the members), both 40 mm long, between two caps 100
+    times stiffer than steel (Shigley's rigid heads). The bolt is tied to both caps; the
+    sleeve only touches them (frictionless contact), so it can separate.
+    The shank is slender (L/d = 20) because the tie holds its ends against the lateral
+    thermal shrink: with L/d = 5 (first runs) that end restraint stiffened the bolt and
+    the preload came out 4.8 % high while C P matched within 2 %.
     Step 1: the bolt is cooled by 200 C, the equivalent preload.
-    Step 2: P = 1000 N (quarter) pulls the top cap, half the separation load
-    F_i / (1 - C), so the members stay in contact (Shigley's relation holds only there).
-    The preload alone is checked too, from a run with step 1 only (also within 3 %).
+    Step 2: P = half the separation load F_i / (1 - C) pulls the top cap, so the members
+    stay in contact (Shigley's relation holds only there).
     kb = E Ab / L, km = E Am / L, C = kb / (kb + km),
     F_i = alpha |dT| L kb km / (kb + km), F_b = F_i + C P.
+    The preload alone is checked too, from a run with step 1 only (also within 3 %).
     """
     L, rb, hole, outer, cap = (BOLT[k] for k in ("L", "rb", "hole", "outer", "cap"))
     m = mesh_bodies(_bolt_bodies())
@@ -429,12 +432,13 @@ def _bolt(cfg):
     kb, km = E * Ab / L, E * Am / L
     C = kb / (kb + km)
     Fi = BOLT["alpha"] * abs(BOLT["dT"]) * L * kb * km / (kb + km)
-    reference = Fi + C * BOLT["P"]
+    P = BOLT["P_share"] * Fi / (1.0 - C)
+    reference = Fi + C * P
 
     on = lambda body, f: surface_of(m, body, f)
-    ties = [{"slave": on(0, lambda c: np.abs(c[:, 2]) < 1e-6), "master": on(2, lambda c: (np.abs(c[:, 2]) < 1e-6) & (c[:, 0] < rb + 0.5) & (c[:, 1] < rb + 0.5)), "tol": 0.05},
-            {"slave": on(0, lambda c: np.abs(c[:, 2] - L) < 1e-6), "master": on(3, lambda c: (np.abs(c[:, 2] - L) < 1e-6) & (c[:, 0] < rb + 0.5) & (c[:, 1] < rb + 0.5)), "tol": 0.05}]
-    slope = PENALTY_FACTOR * E / 1.5
+    ties = [{"slave": on(0, lambda c: np.abs(c[:, 2]) < 1e-6), "master": on(2, lambda c: (np.abs(c[:, 2]) < 1e-6) & (c[:, 0] < rb + 1.0) & (c[:, 1] < rb + 1.0)), "tol": 0.05},
+            {"slave": on(0, lambda c: np.abs(c[:, 2] - L) < 1e-6), "master": on(3, lambda c: (np.abs(c[:, 2] - L) < 1e-6) & (c[:, 0] < rb + 1.0) & (c[:, 1] < rb + 1.0)), "tol": 0.05}]
+    slope = PENALTY_FACTOR * E / 1.0
     ring = lambda c: (c[:, 0] > hole - 0.5) | (c[:, 1] > hole - 0.5)
     contacts = [{"slave": on(1, lambda c: np.abs(c[:, 2]) < 1e-6), "master": on(2, lambda c: (np.abs(c[:, 2]) < 1e-6) & ring(c)), "friction": 0.0, "slope": slope},
                 {"slave": on(1, lambda c: np.abs(c[:, 2] - L) < 1e-6), "master": on(3, lambda c: (np.abs(c[:, 2] - L) < 1e-6) & ring(c)), "friction": 0.0, "slope": slope}]
@@ -447,12 +451,12 @@ def _bolt(cfg):
     for n in bolt_nodes:
         temps[int(n)] = BOLT["dT"]
     bc = [{"nodes": sym_x, "dofs": [1]}, {"nodes": sym_y, "dofs": [2]}, {"nodes": base, "dofs": [3]}]
-    pull = {int(n): [0.0, 0.0, BOLT["P"] / len(top)] for n in top}
+    pull = {int(n): [0.0, 0.0, P / len(top)] for n in top}
     mats = [dict(STEEL, alpha_per_k=BOLT["alpha"]), STEEL,
             {"E_mpa": BOLT["E_cap"], "nu": 0.3}, {"E_mpa": BOLT["E_cap"], "nu": 0.3}]
     steps = [{"boundary": bc, "temperatures": temps, "reference_c": 0.0, "first": 0.2, "max": 0.5},
              {"boundary": bc, "cloads": pull, "temperatures": temps, "first": 0.2, "max": 0.5}]
-    mid = [int(n) + 1 for n in bolt_nodes if abs(xyz[n][2] - L / 2) < 2.0]
+    mid = [int(n) + 1 for n in bolt_nodes if abs(xyz[n][2] - L / 2) < 4.0]
 
     def bolt_force(data):
         stress = frd.stress(data)
@@ -465,7 +469,7 @@ def _bolt(cfg):
     return {"measured": measured, "reference": reference, "unit": "N", "elements": int(len(m.tets)),
             "also": abs(preload - Fi) / Fi <= 0.03,
             "extra": {"C": round(C, 5), "F_i_n": round(Fi, 3), "F_i_measured_n": round(preload, 3),
-                      "P_quarter_n": BOLT["P"],
+                      "P_quarter_n": round(P, 3),
                       "bolt_mean_szz_mpa": round(szz, 4),
                       "separation_load_n": round(Fi / (1.0 - C), 3)}}
 
@@ -503,7 +507,7 @@ BENCHMARKS = (
     ("hertz_line_contact", _hertz, 10.0,
      "cylinder R 50 on a flat, plane strain: peak contact pressure p0 and half-width b (Johnson 4.3)"),
     ("bolted_joint", _bolt, 3.0,
-     "bolt in a sleeve between rigid caps, preload then P: F_b = F_i + C P (Shigley 8-7)"),
+     "slender bolt in a sleeve between rigid caps, preload then P: F_b = F_i + C P (Shigley 8-7)"),
     ("wrong_case_unsupported", _unsupported, 0.0,
      "frictionless block pushed sideways with nothing holding it: CalculiX must stop"),
 )
