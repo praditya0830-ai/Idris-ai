@@ -63,6 +63,7 @@ jobs:
             tests/test_design_loop.py \
             tests/test_fea_worker.py \
             tests/test_heatstress_22des.py \
+            tests/test_carve_22des.py \
             tests/test_fea_static.py \
             tests/test_fea3d_client.py \
             tests/test_one_status_source.py \
@@ -145,7 +146,7 @@ jobs:
       # The thermal-stress gate (S1 Heatstress): free bar, clamped bar and NAFEMS LE11 solved by the
       # CalculiX in this image. A failed or skipped case fails the job; the JSON stays in the log.
       - name: Heatstress benchmarks on the real CalculiX (free bar, clamped bar, NAFEMS LE11)
-        run: docker exec fea python3 -m fea_worker.bench thermal_stress
+        run: docker exec fea python3 -m fea_worker.bench thermal_stress topology
 
       # P0-C of 12 Dec 2026, run for real (review of 13 Dec 2026, item B3). The gate was written to skip where no
       # worker answers; here the worker runs in this job, so a skip means the gate did not run and that is a
