@@ -182,14 +182,16 @@ def _cantilever_f1(cfg):
 def _cantilever_mass(cfg):
     """Effective mass of the first bending mode of a cantilever: 0.6131 of the total (Euler-Bernoulli).
 
-    The two first modes are the y and z bending modes; the larger of their y and z
-    fractions is the bending mode's own fraction."""
+    The square section makes modes 1 and 2 a degenerate pair (y and z bending at one
+    frequency), and CalculiX may return the pair rotated, splitting the y mass between
+    them (first CI run: 0.458 in one of them). The y mass of the pair together does not
+    depend on that rotation, so that is what is compared."""
     _, (freqs, eff, total, _) = _beam(cfg)
     rows = modes_from(freqs, eff, total)
     if not rows or rows[0]["effective_mass_fraction_xyz"] is None:
         raise ValueError("CalculiX printed no effective modal mass")
     first_two = [r["effective_mass_fraction_xyz"] for r in rows[:2]]
-    best = max(max(v[1] or 0, v[2] or 0) for v in first_two)
+    best = sum((v[1] or 0.0) for v in first_two)
     return {"measured": best, "reference": 0.6131, "unit": "mass fraction",
             "extra": {"first_two_xyz": first_two, "total_mass_t": total}}
 
