@@ -685,6 +685,53 @@ def inside_corner_radius(tri, tool_radius_mm=None) -> tuple:
                         f"the drawing must state R >= {limit:g} mm; a sharp corner cannot be cut as drawn")}, f
 
 
+def cast_rows(tri, payload: dict, wall: dict) -> list:
+    """IDRIS Castcheck (#9): wall spread, cores along the pull, inside-corner radius against CAST_RULES. All are
+    foundry guidelines, so they warn, never fail; the wall spread has no sourced number and is only reported."""
+    R, st = dfm_rules.CAST_RULES, dfm_rules.UNVERIFIED
+    rows = []
+    q1, q3 = wall.get("p25_mm"), wall.get("p75_mm")
+    if q3 is None or not q1:
+        rows.append(_check("cast_wall_spread", "wall spread (casting)", "not_checked", unit="ratio",
+                           message="no wall could be measured from this mesh"))
+    else:
+        ratio = round(float(q3) / float(q1), 2)
+        rows.append(_check("cast_wall_spread", "wall spread (casting)", "not_checked", applicable=False,
+                           value=ratio, unit="ratio", source=R["uniform_wall"]["source"], source_status=st,
+                           message=(f"walls from {q1:g} to {q3:g} mm (25th to 75th percentile of the surface), ratio "
+                                    f"{ratio:g}; casting guides ask for uniform walls but give no number, so this is "
+                                    f"reported, not judged")))
+    p = _unit(payload.get("pull_direction") or BUILD_DIR)
+    ta = tool_access6(tri, axes=(tuple(p), tuple(-p)))
+    frac = ta["undercut_fraction"]
+    rows.append(_check("cast_core", "cores needed along the pull", "warn" if frac > UNDERCUT_FRACTION_FAIL else "pass",
+                       value=frac, limit=UNDERCUT_FRACTION_FAIL, unit="fraction", source=R["core"]["source"],
+                       source_status=st,
+                       message=(f"{100 * frac:.2f} % of the surface ({ta['undercut_area_mm2']:g} mm2) is reached by "
+                                f"neither mold half along {[round(float(x), 3) for x in p]}: it needs a core or a "
+                                f"loose piece (extra cost), or a redesign" if frac > UNDERCUT_FRACTION_FAIL else
+                                "every face releases along the pull or against it: no core needed"),
+                       extra={"tool_access": ta}))
+    f = concave_folds(tri)
+    lim_r = round(R["inside_corner"]["ratio_of_thicker"] * float(q3), 3) if q3 else None
+    if not f["concave_edges"]:
+        rows.append(_check("cast_inside_corner", "inside corner radius (casting)", "not_checked", applicable=False,
+                           message="no concave fold in this mesh: no inside corner"))
+    elif float(f["max_fold_deg"]) >= SHARP_FOLD_DEG:
+        rows.append(_check("cast_inside_corner", "inside corner radius (casting)", "warn", value=0.0, limit=lim_r,
+                           unit="mm", source=R["inside_corner"]["source"], source_status=st,
+                           message=(f"sharp inside corner at {f['sharpest_at']} (two faces at "
+                                    f"{float(f['max_fold_deg']):g} deg, no radius): a sharp re-entrant corner is a hot "
+                                    f"spot that tears; give it R >= {lim_r:g} mm (1/3 of the {q3:g} mm thicker wall)"
+                                    if lim_r else "sharp inside corner with no radius")))
+    else:
+        rows.append(_check("cast_inside_corner", "inside corner radius (casting)", "not_checked", limit=lim_r,
+                           unit="mm", source=R["inside_corner"]["source"], source_status=st,
+                           message=("the inside corners are rounded or faceted; the radius cannot be separated from "
+                                    "the facet size at this mesh tolerance, so it is not claimed")))
+    return rows
+
+
 def mold_rows(tri, payload: dict, wall: dict, res, material: str) -> list:
     """Plastic injection molding (21 Dec 2026): draft, wall range, wall uniformity, straight-pull undercut and
     inside corners, each against MOLD_RULES with its source. All are molder guidelines, so they warn, never fail."""
@@ -1138,6 +1185,7 @@ def measure(payload: dict) -> dict:
                              source="Casting practice: 1-3 deg draft on walls parallel to the pull. A workshop "
                                     "guideline, not a clause in a standard.",
                              source_status=dfm_rules.UNVERIFIED, message=msg))
+        checks.extend(cast_rows(tri, payload, wall))
     elif process != "mold":
         dr = None
         checks.append(_check("draft", "draft", "not_checked", applicable=False,
