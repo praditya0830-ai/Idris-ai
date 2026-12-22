@@ -22,6 +22,7 @@ as screening, with the worker's own reason written on it.
 """
 from __future__ import annotations
 
+import math
 import base64
 import struct
 
@@ -158,10 +159,26 @@ def payload(p: dict) -> dict:
         raise ValueError("at least one support is needed")
     loads = []
     for ld in p.get("loads") or []:
-        force = [float(v) for v in (ld.get("force_N") or [0, 0, 0])]
+        # 22 Dec 2026 (uji-100 brief 51): a pressure load was read as force_N [0, 0, 0] - the part was solved with no
+        # load at all and could pass. A pressure goes to the worker as *DLOAD (positive pushes into the surface,
+        # CalculiX's convention); a load with neither a force nor a pressure is refused, never solved as zero.
+        pr = ld.get("pressure_MPa", ld.get("pressure_mpa"))
+        has_force = ld.get("force_N") is not None
+        if pr is not None and has_force:
+            raise ValueError("a load takes force_N or pressure_MPa, not both: split it into two loads")
+        if pr is None and not has_force:
+            raise ValueError("each load needs force_N [fx, fy, fz] in newtons or pressure_MPa")
+        face = face_of(tri, ld.get("where") or {}, centre, tol)
+        if pr is not None:
+            pr = float(pr)
+            if not math.isfinite(pr) or pr == 0:
+                raise ValueError(f"pressure_MPa must be a non-zero number, got {ld.get('pressure_MPa', ld.get('pressure_mpa'))}")
+            loads.append({"face": face, "pressure_mpa": pr})
+            continue
+        force = [float(v) for v in ld.get("force_N")]
         if len(force) != 3:
             raise ValueError("load.force_N must be [fx, fy, fz] in newtons")
-        loads.append({"face": face_of(tri, ld.get("where") or {}, centre, tol), "force_n": force})
+        loads.append({"face": face, "force_n": force})
     if not loads:
         raise ValueError("at least one load is needed")
     return {"stl_b64": stl_b64(tri), "mesh": {"size_mm": round(size, 3), "order": 2},
@@ -233,7 +250,8 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
         "margin_of_safety": (round(float(sf.get("value")) / float(design_factor) - 1.0, 4)
                              if sf.get("value") is not None else None),
         "reaction_N": (eq.get("reactions_n") or [0.0, 0.0, 0.0]),
-        "applied_loads": [{"force_N": ld.get("force_n"), "face": ld.get("face")} for ld in body.get("loads") or []],
+        "applied_loads": [({"pressure_MPa": ld["pressure_mpa"], "face": ld.get("face")} if "pressure_mpa" in ld
+                           else {"force_N": ld.get("force_n"), "face": ld.get("face")}) for ld in body.get("loads") or []],
         "solve_time_s": answer.get("seconds"),
         "max_principal_MPa": None, "min_principal_MPa": None,
         "safety_note": "von Mises from CalculiX, compared with the material's yield strength",

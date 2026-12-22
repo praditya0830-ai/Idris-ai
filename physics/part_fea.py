@@ -309,6 +309,13 @@ def run(p: dict, progress=lambda *a, **k: None, _h=None) -> dict:
         raise ValueError("at least one support is needed")
     fixed = np.unique(np.concatenate(fixed))
     for ld in p.get("loads") or []:
+        if ld.get("pressure_MPa", ld.get("pressure_mpa")) is not None:
+            # the voxel faces are stair-stepped, so a pressure has no honest normal here; it is solved only by the
+            # CalculiX worker (*DLOAD on the real faces). Refused by name, never turned into a force of 0 N.
+            raise ValueError("pressure load is not supported by the voxel screening engine: it runs on the CalculiX "
+                             "worker only (engine 'calculix'); give the load as force_N for a screening run")
+        if ld.get("force_N") is None:
+            raise ValueError("each load needs force_N [fx, fy, fz] in newtons")
         m = select(model, ids, ld.get("where") or {}, h)
         if not m.any():
             raise ValueError(f"load {ld.get('where')} selects no surface of the part")
