@@ -236,7 +236,8 @@ def _spring_model():
 def _mass_spring(cfg):
     """Mass on a spring: a stiff, heavy 10 mm block on a light 100 mm steel bar.
 
-    At t = 0 the block moves down at v0 = 1 m/s and the bar is at rest. Rollers keep
+    At t = 0 the block (with the nodes it shares with the bar top) moves down at
+    v0 = 1 m/s and the rest of the bar is at rest. Rollers keep
     the bar uniaxial, so k = E A / L = 210 000 N/mm; m = 7.85e-3 t. Gravity is left
     out after contact, so delta_max = v0 sqrt(m / k) = 0.19334 mm (the bar's own mass
     is 1e-4 of the block's).
@@ -251,7 +252,9 @@ def _mass_spring(cfg):
                 {"nodes": np.flatnonzero(x[:, 0] < 1e-6), "dofs": [1]},
                 {"nodes": np.flatnonzero(x[:, 1] < 1e-6), "dofs": [2]}]
     block_nodes = np.unique(m.tets[sets[1]])
-    velocity = {int(n): [0.0, 0.0, -SPRING["v0"]] for n in block_nodes if x[n, 2] > L + 1e-6}
+    # every node of the block moves, the ones it shares with the bar top included: leaving
+    # them at rest put part of the block's mass at rest and lost a third of the energy
+    velocity = {int(n): [0.0, 0.0, -SPRING["v0"]] for n in block_nodes}
     mats = [{"E_mpa": SPRING["E"], "nu": 0.3, "density_t_mm3": SPRING["rho_bar"]},
             {"E_mpa": SPRING["E_block"], "nu": 0.3, "density_t_mm3": SPRING["rho_block"]}]
     frd_text, dat_text = solve(m, sets, mats, boundary, velocity, period / 400.0, 0.4 * period, cfg)
