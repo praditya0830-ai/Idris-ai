@@ -118,7 +118,7 @@ def _run(p, progress):
     try:
         o = pf.run(p, progress)
     except ValueError as e:
-        return {"ok": False, "errors": [str(e)]}
+        return {"ok": False, "errors": [str(e)] + ([f"the CalculiX worker did not answer: {worker_note}"] if worker_note else [])}
     df = float(p.get("design_factor") or 2.0)
     crit = o.get("criterion") or {}
     sf = o.get("min_safety_factor")
@@ -263,7 +263,9 @@ register(SolverSpec(
                            + 1000 * 100 / (_k * 200000 / 2.6 * _A)}, 0.03),
     ],
     limitations=["linear elastic, small displacement, static", "voxel (cube) elements: curved faces stair-stepped",
-                 "clamped supports only; no contact, no bolt preload, no pressure or gravity loads yet",
+                 "clamped supports only; no contact, no bolt preload, no gravity loads yet",
+                 "pressure loads (pressure_MPa, positive into the surface) on the CalculiX worker only; the voxel "
+                 "screening engine refuses them by name",
                  "peak stress at sharp corners/supports is singular: use p99.5 stress and the convergence study",
                  f"at most {MAX_ELEMENTS} elements (Render 512 MB)"],
     example=dict(BOX_EX, element_size_mm=2.5),
