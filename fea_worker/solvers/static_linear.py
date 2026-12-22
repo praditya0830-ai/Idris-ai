@@ -312,8 +312,12 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
             applied_nodal[node] = applied_nodal.get(node, np.zeros(3)) + share
 
     inp = deck.deck_path(workdir)
+    # A thermal-stress run (solvers/thermal_stress.py) passes a hook that returns the
+    # nodal temperature field on this very mesh; a plain static run has none.
+    thermal = spec["thermal"](m, workdir, size_mm) if spec.get("thermal") else None
     deck.write_static(inp, m, spec["material"], constraints, loads, pressures,
-                      title="IDRIS %s, %.4g mm elements" % (ANALYSIS, size_mm))
+                      title="IDRIS %s, %.4g mm elements" % (spec.get("analysis", ANALYSIS), size_mm),
+                      thermal=thermal)
     ccx = shutil.which("ccx")
     proc = subprocess.run([ccx, "-i", os.path.splitext(os.path.basename(inp))[0]],
                           cwd=workdir, capture_output=True, text=True, timeout=cfg.timeout_s)
@@ -333,8 +337,10 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
     for dof in (1, 2, 3):
         groups = [c["nodes"] for c in constraints if dof in c["dofs"]]
         fixed[dof] = np.unique(np.concatenate(groups)) if groups else np.zeros(0, dtype=int)
-    return CaseResult(m, disp, stress, vm, reactions, applied, time.time() - started,
-                      spec["order"], size_mm, constrained, fixed, applied_nodal)
+    result = CaseResult(m, disp, stress, vm, reactions, applied, time.time() - started,
+                        spec["order"], size_mm, constrained, fixed, applied_nodal)
+    result.thermal = thermal
+    return result
 
 
 def _binaries():
