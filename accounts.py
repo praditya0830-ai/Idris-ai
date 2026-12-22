@@ -355,5 +355,9 @@ def save_design(user_id: str, params: dict) -> dict:
             _run(conn, "INSERT INTO designs (id, user_id, name, payload, created_at, updated_at) "
                        "VALUES (?, ?, ?, ?, ?, ?)", (did, user_id, name, text, now, now))
             created = now
-    return {"id": did, "user_id": user_id, "name": name, "payload": payload,
-            "created_at": created, "updated_at": now}
+    out = {"id": did, "user_id": user_id, "name": name, "payload": payload,
+           "created_at": created, "updated_at": now}
+    # IDRIS Trace (#20): every save is a version in the history (who, when, the verdict it carried)
+    import trace_store
+    out["version"] = trace_store.add_version(user_id, did, payload, params.get("note"))["version"]
+    return out
