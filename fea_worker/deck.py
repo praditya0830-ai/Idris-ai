@@ -26,13 +26,20 @@ def _fmt(x):
 
 
 def write_static(path, mesh, material, constraints, loads, pressures=None,
-                 title="IDRIS static linear"):
+                 title="IDRIS static linear", thermal=None):
     """Write `path`; `loads` maps a 0-based node index to [fx, fy, fz] in N.
 
     `pressures` is a list of `{"faces": [(element, "S3"), ...], "magnitude": p}`.
     They are written as `*SURFACE` + `*DLOAD P` so CalculiX integrates the
     pressure with the face shape functions itself; a hand-made nodal split of a
     pressure is only ever an approximation of that load.
+
+    `thermal` (optional) is `{"alpha": 1/K, "reference_c": T0, "temperatures": {node: T}}`
+    with 0-based nodes. It adds `*EXPANSION` to the material, the stress-free state
+    as `*INITIAL CONDITIONS, TYPE=TEMPERATURE` and the operating field as
+    `*TEMPERATURE` inside the step, so CalculiX takes the thermal strain
+    alpha * (T - T0) itself (CalculiX 2.x manual, *EXPANSION, *INITIAL CONDITIONS,
+    *TEMPERATURE).
     """
     element_type = "C3D10" if mesh.order == 2 else "C3D4"
     lines = ["*HEADING", title, "** written by the IDRIS FEA worker", "*NODE, NSET=NALL"]
@@ -64,11 +71,13 @@ def write_static(path, mesh, material, constraints, loads, pressures=None,
         "*MATERIAL, NAME=MAT",
         "*ELASTIC",
         "%s, %s" % (_fmt(material["E_mpa"]), _fmt(material["nu"])),
-        "*SOLID SECTION, ELSET=EALL, MATERIAL=MAT",
-        "*STEP",
-        "*STATIC",
-        "*BOUNDARY",
     ]
+    if thermal is not None:
+        lines += ["*EXPANSION", _fmt(thermal["alpha"])]
+    lines.append("*SOLID SECTION, ELSET=EALL, MATERIAL=MAT")
+    if thermal is not None:
+        lines += ["*INITIAL CONDITIONS, TYPE=TEMPERATURE", "NALL, %s" % _fmt(thermal["reference_c"])]
+    lines += ["*STEP", "*STATIC", "*BOUNDARY"]
     for name, dofs in names:
         for dof in dofs:
             lines.append("%s, %d, %d, 0.0" % (name, dof, dof))
@@ -83,6 +92,11 @@ def write_static(path, mesh, material, constraints, loads, pressures=None,
             for dof, value in enumerate(force, start=1):
                 if abs(value) > 0.0:
                     lines.append("%d, %d, %s" % (int(node) + 1, dof, _fmt(value)))
+
+    if thermal is not None:
+        lines.append("*TEMPERATURE")
+        for node, value in sorted(thermal["temperatures"].items()):
+            lines.append("%d, %s" % (int(node) + 1, _fmt(value)))
 
     lines += ["*NODE FILE", "U, RF", "*EL FILE", "S", "*END STEP"]
     with open(path, "w") as fh:
