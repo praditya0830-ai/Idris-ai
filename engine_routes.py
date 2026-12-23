@@ -312,6 +312,27 @@ def _model_body(params):
     return model
 
 
+def solid_ap242(GO, gb):
+    """AP242 files with semantic GD&T from the solids: the housing (datum A + flatness, datum B) and every shaft
+    (datums A-B on the seats, total runout). Each file is read back; a refusal is reported, not hidden."""
+    from physics import gdt
+    out = []
+    with tempfile.TemporaryDirectory(prefix="idris-ap242-") as tmp:
+        jobs = [("housing", lambda pth: GO.housing_ap242(gb, pth, gdt.gearbox_tolerances({"shafts": []}, None)))]
+        jobs += [(f"shaft_{si + 1}", (lambda k: lambda pth: GO.shaft_ap242(gb, k, pth))(si))
+                 for si in range(len(gb["plan"]["shafts"]))]
+        for name, fn in jobs:
+            pth = os.path.join(tmp, f"{name}_ap242.step")
+            try:
+                rep = fn(pth)
+                rep.pop("path", None)
+                out.append({"part": name, "ok": True, "filename": f"{name}_ap242.step",
+                            "step_base64": base64.b64encode(open(pth, "rb").read()).decode(), **rep})
+            except Exception as exc:
+                out.append({"part": name, "ok": False, "error": f"{type(exc).__name__}: {exc}"})
+    return out
+
+
 def handle_post(base: str, params: dict):
     """-> (status, payload) or None when the path is not ours."""
     if not isinstance(params, dict):
@@ -405,18 +426,22 @@ def handle_post(base: str, params: dict):
             checks["dfm"] = GO.dfm_on_solids(gb, params.get("shop_profile"))
         except Exception as exc:
             checks["dfm"] = {"error": f"DFM on the solids unavailable: {exc}"}
-        drawing = None
+        drawing, sheets, ap242 = None, None, None
         if params.get("drawings", True):
+            hm = (variant.get("housing_params") or {}).get("housing_material") or "Al7075-T6"
             try:
-                hm = (variant.get("housing_params") or {}).get("housing_material") or "Al7075-T6"
-                drawing = GO.housing_drawing(gb, hm)
+                sheets = GO.drawings(gb, hm)
+                drawing = next((d for d in sheets if d["sheet"] == "housing"), None)
             except Exception as exc:
                 drawing = {"error": f"drawing from the solid unavailable: {exc}"}
+        if params.get("ap242", True):
+            ap242 = solid_ap242(GO, gb)
         ok = not checks["interferences"] and all(h["ok"] for h in checks["holes"]) and all(s["match"] for s in checks["sections"])
         return 200, {"success": True, "ok": ok, "step_base64": blob, "step": st, "checks": checks, "drawing": drawing,
+                     "drawings": sheets, "ap242": ap242,
                      "parts": sorted(gb["parts"]), "features": gb["features"], "notes": gb["notes"],
                      "assumed": [f"modelled backlash {gb['backlash_mm']} mm"],
-                     "source": "OCCT feature solids (G1); the mesh path stays the fallback until the drawings come from these solids"}
+                     "source": "OCCT feature solids (G1); drawings and AP242 GD&T from the same solids"}
 
     if base == "/exchange/defeature":
         # IDRIS Reform, remove fillet: the Studio's OCCT has no defeaturing, the solver's has (geometry/defeature.py)

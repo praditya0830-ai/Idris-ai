@@ -18,7 +18,7 @@ import contextvars
 import importlib
 
 MODULES = ("design_ext", "shape_ext", "assembly_ext", "report_ext", "vision_ext", "design_report",
-           "fea3d_ext", "work_loop_ext", "trace_ext", "account_ext", "agent_ext")
+           "fea3d_ext", "work_loop_ext", "trace_ext", "account_ext", "agent_ext", "shaft_api")
 # trace_ext sits before account_ext: account_ext answers every /v1/account/designs/<id> path, and the history and
 # diff routes (/v1/account/designs/<id>/versions, /diff) must reach trace_ext first.
 

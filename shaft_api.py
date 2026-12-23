@@ -52,3 +52,17 @@ def handle_design_shaft(payload):
 
 def materials():
     return {"engine": ENGINE, "materials": SHAFT_MATERIALS}
+
+
+# Registered in http_ext (23 Dec 2026): the Studio's Shaft Design tool calls POST /design-shaft.
+POST_ROUTES = ("/design-shaft",)
+
+
+def handle_post(base, params):
+    if base != "/design-shaft":
+        return None
+    try:
+        result = handle_design_shaft(params)
+    except Exception as exc:                       # a bad input is answered, never a 500 without a reason
+        return 400, {"ok": False, "engine": ENGINE, "errors": [f"{type(exc).__name__}: {exc}"]}
+    return (200 if result.get("ok") else 400), result

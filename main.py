@@ -1332,6 +1332,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:          # never block the assembly on the drawings
                 traceback.print_exc()
                 drawings_out = {"error": f"drawings unavailable: {e}"}
+        solid_out = self._solid_gearbox(params, tag) if params.get("solid", True) else None
         combined = f"asm_{tag}_all.stl"
         export_mesh_to_stl(np.vstack(all_v), np.vstack(all_f), os.path.join(OUTPUT_DIR, combined), name="idris_assembly")
         self._send_json(200, {
@@ -1351,7 +1352,68 @@ class Handler(BaseHTTPRequestHandler):
             "drawings": drawings_out,
             "gdt": gdt_out,
             "bom_csv": {"filename": bom_name, "download_url": f"/download/{bom_name}"},
+            "solid": solid_out,
         })
+
+    def _solid_gearbox(self, params, tag):
+        """The same variant as OCCT solids (geometry/gearbox_occt.py), next to the mesh parts: one STL per solid,
+        the working drawings cut from the solids (housing, covers, shafts), the exact STEP and the AP242 files with
+        GD&T. The mesh path stays: it also carries the seals, O-rings and oil plugs the solid model does not.
+        Without cadquery-ocp the answer says so and nothing is approximated."""
+        from geometry import kernel as _k
+        if not _k.available():
+            return {"available": False, "reason": "this server has no cadquery-ocp: only the mesh parts are given"}
+        try:
+            import base64 as _b64
+            import engine_routes as _er
+            from geometry import gearbox_occt as GO
+            variant = {k: params.get(k) for k in ("design", "kinematics", "shaft", "housing_params", "materials")}
+            gb = GO.build_gearbox(variant)
+            checks = GO.check_gearbox(gb, sweep_steps=2)
+            parts, all_v, all_f, off = [], [], [], 0
+            for i, m in enumerate(GO.solid_meshes(gb, deflection=float(params.get("solid_deflection") or 0.1))):
+                v = np.asarray(m["positions"], dtype=float).reshape(-1, 3)
+                f = np.asarray(m["indices"], dtype=np.int64).reshape(-1, 3)
+                fn = f"asm_{tag}_solid_{i}.stl"
+                export_mesh_to_stl(v, f, os.path.join(OUTPUT_DIR, fn), name=m["name"])
+                parts.append({"name": m["name"], "kind": m["kind"], "triangles": int(f.shape[0]),
+                              "download_url": f"/download/{fn}"})
+                all_v.append(v)
+                all_f.append(f + off)
+                off += v.shape[0]
+            comb = f"asm_{tag}_solid_all.stl"
+            export_mesh_to_stl(np.vstack(all_v), np.vstack(all_f), os.path.join(OUTPUT_DIR, comb), name="idris_solid")
+            step_fn = f"asm_{tag}_exact.step"
+            st = GO.gearbox_step(gb, os.path.join(OUTPUT_DIR, step_fn))
+            hm = (params.get("housing_params") or {}).get("housing_material") or (params.get("materials") or {}).get("housing") or "Al7075-T6"
+            sheets = []
+            for d in GO.drawings(gb, hm):
+                fn = f"asm_{tag}_solid_{d['sheet']}.svg"
+                with open(os.path.join(OUTPUT_DIR, fn), "w", encoding="utf-8") as fh:
+                    fh.write(d["svg"])
+                sheets.append({"sheet": d["sheet"], "title": d["title"], "filename": fn, "download_url": f"/download/{fn}",
+                               "ok": d.get("ok", True)})
+            ap = []
+            for a in _er.solid_ap242(GO, gb):
+                if a.get("ok"):
+                    fn = f"asm_{tag}_{a['filename']}"
+                    with open(os.path.join(OUTPUT_DIR, fn), "wb") as fh:
+                        fh.write(_b64.b64decode(a.pop("step_base64")))
+                    a["download_url"] = f"/download/{fn}"
+                ap.append(a)
+            ok = not checks["interferences"] and all(h["ok"] for h in checks["holes"]) and all(s["match"] for s in checks["sections"])
+            return {"available": True, "ok": ok, "parts": parts,
+                    "combined": {"filename": comb, "download_url": f"/download/{comb}",
+                                 "triangles": int(sum(p["triangles"] for p in parts))},
+                    "step": {"filename": step_fn, "download_url": f"/download/{step_fn}", **{k: v for k, v in st.items() if k != "path"}},
+                    "drawings": sheets, "ap242": ap,
+                    "checks": {"interferences": checks["interferences"], "holes_ok": all(h["ok"] for h in checks["holes"]),
+                               "sections_ok": all(s["match"] for s in checks["sections"]), "ratio": checks["ratio"]},
+                    "notes": gb["notes"] + ["The solid model has no seals, O-rings or oil plugs: those stay in the mesh parts.",
+                                            f"Modelled backlash {gb['backlash_mm']} mm (assumed)."]}
+        except Exception as e:                       # the mesh answer still goes out; the reason is given
+            traceback.print_exc()
+            return {"available": True, "ok": False, "error": f"solid model failed: {type(e).__name__}: {e}"}
 
     def do_POST(self):
         POST_ROUTES = ("/generate-housing", "/generate-variants", "/generate-assembly", "/chat", "/edit-variant",
