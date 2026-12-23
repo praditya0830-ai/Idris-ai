@@ -1,0 +1,104 @@
+"""G1-G4 (23 Dec 2026): gearbox parts as OCCT feature solids, interference, DFM on the solid, exact STEP.
+
+Needs cadquery-ocp: the CI job 'OCCT' runs this with IDRIS_REQUIRE_OCP=1 (a missing kernel fails)."""
+import math
+import os
+import tempfile
+
+import pytest
+
+from geometry import kernel
+
+NEED = os.environ.get("IDRIS_REQUIRE_OCP") == "1"
+pytestmark = pytest.mark.skipif(not kernel.available() and not NEED, reason="cadquery-ocp is not installed here")
+
+
+def G():
+    from geometry import gearbox_occt
+    return gearbox_occt
+
+
+def _radii(shape):
+    from OCP.BRep import BRep_Tool
+    rs = []
+    for v in kernel.shapes_of(shape, "vertex"):
+        p = BRep_Tool.Pnt_s(kernel._typed("Vertex", v))
+        rs.append(math.hypot(p.X(), p.Y()))
+    return min(rs), max(rs)
+
+
+def test_g1_stepped_shaft_volume_is_the_cylinder_formula():
+    g = G()
+    shape, expect = g.stepped_shaft([(0, 20, 25), (20, 80, 30), (80, 100, 25)])
+    assert g.volume(shape) == pytest.approx(expect, rel=1e-3) and g.valid(shape)
+
+
+@pytest.mark.parametrize("z", [19, 54])
+def test_g1_gear_tip_and_root_diameters(z):
+    g = G()
+    shape, info = g.involute_gear(2.5, z, 20)
+    rmin, rmax = _radii(shape)
+    assert 2 * rmax == pytest.approx(2.5 * (z + 2), abs=1e-6)          # d_a = m (z + 2)
+    assert 2 * rmin == pytest.approx(2.5 * (z - 2.5), abs=1e-6)        # d_f = m (z - 2.5)
+    v = g.volume(shape)
+    assert math.pi * rmin ** 2 * 20 < v < math.pi * rmax ** 2 * 20 and g.valid(shape)
+
+
+def test_g1_pair_19_54_at_91_25_does_not_collide_over_a_tooth_pitch():
+    g = G()
+    r = g.gear_pair_sweep(2.5, 19, 54, 20, steps=6, backlash_mm=0.1)
+    assert r["center_distance_mm"] == pytest.approx(91.25) and r["worst_common_mm3"] < 1e-3
+
+
+def test_g1_tapped_hole_follows_the_flange_face():
+    g = G()
+    for t in (16.0, 20.0):
+        shape, feats = g.housing_block(60, 40, 4, t, holes=[{"size": "M6", "depth": 13, "at_xy": [10, 10]}])
+        f = feats[0]
+        assert f["face_z"] == t and f["bottom_z"] == pytest.approx(t - 13) and f["drill_mm"] == 5.0
+        assert g.volume(shape) == pytest.approx(60 * 40 * t - math.pi * 2.5 ** 2 * 13, rel=1e-9)
+
+
+def test_g1_wrong_case_hole_too_close_to_the_edge_is_refused():
+    g = G()
+    with pytest.raises(g.Refused, match="breaks out"):
+        g.hole_in_wall(4.0, 60.0, 10.0, at=5.5)
+    ok = g.hole_in_wall(4.0, 60.0, 10.0, at=20.0)
+    assert g.valid(ok)
+
+
+def test_g2_spacer_too_long_is_reported_by_name_and_a_thread_is_a_fit():
+    g = G()
+    ring = lambda z0, z1, ri, ro: kernel.boolean("cut", g._cylinder(0, 0, z0, ro, z1 - z0), g._cylinder(0, 0, z0 - 1, ri, z1 - z0 + 2))
+    parts = {"bearing": ring(0, 10, 15, 31), "spacer": ring(10, 22, 15, 20), "gear hub": ring(20, 30, 15, 25)}
+    found, fits = g.interferences(parts)
+    assert [(x["a"], x["b"]) for x in found] == [("spacer", "gear hub")] and found[0]["volume_mm3"] > 1
+    parts["spacer"] = ring(10, 20, 15, 20)
+    assert g.interferences(parts)[0] == []
+    screw = g._cylinder(0, 0, 0, 3, 12)
+    block = g._box(-10, -10, 0, 20, 20, 15)
+    found, fits = g.interferences({"screw": screw, "block": block}, fits=[("screw", "block")])
+    assert found == [] and fits and fits[0]["a"] == "screw"
+
+
+def test_g3_hole_breaking_out_and_cutter_that_does_not_reach():
+    g = G()
+    wall = g._box(0, 0, 0, 60, 4, 40)
+    tool_in = g._cylinder(30, 2, 0, 1.5, 40)          # Ø3 drilled along z inside the 4 mm wall
+    tool_out = g._cylinder(30, 2, 0, 3.0, 40)         # Ø6 in a 4 mm wall: breaks out
+    assert g.hole_breaks_out(wall, tool_in)[0] is False and g.hole_breaks_out(wall, tool_out)[0] is True
+    a, b = g._box(0, 0, 0, 10, 10, 20), g._box(13, 0, 0, 10, 10, 20)
+    ok, gap, at = g.cutter_reach(a, b, 6.0)
+    assert ok is False and gap == pytest.approx(3.0) and at[0] == pytest.approx(11.5)
+
+
+def test_g4_exact_step_round_trip_and_refusal(monkeypatch):
+    g = G()
+    shape, _ = g.involute_gear(2.5, 19, 20, bore_mm=20)
+    path = os.path.join(tempfile.mkdtemp(), "g.step")
+    r = g.export_step_checked(shape, path)
+    assert r["exact"] and r["cylindrical_faces"] >= 1 and os.path.exists(path)
+    other, _ = g.stepped_shaft([(0, 10, 10)])
+    monkeypatch.setattr(kernel, "read_step", lambda p: other)
+    with pytest.raises(g.Refused, match="export refused"):
+        g.export_step_checked(shape, os.path.join(tempfile.mkdtemp(), "h.step"))
