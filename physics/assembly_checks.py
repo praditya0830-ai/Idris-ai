@@ -167,7 +167,7 @@ def summary(rows):
     return "fail" if "fail" in st else ("not_checked" if "not_checked" in st else "pass")
 
 
-def variant_checks(v, method=None, seal=None):
+def variant_checks(v, method=None, seal=None, thrust_n=None, target_h=5000.0):
     """R2 and R3 on a generated variant (R1 needs the cover screws, which the variant does not carry yet).
 
     Lubrication: the IDRIS housing is an oil bath, so splash is the method unless one is given (shown as
@@ -185,9 +185,134 @@ def variant_checks(v, method=None, seal=None):
             for r in seal_speed(d, sh["rpm"], seal):
                 r["shaft"] = sh.get("name")
                 rows.append(r)
+    if v.get("thermal_screen"):
+        rows += heat_balance(v["thermal_screen"], seal)
+    if thrust_n:
+        out_sh = shafts[-1] if shafts else {}
+        for br in out_sh.get("bearings") or []:
+            rows += bearing_thrust(br.get("designation"), br.get("radial_load_n") or 0.0, float(thrust_n),
+                                   out_sh.get("rpm") or 0.0, target_h)
     return {"verdict": summary(rows) if rows else "not_checked", "checks": rows,
             "assumed": [x for x in (None if method else "lubrication method splash (IDRIS oil-bath housing)",
                                     None if seal else f"lip seal {DEFAULT_SEAL} (IDRIS default)",
                                     "seal on the journal diameter") if x],
-            "not_checked": ["R1 cover screw engagement (the variant does not carry the cover screws yet)",
-                            "R4 heat balance, R5 mounting orientation, R6 bearing thrust (later items)"]}
+            "not_checked": [x for x in ("R1 cover screws and R5 mounting orientation: judged on the assembly "
+                                        "(/generate-assembly)", None if thrust_n else
+                                        "R6 bearing thrust: no output thrust given (goals.output_thrust_n)") if x]}
+
+
+# -- R4 ----------------------------------------------------------------------------------------------
+SEAL_TEMP_C = {"HMS5 RG (NBR)": (100.0, 120.0), "HMSA10 RG (NBR)": (100.0, 120.0), "HMS5 V (FKM)": (100.0, 120.0)}
+SEAL_TEMP_SOURCE = SKF_HMS5 + ": -40 to +100 C, short periods up to 120 C (no separate FKM range is printed)"
+
+
+def heat_balance(thermal_screen, seal=None):
+    """R4 from the existing lumped screen (goal_engine.thermal_screen): no second heat model.
+
+    Natural convection within the oil limit passes. Above it, the screen's own cooling measure (fan, fins,
+    oil cooler) is part of the answer: with a measure that brings the oil within the limit the check passes
+    and names the measure as required; with none it fails (no cooling, still air). The oil temperature
+    that results is also held against the continuous temperature of the seal (SKF HMS5 publication).
+    """
+    if not thermal_screen:
+        return [_row("heat balance", "not_checked", None, None, "C", "no thermal screen on this variant", "-")]
+    t_nat = float(thermal_screen["oil_temp_natural_c"])
+    lim = float(thermal_screen.get("limit_c"))
+    meas = thermal_screen.get("measure") or {}
+    src = "goal_engine.thermal_screen (" + str(thermal_screen.get("heat_basis", "")) + ")"
+    if t_nat <= lim:
+        t = t_nat
+        rows = [_row("oil temperature (heat balance)", "pass", round(t, 1), lim, "C",
+                     f"steady oil {t:.0f} C <= {lim:g} C at natural convection", src)]
+    elif meas.get("oil_temp_c") is not None and float(meas["oil_temp_c"]) <= lim:
+        t = float(meas["oil_temp_c"])
+        rows = [_row("oil temperature (heat balance)", "pass", round(t, 1), lim, "C",
+                     f"{t_nat:.0f} C at natural convection; with {meas.get('label')} {t:.0f} C <= {lim:g} C "
+                     "(the measure is required)", src, {"required": meas.get("label")})]
+    else:
+        t = t_nat
+        rows = [_row("oil temperature (heat balance)", "fail", round(t, 1), lim, "C",
+                     f"steady oil {t:.0f} C > {lim:g} C and no allowed cooling measure brings it within the limit",
+                     src, {"measure": "oil cooler, fins or forced air (allow cooling), or a lower loss"})]
+    name = seal or DEFAULT_SEAL
+    if name in SEAL_TEMP_C:
+        cont = SEAL_TEMP_C[name][0]
+        rows.append(_row(f"oil temperature at the seal ({name})", "pass" if t <= cont else "fail", round(t, 1), cont, "C",
+                         f"{t:.0f} C {'<=' if t <= cont else '>'} {cont:g} C continuous", SEAL_TEMP_SOURCE,
+                         None if t <= cont else {"seal": "a seal rated hotter (check the catalogue) or cooling"}))
+    return rows
+
+
+# -- R5 ----------------------------------------------------------------------------------------------
+PORT_TOL_MM = 10.0     # geometric criterion: a port within 10 mm of the highest / lowest point of the oil space
+
+
+def mounting_orientation(ports, interior, gravity=None, shaft_axis=(0, 0, 1), bearings_height=None,
+                         lubrication="splash"):
+    """ports: {"breather": xyz, "drain": xyz, "level": xyz} (missing = None); interior: [[x0,y0,z0],[x1,y1,z1]].
+
+    gravity is the direction of g in the model frame; not given -> (0, -1, 0), shown as assumed.
+    """
+    import numpy as np
+    assumed = gravity is None
+    g = np.array(gravity if gravity is not None else (0.0, -1.0, 0.0), float)
+    g = g / np.linalg.norm(g)
+    up = -g
+    lo, hi = np.array(interior[0], float), np.array(interior[1], float)
+    corners = [np.array([a, b, c]) for a in (lo[0], hi[0]) for b in (lo[1], hi[1]) for c in (lo[2], hi[2])]
+    hs = [float(up @ c) for c in corners]
+    top, bottom = max(hs), min(hs)
+    tag = " (orientation assumed: gravity along -y, shafts horizontal)" if assumed else ""
+    src = f"geometry: port within {PORT_TOL_MM:g} mm of the highest / lowest point of the oil space"
+    rows = []
+    b = ports.get("breather")
+    if b is None:
+        rows.append(_row("breather", "fail", None, None, "mm", "no breather: the housing cannot vent" + tag, src,
+                         {"port": "breather at the highest point"}))
+    else:
+        hb = float(up @ np.array(b, float))
+        ok = hb >= top - PORT_TOL_MM
+        rows.append(_row("breather at the highest point", "pass" if ok else "fail", round(top - hb, 2), PORT_TOL_MM, "mm",
+                         (f"breather {top - hb:.0f} mm below the top of the oil space" if hb < top else
+                          "breather at the top of the oil space") + tag, src,
+                         None if ok else {"port": "move the breather to the top in this orientation"}))
+    d = ports.get("drain")
+    if d is None:
+        rows.append(_row("drain", "fail", None, None, "mm", "no drain plug" + tag, src, {"port": "drain at the lowest point"}))
+    else:
+        hd = float(up @ np.array(d, float))
+        ok = hd <= bottom + PORT_TOL_MM
+        rows.append(_row("drain at the lowest point", "pass" if ok else "fail", round(hd - bottom, 2), PORT_TOL_MM, "mm",
+                         f"drain {hd - bottom:.0f} mm above the sump" + tag, src,
+                         None if ok else {"port": "move the drain to the lowest point in this orientation"}))
+    ax = np.array(shaft_axis, float)
+    vertical = abs(float(ax @ g)) / np.linalg.norm(ax) > 0.9
+    if vertical and lubrication == "splash" and bearings_height:
+        top_b = max(float(up @ np.array(p, float)) for p in bearings_height)
+        rows.append(_row("top bearing reaches the oil", "fail", round(top_b - bottom, 1), None, "mm",
+                         "shafts are vertical: the top bearing sits above the oil bath and splash does not reach it",
+                         "geometry: vertical shafts with an oil bath", {"lubrication": "jet to the top bearing, or "
+                                                                          "grease-lubricated sealed bearings there"}))
+    return rows
+
+
+# -- R6 ----------------------------------------------------------------------------------------------
+def bearing_thrust(designation, Fr_n, Fa_n, rpm, target_h):
+    """Life of a deep-groove ball bearing under radial + axial load (ISO 281 / Shigley eq. 11-12)."""
+    from .bearings import DEEP_GROOVE, equivalent_load, life_hours, XY_BASIS
+    if designation not in DEEP_GROOVE:
+        return [_row(f"bearing {designation} with thrust", "not_checked", None, None, "h",
+                     f"{designation} is not in the deep-groove catalogue on file", "-")]
+    d, D, B, C_kn, C0_kn = DEEP_GROOVE[designation]
+    r = float(Fa_n) / (C0_kn * 1000.0)
+    if r > 0.56:
+        return [_row(f"bearing {designation} with thrust", "not_checked", round(r, 4), 0.56, "Fa/C0",
+                     f"Fa/C0 = {r:.3f} is beyond the X/Y table (0.56): a deep-groove bearing is outside its range",
+                     XY_BASIS, {"bearing": "angular contact or tapered roller pair"})]
+    eq = equivalent_load(float(Fr_n), float(Fa_n), C0_kn * 1000.0)
+    L = life_hours(C_kn * 1000.0, eq["P"], float(rpm))
+    ok = L >= float(target_h)
+    return [_row(f"bearing {designation} with thrust {Fa_n:g} N", "pass" if ok else "fail", round(L, 0), float(target_h), "h",
+                 f"P = {eq['X']:.2f}·Fr + {eq['Y']:.2f}·Fa = {eq['P']:.0f} N, L10 = {L:.0f} h "
+                 f"{'>=' if ok else '<'} {target_h:g} h", XY_BASIS,
+                 None if ok else {"bearing": "angular contact ball bearing pair or tapered roller bearings for the thrust"})]

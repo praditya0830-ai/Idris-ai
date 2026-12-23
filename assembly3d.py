@@ -706,13 +706,16 @@ def build_assembly(design: dict, kinematics: dict, shaft: dict, housing_params: 
     x_drain = next((x for x in sorted(xs_try, key=lambda x: abs(x - W / 2)) if free(x, y_drain, 8.0)), None)
     x_level = next((x for x in sorted(xs_try, key=lambda x: -abs(x - W / 2))
                     if free(x, y_level, 7.0) and (x_drain is None or abs(x - x_drain) > 18)), None)
+    ports = {"breather": [W / 2, H, D / 2], "drain": None, "level": None}
     plugs = [build_cylinder_axis(1, (W / 2, 0, D / 2), 8.0, H, H + 6.0)]
     spec = ["breather/fill M16x1.5 on top"]
     if x_drain is not None:
         plugs.append(build_cylinder_axis(2, (x_drain, y_drain, 0), 8.0, D, D + 2.0))
+        ports["drain"] = [x_drain, y_drain, D]
         spec.append("magnetic drain M12x1.5 (flush, back cover, lowest point)")
     if x_level is not None:
         plugs.append(build_cylinder_axis(2, (x_level, y_level, 0), 7.0, D, D + 2.0))
+        ports["level"] = [x_level, y_level, D]
         spec.append("oil level M12x1.5 (flush, back cover)")
     if x_drain is None or x_level is None:
         warnings.append("No room for a drain or level plug on the back cover next to the bearing bosses.")
@@ -749,6 +752,27 @@ def build_assembly(design: dict, kinematics: dict, shaft: dict, housing_params: 
                        "housing_box_mm": [round(float(W) + 2 * float((plan["hp"].get("lug_mm") or [0, 0])[0]), 2),
                                           round(float(H) + 2 * float((plan["hp"].get("lug_mm") or [0, 0])[1]), 2), float(D)],
                        "overall_box_mm": [round(bbox["max"][i] - bbox["min"][i], 1) for i in range(3)]}}
+    # Assembly judges R1 and R5 (23 Dec 2026) on the parts just placed
+    try:
+        from physics import assembly_checks as AC
+        rows = []
+        for wall, c0, c1 in covers:
+            j = joints.get(wall)
+            if j and j.get("pass") and j.get("screw_length_mm"):
+                rows += AC.fastener_engagement(j["size"], j["screw_length_mm"], tc, float(j.get("pad_depth_mm") or 0.0),
+                                               hole_material="aluminium" if "Al" in str(j.get("housing_material", "Al"))
+                                               else "steel", joint=f"{wall} cover screws")
+        hp_ = housing_params or {}
+        rows += AC.mounting_orientation(ports, [[t, t, tc], [W - t, H - t, D - tc]], hp_.get("mounting_gravity"),
+                                        (0, 0, 1), [[ax_, yc, z_] for ax_ in axes for z_ in (tc, D - tc)])
+        result["assembly_checks"] = {"verdict": AC.summary(rows), "checks": rows, "ports_mm": ports,
+                                     "assumed": [] if hp_.get("mounting_gravity") else
+                                     ["mounting orientation: gravity along -y, shafts horizontal (housing_params.mounting_gravity)"],
+                                     "note": "sealing washers (DIN 7603) under the screw heads are not counted in the engaged length"}
+        if result["assembly_checks"]["verdict"] == "fail":
+            warnings.append("assembly check failed: " + "; ".join(c["message"] for c in rows if c["status"] == "fail"))
+    except Exception as e:
+        result["assembly_checks"] = {"verdict": "not_checked", "checks": [], "error": str(e)}
     from physics.bom import build_bom
     result["bom"] = build_bom(result, plan, materials)
     return result
