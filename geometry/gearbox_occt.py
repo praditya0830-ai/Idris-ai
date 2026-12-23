@@ -758,7 +758,7 @@ def _enum(mod, cls, member):
     return getattr(m, member)
 
 
-def _label_seq(label):
+def _label_seq(*labels):
     import importlib
     for mod in ("OCP.collections", "OCP.TDF"):
         try:
@@ -769,7 +769,8 @@ def _label_seq(label):
             cls = getattr(m, name, None)
             if cls is not None:
                 seq = cls()
-                seq.Append(label)
+                for label in labels:
+                    seq.Append(label)
                 return seq
     raise kernel.KernelUnavailable("no TDF label sequence binding in this OCP build")
 
@@ -1007,29 +1008,33 @@ def shaft_ap242(gb, si, path):
     root = st.AddShape(shp, False)
     runout = _enum("OCP.XCAFDimTolObjects", "XCAFDimTolObjects_GeomToleranceType",
                    "XCAFDimTolObjects_GeomToleranceType_TotalRunout")
-    made, datum_labels, linked = [], [], True
-    for letter, f, s in zip("AB", faces, seats):
-        fl = st.AddSubShape(root, f)
-        dl = dt.AddDatum()
-        obj = XCAFDimTolObjects_DatumObject()
-        obj.SetName(TCollection_HAsciiString(letter))
-        XCAFDoc_Datum.Set_s(dl).SetObject(obj)
-        _link(dt.SetDatum, fl, dl)
-        datum_labels.append(dl)
+    # one common datum A-B on both seat faces (the axis through the two seats, as the drawing calls it), position 1,
+    # so the writer can build the datum system every runout needs
+    fls = [st.AddSubShape(root, f) for f in faces]
+    dl = dt.AddDatum()
+    obj = XCAFDimTolObjects_DatumObject()
+    obj.SetName(TCollection_HAsciiString("A-B"))
+    if hasattr(obj, "SetPosition"):
+        obj.SetPosition(1)
+    XCAFDoc_Datum.Set_s(dl).SetObject(obj)
+    try:
+        dt.SetDatum(_label_seq(*fls), dl)
+    except TypeError:
+        for fl in fls:
+            _link(dt.SetDatum, fl, dl)
+    made, linked = [], True
+    for fl, s in zip(fls, seats):
         gl = dt.AddGeomTolerance()
         go = XCAFDimTolObjects_GeomToleranceObject()
         go.SetType(runout)
         go.SetValue(float(s["total_runout_mm"]))
         XCAFDoc_GeomTolerance.Set_s(gl).SetObject(go)
         _link(dt.SetGeomTolerance, fl, gl)
-        made.append({"datum": letter, "seat": s["callout"], "total_runout_mm": s["total_runout_mm"], "tol_label": gl})
-    for m in made:
-        for dl in datum_labels:
-            try:
-                dt.SetDatumToGeomTol(dl, m["tol_label"])
-            except Exception:
-                linked = False
-        m.pop("tol_label")
+        try:
+            dt.SetDatumToGeomTol(dl, gl)
+        except Exception:
+            linked = False
+        made.append({"datum": "A-B", "seat": s["callout"], "total_runout_mm": s["total_runout_mm"]})
     Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
     w = STEPCAFControl_Writer()
     modes = [n for n in ("SetGDTMode", "SetDimTolMode", "SetPMIMode") if hasattr(w, n)]

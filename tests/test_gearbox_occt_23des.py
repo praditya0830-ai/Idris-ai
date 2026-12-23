@@ -214,7 +214,8 @@ def test_g4_shaft_ap242_carries_datums_and_total_runout():
     path = os.path.join(tempfile.mkdtemp(), "shaft_ap242.step")
     r = g.shaft_ap242(gb, 0, path)
     assert r["read_back"] == {"datum": True, "total_runout": True}
-    assert [x["datum"] for x in r["gdt"]] == ["A", "B"] and all(x["total_runout_mm"] > 0 for x in r["gdt"])
+    assert [x["datum"] for x in r["gdt"]] == ["A-B", "A-B"] and all(x["total_runout_mm"] > 0 for x in r["gdt"])
+    assert r["datums_linked_to_runout"]
 
 
 def test_route_gearbox_occt_gives_every_sheet_and_the_ap242_files():
