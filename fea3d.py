@@ -173,6 +173,22 @@ def thermal_analysis(payload):
     return (code if code != 200 else 400), {"deployed": True, "ok": False, **body}
 
 
+# 23 Dec 2026: the CalculiX analyses of S1-S7 (specs/laporan-solver-calculix-22des.md), same contract as static
+WORKER_ROUTES = ("heatstress", "joint", "yield", "impact", "carve", "modal", "layup")
+
+
+def worker_analysis(route, payload):
+    """POST /fea/<route> on the worker. A worker that is not usable is a 200 with `deployed: false`
+    (or `state: "waking"`); a `not_checked` answer comes back as the worker wrote it."""
+    code, body = _call("/fea/" + route, payload or {}, timeout=RUN_TIMEOUT_S)
+    if body.get("deployed") is False or body.get("state") == "waking":
+        return 200, {"deployed": bool(body.get("deployed")), "state": body.get("state"), "ok": False,
+                     "reason": body.get("reason", NOT_CONFIGURED)}
+    if code == 200 and body.get("ok", True):
+        return 200, {"deployed": True, "ok": True, **body}
+    return (code if code != 200 else 400), {"deployed": True, "ok": False, **body}
+
+
 def handle_get(path):
     """Routes served under /fea3d/* (GET)."""
     base = path.split("?")[0].rstrip("/")
@@ -192,4 +208,7 @@ def handle_post(path, payload):
         return static_analysis(payload)
     if base == "/fea3d/thermal":
         return thermal_analysis(payload)
+    route = base[len("/fea3d/"):] if base.startswith("/fea3d/") else ""
+    if route in WORKER_ROUTES:
+        return worker_analysis(route, payload)
     return None
