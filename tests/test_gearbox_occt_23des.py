@@ -234,3 +234,44 @@ def test_solid_meshes_are_closed_enough_for_stl():
     assert {m["name"] for m in ms} == set(gb["parts"])
     assert all(len(m["indices"]) % 3 == 0 and len(m["indices"]) > 0 for m in ms)
     assert {"housing", "gear", "bearing"} <= {m["kind"] for m in ms}
+
+
+@pytest.mark.parametrize("ratio", [4, 12])
+def test_solid_has_seals_orings_plugs_and_they_collide_with_nothing(ratio):
+    g = G()
+    v = _variant(ratio)
+    gb = g.build_gearbox(v)
+    names = set(gb["parts"])
+    assert any(n.startswith("Seal ") for n in names) and any(n.startswith("O-ring") for n in names)
+    assert "Plug M16x1.5 (breather)" in names
+    found, _ = g.interferences(gb["parts"], fits=gb["fits"])
+    assert not found, found
+    # the plugs sit where the mesh assembly puts them (one shared placement)
+    import assembly3d
+    mesh = assembly3d.build_assembly(v["design"], v["kinematics"], v["shaft"], v["housing_params"])
+    mesh_ports = mesh["assembly_checks"]["ports_mm"]
+    assert gb["ports"]
+    for p in gb["ports"]:
+        assert [round(c, 6) for c in mesh_ports[p["port"]]] == [round(c, 6) for c in p["at"]]
+
+
+def test_two_stage_web_has_its_hub():
+    g = G()
+    gb = g.build_gearbox(_variant(12))
+    web = gb["plan"]["web"]
+    hub_d = web.get("hub_d")
+    assert any("bearing hub" in n for n in gb["notes"])
+    zp0, zp1 = web.get("plate", (web["z0"], web["z1"]))
+    if hub_d and zp0 > web["z0"] + 1e-6:
+        z = (web["z0"] + zp0) / 2                       # below the plate only the hub is there
+        x = gb["plan"]["shafts"][0]["x"]
+        ds = g.section_diameters(gb["parts"]["Housing"], z, x, gb["plan"]["yc"])
+        assert any(abs(d - hub_d) < 1e-3 for d in ds), ds
+
+
+def test_gear_root_is_trochoidal_in_the_solid():
+    g = G()
+    shp, info = g.involute_gear(2.5, 19, 20)
+    assert "trochoidal" in info["root"] and g.valid(shp)
+    shp, info = g.involute_gear(2.5, 12, 20)
+    assert "undercut" in info["root"]
