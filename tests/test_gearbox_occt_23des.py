@@ -177,3 +177,15 @@ def test_g5_housing_drawing_from_the_solid(ratio):
     for s in dw["seats"]:
         assert s["callout"] in dw["svg"] and s["callout"].endswith("N7")
     assert dw["svg"].startswith("<svg") and "not from a mesh slice" in dw["svg"]
+
+
+def test_g4_ap242_with_semantic_gdt_on_the_housing():
+    g = G()
+    from physics import gdt
+    v = _variant(12)
+    gb = g.build_gearbox(v)
+    tol = gdt.gearbox_tolerances({"shafts": []}, None)
+    path = os.path.join(tempfile.mkdtemp(), "housing_ap242.step")
+    r = g.housing_ap242(gb, path, tol)
+    assert r["read_back"]["datum"] and r["read_back"]["flatness"], r
+    assert r["gdt"][0]["datum"] == "A" and r["gdt"][0]["flatness_mm"] == 0.05

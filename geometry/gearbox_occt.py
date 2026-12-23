@@ -746,3 +746,95 @@ def housing_drawing(gb, housing_material="Al7075-T6"):
              f"Seat fit {fit} (as physics/drawing.py for this housing material); general tolerances ISO 2768-m."]
     svg = _svg([("Front view", front), ("Section A-A (y = %.1f)" % L["yc"], sec)], "Housing - IDRIS (OCCT)", notes)
     return {"svg": svg, "seats": seats, "views": {"front_polylines": len(front), "section_polylines": len(sec)}}
+
+
+# -- G4: AP242 with semantic GD&T on the housing --------------------------------------------------------
+def _enum(mod, cls, member):
+    import importlib
+    m = importlib.import_module(mod)
+    c = getattr(m, cls, None)
+    if c is not None and hasattr(c, member):
+        return getattr(c, member)
+    return getattr(m, member)
+
+
+def housing_ap242(gb, path, tolerances=None):
+    """The housing as STEP AP242 with its GD&T as semantic PMI (XCAF): datum A on the back joint face with its
+    flatness, datum B on the output bore. Values from physics/gdt.py (#12 Datum). Read back: the file must carry the
+    datum and the tolerance entities, or the export is refused. -> report"""
+    kernel.require()
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.Interface import Interface_Static
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDimTolObjects import XCAFDimTolObjects_DatumObject, XCAFDimTolObjects_GeomToleranceObject
+    from OCP.XCAFDoc import XCAFDoc_Datum, XCAFDoc_DocumentTool, XCAFDoc_GeomTolerance
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
+    housing = gb["parts"]["Housing"]
+    L = gb["plan"]
+    D, tc = L["D"], L.get("cover_mm", L["wall_mm"])
+    tol = tolerances or {}
+    flat = float(tol.get("joint_face_flatness_mm", 0.05))
+    # faces: the back joint face (plane z = D - tc, normal +z) and the largest bore on the output axis
+    joint, bore = None, None
+    out_x = L["shafts"][-1]["x"]
+    for f in kernel.shapes_of(housing, "face"):
+        ad = BRepAdaptor_Surface(kernel.as_face(f))
+        if ad.GetType() == GeomAbs_Plane and joint is None:
+            pl = ad.Plane()
+            loc, n = pl.Location(), pl.Axis().Direction()
+            if abs(abs(n.Z()) - 1) < 1e-9 and abs(loc.Z() - (D - tc)) < 1e-6:
+                joint = f
+        elif ad.GetType() == GeomAbs_Cylinder:
+            cy = ad.Cylinder()
+            if abs(cy.Location().X() - out_x) < 1e-6 and (bore is None or cy.Radius() > bore[1]):
+                bore = (f, cy.Radius())
+    if joint is None:
+        raise Refused("no back joint face found on the housing for datum A")
+    app = XCAFApp_Application.GetApplication_s()
+    doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
+    app.InitDocument(doc)
+    st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    dt = XCAFDoc_DocumentTool.DimTolTool_s(doc.Main())
+    root = st.AddShape(housing, False)
+
+    def datum(face, letter):
+        fl = st.AddSubShape(root, face)
+        dl = dt.AddDatum()
+        attr = XCAFDoc_Datum.Set_s(dl)
+        obj = XCAFDimTolObjects_DatumObject()
+        obj.SetName(TCollection_HAsciiString(letter))
+        attr.SetObject(obj)
+        dt.SetDatum(fl, dl)
+        return fl, dl
+
+    fa, da = datum(joint, "A")
+    gl = dt.AddGeomTolerance()
+    g = XCAFDoc_GeomTolerance.Set_s(gl)
+    go = XCAFDimTolObjects_GeomToleranceObject()
+    go.SetType(_enum("OCP.XCAFDimTolObjects", "XCAFDimTolObjects_GeomToleranceType",
+                     "XCAFDimTolObjects_GeomToleranceType_Flatness"))
+    go.SetValue(flat)
+    g.SetObject(go)
+    dt.SetGeomTolerance(fa, gl)
+    made = [{"datum": "A", "face": "back joint face", "flatness_mm": flat}]
+    if bore is not None:
+        datum(bore[0], "B")
+        made.append({"datum": "B", "face": f"output bore Ø{2 * bore[1]:g}"})
+    Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
+    w = STEPCAFControl_Writer()
+    w.SetGDTMode(True)
+    w.Transfer(doc, STEPControl_AsIs)
+    if w.Write(path) != IFSelect_RetDone:
+        raise Refused("the AP242 writer failed")
+    text = open(path, errors="replace").read().upper()
+    has = {"schema_ap242": "AP242" in text or "AP242_MANAGED_MODEL_BASED_3D_ENGINEERING" in text,
+           "datum": "DATUM" in text, "flatness": "FLATNESS_TOLERANCE" in text}
+    if not all(has.values()):
+        raise Refused(f"the AP242 file does not carry the GD&T it was given ({has}): refused")
+    return {"path": path, "gdt": made, "read_back": has, "source": "physics/gdt.py (#12 Datum); "
+            + "; ".join(tol.get("assumptions", []))}
