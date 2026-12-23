@@ -128,7 +128,7 @@ def gear_geometry(m, z, alpha_deg=20.0, x=0.0):
     return {"rp": rp, "rb": rp * math.cos(a), "ra": rp + m * (1.0 + x), "rf": rp - m * (1.25 - x), "alpha": a}
 
 
-def involute_gear(m, z, b, alpha_deg=20.0, x=0.0, backlash_mm=0.0, bore_mm=0.0, flank_points=16):
+def involute_gear(m, z, b, alpha_deg=20.0, x=0.0, backlash_mm=0.0, bore_mm=0.0, flank_points=17):
     """Spur gear solid, axis +z from z = 0 to b, tooth 0 centred on +x. -> (shape, info)."""
     kernel.require()
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
@@ -136,7 +136,6 @@ def involute_gear(m, z, b, alpha_deg=20.0, x=0.0, backlash_mm=0.0, bore_mm=0.0, 
     from OCP.GC import GC_MakeArcOfCircle
     from OCP.GeomAPI import GeomAPI_PointsToBSpline
     from OCP.gp import gp_Vec
-    TColgp_Array1OfPnt = _array1_of_pnt()
     g = gear_geometry(m, z, alpha_deg, x)
     rp, rb, ra, rf, a = g["rp"], g["rb"], g["ra"], g["rf"], g["alpha"]
     # half tooth angle at the pitch circle, thinned by half the backlash on this gear
@@ -151,11 +150,32 @@ def involute_gear(m, z, b, alpha_deg=20.0, x=0.0, backlash_mm=0.0, bore_mm=0.0, 
     rs = [r0 + (ra - r0) * i / (flank_points - 1) for i in range(flank_points)]
     wire = BRepBuilderAPI_MakeWire()
 
+    used = []
+
     def spline(pts):
-        arr = TColgp_Array1OfPnt(1, len(pts))
-        for i, p in enumerate(pts, start=1):
-            arr.SetValue(i, p)
-        return BRepBuilderAPI_MakeEdge(GeomAPI_PointsToBSpline(arr).Curve()).Edge()
+        """B-spline through the involute points. OCP 8 has no TColgp_Array1OfPnt binding; it takes a Python
+        list for the NCollection array. If neither works, the flank is a chain of 3-point circular arcs
+        (curves through the involute points, said so in info), never a polygon."""
+        try:
+            arr_cls = _array1_of_pnt()
+            arr = arr_cls(1, len(pts))
+            for i, p in enumerate(pts, start=1):
+                arr.SetValue(i, p)
+            used.append("B-spline through the involute")
+            return [BRepBuilderAPI_MakeEdge(GeomAPI_PointsToBSpline(arr).Curve()).Edge()]
+        except kernel.KernelUnavailable:
+            pass
+        try:
+            curve = GeomAPI_PointsToBSpline(list(pts)).Curve()
+            used.append("B-spline through the involute")
+            return [BRepBuilderAPI_MakeEdge(curve).Edge()]
+        except Exception:
+            pass
+        used.append("circular arcs through the involute points")
+        out = []
+        for i in range(0, len(pts) - 2, 2):
+            out.append(BRepBuilderAPI_MakeEdge(GC_MakeArcOfCircle(pts[i], pts[i + 1], pts[i + 2]).Value()).Edge())
+        return out
 
     def pol(r, ang):
         return _pnt(r * math.cos(ang), r * math.sin(ang))
@@ -167,9 +187,11 @@ def involute_gear(m, z, b, alpha_deg=20.0, x=0.0, backlash_mm=0.0, bore_mm=0.0, 
         phi = 2 * math.pi * k / z
         if rf < r0:
             wire.Add(BRepBuilderAPI_MakeEdge(pol(rf, phi - psi(r0)), pol(r0, phi - psi(r0))).Edge())
-        wire.Add(spline([pol(r, phi - psi(r)) for r in rs]))
+        for e in spline([pol(r, phi - psi(r)) for r in rs]):
+            wire.Add(e)
         wire.Add(arc(ra, phi - psi(ra), phi + psi(ra)))
-        wire.Add(spline([pol(r, phi + psi(r)) for r in reversed(rs)]))
+        for e in spline([pol(r, phi + psi(r)) for r in reversed(rs)]):
+            wire.Add(e)
         if rf < r0:
             wire.Add(BRepBuilderAPI_MakeEdge(pol(r0, phi + psi(r0)), pol(rf, phi + psi(r0))).Edge())
         wire.Add(arc(rf, phi + psi(r0), phi + 2 * math.pi / z - psi(r0)))
@@ -183,7 +205,7 @@ def involute_gear(m, z, b, alpha_deg=20.0, x=0.0, backlash_mm=0.0, bore_mm=0.0, 
         raise Refused("the gear solid is not valid")
     info = {"module_mm": m, "teeth": z, "face_width_mm": b, "pressure_angle_deg": alpha_deg, "profile_shift": x,
             "backlash_mm": backlash_mm, "d_mm": 2 * rp, "d_b_mm": 2 * rb, "d_a_mm": 2 * ra, "d_f_mm": 2 * rf,
-            "flank": "B-spline through the involute", "note": "trochoidal root fillet not modelled (radial line + root arc)"}
+            "flank": used[0] if used else "B-spline through the involute", "note": "trochoidal root fillet not modelled (radial line + root arc)"}
     return shape, info
 
 
