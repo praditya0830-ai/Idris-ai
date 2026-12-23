@@ -102,3 +102,45 @@ def test_g4_exact_step_round_trip_and_refusal(monkeypatch):
     monkeypatch.setattr(kernel, "read_step", lambda p: other)
     with pytest.raises(g.Refused, match="export refused"):
         g.export_step_checked(shape, os.path.join(tempfile.mkdtemp(), "h.step"))
+
+
+def _variant(ratio):
+    from physics import variants as V
+    req = V.Requirements(power_kw=5, input_rpm=3000, gear_ratio=ratio, env_w=400, env_h=300, env_d=300)
+    return V.generate_variants(req, n=1, compare_basis=False)["variants"][0]
+
+
+@pytest.mark.parametrize("ratio", [4, 12])
+def test_g1_g5_variant_gearbox_built_from_features_and_checked(ratio):
+    g = G()
+    v = _variant(ratio)
+    gb = g.build_gearbox(v)
+    assert all(g.valid(s) for s in gb["parts"].values())
+    assert gb["features"] and all(f["feature"] == "tapped_hole" for f in gb["features"])
+    r = g.check_gearbox(gb, sweep_steps=3)
+    print("interferences", r["interferences"])
+    assert r["interferences"] == [], r["interferences"]
+    assert r["gear_sweep"][0]["worst_common_mm3"] < 1e-3
+    assert r["ratio"]["from_teeth"] == pytest.approx((v["design"]["gear_teeth"] / v["design"]["pinion_teeth"]) ** v["design"]["stages"])
+    assert all(h["ok"] for h in r["holes"]), [h for h in r["holes"] if not h["ok"]]
+    assert r["sections"] and all(s["match"] for s in r["sections"]), r["sections"]
+    path = os.path.join(tempfile.mkdtemp(), "gb.step")
+    st = g.gearbox_step(gb, path)
+    assert st["exact"] and st["cylindrical_faces"] > 10
+
+
+def test_g2_wrong_case_spacer_into_a_bearing_names_both_parts():
+    g = G()
+    v = _variant(4)
+    gb = g.build_gearbox(v)
+    brg = next(k for k in gb["parts"] if k.startswith("Bearing"))
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    bb = Bnd_Box(); BRepBndLib.Add_s(gb["parts"][brg], bb)
+    lo, hi = bb.CornerMin(), bb.CornerMax()
+    x, y = (lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2
+    d_out = hi.X() - lo.X()
+    gb["parts"]["Spacer"] = kernel.boolean("cut", g._cylinder(x, y, hi.Z() - 2.0, d_out / 2 - 1, 6.0),
+                                           g._cylinder(x, y, hi.Z() - 3.0, d_out / 4, 8.0))
+    found, _ = g.interferences(gb["parts"], fits=gb["fits"])
+    assert any({f["a"], f["b"]} == {"Spacer", brg} for f in found), found
