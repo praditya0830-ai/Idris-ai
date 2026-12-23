@@ -483,6 +483,14 @@ def build_gearbox(variant, backlash_mm=DEFAULT_BACKLASH_MM):
         for (x0_, y0_, w_, h_) in (j.get("column_rects") or [[a_, b_, c_, c_] for a_, b_, c_ in j["columns"]]):
             z0_, z1_ = (c1, c1 + depth + 2) if wall == "front" else (c0 - depth - 2, c0)
             cols.append(_box(x0_, y0_, z0_, w_, h_, z1_ - z0_))
+        # short screw pads along the walls and outside lugs (with the cover ears over them), as the mesh path
+        pd_ = float(j.get("pad_depth_mm") or depth)
+        for rect in (j.get("pads") or []) + (j.get("lugs") or []):
+            x0_, y0_, w_, h_ = rect
+            z0_, z1_ = (c1, c1 + pd_) if wall == "front" else (c0 - pd_, c0)
+            cols.append(_box(x0_, y0_, z0_, w_, h_, z1_ - z0_))
+        for x0_, y0_, w_, h_ in (j.get("lugs") or []):
+            parts[f"Cover ({wall})"] = _bool("fuse", parts[f"Cover ({wall})"], _box(x0_, y0_, c0, w_, h_, c1 - c0))
         if cols:
             body = _bool("fuse", body, _fuse_all(cols))
         for k, (px, py) in enumerate(j["positions"]):
