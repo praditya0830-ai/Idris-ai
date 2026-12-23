@@ -7,7 +7,8 @@ the section never has to edit main.py's POST allowlist — the same pattern
 """
 from __future__ import annotations
 
-POST_ROUTES = ("/fea3d/static", "/fea3d/thermal")
+POST_ROUTES = ("/fea3d/static", "/fea3d/thermal", "/fea3d/heatstress", "/fea3d/joint", "/fea3d/yield",
+               "/fea3d/impact", "/fea3d/carve", "/fea3d/modal", "/fea3d/layup")
 
 
 def handle_post(base, params):
