@@ -851,7 +851,11 @@ def housing_ap242(gb, path, tolerances=None):
         made.append({"datum": "B", "face": f"output bore Ø{2 * bore[1]:g}"})
     Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
     w = STEPCAFControl_Writer()
-    w.SetGDTMode(True)
+    modes = [n for n in ("SetGDTMode", "SetDimTolMode", "SetPMIMode") if hasattr(w, n)]
+    if not modes:
+        raise kernel.KernelUnavailable("this OCP build's STEPCAFControl_Writer has no GD&T mode setter")
+    for n in modes:
+        getattr(w, n)(True)
     w.Transfer(doc, STEPControl_AsIs)
     if w.Write(path) != IFSelect_RetDone:
         raise Refused("the AP242 writer failed")
