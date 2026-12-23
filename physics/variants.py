@@ -657,6 +657,17 @@ def _generate(req: Requirements, n: int, goals: dict | None, ambient_c: float, o
             r["factor_report"]["export_markdown"] = to_markdown(r["factor_report"])
     except Exception:
         pass
+    # Assembly judges R2/R3 (23 Dec 2026): a failed assembly check marks the variant, it is not hidden
+    try:
+        from .assembly_checks import variant_checks
+        for r in variants:
+            r["assembly_checks"] = variant_checks(r)
+            if r["assembly_checks"]["verdict"] == "fail":
+                r["warnings"].append("assembly check failed: " + "; ".join(
+                    c["message"] for c in r["assembly_checks"]["checks"] if c["status"] == "fail"))
+    except Exception as e:
+        for r in variants:
+            r.setdefault("warnings", []).append(f"assembly checks unavailable: {e}")
     out = {"variants": variants, "diagnostics": diagnostics, "suggestions": [goal_note] if goal_note else [],
            "repairs": []}
     if goals and goal_engine is not None:

@@ -79,6 +79,7 @@ jobs:
             tests/test_design_loop.py \
             tests/test_fea_worker.py \
             tests/test_heatstress_22des.py \
+            tests/test_assembly_checks_23des.py \
             tests/test_joint_22des.py \
             tests/test_impact_22des.py \
             tests/test_carve_22des.py \
