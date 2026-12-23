@@ -513,6 +513,11 @@ def _generate(req: Requirements, n: int, goals: dict | None, ambient_c: float, o
                                                    round(max(0.0, (req.env_h - env["height"]
                                                                    - (goal_engine.BREATHER_H_MM if overall_d and goal_engine else 0.0)) / 2.0), 2)]}
         r["materials"] = {"gear": req.gear_material, "housing": req.housing_material}
+        # output thrust and life target go into the shaft design, so the bearings are chosen for them
+        if (goals or {}).get("output_thrust_n"):
+            r["housing_params"]["output_thrust_n"] = float(goals["output_thrust_n"])
+        if (goals or {}).get("bearing_life_h"):
+            r["housing_params"]["bearing_life_h"] = float(goals["bearing_life_h"])
         try:
             plan = shaft_plan({**r, "housing_params": {k: v for k, v in r["housing_params"].items()
                                                         if k != "envelope_depth"}}, req.input_rpm)
@@ -659,11 +664,17 @@ def _generate(req: Requirements, n: int, goals: dict | None, ambient_c: float, o
         pass
     # Assembly judges R2/R3 (23 Dec 2026): a failed assembly check marks the variant, it is not hidden
     try:
-        from .assembly_checks import variant_checks
+        from .assembly_checks import auto_fix
         for r in variants:
             g_ = goals or {}
-            r["assembly_checks"] = variant_checks(r, thrust_n=g_.get("output_thrust_n"),
-                                                  target_h=float(g_.get("bearing_life_h") or 5000.0))
+            fx = auto_fix(r, thrust_n=g_.get("output_thrust_n"), target_h=float(g_.get("bearing_life_h") or 5000.0))
+            r["assembly_checks"] = fx["checks"]
+            r["auto_fixes"] = fx["fixes"]
+            if fx["seals"]:
+                r.setdefault("housing_params", {})["seals"] = fx["seals"]
+            for f_ in fx["fixes"]:
+                r["warnings"].append(f"replaced automatically: {f_['what']} on {f_['shaft']} {f_['from']} -> {f_['to']} "
+                                     f"({f_['why']}; {f_['to']} up to {f_['limit_after']:g} m/s)")
             if r["assembly_checks"]["verdict"] == "fail":
                 r["warnings"].append("assembly check failed: " + "; ".join(
                     c["message"] for c in r["assembly_checks"]["checks"] if c["status"] == "fail"))

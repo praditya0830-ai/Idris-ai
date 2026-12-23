@@ -677,7 +677,10 @@ def build_assembly(design: dict, kinematics: dict, shaft: dict, housing_params: 
             add_part(f"Bearing {br['designation']} ({names[si].lower()}, {where})", "bearing", v, f,
                      designation=br["designation"], bore_mm=br["d"], outer_mm=br["D"], width_mm=br["B"])
     if seals:
-        add_part("Shaft seals", "seal", *_merge(seals), spec="radial lip seals (FKM), 7 mm wide")
+        from physics.assembly_checks import DEFAULT_SEAL
+        chosen = (housing_params or {}).get("seals") or {}
+        kinds = sorted({chosen.get(n) or DEFAULT_SEAL for si, n in enumerate(names) if si in exit_shafts})
+        add_part("Shaft seals", "seal", *_merge(seals), spec="radial lip seals, 7 mm wide: " + ", ".join(kinds))
 
     # ---- oil: low breather/fill on top; flush (DIN 908-type) level + magnetic drain plugs in the back cover,
     # placed clear of the bearing bosses (nothing sticks out sideways, so the width envelope is unchanged)
