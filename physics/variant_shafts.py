@@ -89,6 +89,37 @@ def shaft_plan(variant, input_rpm=None):
     tc, span, defl, tc_ok = required_cover_thickness(L0["W"], L0["H"], L0["wall_mm"], E_h)
     hp0 = dict(hp0, cover_mm=tc)
 
+    def design_all(L):
+        results = []
+        for si in range(len(L["shafts"])):
+            spec = _loads(_shaft_spec(L, si, rpm), si, len(L["shafts"]))
+            if spec.get("axial_load_N"):
+                # a bearing upsized for thrust must still fit next to the other shafts' bores: its boss
+                # (D/2 + max(4, 0.12 D), as the housing builds it) stays clear of each neighbour's bearing bore
+                lim = None
+                for sj, (_, rj) in enumerate(results):
+                    a_ = abs(float(L["shafts"][si]["x"]) - float(L["shafts"][sj]["x"]))
+                    if a_ < 1e-6:                      # coaxial (2 stages): separated along the axis
+                        continue
+                    Dj = max(float(rj["bearings"]["A"]["D_mm"]), float(rj["bearings"]["B"]["D_mm"]))
+                    room = a_ - Dj / 2.0
+                    lj = min(2.0 * (room - 4.0), room / 0.62)
+                    lim = lj if lim is None else min(lim, lj)
+                if lim is not None:
+                    spec["bearing_max_D_mm"] = lim
+            res = design_shaft(spec)
+            if not res.get("ok") and spec.get("axial_load_N"):
+                # no deep-groove bearing on file carries the thrust in the space there is: design for the radial
+                # load and leave the thrust to the R6 check, which then fails with the real life
+                spec = dict(spec, axial_load_N=0.0, bearing_max_D_mm=spec.get("bearing_max_D_mm"))
+                res = design_shaft(spec)
+                if res.get("ok"):
+                    res = dict(res, thrust_unmet=float(thrust))
+            if not res.get("ok"):
+                return None
+            results.append((spec, res))
+        return results
+
     def solve(widths, web):
         hp = {k: v for k, v in hp0.items() if k != "envelope_depth"}
         if widths:
@@ -96,13 +127,9 @@ def shaft_plan(variant, input_rpm=None):
         if web:
             hp["web_mm"] = web
         L = _layout_for(variant, hp)
-        results = []
-        for si in range(len(L["shafts"])):
-            spec = _loads(_shaft_spec(L, si, rpm), si, len(L["shafts"]))
-            res = design_shaft(spec)
-            if not res.get("ok"):
-                return None
-            results.append((spec, res))
+        results = design_all(L)
+        if results is None:
+            return None
         return hp, L, results
 
     # engineer goals carried on the housing params so every later rebuild (assembly, OCCT) picks the same bearings:
@@ -148,9 +175,8 @@ def shaft_plan(variant, input_rpm=None):
         hp_final["web_mm"] = web
     if D != need_D:
         L = _layout_for(variant, hp_final)
-        results = [(_loads(_shaft_spec(L, si, rpm), si, len(L["shafts"])), None) for si in range(len(L["shafts"]))]
-        results = [(spec, design_shaft(spec)) for spec, _ in results]
-        if not all(r.get("ok") for _, r in results):
+        results = design_all(L)
+        if results is None:
             return None
     seat_notes = []
     for si, (_, res) in enumerate(results):
@@ -176,6 +202,11 @@ def shaft_plan(variant, input_rpm=None):
     def fits(x, dia):
         r = dia / 2.0
         return x - r >= t and x + r <= W - t and L["yc"] - r >= t and L["yc"] + r <= H - t
+    for (_, res_), sh_ in zip(results, out):
+        if res_.get("thrust_unmet"):
+            notes.append(f"{sh_['name']}: no deep-groove bearing on file carries {res_['thrust_unmet']:g} N of thrust "
+                         "and still fits beside the other shaft; bearings sized for the radial load (the thrust check "
+                         "reports the life); an angular-contact or tapered pair is needed, catalogue not on file.")
     front = next((b["D"] for b in out[0]["bearings"] if b["seat"] == "front"), None)
     back = next((b["D"] for b in out[-1]["bearings"] if b["seat"] == "back"), None)
     if front and not fits(L["bores"][0]["x"], front):
