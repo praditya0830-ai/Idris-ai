@@ -21,7 +21,7 @@ jobs:
       - name: remove fillet on the real OCCT (box R5 back to the sharp box, refusals)
         env:
           IDRIS_REQUIRE_OCP: "1"
-        run: pytest -q -rs tests/test_defeature_23des.py
+        run: pytest -q -rs tests/test_defeature_23des.py tests/test_gearbox_occt_23des.py
 
   fast:
     name: Fast solver + API tests
