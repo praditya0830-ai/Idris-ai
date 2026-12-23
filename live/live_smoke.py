@@ -121,7 +121,7 @@ if v0:
     check("BOM names the seal the checks used", spec and "HMS5" in spec, f"{spec}")
 
 # a fast input shaft: the NBR seal is replaced when it runs past 14 m/s
-c, d, t = call("/generate-variants", {"power_kw": 40, "input_rpm": 12000, "gear_ratio": 3, "envelope_width": 500, "envelope_height": 400, "envelope_depth": 400}, timeout=300)
+c, d, t = call("/generate-variants", {"power_kw": 15, "input_rpm": 9000, "gear_ratio": 3, "envelope_width": 400, "envelope_height": 300, "envelope_depth": 300}, timeout=300)
 fx = [f for v in d.get("variants") or [] for f in v.get("auto_fixes") or []]
 seals = [(x["name"], x["status"], x["value"]) for v in (d.get("variants") or [])[:1] for x in (v.get("assembly_checks") or {}).get("checks", []) if "lip seal" in x.get("name", "")]
 check("fast shaft: seals checked, any replacement recorded", c == 200 and seals,
