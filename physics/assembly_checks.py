@@ -167,6 +167,15 @@ def summary(rows):
     return "fail" if "fail" in st else ("not_checked" if "not_checked" in st else "pass")
 
 
+def _seal_for(seal, shaft_name, v):
+    """seal: one name for every shaft, or {shaft name: seal name}; default: the variant's housing_params.seals."""
+    if isinstance(seal, dict):
+        return seal.get(shaft_name)
+    if seal:
+        return seal
+    return ((v.get("housing_params") or {}).get("seals") or {}).get(shaft_name)
+
+
 def variant_checks(v, method=None, seal=None, thrust_n=None, target_h=5000.0):
     """R2 and R3 on a generated variant (R1 needs the cover screws, which the variant does not carry yet).
 
@@ -182,14 +191,20 @@ def variant_checks(v, method=None, seal=None, thrust_n=None, target_h=5000.0):
     for sh in (shafts[0], shafts[-1]) if len(shafts) > 1 else shafts:
         d = sh.get("journal_diameter_mm") or sh.get("diameter_in_model_mm")
         if d and sh.get("rpm"):
-            for r in seal_speed(d, sh["rpm"], seal):
+            for r in seal_speed(d, sh["rpm"], _seal_for(seal, sh.get("name"), v)):
                 r["shaft"] = sh.get("name")
                 rows.append(r)
     if v.get("thermal_screen"):
-        rows += heat_balance(v["thermal_screen"], seal)
+        used = sorted({_seal_for(seal, sh.get("name"), v) or DEFAULT_SEAL for sh in shafts}) or [DEFAULT_SEAL]
+        hb = heat_balance(v["thermal_screen"], used[0])
+        rows += hb
+        for extra in used[1:]:
+            rows += [r for r in heat_balance(v["thermal_screen"], extra) if r["name"].startswith("oil temperature at the seal")]
     if thrust_n:
         out_sh = shafts[-1] if shafts else {}
-        for br in out_sh.get("bearings") or []:
+        # the thrust is carried by the locating bearing (A); the floating bearing takes radial load only
+        locating = [b for b in out_sh.get("bearings") or [] if b.get("position", "A") == "A"] or (out_sh.get("bearings") or [])[:1]
+        for br in locating:
             rows += bearing_thrust(br.get("designation"), br.get("radial_load_n") or 0.0, float(thrust_n),
                                    out_sh.get("rpm") or 0.0, target_h)
     return {"verdict": summary(rows) if rows else "not_checked", "checks": rows,
@@ -235,6 +250,9 @@ def heat_balance(thermal_screen, seal=None):
                      f"steady oil {t:.0f} C > {lim:g} C and no allowed cooling measure brings it within the limit",
                      src, {"measure": "oil cooler, fins or forced air (allow cooling), or a lower loss"})]
     name = seal or DEFAULT_SEAL
+    if name not in SEAL_TEMP_C:
+        rows.append(_row(f"oil temperature at the seal ({name})", "not_checked", round(t, 1), None, "C",
+                         f"the continuous temperature of {name} is not on file", "not on file"))
     if name in SEAL_TEMP_C:
         cont = SEAL_TEMP_C[name][0]
         rows.append(_row(f"oil temperature at the seal ({name})", "pass" if t <= cont else "fail", round(t, 1), cont, "C",
@@ -316,3 +334,37 @@ def bearing_thrust(designation, Fr_n, Fa_n, rpm, target_h):
                  f"P = {eq['X']:.2f}·Fr + {eq['Y']:.2f}·Fa = {eq['P']:.0f} N, L10 = {L:.0f} h "
                  f"{'>=' if ok else '<'} {target_h:g} h", XY_BASIS,
                  None if ok else {"bearing": "angular contact ball bearing pair or tapered roller bearings for the thrust"})]
+
+
+# -- automatic replacement (Arya, 23 Dec 2026: "kenapa gak diganti dengan yang bisa?") ---------------------
+def auto_fix(v, thrust_n=None, target_h=5000.0, method=None):
+    """Run the checks; where a failure is only a wrong catalogue part and a sourced part on file passes, put that
+    part in and check again. Today: the lip seal (R3) -> the lowest-rated seal on file whose speed limit covers
+    the lip speed. Bearings under thrust are chosen with the thrust by the shaft design itself (variant_shafts).
+    Nothing else is replaced: heat without allowed cooling, splash below 3 m/s and the screws stay failures for the
+    engineer. -> {"checks": <variant_checks>, "fixes": [...], "seals": {shaft: seal}}"""
+    seals = dict(((v.get("housing_params") or {}).get("seals") or {}))
+    fixes = []
+    for _ in range(3):
+        res = variant_checks(v, method=method, seal=seals or None, thrust_n=thrust_n, target_h=target_h)
+        changed = False
+        for r in res["checks"]:
+            if r["status"] != "fail" or not r["name"].startswith("lip seal Ø") or not r.get("shaft"):
+                continue
+            vel = float(r["value"])
+            ok = sorted((x["max_ms"], k) for k, x in SEALS.items() if x["max_ms"] >= vel)
+            if not ok:
+                continue
+            new = ok[0][1]
+            old = seals.get(r["shaft"]) or DEFAULT_SEAL
+            if new == old:
+                continue
+            seals[r["shaft"]] = new
+            fixes.append({"what": "lip seal", "shaft": r["shaft"], "from": old, "to": new,
+                          "why": f"{vel:.2f} m/s at the lip > {r['limit']:g} m/s for {old}",
+                          "limit_after": SEALS[new]["max_ms"], "source": SEALS[new]["source"],
+                          "note": "max 0.5 bar at the lip; " + SHAFT_NOTE})
+            changed = True
+        if not changed:
+            return {"checks": res, "fixes": fixes, "seals": seals}
+    return {"checks": res, "fixes": fixes, "seals": seals}

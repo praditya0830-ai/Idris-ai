@@ -98,12 +98,24 @@ def shaft_plan(variant, input_rpm=None):
         L = _layout_for(variant, hp)
         results = []
         for si in range(len(L["shafts"])):
-            spec = _shaft_spec(L, si, rpm)
+            spec = _loads(_shaft_spec(L, si, rpm), si, len(L["shafts"]))
             res = design_shaft(spec)
             if not res.get("ok"):
                 return None
             results.append((spec, res))
         return hp, L, results
+
+    # engineer goals carried on the housing params so every later rebuild (assembly, OCCT) picks the same bearings:
+    # the output thrust goes on the locating bearing A of the output shaft, the life target on every bearing
+    thrust = float(hp0.get("output_thrust_n") or 0.0)
+    life_t = hp0.get("bearing_life_h")
+
+    def _loads(spec, si, n):
+        if thrust > 0 and si == n - 1:
+            spec["axial_load_N"] = thrust
+        if life_t:
+            spec["life_hours"] = float(life_t)
+        return spec
 
     web_of = lambda w, L: (w[0][1] + WEB_SEPTUM + w[2][0]) if L["stages"] == 2 else None
     locked = False
@@ -136,7 +148,7 @@ def shaft_plan(variant, input_rpm=None):
         hp_final["web_mm"] = web
     if D != need_D:
         L = _layout_for(variant, hp_final)
-        results = [(_shaft_spec(L, si, rpm), None) for si in range(len(L["shafts"]))]
+        results = [(_loads(_shaft_spec(L, si, rpm), si, len(L["shafts"])), None) for si in range(len(L["shafts"]))]
         results = [(spec, design_shaft(spec)) for spec, _ in results]
         if not all(r.get("ok") for _, r in results):
             return None
