@@ -471,6 +471,46 @@ def _oring_frame(W, H, t, L, z_face, wall):
                    build_box(W - c - a, W - c + a, c + a, H - c - a, z0, z1)])
 
 
+def oil_ports(W, H, D, t, yc, m, zg, back_bearings, joint_back):
+    """Where the oil plugs go, shared by the mesh assembly and the OCCT model (geometry/gearbox_occt.py):
+    breather/fill M16x1.5 on top at mid length; magnetic drain M12x1.5 at the lowest point of the back cover and
+    oil level M12x1.5 at the level line, both clear of the bearing bosses, screw columns, pads, dowels and screw
+    heads (Arya 28 Oct: the level plug once sat on a corner screw). -> {"ports", "spec", "warnings"}"""
+    dag = m * (zg + 2)
+    y_level = max(t + 9.0, min(H - t - 9.0, yc - dag / 2 + 2.5 * m + 3.0))
+    y_drain = t + 8.0
+    boss_r = [(x, float(br["D"]) / 2 + max(4.0, 0.12 * float(br["D"]))) for x, br in back_bearings]
+    jb = joint_back or {}
+    keep_rects = [list(rc) for rc in (jb.get("column_rects") or [])] + [list(p) for p in (jb.get("pads") or [])]
+    keep_circ = [(px, py, METRIC[jb["size"]][2] / 2.0) for px, py in (jb.get("positions") or [])] if jb.get("size") else []
+    keep_circ += [(px, py, 0.5 * float((jb.get("dowels") or {}).get("diameter_mm", 5))) for px, py in
+                  ((jb.get("dowels") or {}).get("positions") or [])]
+
+    def free(x, y, r):
+        if not (t + r <= x <= W - t - r and all(math.hypot(x - bx, y - yc) > br_ + r + 2 for bx, br_ in boss_r)):
+            return False
+        for x0_, y0_, w_, h_ in keep_rects:
+            nx, ny = min(max(x, x0_), x0_ + w_), min(max(y, y0_), y0_ + h_)
+            if math.hypot(nx - x, ny - y) < r + 2.0:
+                return False
+        return all(math.hypot(x - cx, y - cy) > r + rc + 2.0 for cx, cy, rc in keep_circ)
+    xs_try = [W / 2 + k * 6.0 for k in range(-25, 26)]
+    x_drain = next((x for x in sorted(xs_try, key=lambda x: abs(x - W / 2)) if free(x, y_drain, 8.0)), None)
+    x_level = next((x for x in sorted(xs_try, key=lambda x: -abs(x - W / 2))
+                    if free(x, y_level, 7.0) and (x_drain is None or abs(x - x_drain) > 18)), None)
+    ports = {"breather": {"at": [W / 2, H, D / 2], "thread": "M16x1.5", "head_r": 8.0, "head_h": 6.0, "axis": "y"},
+             "drain": {"at": [x_drain, y_drain, D], "thread": "M12x1.5", "head_r": 8.0, "head_h": 2.0, "axis": "z"} if x_drain is not None else None,
+             "level": {"at": [x_level, y_level, D], "thread": "M12x1.5", "head_r": 7.0, "head_h": 2.0, "axis": "z"} if x_level is not None else None}
+    spec = ["breather/fill M16x1.5 on top"]
+    if x_drain is not None:
+        spec.append("magnetic drain M12x1.5 (flush, back cover, lowest point)")
+    if x_level is not None:
+        spec.append("oil level M12x1.5 (flush, back cover)")
+    warnings = [] if (x_drain is not None and x_level is not None) else \
+        ["No room for a drain or level plug on the back cover next to the bearing bosses."]
+    return {"ports": ports, "spec": spec, "warnings": warnings}
+
+
 def build_assembly(design: dict, kinematics: dict, shaft: dict, housing_params: dict,
                    materials: dict | None = None) -> dict:
     """
@@ -683,45 +723,18 @@ def build_assembly(design: dict, kinematics: dict, shaft: dict, housing_params: 
         add_part("Shaft seals", "seal", *_merge(seals), spec="radial lip seals, 7 mm wide: " + ", ".join(kinds))
 
     # ---- oil: low breather/fill on top; flush (DIN 908-type) level + magnetic drain plugs in the back cover,
-    # placed clear of the bearing bosses (nothing sticks out sideways, so the width envelope is unchanged)
-    dag = m * (zg + 2)
-    y_level = max(t + 9.0, min(H - t - 9.0, yc - dag / 2 + 2.5 * m + 3.0))
-    y_drain = t + 8.0
-    boss_r = [(axes[si], float(br["D"]) / 2 + max(4.0, 0.12 * float(br["D"]))) for si, br in brg_at["back"]]
-
-    # keep-outs on the back cover: screw columns, screw pads, dowels and screw heads (Arya 28 Oct: the level
-    # plug sat on top of a corner screw)
-    jb = (plan.get("joints") or {}).get("back") or {}
-    keep_rects = [list(rc) for rc in (jb.get("column_rects") or [])] + [list(p) for p in (jb.get("pads") or [])]
-    keep_circ = [(px, py, METRIC[jb["size"]][2] / 2.0) for px, py in (jb.get("positions") or [])] if jb.get("size") else []
-    keep_circ += [(px, py, 0.5 * float((jb.get("dowels") or {}).get("diameter_mm", 5))) for px, py in
-                  ((jb.get("dowels") or {}).get("positions") or [])]
-
-    def free(x, y, r):
-        if not (t + r <= x <= W - t - r and all(math.hypot(x - bx, y - yc) > br_ + r + 2 for bx, br_ in boss_r)):
-            return False
-        for x0_, y0_, w_, h_ in keep_rects:
-            nx, ny = min(max(x, x0_), x0_ + w_), min(max(y, y0_), y0_ + h_)
-            if math.hypot(nx - x, ny - y) < r + 2.0:
-                return False
-        return all(math.hypot(x - cx, y - cy) > r + rc + 2.0 for cx, cy, rc in keep_circ)
-    xs_try = [W / 2 + k * 6.0 for k in range(-25, 26)]
-    x_drain = next((x for x in sorted(xs_try, key=lambda x: abs(x - W / 2)) if free(x, y_drain, 8.0)), None)
-    x_level = next((x for x in sorted(xs_try, key=lambda x: -abs(x - W / 2))
-                    if free(x, y_level, 7.0) and (x_drain is None or abs(x - x_drain) > 18)), None)
-    ports = {"breather": [W / 2, H, D / 2], "drain": None, "level": None}
+    # placed clear of the bearing bosses (positions from oil_ports, shared with the OCCT model)
+    op = oil_ports(W, H, D, t, yc, m, zg, [(axes[si], br) for si, br in brg_at["back"]], (plan.get("joints") or {}).get("back") or {})
+    ports = {k: v["at"] if v else None for k, v in op["ports"].items()}
     plugs = [build_cylinder_axis(1, (W / 2, 0, D / 2), 8.0, H, H + 6.0)]
-    spec = ["breather/fill M16x1.5 on top"]
-    if x_drain is not None:
-        plugs.append(build_cylinder_axis(2, (x_drain, y_drain, 0), 8.0, D, D + 2.0))
-        ports["drain"] = [x_drain, y_drain, D]
-        spec.append("magnetic drain M12x1.5 (flush, back cover, lowest point)")
-    if x_level is not None:
-        plugs.append(build_cylinder_axis(2, (x_level, y_level, 0), 7.0, D, D + 2.0))
-        ports["level"] = [x_level, y_level, D]
-        spec.append("oil level M12x1.5 (flush, back cover)")
-    if x_drain is None or x_level is None:
-        warnings.append("No room for a drain or level plug on the back cover next to the bearing bosses.")
+    if op["ports"]["drain"]:
+        x_, y_, _ = op["ports"]["drain"]["at"]
+        plugs.append(build_cylinder_axis(2, (x_, y_, 0), 8.0, D, D + 2.0))
+    if op["ports"]["level"]:
+        x_, y_, _ = op["ports"]["level"]["at"]
+        plugs.append(build_cylinder_axis(2, (x_, y_, 0), 7.0, D, D + 2.0))
+    spec = op["spec"]
+    warnings += op["warnings"]
     add_part("Oil plugs", "plug", *_merge(plugs), spec="; ".join(spec) + "; threads in internal cast bosses")
 
     # ---- shafts and gears

@@ -29,7 +29,7 @@ DEFAULTS = {
     "material": "4140_QT650", "finish": "machined", "reliability": 0.99, "design_factor": 1.5,
     "criterion": "goodman", "life_hours": 5000, "bearing_reliability": 0.99,
     "application_factor": 1.2, "bearing_series": ["60", "62", "63"],
-    "torque_alternating_fraction": 0.0, "axial_load_N": 0.0, "max_iterations": 30,
+    "torque_alternating_fraction": 0.0, "axial_load_N": 0.0, "max_iterations": 30, "bearing_max_D_mm": None,
 }
 
 
@@ -156,9 +156,11 @@ def design_shaft(spec):
         bA = bB = None
         while new_dj is not None:
             bA = select_bearing(new_dj, FrA, s["axial_load_N"], rpm, s["life_hours"],
-                                s["bearing_reliability"], s["application_factor"], s["bearing_series"])
+                                s["bearing_reliability"], s["application_factor"], s["bearing_series"],
+                                max_D=s.get("bearing_max_D_mm"))
             bB = select_bearing(new_dj, FrB, 0.0, rpm, s["life_hours"],
-                                s["bearing_reliability"], s["application_factor"], s["bearing_series"])
+                                s["bearing_reliability"], s["application_factor"], s["bearing_series"],
+                                max_D=s.get("bearing_max_D_mm"))
             if bA and bB and bA["d_mm"] == bB["d_mm"]:
                 break
             if bA and bB:  # different bores: both on the larger
