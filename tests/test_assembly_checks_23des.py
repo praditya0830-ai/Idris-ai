@@ -72,3 +72,50 @@ def test_variant_carries_assembly_checks():
     out = A.variant_checks(v)
     assert out["verdict"] == "fail" and any("splash" in a for a in out["assumed"])
     assert sum(1 for c in out["checks"] if "lip seal" in c["name"]) == 2
+
+
+# -- R4-R6 --------------------------------------------------------------------------------------------
+def test_r4_wrong_case_no_cooling_still_air_fails():
+    rows = A.heat_balance({"oil_temp_natural_c": 129.0, "limit_c": 90.0, "measure": None})
+    assert rows[0]["status"] == "fail" and "no allowed cooling" in rows[0]["message"]
+    assert rows[1]["status"] == "fail" and rows[1]["limit"] == 100.0 and "06234" in rows[1]["source"]
+
+
+def test_r4_screen_measure_is_required_not_doubled():
+    rows = A.heat_balance({"oil_temp_natural_c": 129.0, "limit_c": 90.0, "measure": {"label": "fan", "oil_temp_c": 84.0}})
+    assert rows[0]["status"] == "pass" and rows[0]["fix"]["required"] == "fan" and rows[1]["status"] == "pass"
+
+
+def test_r4_cool_enough_passes():
+    assert all(r["status"] == "pass" for r in A.heat_balance({"oil_temp_natural_c": 70, "limit_c": 90}))
+
+
+def test_r5_default_orientation_ports_pass_and_say_assumed():
+    rows = A.mounting_orientation({"breather": [50, 100, 40], "drain": [50, 12, 80]}, [[4, 4, 8], [96, 96, 72]])
+    assert [r["status"] for r in rows] == ["pass", "pass"] and "assumed" in rows[0]["message"]
+
+
+def test_r5_wrong_case_vertical_shafts_with_side_ports():
+    rows = A.mounting_orientation({"breather": [50, 100, 40], "drain": [50, 12, 80]}, [[4, 4, 8], [96, 96, 72]],
+                                  gravity=(0, 0, -1), bearings_height=[[30, 50, 10], [30, 50, 70]])
+    st = {r["name"]: r["status"] for r in rows}
+    assert st["drain at the lowest point"] == "fail" and st["breather at the highest point"] == "fail"
+    assert st["top bearing reaches the oil"] == "fail"
+
+
+def test_r5_no_breather_fails():
+    rows = A.mounting_orientation({"breather": None, "drain": [50, 12, 80]}, [[4, 4, 8], [96, 96, 72]])
+    assert rows[0]["status"] == "fail" and "no breather" in rows[0]["message"]
+
+
+def test_r6_wrong_case_6306_with_5kn_thrust():
+    from physics.bearings import DEEP_GROOVE, life_hours, equivalent_load
+    r = A.bearing_thrust("6306", 1000, 5000, 1485, 5000)[0]
+    eq = equivalent_load(1000, 5000, DEEP_GROOVE["6306"][4] * 1000)
+    assert r["status"] == "fail" and r["value"] == pytest.approx(life_hours(29600, eq["P"], 1485), abs=1)
+    assert "angular contact" in r["fix"]["bearing"]
+
+
+def test_r6_out_of_table_is_not_checked():
+    r = A.bearing_thrust("6002", 500, 4000, 1000, 5000)[0]
+    assert r["status"] == "not_checked" and r["limit"] == 0.56

@@ -661,7 +661,9 @@ def _generate(req: Requirements, n: int, goals: dict | None, ambient_c: float, o
     try:
         from .assembly_checks import variant_checks
         for r in variants:
-            r["assembly_checks"] = variant_checks(r)
+            g_ = goals or {}
+            r["assembly_checks"] = variant_checks(r, thrust_n=g_.get("output_thrust_n"),
+                                                  target_h=float(g_.get("bearing_life_h") or 5000.0))
             if r["assembly_checks"]["verdict"] == "fail":
                 r["warnings"].append("assembly check failed: " + "; ".join(
                     c["message"] for c in r["assembly_checks"]["checks"] if c["status"] == "fail"))
