@@ -85,6 +85,19 @@ def _box(x0, y0, z0, dx, dy, dz):
     return BRepPrimAPI_MakeBox(_pnt(x0, y0, z0), float(dx), float(dy), float(dz)).Shape()
 
 
+def _array1_of_pnt():
+    """TColgp_Array1OfPnt under whatever name this OCP build exposes (it is missing as such in cadquery-ocp 7.8)."""
+    import OCP.TColgp as T
+    for name in ("TColgp_Array1OfPnt",):
+        if hasattr(T, name):
+            return getattr(T, name)
+    cands = [n for n in dir(T) if "Array1OfPnt" in n and "2d" not in n and not n.startswith("TColgp_H")]
+    if cands:
+        return getattr(T, cands[0])
+    raise kernel.KernelUnavailable("this OCP build has no Array1OfPnt in OCP.TColgp (has: %s)"
+                                   % ", ".join(n for n in dir(T) if not n.startswith("_"))[:400])
+
+
 def _bool(op, a, b):
     return kernel.boolean(op, a, b)
 
@@ -109,8 +122,8 @@ def involute_gear(m, z, b, alpha_deg=20.0, x=0.0, backlash_mm=0.0, bore_mm=0.0, 
     from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
     from OCP.GC import GC_MakeArcOfCircle
     from OCP.GeomAPI import GeomAPI_PointsToBSpline
-    from OCP.TColgp import TColgp_Array1OfPnt
     from OCP.gp import gp_Vec
+    TColgp_Array1OfPnt = _array1_of_pnt()
     g = gear_geometry(m, z, alpha_deg, x)
     rp, rb, ra, rf, a = g["rp"], g["rb"], g["ra"], g["rf"], g["alpha"]
     # half tooth angle at the pitch circle, thinned by half the backlash on this gear
