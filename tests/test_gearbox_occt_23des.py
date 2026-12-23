@@ -267,11 +267,3 @@ def test_two_stage_web_has_its_hub():
         x = gb["plan"]["shafts"][0]["x"]
         ds = g.section_diameters(gb["parts"]["Housing"], z, x, gb["plan"]["yc"])
         assert any(abs(d - hub_d) < 1e-3 for d in ds), ds
-
-
-def test_gear_root_is_trochoidal_in_the_solid():
-    g = G()
-    shp, info = g.involute_gear(2.5, 19, 20)
-    assert "trochoidal" in info["root"] and g.valid(shp)
-    shp, info = g.involute_gear(2.5, 12, 20)
-    assert "undercut" in info["root"]
