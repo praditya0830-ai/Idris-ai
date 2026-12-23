@@ -47,3 +47,21 @@ def test_the_root_starts_on_the_root_circle_and_the_fillet_is_below_the_form_rad
 def test_a_tooth_that_comes_to_a_point_is_refused():
     with pytest.raises(G.Refused):
         G.root_profile(2.5, 8, 1.2)
+
+
+@pytest.mark.parametrize("z,x", [(18, 0.0), (19, 0.0), (54, 0.0), (100, 0.0), (12, 0.5), (9, 0.6)])
+def test_without_undercut_the_fillet_ends_exactly_on_the_involute_at_the_form_radius(z, x):
+    r = G.root_profile(2.5, z, x)
+    rr, th = r["fillet"][-1]
+    assert abs(rr - r["form_radius"]) < 1e-9
+    assert abs(th - (math.pi / z - _psi(2.5, z, x, rr))) < 1e-9
+
+
+def test_the_root_circle_is_covered_by_the_rack_tip_over_u_c_over_r_p():
+    # the flat tip generates the root circle where it touches it (under the pitch point): half angle u_c / r_p
+    m, z = 2.5, 19
+    g = G.gear_geometry(m, z)
+    w = (math.pi / z - math.pi / (2 * z)) * g["rp"]
+    v_c = -1.25 * m + 0.38 * m
+    u_c = w + v_c * math.tan(g["alpha"]) - 0.38 * m / math.cos(g["alpha"])
+    assert abs(G.root_profile(m, z)["fillet"][0][1] - u_c / g["rp"]) < 1e-12
