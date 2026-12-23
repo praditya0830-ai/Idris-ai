@@ -471,7 +471,7 @@ def _oring_frame(W, H, t, L, z_face, wall):
                    build_box(W - c - a, W - c + a, c + a, H - c - a, z0, z1)])
 
 
-def oil_ports(W, H, D, t, yc, m, zg, back_bearings, joint_back):
+def oil_ports(W, H, D, t, yc, m, zg, back_bearings, joint_back, joint_front=None):
     """Where the oil plugs go, shared by the mesh assembly and the OCCT model (geometry/gearbox_occt.py):
     breather/fill M16x1.5 on top at mid length; magnetic drain M12x1.5 at the lowest point of the back cover and
     oil level M12x1.5 at the level line, both clear of the bearing bosses, screw columns, pads, dowels and screw
@@ -498,7 +498,20 @@ def oil_ports(W, H, D, t, yc, m, zg, back_bearings, joint_back):
     x_drain = next((x for x in sorted(xs_try, key=lambda x: abs(x - W / 2)) if free(x, y_drain, 8.0)), None)
     x_level = next((x for x in sorted(xs_try, key=lambda x: -abs(x - W / 2))
                     if free(x, y_level, 7.0) and (x_drain is None or abs(x - x_drain) > 18)), None)
-    ports = {"breather": {"at": [W / 2, H, D / 2], "thread": "M16x1.5", "head_r": 8.0, "head_h": 6.0, "axis": "y"},
+    # breather through the top wall at mid length, moved along x until it is clear of every cover screw and
+    # screw pad near the top (live test 23 Dec: it went through an M5 back-cover screw and its tapped hole)
+    r_b = 8.0
+    top_x = []
+    for j in (joint_back or {}, joint_front or {}):
+        if not j.get("size"):
+            continue
+        rs = METRIC[j["size"]][2] / 2.0
+        top_x += [(px - rs, px + rs) for px, py in (j.get("positions") or []) if py > H / 2]
+        top_x += [(x0_, x0_ + w_) for x0_, y0_, w_, h_ in (list(j.get("column_rects") or []) + list(j.get("pads") or []) +
+                                                           list(j.get("lugs") or [])) if y0_ + h_ > H - t - 1.0]
+    x_br = next((x for x in sorted(xs_try, key=lambda x: abs(x - W / 2))
+                 if t + r_b <= x <= W - t - r_b and all(x + r_b + 2.0 <= a_ or x - r_b - 2.0 >= b_ for a_, b_ in top_x)), W / 2)
+    ports = {"breather": {"at": [x_br, H, D / 2], "thread": "M16x1.5", "head_r": 8.0, "head_h": 6.0, "axis": "y"},
              "drain": {"at": [x_drain, y_drain, D], "thread": "M12x1.5", "head_r": 8.0, "head_h": 2.0, "axis": "z"} if x_drain is not None else None,
              "level": {"at": [x_level, y_level, D], "thread": "M12x1.5", "head_r": 7.0, "head_h": 2.0, "axis": "z"} if x_level is not None else None}
     spec = ["breather/fill M16x1.5 on top"]
@@ -724,9 +737,10 @@ def build_assembly(design: dict, kinematics: dict, shaft: dict, housing_params: 
 
     # ---- oil: low breather/fill on top; flush (DIN 908-type) level + magnetic drain plugs in the back cover,
     # placed clear of the bearing bosses (positions from oil_ports, shared with the OCCT model)
-    op = oil_ports(W, H, D, t, yc, m, zg, [(axes[si], br) for si, br in brg_at["back"]], (plan.get("joints") or {}).get("back") or {})
+    op = oil_ports(W, H, D, t, yc, m, zg, [(axes[si], br) for si, br in brg_at["back"]], (plan.get("joints") or {}).get("back") or {},
+                   (plan.get("joints") or {}).get("front"))
     ports = {k: v["at"] if v else None for k, v in op["ports"].items()}
-    plugs = [build_cylinder_axis(1, (W / 2, 0, D / 2), 8.0, H, H + 6.0)]
+    plugs = [build_cylinder_axis(1, (op["ports"]["breather"]["at"][0], 0, D / 2), 8.0, H, H + 6.0)]
     if op["ports"]["drain"]:
         x_, y_, _ = op["ports"]["drain"]["at"]
         plugs.append(build_cylinder_axis(2, (x_, y_, 0), 8.0, D, D + 2.0))

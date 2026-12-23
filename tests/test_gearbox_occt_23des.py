@@ -267,3 +267,15 @@ def test_two_stage_web_has_its_hub():
         x = gb["plan"]["shafts"][0]["x"]
         ds = g.section_diameters(gb["parts"]["Housing"], z, x, gb["plan"]["yc"])
         assert any(abs(d - hub_d) < 1e-3 for d in ds), ds
+
+
+def test_thrust_variants_build_without_collisions():
+    # live test 23 Dec: a thrust-upsized bearing hit the input bearing, then the breather hit a back screw
+    from physics import variants as V
+    g = G()
+    req = V.Requirements(power_kw=5, input_rpm=3000, gear_ratio=4, env_w=400, env_h=300, env_d=300)
+    for v in V.generate_variants(req, n=5, compare_basis=False, goals={"output_thrust_n": 5000})["variants"][:3]:
+        gb = g.build_gearbox(v)
+        ck = g.check_gearbox(gb, sweep_steps=2)
+        assert not ck["interferences"], (v["name"], ck["interferences"])
+        assert all(h["ok"] for h in ck["holes"]), (v["name"], [h for h in ck["holes"] if not h["ok"]])
