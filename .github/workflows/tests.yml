@@ -7,6 +7,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  occt-defeature:
+    name: OCCT defeature (cadquery-ocp, remove fillet)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install cadquery-ocp numpy scipy pytest
+      # IDRIS_REQUIRE_OCP=1: a missing kernel fails these tests instead of skipping them
+      - name: remove fillet on the real OCCT (box R5 back to the sharp box, refusals)
+        env:
+          IDRIS_REQUIRE_OCP: "1"
+        run: pytest -q -rs tests/test_defeature_23des.py
+
   fast:
     name: Fast solver + API tests
     runs-on: ubuntu-latest

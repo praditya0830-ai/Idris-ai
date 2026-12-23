@@ -33,7 +33,7 @@ from model.graph import Graph, GraphError, regenerate
 
 GET_PATHS = ("/geometry/checks", "/geometry/kernel", "/geometry/selftest", "/engineer/materials")
 POST_PATHS = ("/model/validate", "/model/build", "/assembly/manifest", "/assembly/node",
-              "/exchange/step", "/exchange/step-ap242", "/exchange/solidworks-macro",
+              "/exchange/step", "/exchange/step-ap242", "/exchange/solidworks-macro", "/exchange/defeature",
               "/engineer/solve", "/engineer/verify")
 
 KERNEL = kernel          # the kernel these endpoints use; tests swap in a stand-in
@@ -382,6 +382,30 @@ def handle_post(base: str, params: dict):
                      "note": "structure only: no vertex data here; geometry per node is served by "
                              "/assembly/node with the part's STEP, or by the existing /generate-assembly path",
                      "geometry_included": False}
+
+    if base == "/exchange/defeature":
+        # IDRIS Reform, remove fillet: the Studio's OCCT has no defeaturing, the solver's has (geometry/defeature.py)
+        from geometry import defeature as DEF
+        raw = params.get("step_base64")
+        points = params.get("points")
+        if not raw or not isinstance(points, list) or not points:
+            return 400, {"success": False, "error": "send step_base64 and points: [[x, y, z], ...], one on each face to remove"}
+        try:
+            pts = [[float(c) for c in p][:3] for p in points]
+            if any(len(p) != 3 for p in pts):
+                raise ValueError("each point needs x, y, z")
+            expect = params.get("expect_delta_mm3")
+            expect = None if expect in (None, "") else float(expect)
+        except (TypeError, ValueError) as exc:
+            return 400, {"success": False, "error": f"points: {exc}"}
+        if not kernel.available():
+            return 503, {"success": False, "error": "kernel_unavailable",
+                         "detail": "this server has no cadquery-ocp, so the fillet cannot be removed; nothing was changed"}
+        try:
+            out, report = DEF.remove_from_step_b64(raw, pts, expect)
+        except DEF.Refused as exc:
+            return 200, {"success": False, "refused": True, "error": str(exc)}
+        return 200, {"success": True, "step_base64": out, "report": report}
 
     if base == "/exchange/step":
         raw = params.get("step_base64") or params.get("iges_base64")
