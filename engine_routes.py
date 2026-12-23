@@ -439,7 +439,7 @@ def handle_post(base: str, params: dict):
         ok = not checks["interferences"] and all(h["ok"] for h in checks["holes"]) and all(s["match"] for s in checks["sections"])
         return 200, {"success": True, "ok": ok, "step_base64": blob, "step": st, "checks": checks, "drawing": drawing,
                      "drawings": sheets, "ap242": ap242,
-                     "parts": sorted(gb["parts"]), "features": gb["features"], "notes": gb["notes"],
+                     "parts": sorted(gb["parts"]), "features": gb["features"], "ports": gb.get("ports"), "notes": gb["notes"],
                      "assumed": [f"modelled backlash {gb['backlash_mm']} mm"],
                      "source": "OCCT feature solids (G1); drawings and AP242 GD&T from the same solids"}
 

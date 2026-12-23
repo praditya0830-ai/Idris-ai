@@ -82,6 +82,7 @@ jobs:
             tests/test_assembly_checks_23des.py \
             tests/test_solid_generator_23des.py \
             tests/test_auto_replace_23des.py \
+            tests/test_gear_root_23des.py \
             tests/test_joint_22des.py \
             tests/test_impact_22des.py \
             tests/test_carve_22des.py \
