@@ -758,6 +758,30 @@ def _enum(mod, cls, member):
     return getattr(m, member)
 
 
+def _label_seq(label):
+    import importlib
+    for mod in ("OCP.collections", "OCP.TDF"):
+        try:
+            m = importlib.import_module(mod)
+        except Exception:
+            continue
+        for name in ("Sequence_TDF_Label", "TDF_LabelSequence"):
+            cls = getattr(m, name, None)
+            if cls is not None:
+                seq = cls()
+                seq.Append(label)
+                return seq
+    raise kernel.KernelUnavailable("no TDF label sequence binding in this OCP build")
+
+
+def _link(fn, shape_label, attr_label):
+    """XCAF link calls take one label on some OCP builds and a label sequence on others (OCP 8)."""
+    try:
+        return fn(shape_label, attr_label)
+    except TypeError:
+        return fn(_label_seq(shape_label), attr_label)
+
+
 def housing_ap242(gb, path, tolerances=None):
     """The housing as STEP AP242 with its GD&T as semantic PMI (XCAF): datum A on the back joint face with its
     flatness, datum B on the output bore. Values from physics/gdt.py (#12 Datum). Read back: the file must carry the
@@ -809,7 +833,7 @@ def housing_ap242(gb, path, tolerances=None):
         obj = XCAFDimTolObjects_DatumObject()
         obj.SetName(TCollection_HAsciiString(letter))
         attr.SetObject(obj)
-        dt.SetDatum(fl, dl)
+        _link(dt.SetDatum, fl, dl)
         return fl, dl
 
     fa, da = datum(joint, "A")
@@ -820,7 +844,7 @@ def housing_ap242(gb, path, tolerances=None):
                      "XCAFDimTolObjects_GeomToleranceType_Flatness"))
     go.SetValue(flat)
     g.SetObject(go)
-    dt.SetGeomTolerance(fa, gl)
+    _link(dt.SetGeomTolerance, fa, gl)
     made = [{"datum": "A", "face": "back joint face", "flatness_mm": flat}]
     if bore is not None:
         datum(bore[0], "B")
