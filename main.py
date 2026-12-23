@@ -603,7 +603,7 @@ class Handler(BaseHTTPRequestHandler):
                 "status": "ok",
                 "endpoints": {
                     "POST /generate-variants": "requirements in -> up to 5 physics-checked, scored gearbox variants",
-                    "POST /generate-assembly": "full manufacturable 3D assembly of one variant as separate STL parts + BOM (CSV); body \"export_step\": true or ?step=1 adds a faceted STEP file",
+                    "POST /generate-assembly": "full manufacturable 3D assembly of one variant as separate STL parts + BOM (CSV); body \"export_step\": true or ?step=1 adds a faceted STEP file; \"solid\": true adds the OCCT solids (STL, drawings, exact STEP, AP242)",
                     "POST /generate-housing": "generate a parametric gearbox housing shell",
                     "POST /chat": "free-text message -> structured requirements via Claude/Gemini/OpenAI (validated; falls back to the built-in parser)",
                     "GET /chat/providers": "which AI providers are configured on this server",
@@ -1332,7 +1332,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:          # never block the assembly on the drawings
                 traceback.print_exc()
                 drawings_out = {"error": f"drawings unavailable: {e}"}
-        solid_out = self._solid_gearbox(params, tag) if params.get("solid", True) else None
+        solid_out = self._solid_gearbox(params, tag) if params.get("solid") else None   # opt-in: the OCCT build takes time
         combined = f"asm_{tag}_all.stl"
         export_mesh_to_stl(np.vstack(all_v), np.vstack(all_f), os.path.join(OUTPUT_DIR, combined), name="idris_assembly")
         self._send_json(200, {
