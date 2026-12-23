@@ -286,10 +286,19 @@ def interferences(parts, tol_mm3=1e-3, fits=()):
     """parts: {name: shape}. -> [{"a", "b", "volume_mm3"}] for every pair sharing more than tol_mm3.
 
     fits: pairs (a, b) that are meant to overlap (a screw thread in its tapped hole): listed as fits."""
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
     names = list(parts)
+    boxes = {}
+    for n in names:
+        bb = Bnd_Box()
+        BRepBndLib.Add_s(parts[n], bb)
+        boxes[n] = bb
     found, fitted = [], []
     for i in range(len(names)):
         for j in range(i + 1, len(names)):
+            if boxes[names[i]].IsOut(boxes[names[j]]):
+                continue                     # bounding boxes apart: no common volume possible
             v = _common_volume(parts[names[i]], parts[names[j]])
             if v > tol_mm3:
                 pair = {"a": names[i], "b": names[j], "volume_mm3": round(v, 4)}
@@ -356,3 +365,243 @@ def export_step_checked(shape, path, rel_tol=1e-6):
         raise Refused(f"the STEP read back differs (volume {v0:.4f} -> {v1:.4f} mm3, cylinders {c0} -> {c1}): "
                       "export refused, no faceted file written instead")
     return {"path": path, "volume_mm3": round(v0, 4), "cylindrical_faces": c0, "exact": True}
+
+
+# -- the gearbox of a variant, as named OCCT solids (G1), with G2/G3/G4/G5 on it ----------------------
+ISO273_CLEARANCE = {"M4": 4.5, "M5": 5.5, "M6": 6.6, "M8": 9.0, "M10": 11.0, "M12": 13.5}   # ISO 273 medium series
+DEFAULT_BACKLASH_MM = 0.1       # modelled normal backlash (assumed; the drawing's tolerance governs)
+
+
+def _ring(x, y, z0, z1, d_in, d_out):
+    outer = _cylinder(x, y, z0, d_out / 2, z1 - z0)
+    if d_in <= 0:
+        return outer
+    return _bool("cut", outer, _cylinder(x, y, z0 - 1, d_in / 2, z1 - z0 + 2))
+
+
+def _plate_with_holes(x0, y0, z0, x1, y1, z1, holes):
+    s = _box(x0, y0, z0, x1 - x0, y1 - y0, z1 - z0)
+    for hx, hy, hd in holes:
+        s = _bool("cut", s, _cylinder(hx, hy, z0 - 1, hd / 2, z1 - z0 + 2))
+    return s
+
+
+def _fuse_all(shapes):
+    out = None
+    for s in shapes:
+        out = s if out is None else _bool("fuse", out, s)
+    return out
+
+
+def build_gearbox(variant, backlash_mm=DEFAULT_BACKLASH_MM):
+    """The variant's gearbox (layout of physics.variant_shafts.shaft_plan, the same plan assembly3d uses) as
+    named OCCT solids. -> {"parts": {name: shape}, "features": [...], "plan": L, "fits": [(a, b)], "notes": [...]}"""
+    kernel.require()
+    from physics.variant_shafts import shaft_plan
+    from physics.bolted_joint import METRIC
+    design = variant["design"]
+    plan = shaft_plan({"design": design, "kinematics": variant.get("kinematics", {}), "shaft": variant.get("shaft", {}),
+                       "housing_params": variant.get("housing_params", {}), "loads": {}, "materials": variant.get("materials") or {}})
+    if plan is None:
+        raise Refused("no shaft + bearing design exists for this variant")
+    L = plan["L"]
+    m, b = float(design["module_mm"]), float(design["face_width_mm"])
+    zp, zg, stages = int(design["pinion_teeth"]), int(design["gear_teeth"]), int(design["stages"])
+    W, H, D, t, yc, tc = L["W"], L["H"], L["D"], L["wall_mm"], L["yc"], L.get("cover_mm", L["wall_mm"])
+    inner = L["inner"]
+    axes = [sh["x"] for sh in L["shafts"]]
+    names = [sh["name"] for sh in L["shafts"]]
+    parts, feats, fits, notes = {}, [], [], []
+    brg_at = {"front": [], "back": [], "web": []}
+    for si, ps in enumerate(plan["shafts"]):
+        for br in ps["bearings"]:
+            brg_at[br["seat"]].append((si, br))
+    exit_shafts = {0: "front", len(names) - 1: "back"}
+    holes = {w: [(axes[si], yc, float(br["D"])) for si, br in brg_at[w]] for w in ("front", "back")}
+
+    # housing body: walls around the inner space, front wall integral for one stage, web for two
+    z_body0 = 0.0 if stages == 1 else tc
+    body = _box(0, 0, z_body0, W, H, (D - tc) - z_body0)
+    body = _bool("cut", body, _box(inner["x0"], inner["y0"], inner["z0"], inner["x1"] - inner["x0"],
+                                   inner["y1"] - inner["y0"], inner["z1"] - inner["z0"] + (tc if stages == 1 else 0)))
+    if stages == 1:
+        for hx, hy, hd in holes["front"]:
+            body = _bool("cut", body, _cylinder(hx, hy, -1, hd / 2, tc + 2))
+    else:
+        web = L["web"]
+        plate = _box(inner["x0"], inner["y0"], web["z0"], inner["x1"] - inner["x0"], inner["y1"] - inner["y0"],
+                     web["z1"] - web["z0"])
+        b_in = [br for si, br in brg_at["web"] if si == 0][0]
+        b_out = [br for si, br in brg_at["web"] if si == len(names) - 1][0]
+        # pockets follow the bearings actually placed and the shaft ends (0.5 mm relief), so the septum
+        # between them is what is left; none left -> refused
+        sh_in, sh_out = L["shafts"][0], L["shafts"][-1]
+        in_end = max(float(b_in["z"]) + float(b_in["B"]) / 2, float(sh_in["z1"]) + 0.5)
+        out_start = min(float(b_out["z"]) - float(b_out["B"]) / 2, float(sh_out["z0"]) - 0.5)
+        if in_end >= out_start:
+            raise Refused(f"the web has no septum left between the input pocket (to z {in_end:g}) and the output "
+                          f"pocket (from z {out_start:g})")
+        plate = _bool("cut", plate, _cylinder(axes[0], yc, web["z0"] - 1, float(b_in["D"]) / 2, in_end - web["z0"] + 1))
+        plate = _bool("cut", plate, _cylinder(axes[-1], yc, out_start, float(b_out["D"]) / 2, web["z1"] - out_start + 1))
+        plate = _bool("cut", plate, _cylinder(axes[1], yc, web["z0"] - 1, float(L["web_hole_mm"]) / 2, web["z1"] - web["z0"] + 2))
+        body = _bool("fuse", body, plate)
+        notes.append("central web modelled as a solid plate with the two bearing pockets and the shaft hole "
+                     "(the mesh path draws a ribbed plate with a hub)")
+    # bearing bosses outside the walls
+    for wall in ("front", "back"):
+        for si, br in brg_at[wall]:
+            B, Dbr = float(br["B"]), float(br["D"])
+            wb = max(4.0, 0.12 * Dbr)
+            out_len = max(0.0, B - tc)
+            extra = 7.0 if exit_shafts.get(si) == wall else 3.0
+            z_lo, z_hi = ((-(out_len + extra), 0.0) if wall == "front" else (D, D + out_len + extra))
+            boss = _ring(axes[si], yc, z_lo, z_hi, Dbr, Dbr + 2 * wb)
+            if exit_shafts.get(si) != wall:
+                cap = (z_lo, z_lo + 3.0) if wall == "front" else (z_hi - 3.0, z_hi)
+                boss = _bool("fuse", boss, _cylinder(axes[si], yc, cap[0], Dbr / 2, 3.0))
+            parts[f"Boss ({names[si].lower()}, {wall})"] = boss
+            if stages == 1 and wall == "front":
+                fits.append((f"Boss ({names[si].lower()}, {wall})", "Housing"))
+    # covers
+    covers = [("back", D - tc, D)] if stages == 1 else [("front", 0.0, tc), ("back", D - tc, D)]
+    for wall, c0, c1 in covers:
+        parts[f"Cover ({wall})"] = _plate_with_holes(0, 0, c0, W, H, c1, holes[wall])
+        for si, br in brg_at[wall]:
+            fits.append((f"Boss ({names[si].lower()}, {wall})", f"Cover ({wall})"))
+    # cover screws: tapped holes (named features) in columns of the body, clearance holes in the cover
+    joints = plan.get("joints") or {}
+    screws = {}
+    for wall, c0, c1 in covers:
+        j = joints.get(wall)
+        if not j or not j.get("pass"):
+            notes.append(f"{wall} cover joint not sized: no screws modelled")
+            continue
+        size, d = j["size"], METRIC[j["size"]][0]
+        depth = float(j.get("pad_depth_mm") or 2.5 * d + 3)
+        Ls = float(j.get("screw_length_mm") or tc + 2 * d)
+        cols = []
+        for (x0_, y0_, w_, h_) in (j.get("column_rects") or [[a_, b_, c_, c_] for a_, b_, c_ in j["columns"]]):
+            z0_, z1_ = (c1, c1 + depth + 2) if wall == "front" else (c0 - depth - 2, c0)
+            cols.append(_box(x0_, y0_, z0_, w_, h_, z1_ - z0_))
+        # short screw pads along the walls and outside lugs (with the cover ears over them), as the mesh path
+        pd_ = float(j.get("pad_depth_mm") or depth)
+        for rect in (j.get("pads") or []) + (j.get("lugs") or []):
+            x0_, y0_, w_, h_ = rect
+            z0_, z1_ = (c1, c1 + pd_) if wall == "front" else (c0 - pd_, c0)
+            cols.append(_box(x0_, y0_, z0_, w_, h_, z1_ - z0_))
+        for x0_, y0_, w_, h_ in (j.get("lugs") or []):
+            parts[f"Cover ({wall})"] = _bool("fuse", parts[f"Cover ({wall})"], _box(x0_, y0_, c0, w_, h_, c1 - c0))
+        if cols:
+            body = _bool("fuse", body, _fuse_all(cols))
+        for k, (px, py) in enumerate(j["positions"]):
+            face = c1 if wall == "front" else c0
+            direction = 1 if wall == "front" else -1
+            f = {"feature": "tapped_hole", "thread": size, "drill_mm": TAP_DRILL.get(size, 0.85 * d), "depth_mm": depth,
+                 "at_xy": [px, py], "face_z": face, "direction": direction, "bottom_z": face + direction * depth,
+                 "wall": wall}
+            feats.append(f)
+            z_lo = min(face, f["bottom_z"])
+            body = _bool("cut", body, _cylinder(px, py, z_lo, f["drill_mm"] / 2, depth))
+            parts[f"Cover ({wall})"] = _bool("cut", parts[f"Cover ({wall})"],
+                                             _cylinder(px, py, c0 - 1, ISO273_CLEARANCE.get(size, d + 1) / 2, tc + 2))
+            head = c0 if wall == "front" else c1
+            z_s = (head - 0.0) if wall == "back" else head
+            screw = _cylinder(px, py, (head - Ls) if wall == "back" else head, d / 2, Ls)
+            name = f"Screw {size}x{Ls:g} ({wall} {k + 1})"
+            screws[name] = screw
+            fits.append((name, "Housing"))
+            fits.append((name, f"Cover ({wall})"))
+    parts["Housing"] = body
+    # shafts, gears, bearings
+    mounts = ({0: [("Pinion", zp, L["z1"], 0.0)], 1: [("Gear", zg, L["z1"], 180.0 - 180.0 / zg)]} if stages == 1 else
+              {0: [("Pinion (stage 1)", zp, L["z1"], 0.0)],
+               1: [("Gear (stage 1)", zg, L["z1"], 180.0 - 180.0 / zg), ("Pinion (stage 2)", zp, L["z2"], 180.0)],
+               2: [("Gear (stage 2)", zg, L["z2"], -180.0 / zg)]})
+    for si, ps in enumerate(plan["shafts"]):
+        segs = [(float(a_), float(b_), float(c_)) for a_, b_, c_ in ps["segments"]]
+        sh, _ = stepped_shaft(segs)
+        parts[names[si]] = transformed(sh, 0.0, (axes[si], yc, 0.0))
+        for gname, zt, gz0, rot in mounts[si]:
+            zone = [c_ for a_, b_, c_ in segs if a_ <= gz0 + 1e-6 and b_ >= gz0 + b - 1e-6]
+            bore = zone[0] if zone else float(ps["seat_mm"])
+            g, info = involute_gear(m, zt, b, backlash_mm=backlash_mm, bore_mm=bore)
+            parts[gname] = transformed(transformed(g, rot), 0.0, (axes[si], yc, gz0))
+            fits.append((gname, names[si]))
+        for br in ps["bearings"]:
+            nm = f"Bearing {br['designation']} ({names[si].lower()}, {br['seat']})"
+            parts[nm] = _ring(axes[si], yc, br["z"] - br["B"] / 2, br["z"] + br["B"] / 2, float(br["d"]), float(br["D"]))
+            fits += [(nm, names[si]), (nm, "Housing")] + [(nm, k) for k in parts if k.startswith("Boss") or k.startswith("Cover")]
+    parts.update(screws)
+    for k in [k for k in parts if k.startswith("Boss")]:
+        fits.append((k, "Housing"))
+    return {"parts": parts, "features": feats, "plan": L, "fits": fits, "notes": notes,
+            "ratio_from_teeth": (zg / zp) ** stages, "backlash_mm": backlash_mm, "stages": stages,
+            "teeth": (zp, zg), "module_mm": m, "face_width_mm": b}
+
+
+def section_diameters(shape, z, x, y, tol=1e-4):
+    """G5: diameters of the circles a plane z = const cuts from the solid around (x, y): what a drawing's
+    section A-A shows, taken from the solid (not a mesh slice)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GeomAbs import GeomAbs_Circle
+    from OCP.gp import gp_Dir, gp_Pln
+    sec = BRepAlgoAPI_Section(shape, gp_Pln(_pnt(0, 0, z), gp_Dir(0, 0, 1)))
+    sec.Build()
+    out = set()
+    for e in kernel.shapes_of(sec.Shape(), "edge"):
+        c = BRepAdaptor_Curve(kernel.as_edge(e))
+        if c.GetType() == GeomAbs_Circle:
+            circ = c.Circle()
+            loc = circ.Location()
+            if math.hypot(loc.X() - x, loc.Y() - y) < 1e-3:
+                out.add(round(2 * circ.Radius(), 4))
+    return sorted(out)
+
+
+def check_gearbox(gb, sweep_steps=4):
+    """G2-G5 on a built gearbox. -> {"interferences", "fits", "gear_sweep", "ratio", "holes", "sections"}."""
+    parts = gb["parts"]
+    found, fitted = interferences(parts, fits=gb["fits"])
+    sweeps = []
+    zp, zg = gb["teeth"]
+    r = gear_pair_sweep(gb["module_mm"], zp, zg, gb["face_width_mm"], steps=sweep_steps, backlash_mm=gb["backlash_mm"])
+    sweeps.append(r)
+    holes = []
+    body = parts["Housing"]
+    for f in gb["features"]:
+        x, y = f["at_xy"]
+        tool = _cylinder(x, y, min(f["face_z"], f["bottom_z"]), f["drill_mm"] / 2 + 1.0, f["depth_mm"])
+        broke, info = hole_breaks_out(_bool("fuse", body, _cylinder(x, y, min(f["face_z"], f["bottom_z"]),
+                                                                    f["drill_mm"] / 2, f["depth_mm"])), tool)
+        holes.append({"thread": f["thread"], "at_xy": f["at_xy"], "wall": f["wall"],
+                      "ok": not broke, "note": "1 mm of material around the drill checked", **info})
+    sections = []
+    seat = _fuse_all([parts[k] for k in parts if k == "Housing" or k.startswith("Boss") or k.startswith("Cover")])
+    for name, shp in parts.items():
+        if not name.startswith("Bearing"):
+            continue
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+        bb = Bnd_Box()
+        BRepBndLib.Add_s(shp, bb)
+        lo, hi = bb.CornerMin(), bb.CornerMax()
+        x, y, z = (lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2
+        D_model = round(hi.X() - lo.X(), 4)
+        ds = section_diameters(seat, z, x, y)
+        sections.append({"bearing": name, "z_mm": round(z, 3), "model_outer_mm": D_model, "section_mm": ds,
+                         "match": any(abs(d - D_model) < 1e-3 for d in ds)})
+    ratio = {"from_teeth": round(gb["ratio_from_teeth"], 6), "one_input_turn_gives_output_turns": round(1 / gb["ratio_from_teeth"], 6)}
+    return {"interferences": found, "fits": fitted, "gear_sweep": sweeps, "ratio": ratio, "holes": holes, "sections": sections}
+
+
+def gearbox_step(gb, path):
+    """G4 for the whole gearbox: one compound, written, read back, checked."""
+    from OCP.BRep import BRep_Builder
+    from OCP.TopoDS import TopoDS_Compound
+    comp = TopoDS_Compound()
+    bld = BRep_Builder()
+    bld.MakeCompound(comp)
+    for s in gb["parts"].values():
+        bld.Add(comp, s)
+    return export_step_checked(comp, path)
