@@ -51,3 +51,25 @@ def test_bom_names_the_seal_the_checks_used():
     res = assembly3d.build_assembly(v["design"], v["kinematics"], v["shaft"], hp)
     seal = next(p for p in res["parts"] if p["name"] == "Shaft seals")
     assert "TR/5/ML/PTV (PTFE)" in seal["spec"] and "HMS5 RG (NBR)" in seal["spec"] and "FKM)," not in seal["spec"]
+
+
+def test_a_bearing_upsized_for_thrust_still_fits_beside_the_other_shaft():
+    # live test 23 Dec: 6309 (OD 100) on a 63.75 mm centre distance collided with the input bearing
+    req = V.Requirements(power_kw=5, input_rpm=3000, gear_ratio=4, env_w=400, env_h=300, env_d=300)
+    out = V.generate_variants(req, n=5, compare_basis=False, goals={"output_thrust_n": 5000})
+    assert out["variants"]
+    for v in out["variants"]:
+        d = v["design"]
+        a = d["module_mm"] * (d["pinion_teeth"] + d["gear_teeth"]) / 2
+        d_in = max(b["outer_mm"] for b in v["shafts"][0]["bearings"])
+        d_out = max(b["outer_mm"] for b in v["shafts"][-1]["bearings"])
+        assert a - d_in / 2 - d_out / 2 - max(4.0, 0.12 * d_out) >= 0, (v["name"], a, d_in, d_out)
+
+
+def test_select_bearing_respects_the_outer_diameter_limit():
+    from physics.bearings import select_bearing
+    free = select_bearing(25, 500, 0, 3000, 5000)
+    assert free is not None
+    lim = select_bearing(25, 500, 0, 3000, 5000, max_D=free["D_mm"] - 1)
+    assert lim is None or lim["D_mm"] <= free["D_mm"] - 1
+    assert select_bearing(25, 500, 0, 3000, 5000, max_D=10) is None

@@ -101,14 +101,15 @@ def life_hours(C10, P, rpm, reliability=0.9, af=1.0, ball=True):
 
 
 def select_bearing(bore_min, Fr, Fa, rpm, life_h, reliability=0.99, af=1.2,
-                   series=("60", "62", "63"), static_sf=1.0):
-    """Smallest bore >= bore_min, then first series in preference order that passes."""
+                   series=("60", "62", "63"), static_sf=1.0, max_D=None):
+    """Smallest bore >= bore_min, then first series in preference order that passes. max_D: the largest outer
+    diameter that fits the housing (a bearing next to another shaft's bore); None = no limit."""
     for bore in STANDARD_BORES:
         if bore < bore_min - 1e-9:
             continue
         for s in series:
             for desig, (d, D, B, C, C0) in DEEP_GROOVE.items():
-                if d != bore or not desig.startswith(s):
+                if d != bore or not desig.startswith(s) or (max_D is not None and D > max_D + 1e-9):
                     continue
                 eq = equivalent_load(Fr, Fa, C0 * 1e3)
                 Creq = required_C10(eq["P"], rpm, life_h, reliability, af)
