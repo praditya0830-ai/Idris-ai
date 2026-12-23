@@ -144,3 +144,11 @@ def test_g2_wrong_case_spacer_into_a_bearing_names_both_parts():
                                            g._cylinder(x, y, hi.Z() - 3.0, d_out / 4, 8.0))
     found, _ = g.interferences(gb["parts"], fits=gb["fits"])
     assert any({f["a"], f["b"]} == {"Spacer", brg} for f in found), found
+
+
+def test_route_gearbox_occt_returns_exact_step_and_checks():
+    import engine_routes
+    v = _variant(4)
+    code, body = engine_routes.handle_post("/exchange/gearbox-occt", {"variant": v, "sweep_steps": 2})
+    assert code == 200 and body["success"] and body["ok"], {k: body.get(k) for k in ("error", "checks")}
+    assert body["step"]["exact"] and body["step_base64"] and "Housing" in body["parts"]

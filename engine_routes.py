@@ -33,7 +33,7 @@ from model.graph import Graph, GraphError, regenerate
 
 GET_PATHS = ("/geometry/checks", "/geometry/kernel", "/geometry/selftest", "/engineer/materials")
 POST_PATHS = ("/model/validate", "/model/build", "/assembly/manifest", "/assembly/node",
-              "/exchange/step", "/exchange/step-ap242", "/exchange/solidworks-macro", "/exchange/defeature",
+              "/exchange/step", "/exchange/step-ap242", "/exchange/solidworks-macro", "/exchange/defeature", "/exchange/gearbox-occt",
               "/engineer/solve", "/engineer/verify")
 
 KERNEL = kernel          # the kernel these endpoints use; tests swap in a stand-in
@@ -382,6 +382,30 @@ def handle_post(base: str, params: dict):
                      "note": "structure only: no vertex data here; geometry per node is served by "
                              "/assembly/node with the part's STEP, or by the existing /generate-assembly path",
                      "geometry_included": False}
+
+    if base == "/exchange/gearbox-occt":
+        # G1-G5: the variant's gearbox as OCCT feature solids, checked, exact STEP (geometry/gearbox_occt.py)
+        variant = params.get("variant")
+        if not isinstance(variant, dict) or not isinstance(variant.get("design"), dict):
+            return 400, {"success": False, "error": "send the variant (with design, kinematics, shaft, housing_params)"}
+        if not kernel.available():
+            return 503, {"success": False, "error": "kernel_unavailable",
+                         "detail": "this server has no cadquery-ocp: the gearbox stays on the mesh path (faceted STEP, labelled)"}
+        from geometry import gearbox_occt as GO
+        try:
+            gb = GO.build_gearbox(variant)
+            checks = GO.check_gearbox(gb, sweep_steps=int(params.get("sweep_steps") or 4))
+            with tempfile.TemporaryDirectory(prefix="idris-gb-") as tmp:
+                path = os.path.join(tmp, "gearbox.step")
+                st = GO.gearbox_step(gb, path)
+                blob = base64.b64encode(open(path, "rb").read()).decode()
+        except GO.Refused as exc:
+            return 200, {"success": False, "refused": True, "error": str(exc)}
+        ok = not checks["interferences"] and all(h["ok"] for h in checks["holes"]) and all(s["match"] for s in checks["sections"])
+        return 200, {"success": True, "ok": ok, "step_base64": blob, "step": st, "checks": checks,
+                     "parts": sorted(gb["parts"]), "features": gb["features"], "notes": gb["notes"],
+                     "assumed": [f"modelled backlash {gb['backlash_mm']} mm"],
+                     "source": "OCCT feature solids (G1); the mesh path stays the fallback until the drawings come from these solids"}
 
     if base == "/exchange/defeature":
         # IDRIS Reform, remove fillet: the Studio's OCCT has no defeaturing, the solver's has (geometry/defeature.py)

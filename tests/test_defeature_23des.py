@@ -92,3 +92,11 @@ def test_wrong_case_expected_change_that_does_not_happen():
     shape, point, length = _filleted_box(5.0)
     with pytest.raises(D.Refused, match="expected"):
         D.remove(shape, [point], expect_delta_mm3=-1000.0)
+
+
+def test_gearbox_route_without_kernel_says_mesh_path(monkeypatch):
+    monkeypatch.setattr(kernel, "available", lambda: False)
+    code, body = engine_routes.handle_post("/exchange/gearbox-occt", {"variant": {"design": {}}})
+    assert code == 503 and "mesh path" in body["detail"]
+    code, body = engine_routes.handle_post("/exchange/gearbox-occt", {})
+    assert code == 400
