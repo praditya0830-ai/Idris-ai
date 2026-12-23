@@ -616,7 +616,8 @@ def build_gearbox(variant, backlash_mm=DEFAULT_BACKLASH_MM):
     # oil plugs at the positions the mesh path uses (assembly3d.oil_ports): threaded holes (tap drill, ISO 2306
     # fine pitch) through the wall / back cover and the plug (head + shank on the tap drill, thread not modelled)
     ports_out = []
-    op = oil_ports(W, H, D, t, yc, m, zg, [(axes[si], br) for si, br in brg_at["back"]], joints.get("back") or {})
+    op = oil_ports(W, H, D, t, yc, m, zg, [(axes[si], br) for si, br in brg_at["back"]], joints.get("back") or {},
+                   joints.get("front"))
     drill = {"M16x1.5": 14.5, "M12x1.5": 10.5}
     for key, pt in op["ports"].items():
         if not pt:

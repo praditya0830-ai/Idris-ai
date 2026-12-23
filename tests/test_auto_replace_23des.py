@@ -73,3 +73,22 @@ def test_select_bearing_respects_the_outer_diameter_limit():
     lim = select_bearing(25, 500, 0, 3000, 5000, max_D=free["D_mm"] - 1)
     assert lim is None or lim["D_mm"] <= free["D_mm"] - 1
     assert select_bearing(25, 500, 0, 3000, 5000, max_D=10) is None
+
+
+def test_breather_is_clear_of_every_top_screw():
+    import assembly3d
+    from physics.bolted_joint import METRIC
+    req = V.Requirements(power_kw=5, input_rpm=3000, gear_ratio=4, env_w=400, env_h=300, env_d=300)
+    for v in V.generate_variants(req, n=5, compare_basis=False, goals={"output_thrust_n": 5000})["variants"]:
+        res = assembly3d.build_assembly(v["design"], v["kinematics"], v["shaft"], v["housing_params"])
+        x_b = res["assembly_checks"]["ports_mm"]["breather"][0]
+        H = res["layout"]["H_mm"] if "H_mm" in res["layout"] else None
+        from physics.variant_shafts import shaft_plan
+        plan = shaft_plan(v)
+        for j in (plan.get("joints") or {}).values():
+            if not j or not j.get("size"):
+                continue
+            rs = METRIC[j["size"]][2] / 2
+            for px, py in j["positions"]:
+                if py > plan["L"]["H"] / 2:
+                    assert abs(px - x_b) >= 8.0 + rs + 2.0 - 1e-9, (v["name"], px, x_b)
