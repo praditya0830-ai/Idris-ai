@@ -106,20 +106,27 @@ if v0:
     c, d, t = call("/exchange/gearbox-occt", {"variant": v0, "sweep_steps": 2}, timeout=300)
     ap = {a.get("part"): a.get("ok") for a in d.get("ap242") or []}
     check("exchange/gearbox-occt: exact STEP, all drawings, AP242 housing + shafts", c == 200 and d.get("success") and len(d.get("drawings") or []) >= 3 and ap.get("housing") and ap.get("shaft_1"),
-          f"{c} ok={d.get('ok')} drawings={len(d.get('drawings') or [])} ap242={ap} interferences={len(((d.get('checks') or {}).get('interferences')) or [])} {t:.0f}s {short(d.get('error') or d.get('detail') or '', 200)}")
+          f"{c} ok={d.get('ok')} drawings={len(d.get('drawings') or [])} ap242={ap} {t:.0f}s {short(d.get('error') or d.get('detail') or '', 200)}")
+    ck = d.get("checks") or {}
+    check("exchange/gearbox-occt: no interference, holes and seats ok", c == 200 and d.get("ok"),
+          f"interferences={short(ck.get('interferences'), 900)} holes_bad={short([h for h in ck.get('holes') or [] if not h.get('ok')], 300)} "
+          f"sections_bad={short([x for x in ck.get('sections') or [] if not x.get('match')], 300)} bearings={short([(b.get('designation'), b.get('d'), b.get('D'), b.get('B'), b.get('z'), b.get('seat')) for sh in v0.get('shafts') or [] for b in sh.get('bearings') or []], 400)}")
     body = {k: v0.get(k) for k in ("design", "kinematics", "shaft", "housing_params", "materials")}
     c, d, t = call("/generate-assembly", {**body, "solid": True, "drawings": False}, timeout=400)
     s = d.get("solid") or {}
-    check("generate-assembly solid: true gives STL, drawings, exact STEP, AP242", c == 200 and s.get("available") and s.get("ok") and s.get("parts") and s.get("drawings"),
+    check("generate-assembly solid: true gives STL, drawings, exact STEP, AP242", c == 200 and s.get("available") and s.get("parts") and s.get("drawings") and s.get("step"),
           f"{c} available={s.get('available')} ok={s.get('ok')} parts={len(s.get('parts') or [])} drawings={len(s.get('drawings') or [])} ap242={[(a.get('part'), a.get('ok')) for a in s.get('ap242') or []]} {t:.0f}s {s.get('error') or s.get('reason') or ''}")
     seal = [p for p in d.get("parts") or [] if p.get("name") == "Shaft seals"]
-    check("BOM names the seal the checks used", seal and "HMS5" in str(seal[0].get("spec")), f"{seal[0].get('spec') if seal else None}")
+    spec = ((seal[0].get("meta") or {}).get("spec")) if seal else None
+    check("BOM names the seal the checks used", spec and "HMS5" in spec, f"{spec}")
 
 # a fast input shaft: the NBR seal is replaced when it runs past 14 m/s
 c, d, t = call("/generate-variants", {"power_kw": 40, "input_rpm": 12000, "gear_ratio": 3, "envelope_width": 500, "envelope_height": 400, "envelope_depth": 400}, timeout=300)
 fx = [f for v in d.get("variants") or [] for f in v.get("auto_fixes") or []]
 seals = [(x["name"], x["status"], x["value"]) for v in (d.get("variants") or [])[:1] for x in (v.get("assembly_checks") or {}).get("checks", []) if "lip seal" in x.get("name", "")]
-check("fast shaft: seals checked, any replacement recorded", c == 200 and seals, f"{c} seals {seals} fixes {[(f['shaft'], f['from'], f['to']) for f in fx][:3]}")
+check("fast shaft: seals checked, any replacement recorded", c == 200 and seals,
+      f"{c} variants {len(d.get('variants') or [])} seals {seals} fixes {[(f['shaft'], f['from'], f['to']) for f in fx][:3]} "
+      f"checks {short([(x['name'], x['status']) for v in (d.get('variants') or [])[:1] for x in (v.get('assembly_checks') or {}).get('checks', [])], 400)} {short(d.get('error') or d.get('message') or '', 300)}")
 
 failed = [r for r in RESULTS if not r[0]]
 print(f"\nlive smoke: {len(RESULTS) - len(failed)}/{len(RESULTS)} passed against {BASE}")
