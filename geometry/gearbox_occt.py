@@ -86,16 +86,29 @@ def _box(x0, y0, z0, dx, dy, dz):
 
 
 def _array1_of_pnt():
-    """TColgp_Array1OfPnt under whatever name this OCP build exposes (it is missing as such in cadquery-ocp 7.8)."""
-    import OCP.TColgp as T
-    for name in ("TColgp_Array1OfPnt",):
-        if hasattr(T, name):
-            return getattr(T, name)
-    cands = [n for n in dir(T) if "Array1OfPnt" in n and "2d" not in n and not n.startswith("TColgp_H")]
-    if cands:
-        return getattr(T, cands[0])
-    raise kernel.KernelUnavailable("this OCP build has no Array1OfPnt in OCP.TColgp (has: %s)"
-                                   % ", ".join(n for n in dir(T) if not n.startswith("_"))[:400])
+    """TColgp_Array1OfPnt under whatever module this OCP build exposes it from."""
+    import importlib
+    import pkgutil
+    import OCP
+    for mod in ("OCP.TColgp", "OCP.NCollection"):
+        try:
+            m = importlib.import_module(mod)
+        except Exception:
+            continue
+        if hasattr(m, "TColgp_Array1OfPnt"):
+            return getattr(m, "TColgp_Array1OfPnt")
+    hits = []
+    for info in pkgutil.iter_modules(OCP.__path__):
+        try:
+            m = importlib.import_module("OCP." + info.name)
+        except Exception:
+            continue
+        for n in dir(m):
+            if n.endswith("Array1OfPnt"):
+                hits.append("OCP.%s.%s" % (info.name, n))
+                if n == "TColgp_Array1OfPnt":
+                    return getattr(m, n)
+    raise kernel.KernelUnavailable("no TColgp_Array1OfPnt in this OCP build (found: %s)" % ", ".join(hits[:10]))
 
 
 def _bool(op, a, b):
