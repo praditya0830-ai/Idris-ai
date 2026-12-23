@@ -605,3 +605,264 @@ def gearbox_step(gb, path):
     for s in gb["parts"].values():
         bld.Add(comp, s)
     return export_step_checked(comp, path)
+
+
+# -- G3: the shop rules of dfm_part, run on the solids -------------------------------------------------
+MACHINED = ("Housing", "Cover")
+
+
+def dfm_on_solids(gb, shop_profile=None, deflection=0.05):
+    """Each machined part (housing, covers) is tessellated from its OCCT solid and judged by physics.dfm_part,
+    the same rules and sources as the DFM panel: minimum wall, cutter access from the six setups (undercuts),
+    pocket reach, inside corner radius, drill sizes. Gears are left out: the tooth root is hobbed or ground,
+    not milled (a note for the shop). -> {part: {"verdict", "findings"}}"""
+    from physics import dfm_part as dp
+    out = {}
+    for name, shp in gb["parts"].items():
+        if not name.startswith(MACHINED):
+            continue
+        pos, idx = kernel.tessellate(shp, deflection=deflection)
+        flat = [c for p in pos for c in p]
+        payload = {"positions": flat, "indices": idx, "process": "cnc", "material": "aluminium"}
+        if shop_profile:
+            payload["shop_profile"] = shop_profile
+        try:
+            m = dp.measure(payload)
+        except ValueError as e:
+            out[name] = {"verdict": "not_checked", "error": str(e), "findings": []}
+            continue
+        rows = [{k: c.get(k) for k in ("id", "check", "status", "value", "limit", "unit", "message", "source", "at")}
+                for c in m["checks"]]
+        verdict = "fail" if m["failed"] else ("warn" if m["warned"] else "pass")
+        out[name] = {"verdict": verdict, "findings": rows, "source": "physics.dfm_part on the OCCT solid's tessellation "
+                     f"(deflection {deflection} mm)"}
+    out["_note"] = "gear teeth not judged by milling rules: the tooth root is hobbed or ground"
+    return out
+
+
+# -- G5: views and section from the solid --------------------------------------------------------------
+def _edges_2d(compound, deflection=0.05):
+    """Polylines (x, y) of the edges of a projected (HLR) or planar compound."""
+    from OCP.BRepAdaptor import BRepAdaptor_Curve
+    from OCP.GCPnts import GCPnts_QuasiUniformDeflection
+    lines = []
+    if compound is None or compound.IsNull():
+        return lines
+    for e in kernel.shapes_of(compound, "edge"):
+        c = BRepAdaptor_Curve(kernel.as_edge(e))
+        try:
+            d = GCPnts_QuasiUniformDeflection(c, deflection)
+            pts = [d.Value(i) for i in range(1, d.NbPoints() + 1)] if d.IsDone() else []
+        except Exception:
+            pts = []
+        if len(pts) < 2:
+            pts = [c.Value(c.FirstParameter()), c.Value(c.LastParameter())]
+        lines.append([(p.X(), p.Y(), p.Z()) for p in pts])
+    return lines
+
+
+def hlr_view(shape, direction, up):
+    """Visible edges of the solid seen along `direction` (hidden-line removal in OCCT, not a mesh)."""
+    from OCP.HLRAlgo import HLRAlgo_Projector
+    from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape
+    from OCP.gp import gp_Ax2, gp_Dir
+    algo = HLRBRep_Algo()
+    algo.Add(shape)
+    algo.Projector(HLRAlgo_Projector(gp_Ax2(_pnt(0, 0, 0), gp_Dir(*direction), gp_Dir(*up))))
+    algo.Update()
+    algo.Hide()
+    hlr = HLRBRep_HLRToShape(algo)
+    lines = []
+    for comp in (hlr.VCompound(), hlr.OutLineVCompound()):
+        lines += [[(p[0], p[1]) for p in pl] for pl in _edges_2d(comp)]
+    return lines
+
+
+def section_xz(shape, y):
+    """Cut of the solid by the plane y = const (through the shaft axes): polylines in (x, z)."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
+    from OCP.gp import gp_Dir, gp_Pln
+    sec = BRepAlgoAPI_Section(shape, gp_Pln(_pnt(0, y, 0), gp_Dir(0, 1, 0)))
+    sec.Build()
+    return [[(p[0], p[2]) for p in pl] for pl in _edges_2d(sec.Shape())]
+
+
+def _svg(views, title, notes):
+    """One A3-sized SVG (420 x 297 mm) with the views placed side by side, scaled to fit."""
+    import html
+    W, H, m = 420.0, 297.0, 12.0
+    boxes = []
+    for name, lines in views:
+        xs = [x for pl in lines for x, _ in pl] or [0, 1]
+        ys = [y for pl in lines for _, y in pl] or [0, 1]
+        boxes.append((name, lines, min(xs), max(xs), min(ys), max(ys)))
+    cell_w = (W - m * (len(boxes) + 1)) / max(1, len(boxes))
+    cell_h = H - 2 * m - 40
+    scale = min(min(cell_w / max(1e-6, b[3] - b[2]), cell_h / max(1e-6, b[5] - b[4])) for b in boxes)
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}">',
+           f'<rect x="1" y="1" width="{W - 2}" height="{H - 2}" fill="none" stroke="black" stroke-width="0.5"/>',
+           f'<text x="{m}" y="{H - 10}" font-size="5">{html.escape(title)}</text>']
+    for k, (name, lines, x0, x1, y0, y1) in enumerate(boxes):
+        ox = m + k * (cell_w + m)
+        out.append(f'<text x="{ox:.2f}" y="{m + 4:.2f}" font-size="4">{html.escape(name)} (1:{1 / scale:.2f})</text>')
+        for pl in lines:
+            pts = " ".join(f"{ox + (x - x0) * scale:.3f},{m + 8 + (y1 - y) * scale:.3f}" for x, y in pl)
+            out.append(f'<polyline points="{pts}" fill="none" stroke="black" stroke-width="0.25"/>')
+    for i, n in enumerate(notes):
+        out.append(f'<text x="{m}" y="{H - 34 + i * 5:.2f}" font-size="3.2">{html.escape(n)}</text>')
+    out.append("</svg>")
+    return "\n".join(out)
+
+
+def housing_drawing(gb, housing_material="Al7075-T6"):
+    """G5: housing working drawing from the solid: front view (HLR), section A-A through the shaft axes, and the
+    bearing seat dimensions read from that section with the fit the mesh drawing uses (physics/drawing.py:
+    N7 in aluminium / magnesium, H7 otherwise). -> {"svg", "seats", "views"}"""
+    parts = gb["parts"]
+    seat = _fuse_all([parts[k] for k in parts if k == "Housing" or k.startswith("Boss") or k.startswith("Cover")])
+    L = gb["plan"]
+    fit = "N7" if str(housing_material).startswith(("Al", "A356", "Mg")) else "H7"
+    seats = []
+    for name, shp in parts.items():
+        if not name.startswith("Bearing"):
+            continue
+        from OCP.Bnd import Bnd_Box
+        from OCP.BRepBndLib import BRepBndLib
+        bb = Bnd_Box()
+        BRepBndLib.Add_s(shp, bb)
+        lo, hi = bb.CornerMin(), bb.CornerMax()
+        x, y, z = (lo.X() + hi.X()) / 2, (lo.Y() + hi.Y()) / 2, (lo.Z() + hi.Z()) / 2
+        D_model = round(hi.X() - lo.X(), 4)
+        ds = section_diameters(seat, z, x, y)
+        on_dwg = min(ds, key=lambda d: abs(d - D_model)) if ds else None
+        seats.append({"bearing": name, "x_mm": round(x, 3), "z_mm": round(z, 3), "model_mm": D_model,
+                      "drawing_mm": on_dwg, "fit": fit, "callout": f"Ø{on_dwg:g} {fit}" if on_dwg else None,
+                      "match": on_dwg is not None and abs(on_dwg - D_model) < 1e-3})
+    front = hlr_view(seat, (0, 0, -1), (0, 1, 0))
+    sec = section_xz(seat, L["yc"])
+    notes = ["Views from the OCCT solid (hidden-line removal and a planar section), not from a mesh slice.",
+             "Bearing seats (section A-A): " + "; ".join(f"{s['callout']} at x {s['x_mm']:g}, z {s['z_mm']:g}"
+                                                         for s in seats if s["callout"]),
+             f"Seat fit {fit} (as physics/drawing.py for this housing material); general tolerances ISO 2768-m."]
+    svg = _svg([("Front view", front), ("Section A-A (y = %.1f)" % L["yc"], sec)], "Housing - IDRIS (OCCT)", notes)
+    return {"svg": svg, "seats": seats, "views": {"front_polylines": len(front), "section_polylines": len(sec)}}
+
+
+# -- G4: AP242 with semantic GD&T on the housing --------------------------------------------------------
+def _enum(mod, cls, member):
+    import importlib
+    m = importlib.import_module(mod)
+    c = getattr(m, cls, None)
+    if c is not None and hasattr(c, member):
+        return getattr(c, member)
+    return getattr(m, member)
+
+
+def _label_seq(label):
+    import importlib
+    for mod in ("OCP.collections", "OCP.TDF"):
+        try:
+            m = importlib.import_module(mod)
+        except Exception:
+            continue
+        for name in ("Sequence_TDF_Label", "TDF_LabelSequence"):
+            cls = getattr(m, name, None)
+            if cls is not None:
+                seq = cls()
+                seq.Append(label)
+                return seq
+    raise kernel.KernelUnavailable("no TDF label sequence binding in this OCP build")
+
+
+def _link(fn, shape_label, attr_label):
+    """XCAF link calls take one label on some OCP builds and a label sequence on others (OCP 8)."""
+    try:
+        return fn(shape_label, attr_label)
+    except TypeError:
+        return fn(_label_seq(shape_label), attr_label)
+
+
+def housing_ap242(gb, path, tolerances=None):
+    """The housing as STEP AP242 with its GD&T as semantic PMI (XCAF): datum A on the back joint face with its
+    flatness, datum B on the output bore. Values from physics/gdt.py (#12 Datum). Read back: the file must carry the
+    datum and the tolerance entities, or the export is refused. -> report"""
+    kernel.require()
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.Interface import Interface_Static
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDimTolObjects import XCAFDimTolObjects_DatumObject, XCAFDimTolObjects_GeomToleranceObject
+    from OCP.XCAFDoc import XCAFDoc_Datum, XCAFDoc_DocumentTool, XCAFDoc_GeomTolerance
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cylinder, GeomAbs_Plane
+    housing = gb["parts"]["Housing"]
+    L = gb["plan"]
+    D, tc = L["D"], L.get("cover_mm", L["wall_mm"])
+    tol = tolerances or {}
+    flat = float(tol.get("joint_face_flatness_mm", 0.05))
+    # faces: the back joint face (plane z = D - tc, normal +z) and the largest bore on the output axis
+    joint, bore = None, None
+    out_x = L["shafts"][-1]["x"]
+    for f in kernel.shapes_of(housing, "face"):
+        ad = BRepAdaptor_Surface(kernel.as_face(f))
+        if ad.GetType() == GeomAbs_Plane and joint is None:
+            pl = ad.Plane()
+            loc, n = pl.Location(), pl.Axis().Direction()
+            if abs(abs(n.Z()) - 1) < 1e-9 and abs(loc.Z() - (D - tc)) < 1e-6:
+                joint = f
+        elif ad.GetType() == GeomAbs_Cylinder:
+            cy = ad.Cylinder()
+            if abs(cy.Location().X() - out_x) < 1e-6 and (bore is None or cy.Radius() > bore[1]):
+                bore = (f, cy.Radius())
+    if joint is None:
+        raise Refused("no back joint face found on the housing for datum A")
+    app = XCAFApp_Application.GetApplication_s()
+    doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
+    app.InitDocument(doc)
+    st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    dt = XCAFDoc_DocumentTool.DimTolTool_s(doc.Main())
+    root = st.AddShape(housing, False)
+
+    def datum(face, letter):
+        fl = st.AddSubShape(root, face)
+        dl = dt.AddDatum()
+        attr = XCAFDoc_Datum.Set_s(dl)
+        obj = XCAFDimTolObjects_DatumObject()
+        obj.SetName(TCollection_HAsciiString(letter))
+        attr.SetObject(obj)
+        _link(dt.SetDatum, fl, dl)
+        return fl, dl
+
+    fa, da = datum(joint, "A")
+    gl = dt.AddGeomTolerance()
+    g = XCAFDoc_GeomTolerance.Set_s(gl)
+    go = XCAFDimTolObjects_GeomToleranceObject()
+    go.SetType(_enum("OCP.XCAFDimTolObjects", "XCAFDimTolObjects_GeomToleranceType",
+                     "XCAFDimTolObjects_GeomToleranceType_Flatness"))
+    go.SetValue(flat)
+    g.SetObject(go)
+    _link(dt.SetGeomTolerance, fa, gl)
+    made = [{"datum": "A", "face": "back joint face", "flatness_mm": flat}]
+    if bore is not None:
+        datum(bore[0], "B")
+        made.append({"datum": "B", "face": f"output bore Ø{2 * bore[1]:g}"})
+    Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
+    w = STEPCAFControl_Writer()
+    modes = [n for n in ("SetGDTMode", "SetDimTolMode", "SetPMIMode") if hasattr(w, n)]
+    if not modes:
+        raise kernel.KernelUnavailable("this OCP build's STEPCAFControl_Writer has no GD&T mode setter")
+    for n in modes:
+        getattr(w, n)(True)
+    w.Transfer(doc, STEPControl_AsIs)
+    if w.Write(path) != IFSelect_RetDone:
+        raise Refused("the AP242 writer failed")
+    text = open(path, errors="replace").read().upper()
+    has = {"schema_ap242": "AP242" in text or "AP242_MANAGED_MODEL_BASED_3D_ENGINEERING" in text,
+           "datum": "DATUM" in text, "flatness": "FLATNESS_TOLERANCE" in text}
+    if not all(has.values()):
+        raise Refused(f"the AP242 file does not carry the GD&T it was given ({has}): refused")
+    return {"path": path, "gdt": made, "read_back": has, "source": "physics/gdt.py (#12 Datum); "
+            + "; ".join(tol.get("assumptions", []))}

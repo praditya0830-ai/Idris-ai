@@ -401,8 +401,19 @@ def handle_post(base: str, params: dict):
                 blob = base64.b64encode(open(path, "rb").read()).decode()
         except GO.Refused as exc:
             return 200, {"success": False, "refused": True, "error": str(exc)}
+        try:
+            checks["dfm"] = GO.dfm_on_solids(gb, params.get("shop_profile"))
+        except Exception as exc:
+            checks["dfm"] = {"error": f"DFM on the solids unavailable: {exc}"}
+        drawing = None
+        if params.get("drawings", True):
+            try:
+                hm = (variant.get("housing_params") or {}).get("housing_material") or "Al7075-T6"
+                drawing = GO.housing_drawing(gb, hm)
+            except Exception as exc:
+                drawing = {"error": f"drawing from the solid unavailable: {exc}"}
         ok = not checks["interferences"] and all(h["ok"] for h in checks["holes"]) and all(s["match"] for s in checks["sections"])
-        return 200, {"success": True, "ok": ok, "step_base64": blob, "step": st, "checks": checks,
+        return 200, {"success": True, "ok": ok, "step_base64": blob, "step": st, "checks": checks, "drawing": drawing,
                      "parts": sorted(gb["parts"]), "features": gb["features"], "notes": gb["notes"],
                      "assumed": [f"modelled backlash {gb['backlash_mm']} mm"],
                      "source": "OCCT feature solids (G1); the mesh path stays the fallback until the drawings come from these solids"}
