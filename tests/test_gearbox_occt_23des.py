@@ -152,3 +152,28 @@ def test_route_gearbox_occt_returns_exact_step_and_checks():
     code, body = engine_routes.handle_post("/exchange/gearbox-occt", {"variant": v, "sweep_steps": 2})
     assert code == 200 and body["success"] and body["ok"], {k: body.get(k) for k in ("error", "checks")}
     assert body["step"]["exact"] and body["step_base64"] and "Housing" in body["parts"]
+
+
+def test_g3_dfm_rules_run_on_the_solid_housing():
+    g = G()
+    gb = g.build_gearbox(_variant(4))
+    d = g.dfm_on_solids(gb)
+    assert "Housing" in d and d["Housing"]["findings"], d.get("Housing")
+    ids = {f["id"] for f in d["Housing"]["findings"]}
+    assert "min_wall" in ids and "inside_corner_radius" in ids, ids
+    wall = next(f for f in d["Housing"]["findings"] if f["id"] == "min_wall")
+    assert wall["value"] is None or wall["value"] > 0
+    assert "hobbed" in d["_note"]
+
+
+@pytest.mark.parametrize("ratio", [4, 12])
+def test_g5_housing_drawing_from_the_solid(ratio):
+    g = G()
+    v = _variant(ratio)
+    gb = g.build_gearbox(v)
+    dw = g.housing_drawing(gb, "Al7075-T6")
+    assert dw["views"]["front_polylines"] > 10 and dw["views"]["section_polylines"] > 4
+    assert dw["seats"] and all(s["match"] for s in dw["seats"]), dw["seats"]
+    for s in dw["seats"]:
+        assert s["callout"] in dw["svg"] and s["callout"].endswith("N7")
+    assert dw["svg"].startswith("<svg") and "not from a mesh slice" in dw["svg"]
