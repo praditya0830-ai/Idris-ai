@@ -534,7 +534,7 @@ def build_gearbox(variant, backlash_mm=DEFAULT_BACKLASH_MM):
     parts.update(screws)
     for k in [k for k in parts if k.startswith("Boss")]:
         fits.append((k, "Housing"))
-    return {"parts": parts, "features": feats, "plan": L, "fits": fits, "notes": notes,
+    return {"parts": parts, "features": feats, "plan": L, "fits": fits, "notes": notes, "shaft_plan": plan["shafts"],
             "ratio_from_teeth": (zg / zp) ** stages, "backlash_mm": backlash_mm, "stages": stages,
             "teeth": (zp, zg), "module_mm": m, "face_width_mm": b}
 
@@ -758,7 +758,7 @@ def _enum(mod, cls, member):
     return getattr(m, member)
 
 
-def _label_seq(label):
+def _label_seq(*labels):
     import importlib
     for mod in ("OCP.collections", "OCP.TDF"):
         try:
@@ -769,7 +769,8 @@ def _label_seq(label):
             cls = getattr(m, name, None)
             if cls is not None:
                 seq = cls()
-                seq.Append(label)
+                for label in labels:
+                    seq.Append(label)
                 return seq
     raise kernel.KernelUnavailable("no TDF label sequence binding in this OCP build")
 
@@ -866,3 +867,206 @@ def housing_ap242(gb, path, tolerances=None):
         raise Refused(f"the AP242 file does not carry the GD&T it was given ({has}): refused")
     return {"path": path, "gdt": made, "read_back": has, "source": "physics/gdt.py (#12 Datum); "
             + "; ".join(tol.get("assumptions", []))}
+
+
+# -- G5 for the other parts: covers and shafts from the solid --------------------------------------------
+def _bbox(shp):
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+    bb = Bnd_Box()
+    BRepBndLib.Add_s(shp, bb)
+    lo, hi = bb.CornerMin(), bb.CornerMax()
+    return (lo.X(), lo.Y(), lo.Z()), (hi.X(), hi.Y(), hi.Z())
+
+
+def cover_drawing(gb, name, housing_material="Al7075-T6"):
+    """A bolted cover from its solid: view along the shaft axes (HLR) and section A-A through the axes; the
+    bearing bores it carries are read from the solid and called out with the housing's seat fit
+    (N7 in Al / Mg, H7 otherwise, as physics/drawing.py)."""
+    from physics.iso286 import label as fit_label
+    parts, L = gb["parts"], gb["plan"]
+    cov = parts[name]
+    fit = "N7" if str(housing_material).startswith(("Al", "A356", "Mg")) else "H7"
+    lo, hi = _bbox(cov)
+    zc = (lo[2] + hi[2]) / 2
+    bores = []
+    for sh in L["shafts"]:
+        ds = section_diameters(cov, zc, sh["x"], L["yc"])
+        if ds:
+            d = max(ds)
+            try:
+                call = fit_label(d, fit)
+            except Exception:
+                call = f"\u00d8{d:g} {fit}"
+            bores.append({"shaft": sh["name"], "x_mm": round(sh["x"], 3), "bore_mm": d, "fit": fit, "callout": call})
+    view = hlr_view(cov, (0, 0, -1), (0, 1, 0))
+    sec = section_xz(cov, L["yc"])
+    notes = ["Views from the OCCT solid (hidden-line removal and a planar section), not from a mesh slice.",
+             "Bores: " + ("; ".join(f"{b['callout']} at x {b['x_mm']:g}" for b in bores) or "none on this cover"),
+             f"Thickness {hi[2] - lo[2]:.2f} mm; general tolerances ISO 2768-m."]
+    svg = _svg([("View along the axes", view), ("Section A-A (y = %.1f)" % L["yc"], sec)], f"{name} - IDRIS (OCCT)", notes)
+    return {"svg": svg, "bores": bores, "views": {"view_polylines": len(view), "section_polylines": len(sec)}}
+
+
+def shaft_drawing(gb, si):
+    """A shaft from its solid: side view (HLR), every step's diameter read back from a section of the solid at its
+    middle, bearing seats called out k5 (d <= 40) / m5 as physics/drawing.py, datums A-B on the two seats and the
+    seat runout of physics/gdt.py (IT5/2 total radial, SKF). A diameter that does not match the plan is reported."""
+    from physics import gdt
+    from physics.iso286 import label as fit_label
+    L = gb["plan"]
+    name = L["shafts"][si]["name"]
+    shp = gb["parts"][name]
+    ps = gb["shaft_plan"][si]
+    x, y = L["shafts"][si]["x"], L["yc"]
+    steps = []
+    for a_, b_, d_ in ps["segments"]:
+        a_, b_, d_ = float(a_), float(b_), float(d_)
+        ds = section_diameters(shp, (a_ + b_) / 2, x, y)
+        got = max(ds) if ds else None
+        steps.append({"z0": a_, "z1": b_, "plan_mm": d_, "solid_mm": got, "match": got is not None and abs(got - d_) < 1e-3})
+    seats = []
+    brs = sorted(ps.get("bearings", []), key=lambda q: q["z"])
+    for k, br in enumerate(brs):
+        seg = next((g for g in steps if g["z0"] - 1e-6 <= float(br["z"]) <= g["z1"] + 1e-6), None)
+        if not seg or seg["solid_mm"] is None:
+            continue
+        d = seg["solid_mm"]
+        fit = "k5" if d <= 40 else "m5"
+        tol = gdt.shaft_seat(d)
+        seats.append({"bearing": br["designation"], "z_mm": float(br["z"]), "d_mm": d, "fit": fit,
+                      "callout": fit_label(d, fit), "datum": "AB"[k] if len(brs) >= 2 and k < 2 else None,
+                      "total_runout_mm": tol.get("seat_total_runout_mm"), "runout_ref": "A-B",
+                      "tolerance_status": tol.get("status"), "source": tol.get("source")})
+    # the shaft lies along z: view it from -y with x up, then turn the picture so the axis runs left to right
+    view = [[(zz, xx) for xx, zz in pl] for pl in hlr_view(shp, (0, -1, 0), (1, 0, 0))]
+    notes = ["Side view from the OCCT solid (hidden-line removal), not from a mesh.",
+             "Steps (solid): " + ", ".join(f"\u00d8{s['solid_mm']:g} {s['z0']:g}-{s['z1']:g}" for s in steps if s["solid_mm"]),
+             "Seats: " + "; ".join(f"{s['callout']} {s['bearing']}" + (f" datum {s['datum']}" if s["datum"] else "")
+                                  + (f", total runout {s['total_runout_mm']:g} to A-B" if s["total_runout_mm"] else "") for s in seats),
+             "Gear seats k6 with parallel key DIN 6885-A (keyway not modelled). General tolerances ISO 2768-m."]
+    svg = _svg([("Side view", view)], f"{name} - IDRIS (OCCT)", notes)
+    return {"svg": svg, "steps": steps, "seats": seats, "ok": all(s["match"] for s in steps)}
+
+
+def drawings(gb, housing_material="Al7075-T6"):
+    """Every sheet that comes from the solids: housing, each cover, each shaft. -> [{"sheet", "svg", ...}]"""
+    out = []
+    h = housing_drawing(gb, housing_material)
+    out.append({"sheet": "housing", "title": "Housing", **h})
+    for name in sorted(k for k in gb["parts"] if k.startswith("Cover")):
+        d = cover_drawing(gb, name, housing_material)
+        out.append({"sheet": "cover_" + name.split("(")[-1].rstrip(")").strip().lower(), "title": name, **d})
+    for si, sh in enumerate(gb["plan"]["shafts"]):
+        d = shaft_drawing(gb, si)
+        out.append({"sheet": "shaft_" + str(si + 1), "title": sh["name"], **d})
+    return out
+
+
+def shaft_ap242(gb, si, path):
+    """A shaft as STEP AP242 with semantic PMI: datums A and B on the two bearing seats and a total runout on each
+    seat (physics/gdt.py: IT5/2, SKF), linked to the datums where this OCP build can link them. Read back: the file
+    must carry the datums and the runout, or it is refused."""
+    kernel.require()
+    from OCP.IFSelect import IFSelect_RetDone
+    from OCP.Interface import Interface_Static
+    from OCP.STEPCAFControl import STEPCAFControl_Writer
+    from OCP.STEPControl import STEPControl_AsIs
+    from OCP.TCollection import TCollection_ExtendedString, TCollection_HAsciiString
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDimTolObjects import XCAFDimTolObjects_DatumObject, XCAFDimTolObjects_GeomToleranceObject
+    from OCP.XCAFDoc import XCAFDoc_Datum, XCAFDoc_DocumentTool, XCAFDoc_GeomTolerance
+    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from OCP.GeomAbs import GeomAbs_Cylinder
+    d = shaft_drawing(gb, si)
+    seats = [s for s in d["seats"] if s["total_runout_mm"]]
+    if len(seats) < 2:
+        raise Refused("the shaft has fewer than two seats with a sourced runout: no datum system A-B")
+    L = gb["plan"]
+    name = L["shafts"][si]["name"]
+    shp = gb["parts"][name]
+    faces = []
+    for s in seats[:2]:
+        best = None
+        for f in kernel.shapes_of(shp, "face"):
+            ad = BRepAdaptor_Surface(kernel.as_face(f))
+            if ad.GetType() != GeomAbs_Cylinder or abs(2 * ad.Cylinder().Radius() - s["d_mm"]) > 1e-3:
+                continue
+            lo, hi = _bbox(f)
+            if lo[2] - 1e-6 <= s["z_mm"] <= hi[2] + 1e-6:
+                best = f
+                break
+        if best is None:
+            raise Refused(f"seat face \u00d8{s['d_mm']:g} at z {s['z_mm']:g} not found on the solid")
+        faces.append(best)
+    app = XCAFApp_Application.GetApplication_s()
+    doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
+    app.InitDocument(doc)
+    st = XCAFDoc_DocumentTool.ShapeTool_s(doc.Main())
+    dt = XCAFDoc_DocumentTool.DimTolTool_s(doc.Main())
+    root = st.AddShape(shp, False)
+    runout = _enum("OCP.XCAFDimTolObjects", "XCAFDimTolObjects_GeomToleranceType",
+                   "XCAFDimTolObjects_GeomToleranceType_TotalRunout")
+    # one common datum A-B on both seat faces (the axis through the two seats, as the drawing calls it), position 1,
+    # so the writer can build the datum system every runout needs
+    fls = [st.AddSubShape(root, f) for f in faces]
+    dl = dt.AddDatum()
+    obj = XCAFDimTolObjects_DatumObject()
+    obj.SetName(TCollection_HAsciiString("A-B"))
+    if hasattr(obj, "SetPosition"):
+        obj.SetPosition(1)
+    XCAFDoc_Datum.Set_s(dl).SetObject(obj)
+    try:
+        dt.SetDatum(_label_seq(*fls), dl)
+    except TypeError:
+        for fl in fls:
+            _link(dt.SetDatum, fl, dl)
+    made, linked = [], True
+    for fl, s in zip(fls, seats):
+        gl = dt.AddGeomTolerance()
+        go = XCAFDimTolObjects_GeomToleranceObject()
+        go.SetType(runout)
+        go.SetValue(float(s["total_runout_mm"]))
+        XCAFDoc_GeomTolerance.Set_s(gl).SetObject(go)
+        _link(dt.SetGeomTolerance, fl, gl)
+        try:
+            dt.SetDatumToGeomTol(dl, gl)
+        except Exception:
+            linked = False
+        made.append({"datum": "A-B", "seat": s["callout"], "total_runout_mm": s["total_runout_mm"]})
+    Interface_Static.SetCVal_s("write.step.schema", "AP242DIS")
+    w = STEPCAFControl_Writer()
+    modes = [n for n in ("SetGDTMode", "SetDimTolMode", "SetPMIMode") if hasattr(w, n)]
+    if not modes:
+        raise kernel.KernelUnavailable("this OCP build's STEPCAFControl_Writer has no GD&T mode setter")
+    for n in modes:
+        getattr(w, n)(True)
+    w.Transfer(doc, STEPControl_AsIs)
+    if w.Write(path) != IFSelect_RetDone:
+        raise Refused("the AP242 writer failed")
+    text = open(path, errors="replace").read().upper()
+    has = {"datum": "DATUM" in text, "total_runout": "TOTAL_RUNOUT_TOLERANCE" in text}
+    if not all(has.values()):
+        raise Refused(f"the AP242 file does not carry the GD&T it was given ({has}): refused")
+    return {"path": path, "shaft": name, "gdt": made, "datums_linked_to_runout": linked, "read_back": has,
+            "source": seats[0]["source"]}
+
+
+def solid_meshes(gb, deflection=0.1):
+    """Each named solid tessellated for the viewer and the STL files. -> [{"name", "kind", "positions", "indices"}]"""
+    def kind(n):
+        if n.startswith(("Housing", "Cover", "Boss")):
+            return "housing"
+        if n.startswith("Bearing"):
+            return "bearing"
+        if n.startswith(("Pinion", "Gear")):
+            return "gear"
+        if n.startswith(("Screw", "Bolt")):
+            return "fastener"
+        return "shaft" if "shaft" in n.lower() else "part"
+    out = []
+    for name, shp in gb["parts"].items():
+        pos, idx = kernel.tessellate(shp, deflection=deflection)
+        out.append({"name": name, "kind": kind(name), "positions": pos, "indices": idx})
+    return out

@@ -189,3 +189,48 @@ def test_g4_ap242_with_semantic_gdt_on_the_housing():
     r = g.housing_ap242(gb, path, tol)
     assert r["read_back"]["datum"] and r["read_back"]["flatness"], r
     assert r["gdt"][0]["datum"] == "A" and r["gdt"][0]["flatness_mm"] == 0.05
+
+
+@pytest.mark.parametrize("ratio", [4, 12])
+def test_g5_cover_and_shaft_drawings_from_the_solid(ratio):
+    g = G()
+    gb = g.build_gearbox(_variant(ratio))
+    sheets = g.drawings(gb, "Al7075-T6")
+    names = [s["sheet"] for s in sheets]
+    assert names[0] == "housing" and any(n.startswith("cover_") for n in names)
+    shafts = [s for s in sheets if s["sheet"].startswith("shaft_")]
+    assert len(shafts) == len(gb["plan"]["shafts"])
+    for s in shafts:
+        assert s["ok"], [x for x in s["steps"] if not x["match"]]          # every step diameter read back from the solid
+        assert len(s["seats"]) >= 2 and all(x["fit"] in ("k5", "m5") and x["total_runout_mm"] for x in s["seats"])
+        assert "<svg" in s["svg"] and "not from a mesh" in s["svg"]
+    covers = [s for s in sheets if s["sheet"].startswith("cover_")]
+    assert all(c["bores"] and all(b["fit"] == "N7" for b in c["bores"]) for c in covers if "(back)" in c["title"])
+
+
+def test_g4_shaft_ap242_carries_datums_and_total_runout():
+    g = G()
+    gb = g.build_gearbox(_variant(4))
+    path = os.path.join(tempfile.mkdtemp(), "shaft_ap242.step")
+    r = g.shaft_ap242(gb, 0, path)
+    assert r["read_back"] == {"datum": True, "total_runout": True}
+    assert [x["datum"] for x in r["gdt"]] == ["A-B", "A-B"] and all(x["total_runout_mm"] > 0 for x in r["gdt"])
+    assert r["datums_linked_to_runout"]
+
+
+def test_route_gearbox_occt_gives_every_sheet_and_the_ap242_files():
+    import engine_routes
+    code, body = engine_routes.handle_post("/exchange/gearbox-occt", {"variant": _variant(12), "sweep_steps": 2})
+    assert code == 200 and body["success"]
+    assert len(body["drawings"]) >= 3
+    ap = {a["part"]: a for a in body["ap242"]}
+    assert ap["housing"]["ok"] and ap["shaft_1"]["ok"], body["ap242"]
+
+
+def test_solid_meshes_are_closed_enough_for_stl():
+    g = G()
+    gb = g.build_gearbox(_variant(4))
+    ms = g.solid_meshes(gb)
+    assert {m["name"] for m in ms} == set(gb["parts"])
+    assert all(len(m["indices"]) % 3 == 0 and len(m["indices"]) > 0 for m in ms)
+    assert {"housing", "gear", "bearing"} <= {m["kind"] for m in ms}
