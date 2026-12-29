@@ -325,6 +325,43 @@ def get_design(user_id: str, design_id: str) -> dict | None:
     return _design_row(row) if row else None
 
 
+def _drop_trace(conn, where: str, params: tuple) -> None:
+    """Remove the IDRIS Trace rows of the designs picked by `where` (the tables exist only once Trace was used)."""
+    for sql in ("DELETE FROM review_comments WHERE token_hash IN (SELECT token_hash FROM review_links WHERE " + where + ")",
+                "DELETE FROM review_links WHERE " + where,
+                "DELETE FROM design_branches WHERE " + where,
+                "DELETE FROM design_versions WHERE " + where):
+        try:
+            _run(conn, sql, params)
+        except Exception:                    # noqa: BLE001 - a table Trace never created has nothing to delete
+            pass
+
+
+def delete_design(user_id: str, design_id: str) -> bool:
+    """29 Dec 2026: delete one saved design of this user, with its history and review links. False when it is not
+    theirs or not there (nothing is deleted then)."""
+    init_db()
+    with _connection() as conn:
+        row = _fetchone(conn, "SELECT id FROM designs WHERE id = ? AND user_id = ?", (design_id, user_id))
+        if not row:
+            return False
+        _drop_trace(conn, "design_id = ? AND user_id = ?", (design_id, user_id))
+        _run(conn, "DELETE FROM designs WHERE id = ? AND user_id = ?", (design_id, user_id))
+    return True
+
+
+def delete_user(user_id: str) -> dict:
+    """29 Dec 2026: delete the account row and everything stored for it here (designs, history, review links).
+    The sign-in identity itself lives at Clerk; it is removed there by the user (Clerk's own account page)."""
+    init_db()
+    with _connection() as conn:
+        n = _fetchone(conn, "SELECT COUNT(*) AS n FROM designs WHERE user_id = ?", (user_id,)) or {}
+        _drop_trace(conn, "user_id = ?", (user_id,))
+        _run(conn, "DELETE FROM designs WHERE user_id = ?", (user_id,))
+        _run(conn, "DELETE FROM users WHERE id = ?", (user_id,))
+    return {"deleted_designs": int(n.get("n") or 0)}
+
+
 def save_design(user_id: str, params: dict) -> dict:
     params = params if isinstance(params, dict) else {}
     payload = params.get("payload")
