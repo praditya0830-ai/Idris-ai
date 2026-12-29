@@ -137,13 +137,17 @@ def test_rejected_token_is_a_reason_not_an_error(monkeypatch, fake_worker):
     assert "401" in out["reason"]
 
 
-def test_a_solve_on_a_waking_worker_says_so_without_a_failure(monkeypatch, fake_worker):
+def test_a_solve_that_runs_past_its_limit_says_timeout_without_a_failure(monkeypatch, fake_worker):
+    # intentional change (29 Dec 2026, Arya's retest: Static Stress gave no answer for 300 s): a run that times out
+    # is a slow solve, reported as "timeout" so the part check answers with its labelled screening engine, instead of
+    # "waking", which asked the engineer to resend the same slow request
     monkeypatch.setenv("FEA_WORKER_URL", fake_worker)
     monkeypatch.setenv("FEA_WORKER_TOKEN", "secret-token")
     _Fake.delay = 0.5
     monkeypatch.setattr(fea3d, "RUN_TIMEOUT_S", 0.15)
     code, body = fea3d.static_analysis({"geometry": {}})
-    assert code == 200 and body["ok"] is False and body["state"] == "waking", body
+    assert code == 200 and body["ok"] is False and body["state"] == "timeout", body
+    assert "did not finish within 0.15 s" in body["reason"], body
 
 
 def test_wake_asks_the_public_health_route_without_waiting(monkeypatch, fake_worker):

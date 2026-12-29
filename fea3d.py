@@ -33,7 +33,11 @@ import urllib.request
 CAP_TIMEOUT_S = 30.0
 CAP_ATTEMPTS = 2             # a first call that times out on a cold start usually answers the second
 WAKE_TIMEOUT_S = 3.0         # /wake must answer a page load quickly: it asks, it does not wait
-RUN_TIMEOUT_S = 300.0        # the worker's own ccx limit is 240 s
+# Uji ulang 100 design (29 Dec 2026): a 300 s wait for the worker left Static Stress with no answer at all in the
+# Studio (its own limit is 240 s). A run now waits FEA_RUN_TIMEOUT_S (default 120 s); a worker that has not finished by
+# then is reported as "timeout", and the part check answers with the voxel screening engine, labelled as such.
+RUN_TIMEOUT_S = float(os.environ.get("FEA_RUN_TIMEOUT_S") or 120.0)
+TIMEOUT = "the FEA worker did not finish within {:g} s"
 NOT_CONFIGURED = ("the FEA worker is not configured: set FEA_WORKER_URL and FEA_WORKER_TOKEN")
 WAKING = "the FEA worker is starting (cold start); retry in a few seconds"
 NOT_DEPLOYED = NOT_CONFIGURED      # the old name, kept for the callers that import it
@@ -65,6 +69,12 @@ def _rejected(reason):
     return _status("rejected", reason)
 
 
+def _is_timeout(ex):
+    import socket
+    return isinstance(ex, (TimeoutError, socket.timeout)) or (
+        isinstance(ex, urllib.error.URLError) and isinstance(getattr(ex, "reason", None), (TimeoutError, socket.timeout)))
+
+
 def _call(path, payload=None, timeout=None, attempts=1):
     """(status_code, body_dict). Never raises: every failure becomes a reason string."""
     url, token = worker_config()
@@ -91,7 +101,11 @@ def _call(path, payload=None, timeout=None, attempts=1):
                 if ex.code == 401:
                     return 200, _rejected("the FEA worker rejected the token (401) - check FEA_WORKER_TOKEN")
                 return ex.code, {"deployed": True, "error": detail or f"the FEA worker answered {ex.code}"}
-            except Exception:
+            except Exception as ex:
+                # A run that times out is a slow solve, not a cold start: said as such, so the caller can answer
+                # with its screening engine instead of asking the engineer to retry the same slow request.
+                if limit >= RUN_TIMEOUT_S and _is_timeout(ex):
+                    return 200, _status("timeout", TIMEOUT.format(limit))
                 # A timeout or a dropped connection from a cold container: try once more, then say it is waking.
                 if attempt + 1 >= max(1, int(attempts)):
                     return 200, _waking()
