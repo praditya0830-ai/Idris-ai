@@ -319,7 +319,9 @@ function gearSpec(recipe, brief, contract) {
     const p = (st && st.p) || {};
     const m = num(p.m) ?? num(p.module);
     const z = num(p.z) ?? num(p.teeth) ?? num(p.n);
-    if (m != null && z != null) return { m, z, od: num(p.od) ?? num(p.tip_diameter) ?? num(p.da) };
+    /* 29 Dec: an internal (ring) gear has its tips inside, tip Ø = m*(z-2); only an external gear has m*(z+2). */
+    const internal = p.kind === "internal" || st.type === "ring_gear" || p.internal === true;
+    if (m != null && z != null) return { m, z, internal, od: num(p.od) ?? num(p.tip_diameter) ?? num(p.da) };
   }
   const blob = [brief || "", JSON.stringify(contract || {}), JSON.stringify(recipe || {})].join(" ");
   const g = blob.match(/module\s*([0-9]+(?:\.[0-9]+)?)\s*[,; ]\s*(?:z\s*=?\s*)?([0-9]+)\s*(?:teeth|gigi|t)/i)
@@ -655,17 +657,17 @@ export function sanityPre(recipe, opts = {}) {
   // 6b. gear: only judged when an outer diameter is requested (C6)
   const g = gearSpec(recipe, brief, contract);
   if (g) {
-    const pitch = g.m * g.z, tip = g.m * (g.z + 2);
+    const pitch = g.m * g.z, tip = g.m * (g.z + (g.internal ? -2 : 2)), rule = g.internal ? "m*(z-2) (internal gear)" : "m*(z+2)";
     if (g.od == null) {
       rows.push(makeRow("sanity:gear_tip", "gear tip diameter", "not_checked",
-        { origin: "computed", comparison: "stated tip diameter == m*(z+2)",
+        { origin: "computed", comparison: `stated tip diameter == ${rule}`,
           reason: `outer diameter not requested; pitch Ø ${r3(pitch)} mm and tip Ø ${r3(tip)} mm are outputs only` }, brief));
     } else {
       const ok = Math.abs(g.od - tip) <= 0.5;
       rows.push(makeRow("sanity:gear_tip", "gear tip diameter", ok ? "pass" : "conflict",
-        { measured: g.od, limit: tip, comparison: "stated tip diameter == m*(z+2)",
+        { measured: g.od, limit: tip, comparison: `stated tip diameter == ${rule}`,
           origin: "computed", inputs: matchInputs([g.od], opts),
-          reason: ok ? null : `stated outside diameter does not equal m*(z+2) = ${tip}` }, brief));
+          reason: ok ? null : `stated tip diameter does not equal ${rule} = ${tip}` }, brief));
     }
   }
 
@@ -809,11 +811,11 @@ export function sanityPost(measured, opts = {}) {
   // 6b. gear after build (kernel measured tip vs m*(z+2))
   const g = gearSpec(recipe, brief, contract);
   if (g && m.gear && num(m.gear.tip_diameter) != null) {
-    const tip = g.m * (g.z + 2);
+    const tip = g.m * (g.z + (g.internal ? -2 : 2)), rule = g.internal ? "m*(z-2) (internal gear)" : "m*(z+2)";
     const ok = Math.abs(m.gear.tip_diameter - tip) <= 0.5;
     rows.push(makeRow("sanity:gear_tip", "gear tip diameter", ok ? "pass" : "conflict",
-      { measured: m.gear.tip_diameter, limit: tip, comparison: "measured tip diameter == m*(z+2)",
-        origin: "computed", reason: ok ? null : "measured gear tip diameter does not equal m*(z+2)" }, brief));
+      { measured: m.gear.tip_diameter, limit: tip, comparison: `measured tip diameter == ${rule}`,
+        origin: "computed", reason: ok ? null : `measured gear tip diameter does not equal ${rule}` }, brief));
   }
 
   return rows;
