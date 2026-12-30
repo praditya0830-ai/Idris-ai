@@ -68,7 +68,7 @@ Token tidak pernah ditulis ke log: `fea_worker/app.py` hanya mencatat method, pa
 - Gate statis di container pengembangan memakan sekitar **5,3 detik CPU** (0,25 + 0,16 + 1,39 + 3,5 s) dan gate termal sekitar **1 detik**, karena `FEA_RUN_BENCHMARKS=1` menjalankannya saat start. Cold start di Cloud Run yang wajar: **20-30 detik**. Solve setelah hangat: 0,1-3 detik.
 - Ingin selalu hangat: `min-instances 1`, dengan biaya bulanan tetap.
 
-**Catatan jujur:** `FEA_GATE_ON_START=0` (gate hanya lewat `GET /verify`) **belum diimplementasikan**. Sekarang gate selalu jalan saat start dan `/capabilities` melaporkan hasilnya apa adanya, termasuk `validated: false` bila ada kasus yang meleset. Itu perubahan kecil berikutnya, bukan sesuatu yang bisa dipakai hari ini.
+**Sejak 30 Des 2026 (uji ulang Muse 4169199):** port worker terbuka seketika saat start. Gate benchmark semua analisis jalan di belakang, statis dulu. `/capabilities` sejak detik pertama memuat `gate.state` (`running`/`done`); analisis yang gatenya belum selesai tampil `available: true, validated: false, pending: true` dengan alasannya. Permintaan statis hanya menunggu gate statis (bukan gate modal, termal, joint, dll.), dan gate lain berhenti sebentar selama permintaan itu dikerjakan. Dulu semua gate (9 analisis) jalan berurutan sebelum port dibuka, sehingga permintaan pertama dari cold start melewati batas 120 s solver dan jatuh ke voxel screening.
 
 ## 8. Kalau worker dihapus
 

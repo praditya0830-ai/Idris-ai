@@ -14,6 +14,8 @@ from __future__ import annotations
 import hmac
 import json
 import sys
+import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -30,12 +32,77 @@ ROUTE_NAMES = {"static": "static_linear", "thermal": "thermal_steady", "heatstre
 
 
 class State:
-    """What this process can do, resolved once at start."""
+    """What this process can do.
 
-    def __init__(self, cfg):
+    Muse's retest of 30 Dec 2026: "CalculiX live does not answer within 120 s". Every benchmark gate of every analysis
+    (static, thermal, joints, modal, ...) ran here, one after another, before the server was even created, so on a cold
+    Cloud Run start the port opened only after all of them and the solver's first static request waited behind them
+    until it gave up at 120 s and answered with voxel screening. Now the port opens at once: /capabilities answers
+    from the first second (an analysis whose gate has not finished is listed as available, not validated, with the
+    reason), and the gates run behind it, static first. A request takes priority: it waits only for the gate of its own
+    analysis (run in its thread if the background has not reached it yet), never for the others, and the background
+    gate pauses between analyses while a request is solving.
+    """
+
+    def __init__(self, cfg, background=None):
         self.cfg = cfg
         self.solvers = capabilities.solver_modules()
-        self.caps = capabilities.build(cfg)
+        self.started = time.time()
+        self.solve_lock = threading.Lock()        # one CalculiX job at a time (Cloud Run concurrency is 1)
+        self.waiting = 0                          # requests waiting for the solve lock: the background yields to them
+        self.done = set()
+        self._count = threading.Lock()
+        background = (getattr(cfg, "gate_on_start", True) and getattr(cfg, "run_benchmarks", True)) \
+            if background is None else background
+        if background:
+            self.caps = capabilities.build(cfg, pending=True)
+            self.caps["gate"] = {"state": "running", "started_s_ago": 0, "done": []}
+            self.gate_thread = threading.Thread(target=self._gates, name="fea-gates", daemon=True)
+            self.gate_thread.start()
+        else:
+            self.caps = capabilities.build(cfg)
+            self.caps["gate"] = {"state": "done", "done": list(capabilities.ANALYSES)}
+            self.done = set(capabilities.ANALYSES)
+            self.gate_thread = None
+
+    def _set(self, name, entry):
+        analyses = dict(self.caps["analyses"])
+        analyses[name] = entry
+        caps = dict(self.caps, analyses=analyses)
+        self.done.add(name)
+        caps["gate"] = {"state": "done" if len(self.done) >= len(capabilities.ANALYSES) else "running",
+                        "done": [n for n in capabilities.ANALYSES if n in self.done]}
+        self.caps = caps                         # one assignment: a reader sees the old or the new body, never half
+
+    def queue(self, d):
+        with self._count:
+            self.waiting += d
+
+    def ensure(self, name):
+        """Run the gate of one analysis now if the background has not reached it (the caller holds solve_lock)."""
+        if name in self.done:
+            return
+        self._set(name, capabilities.probe_one(name, self.solvers.get(name), self.cfg))
+
+    def _gates(self):
+        for name in capabilities.ANALYSES:        # static_linear first
+            # a request is solving or about to: it goes first, and no new gate starts under it
+            while self.waiting or self.solve_lock.locked():
+                time.sleep(0.05)
+            if name == capabilities.ANALYSES[0]:
+                with self.solve_lock:             # the static gate: a static request waits for it, as it must
+                    self.ensure(name)
+            else:
+                # Every other gate runs outside the solve lock. Measured in CI on 30 Dec (real CalculiX): joint 249.8 s,
+                # topology 31.7 s, thermal stress 25.4 s, drop 13.5 s; a static request that arrives during one of
+                # them must not wait for it. A request for that same analysis waits on the module's own gate lock.
+                self.ensure(name)
+
+    def caps_now(self):
+        caps = self.caps
+        if caps.get("gate", {}).get("state") == "running":
+            caps = dict(caps, gate=dict(caps["gate"], started_s_ago=round(time.time() - self.started, 1)))
+        return caps
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -80,7 +147,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._require_auth():
             return
         if path == "/capabilities":
-            self._send(200, self.state.caps)
+            self._send(200, self.state.caps_now())
             return
         if path == "/verify":
             self._send(200, self._verify())
@@ -122,7 +189,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             check_elements(count_elements(payload), self.state.cfg)
-            result = mod.run(payload, self.state.cfg)
+            st = self.state
+            st.queue(+1)
+            with st.solve_lock:
+                st.queue(-1)
+                st.ensure(analysis)              # its own gate only, if the background has not run it yet
+                result = mod.run(payload, st.cfg)
         except TooManyElements as ex:
             self._send(413, {"error": str(ex)})
             return
