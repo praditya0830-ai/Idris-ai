@@ -86,9 +86,16 @@ class State:
 
     def _gates(self):
         for name in capabilities.ANALYSES:        # static_linear first
-            while self.waiting:                   # a request is solving or about to: it goes first
+            # a request is solving or about to: it goes first, and no new gate starts under it
+            while self.waiting or self.solve_lock.locked():
                 time.sleep(0.05)
-            with self.solve_lock:
+            if name == capabilities.ANALYSES[0]:
+                with self.solve_lock:             # the static gate: a static request waits for it, as it must
+                    self.ensure(name)
+            else:
+                # Every other gate runs outside the solve lock. Measured in CI on 30 Dec (real CalculiX): joint 249.8 s,
+                # topology 31.7 s, thermal stress 25.4 s, drop 13.5 s; a static request that arrives during one of
+                # them must not wait for it. A request for that same analysis waits on the module's own gate lock.
                 self.ensure(name)
 
     def caps_now(self):

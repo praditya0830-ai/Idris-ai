@@ -19,11 +19,14 @@ TOKEN = "t" * 40
 GATE_S = 1.5                 # each stand-in gate; nine of them used to come before the first byte
 
 
+SLOW = {}                    # name -> seconds, for a gate that is much slower than the rest
+
+
 def fake_module(name, log):
     m = types.SimpleNamespace()
     def probe(cfg):
         log.append(("gate-start", name, time.time()))
-        time.sleep(GATE_S)
+        time.sleep(SLOW.get(name, GATE_S))
         log.append(("gate-end", name, time.time()))
         return {"available": True, "validated": True, "benchmarks": [{"name": name + "_case", "passed": True}]}
     def run(payload, cfg):
@@ -101,3 +104,33 @@ def test_every_gate_finishes_and_capabilities_end_validated(slow_worker):
     assert caps["gate"]["state"] == "done"
     assert all(caps["analyses"][n]["validated"] for n in capabilities.ANALYSES if n != "cfd_3d")
     assert not any(a.get("pending") for a in caps["analyses"].values())
+
+
+def test_a_static_request_does_not_wait_for_a_slow_gate_of_another_analysis(monkeypatch):
+    """CI on 30 Dec 2026 measured the joint gate at 249.8 s on real CalculiX. A static request that arrives while it
+    runs is answered at once."""
+    monkeypatch.setitem(SLOW, capabilities.ANALYSES[1], 8.0)
+    log = []
+    mods = {n: fake_module(n, log) for n in capabilities.ANALYSES if n != "cfd_3d"}
+    monkeypatch.setattr(capabilities, "solver_modules", lambda: dict(mods))
+    monkeypatch.setattr(capabilities, "binaries", lambda cfg=None: {"ccx": "/x/ccx", "gmsh": "/x/gmsh"})
+    monkeypatch.setattr(capabilities, "tool_version", lambda exe, flag: "stub")
+    monkeypatch.setattr(capabilities, "gmsh_version", lambda: ("stub", None))
+    httpd, state = worker_app.create_server(Config({"PORT": "0", "FEA_WORKER_TOKEN": TOKEN}), port=0)
+    th = threading.Thread(target=httpd.serve_forever, daemon=True)
+    th.start()
+    try:
+        port = httpd.server_address[1]
+        slow = capabilities.ANALYSES[1]
+        deadline = time.time() + 10
+        while time.time() < deadline and not any(e[0] == "gate-start" and e[1] == slow for e in log):
+            time.sleep(0.05)
+        assert any(e[0] == "gate-start" and e[1] == slow for e in log), "the slow gate started"
+        t = time.time()
+        code, body = get(port, "/fea/static", {"nodes": [], "elements": []}, timeout=30)
+        took = time.time() - t
+        assert code == 200 and body["solved_by"] == "static_linear"
+        assert took < 2.0, f"the static request waited {took:.1f} s behind the {slow} gate"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
