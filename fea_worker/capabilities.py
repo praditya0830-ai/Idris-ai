@@ -102,32 +102,45 @@ def solver_modules():
     return found
 
 
-def build(cfg=None):
+def probe_one(name, mod, cfg):
+    """The capability entry of one analysis: runs its probe (and with it its benchmark gate)."""
+    if name in _NEVER:
+        return {"available": False, "reason": _NEVER[name]}
+    if mod is None:
+        return {"available": False, "validated": False, "benchmarks": [], "reason": _NOT_BUILT}
+    try:
+        probe = mod.probe(cfg)
+    except Exception as ex:                      # a broken solver must not take the worker down
+        return {"available": False, "validated": False, "benchmarks": [], "reason": f"{type(ex).__name__}: {ex}"}
+    return {
+        "available": bool(probe.get("available")),
+        "validated": bool(probe.get("validated")),
+        "benchmarks": probe.get("benchmarks") or [],
+        "reason": probe.get("reason") or "",
+    }
+
+
+GATE_PENDING = ("the benchmark gate of this analysis is still running (it runs once when the worker starts); "
+                "a request waits for it, then solves")
+
+
+def build(cfg=None, pending=False):
+    """The /capabilities body. pending=True runs no probe at all (no benchmark): every analysis that is built and whose
+    binaries are present is listed as available, not validated, with GATE_PENDING as the reason. The worker answers
+    with that body from its first second while the gates run behind it (muse 30 Dec: the first request of a cold
+    start waited behind every gate of every analysis and the solver gave up after 120 s)."""
     cfg = cfg or Config()
     mods = solver_modules()
     have = binaries(cfg)
     analyses = {}
     for name in ANALYSES:
-        if name in _NEVER:
-            analyses[name] = {"available": False, "reason": _NEVER[name]}
+        if pending and name not in _NEVER and mods.get(name) is not None:
+            analyses[name] = {"available": bool(have.get("ccx") and have.get("gmsh")), "validated": False,
+                              "benchmarks": [], "pending": True,
+                              "reason": GATE_PENDING if have.get("ccx") and have.get("gmsh") else
+                              "ccx or gmsh is missing in this container"}
             continue
-        mod = mods.get(name)
-        if mod is None:
-            analyses[name] = {"available": False, "validated": False, "benchmarks": [],
-                              "reason": _NOT_BUILT}
-            continue
-        try:
-            probe = mod.probe(cfg)
-        except Exception as ex:                      # a broken solver must not take the worker down
-            analyses[name] = {"available": False, "validated": False, "benchmarks": [],
-                              "reason": f"{type(ex).__name__}: {ex}"}
-            continue
-        analyses[name] = {
-            "available": bool(probe.get("available")),
-            "validated": bool(probe.get("validated")),
-            "benchmarks": probe.get("benchmarks") or [],
-            "reason": probe.get("reason") or "",
-        }
+        analyses[name] = probe_one(name, mods.get(name), cfg)
     gmsh_ver, gmsh_note = gmsh_version()
     body = {
         "worker": "idris-fea",
