@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import hmac
 import json
-import os
 import sys
 import threading
 import time
@@ -91,20 +90,6 @@ class State:
         # holds the solve lock: a request solves at once, and if the gate of its analysis has not passed yet the
         # answer says so (the solver then marks the result screening, never a pass). New gates do not start while a
         # request is solving.
-        # Muse 31 Dec (700e68c): still voxel at 133.7 s. On Cloud Run (2 vCPU) a cold start runs the gates (joint alone
-        # 249.8 s of CalculiX in CI) at the same time as the first request, and they shared the CPU evenly. The gate
-        # thread now runs at the lowest CPU priority (nice 19; gmsh runs in this thread and every ccx it starts
-        # inherits it), so a request's mesh and solve get the CPU first, and the gates start only after a short delay
-        # (FEA_GATE_DELAY_S, default 20 s) so the request that woke the worker is usually in before them.
-        try:
-            os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), 19)
-            self.gate_nice = 19
-        except (AttributeError, OSError):
-            self.gate_nice = None
-        delay = float(os.environ.get("FEA_GATE_DELAY_S", "20") or 0)
-        t_end = time.time() + max(0.0, delay)
-        while time.time() < t_end:
-            time.sleep(0.05)
         for name in capabilities.ANALYSES:
             while self.waiting or self.solve_lock.locked():
                 time.sleep(0.05)
