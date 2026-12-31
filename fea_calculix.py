@@ -218,8 +218,10 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
     mass = volume * float((row or {}).get("rho", 0.0)) / 1e9
     # 31 Dec 2026: the worker answers at once from a cold start and says whether the benchmark gate of its analysis had
     # passed on that instance when it solved. A CalculiX answer before its gate is shown, but as screening, never a pass.
+    # Only the "still running" state is new here; a gate that finished unvalidated (benchmarks switched off, as in the
+    # CI smoke container) keeps the behaviour it had before this flag existed.
     gate = answer.get("gate") or {}
-    gate_ok = gate.get("validated") is not False
+    gate_ok = not (gate.get("state") == "running" and gate.get("validated") is False)
     decided = bool(conv.get("converged")) and bool(eq.get("pass")) and gate_ok
     return {
         "engine": ENGINE,
