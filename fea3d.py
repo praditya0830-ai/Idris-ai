@@ -162,10 +162,7 @@ def static_analysis(payload):
     `deployed: false` (or `deployed: true, state: "waking"`): the Studio greys the
     button out instead of showing a failed request.
     """
-    payload = dict(payload or {})
-    # the worker plans its second mesh inside what this call will wait (700e68c retest, 31 Dec)
-    payload["options"] = {**(payload.get("options") or {}), "budget_s": max(30.0, RUN_TIMEOUT_S - 15.0)}
-    code, body = _call("/fea/static", payload, timeout=RUN_TIMEOUT_S)
+    code, body = _call("/fea/static", payload or {}, timeout=RUN_TIMEOUT_S)
     if body.get("deployed") is False or body.get("state") == "waking":
         return 200, {"deployed": bool(body.get("deployed")), "state": body.get("state"), "ok": False,
                      "reason": body.get("reason", NOT_CONFIGURED)}

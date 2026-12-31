@@ -45,9 +45,13 @@ def test_without_a_budget_the_old_rule_holds(monkeypatch):
     assert len(calls) == 2
 
 
-def test_the_client_sends_its_budget(monkeypatch):
+def test_part_fea_sends_its_budget(monkeypatch):
+    import copy
     import fea3d
+    from ace_core import registry
+    from solvers.part_fea import BOX_EX
+    from tests.test_e1_fail_verdict import ANSWER
     seen = {}
-    monkeypatch.setattr(fea3d, "_call", lambda path, body, timeout: (seen.update(body=body, timeout=timeout) or (200, {"ok": True})))
-    fea3d.static_analysis({"options": {"order": 2}})
-    assert seen["body"]["options"]["budget_s"] == fea3d.RUN_TIMEOUT_S - 15 and seen["body"]["options"]["order"] == 2
+    monkeypatch.setattr(fea3d, "static_analysis", lambda body: (seen.update(body=body) or (200, copy.deepcopy(ANSWER))))
+    registry.run("fea_part_3d", {**BOX_EX, "engine": "calculix", "design_factor": 2.0})
+    assert seen["body"]["options"]["budget_s"] == fea3d.RUN_TIMEOUT_S - 15

@@ -30,6 +30,8 @@ def _calculix(p: dict, progress):
     error in the request, not a reason to fall back to a different engine silently.
     """
     body = fea_calculix.payload(p)
+    # the worker plans its second mesh inside what this call will wait (700e68c retest, 31 Dec)
+    body["options"] = {**(body.get("options") or {}), "budget_s": max(30.0, fea3d.RUN_TIMEOUT_S - 15.0)}
     progress("Meshing and solving (CalculiX)", 0.1)
     _code, answer = fea3d.static_analysis(body)
     if answer.get("state") == "waking":
