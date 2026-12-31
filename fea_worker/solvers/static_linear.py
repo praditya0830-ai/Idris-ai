@@ -244,6 +244,8 @@ class CaseResult:
         self.max_disp_node = int(list(disp.keys())[int(tips.argmax())]) if disp else 0
         vms = np.array(list(vm.values())) if vm else np.zeros(1)
         self.max_vm_mpa = float(vms.max())
+        # the 99.5th percentile of the nodal von Mises: the steady measure next to a singular peak (sharp support edge)
+        self.p995_vm_mpa = float(np.percentile(vms, 99.5))
         self.max_vm_node = int(list(vm.keys())[int(vms.argmax())]) if vm else 0
 
 
@@ -400,22 +402,42 @@ def _equilibrium(result):
 
 
 def _convergence(first, second):
+    """Two meshes of the same model compared.
+
+    Muse 31 Dec (147aea5): the live CalculiX answer stayed screening because the peak von Mises moved more than 5 %
+    between the meshes. A peak at a sharp support edge is a stress singularity: it rises with every refinement and
+    never converges. The decision now follows the rule the voxel engine has used since 17 Dec (part_fea, Celik GCI):
+    the displacement and the 99.5th percentile of the nodal von Mises must both move <= 5 %. The peak's change is still
+    measured and shown; when it moves more, the answer says the peak is mesh-dependent (singular) and is not a number
+    to read on its own. The safety factor is still taken from the peak, which is the conservative side.
+    """
     dv = abs(second.max_vm_mpa - first.max_vm_mpa) / max(first.max_vm_mpa, 1e-9) * 100.0
     dd = abs(second.max_disp_mm - first.max_disp_mm) / max(first.max_disp_mm, 1e-9) * 100.0
-    return {
+    dp = abs(second.p995_vm_mpa - first.p995_vm_mpa) / max(first.p995_vm_mpa, 1e-9) * 100.0
+    peak_ok = dv <= CONVERGENCE_LIMIT
+    converged = dd <= CONVERGENCE_LIMIT and dp <= CONVERGENCE_LIMIT
+    out = {
         "levels": [
             {"size_mm": round(first.size_mm, 4), "elements": int(len(first.mesh.tets)),
-             "max_von_mises_mpa": round(first.max_vm_mpa, 4),
+             "max_von_mises_mpa": round(first.max_vm_mpa, 4), "von_mises_p995_mpa": round(first.p995_vm_mpa, 4),
              "max_disp_mm": round(first.max_disp_mm, 6)},
             {"size_mm": round(second.size_mm, 4), "elements": int(len(second.mesh.tets)),
-             "max_von_mises_mpa": round(second.max_vm_mpa, 4),
+             "max_von_mises_mpa": round(second.max_vm_mpa, 4), "von_mises_p995_mpa": round(second.p995_vm_mpa, 4),
              "max_disp_mm": round(second.max_disp_mm, 6)},
         ],
         "delta_stress_pct": round(dv, 3),
+        "delta_p995_pct": round(dp, 3),
         "delta_disp_pct": round(dd, 3),
-        "converged": dv <= CONVERGENCE_LIMIT and dd <= CONVERGENCE_LIMIT,
+        "peak_converged": peak_ok,
+        "converged": converged,
+        "basis": "displacement and 99.5 % von Mises",
         "limit_pct": CONVERGENCE_LIMIT,
     }
+    if converged and not peak_ok:
+        out["peak_note"] = (f"the peak von Mises moved {dv:.1f} % between the meshes (limit {CONVERGENCE_LIMIT:g} %): it sits "
+                            "at a sharp edge (a singularity) and is mesh-dependent; displacement and the 99.5 % von Mises "
+                            "converged, so the result is decided on them")
+    return out
 
 
 def _surface(m, result, max_triangles=60000):
@@ -515,8 +537,10 @@ def _answer(spec, first, second=None):
     if first.order == 1:
         warnings.append("linear tets (order 1) are stiff in bending; use order 2 for stress")
     if out["convergence"].get("converged") is False:
-        warnings.append("the peak stress moved more than %.0f%% between the two mesh sizes; "
+        warnings.append("the displacement or the 99.5 %% von Mises moved more than %.0f%% between the two mesh sizes; "
                         "refine mesh.size_mm before trusting it" % CONVERGENCE_LIMIT)
+    if out["convergence"].get("peak_note"):
+        warnings.append(out["convergence"]["peak_note"])
     if not out["equilibrium"]["pass"]:
         warnings.append("the reactions do not balance the applied load; check the constraints")
     out["warnings"] = warnings

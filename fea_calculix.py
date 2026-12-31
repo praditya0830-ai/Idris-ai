@@ -267,11 +267,14 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
         "decided": decided,
         "screening": not decided,
         "gate": gate or None,
+        "peak_note": conv.get("peak_note"),
         "screening_reason": (None if decided else
                              ("the CalculiX benchmark gate of this worker instance had not finished when it solved "
                               "(it runs once after the worker starts); run again in a minute for a checked result")
                              if not gate_ok else
-                             "the two mesh sizes moved more than the limit" if conv.get("converged") is False else
+                             ("the displacement or the 99.5 % von Mises moved more than the limit between the two mesh sizes"
+                              if conv.get("delta_p995_pct") is not None else "the two mesh sizes moved more than the limit")
+                             if conv.get("converged") is False else
                              "the reactions do not balance the applied load" if eq and not eq.get("pass") else
                              "the worker did not run two mesh sizes, so the peak stress is not shown converged"),
     }
