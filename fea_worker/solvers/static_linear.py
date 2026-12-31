@@ -164,6 +164,7 @@ def _spec(payload):
         "constraints": constraints,
         "loads": loads,
         "convergence": bool(options.get("convergence", True)),
+        "budget_s": float(options["budget_s"]) if options.get("budget_s") else None,
         "fos_required": float(options.get("fos_required", FOS_REQUIRED)),
         "yield_mpa": float(options["yield_mpa"]) if options.get("yield_mpa") else None,
     }
@@ -522,20 +523,44 @@ def _answer(spec, first, second=None):
     return out
 
 
+# 0.7 x the element size gives (1/0.7)^3 = 2.9 x the elements; CalculiX time grows a little faster than linearly.
+SECOND_MESH_TIME_RATIO = 3.6
+
+
 # -- public surface ---------------------------------------------------------
 def run(payload, cfg):
     spec = _spec(payload)
     workdir = tempfile.mkdtemp(prefix="idris-fea-")
     try:
+        started = time.time()
         first = _solve(spec, spec["size_mm"], cfg, workdir)
         second = None
+        skipped = None
+        # Muse 31 Dec (700e68c): CalculiX live answered with voxel at 133.7 s. The second mesh (0.7 x the size, about
+        # 2.9 x the elements) was run whenever the first took under a third of the WORKER's 240 s, while the solver
+        # waits only 120 s for the whole answer: a first solve of ~30 s plus the second ran past 120 s and the
+        # finished CalculiX answer was thrown away. The caller now sends its budget; the second mesh runs only when
+        # its estimated time fits in it, otherwise the one-mesh answer comes back (marked not converged-checked).
+        est_second = first.seconds * SECOND_MESH_TIME_RATIO
+        budget = spec.get("budget_s")
+        spent = time.time() - started
+        fits = budget is None or spent + est_second <= budget
         if spec["convergence"] and len(first.mesh.tets) * 4 <= cfg.max_elements \
+                and first.seconds < cfg.timeout_s / 3.0 and not fits:
+            skipped = (f"the second mesh was not run: it would take about {est_second:.0f} s more and the caller "
+                       f"waits {budget:.0f} s in all ({spent:.0f} s already spent)")
+        elif spec["convergence"] and len(first.mesh.tets) * 4 <= cfg.max_elements \
                 and first.seconds < cfg.timeout_s / 3.0:
             try:
                 second = _solve(spec, spec["size_mm"] * 0.7, cfg, workdir)
             except Exception:                        # a refinement failure must not lose the first answer
                 second = None
-        return _answer(spec, first, second)
+        out = _answer(spec, first, second)
+        if skipped:
+            out["convergence"] = {"converged": None, "reason": skipped, "budget_s": budget,
+                                  "first_mesh_s": round(first.seconds, 2), "second_mesh_estimate_s": round(est_second, 1)}
+            out.setdefault("warnings", []).append(skipped)
+        return out
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
 
