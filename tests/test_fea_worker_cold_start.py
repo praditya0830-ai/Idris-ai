@@ -25,7 +25,12 @@ SLOW = {}                    # name -> seconds, for a gate that is much slower t
 def fake_module(name, log):
     m = types.SimpleNamespace()
     def probe(cfg):
-        log.append(("gate-start", name, time.time()))
+        import os as _os
+        try:
+            prio = _os.getpriority(_os.PRIO_PROCESS, threading.get_native_id())
+        except (AttributeError, OSError):
+            prio = None
+        log.append(("gate-start", name, time.time(), prio))
         time.sleep(SLOW.get(name, GATE_S))
         log.append(("gate-end", name, time.time()))
         return {"available": True, "validated": True, "benchmarks": [{"name": name + "_case", "passed": True}]}
@@ -36,6 +41,11 @@ def fake_module(name, log):
         return {"ok": True, "solved_by": name}
     m.probe, m.run, m.verify = probe, run, probe
     return m
+
+
+@pytest.fixture(autouse=True)
+def no_gate_delay(monkeypatch):
+    monkeypatch.setenv("FEA_GATE_DELAY_S", "0")
 
 
 @pytest.fixture
@@ -168,3 +178,33 @@ def test_the_solver_marks_a_result_before_the_gate_screening_never_pass(monkeypa
     assert sf_row(before)["status"] == "not_checked"
     after = run({"validated": True, "state": "done", "reason": ""})
     assert after["outputs"]["screening"] is False and sf_row(after)["status"] != "not_checked"
+
+
+
+def test_gates_run_at_the_lowest_cpu_priority(slow_worker):
+    """700e68c retest: on 2 vCPU the gates shared the CPU with the first request; they now run at nice 19."""
+    port, state, log, _ = slow_worker
+    state.gate_thread.join(timeout=30)
+    prios = {e[3] for e in log if e[0] == "gate-start"}
+    assert prios == {19}, prios
+
+
+def test_gates_wait_for_the_start_delay(monkeypatch):
+    monkeypatch.setenv("FEA_GATE_DELAY_S", "2")
+    log = []
+    mods = {n: fake_module(n, log) for n in capabilities.ANALYSES if n != "cfd_3d"}
+    monkeypatch.setattr(capabilities, "solver_modules", lambda: dict(mods))
+    monkeypatch.setattr(capabilities, "binaries", lambda cfg=None: {"ccx": "/x/ccx", "gmsh": "/x/gmsh"})
+    monkeypatch.setattr(capabilities, "tool_version", lambda exe, flag: "stub")
+    monkeypatch.setattr(capabilities, "gmsh_version", lambda: ("stub", None))
+    httpd, state = worker_app.create_server(Config({"PORT": "0", "FEA_WORKER_TOKEN": TOKEN}), port=0)
+    th = threading.Thread(target=httpd.serve_forever, daemon=True)
+    th.start()
+    try:
+        time.sleep(1.0)
+        assert not [e for e in log if e[0] == "gate-start"], "no gate in the first second"
+        time.sleep(1.6)
+        assert [e for e in log if e[0] == "gate-start"], "the gates start after the delay"
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
