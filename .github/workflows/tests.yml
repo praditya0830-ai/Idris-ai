@@ -206,7 +206,7 @@ jobs:
           FEA_WORKER_TOKEN: dev
         run: |
           t0=$(date +%s.%N)
-          docker run -d --name fea2 -e FEA_WORKER_TOKEN=dev -e FEA_RUN_BENCHMARKS=1 -p 8081:8080 idris-fea:ci
+          docker run -d --name fea2 --cpus=2 -e FEA_WORKER_TOKEN=dev -e FEA_RUN_BENCHMARKS=1 -p 8081:8080 idris-fea:ci
           for i in $(seq 1 600); do curl -fsS http://127.0.0.1:8081/health >/dev/null 2>&1 && break || sleep 0.2; done
           t1=$(date +%s.%N)
           curl -fsS -H "Authorization: Bearer dev" http://127.0.0.1:8081/capabilities | python3 -c "import json,sys; c=json.load(sys.stdin); print('gate at first answer:', c.get('gate'))"
@@ -219,6 +219,27 @@ jobs:
           assert "did not answer" not in open("/tmp/cold.txt").read(), "the worker did not answer the plate on a cold start"
           assert t2 - t0 < 120, f"first answer {t2 - t0:.1f} s is over the solver's 120 s run timeout"
           EOF2
+      # 700e68c retest: the page wakes the worker first and the user presses Run later, so the request usually arrives
+      # while the gates are running (joint gate 249.8 s). Same 2 vCPU as Cloud Run; the plate is sent 40 s after start.
+      - name: Request during the gates (2 vCPU), timed
+        env:
+          FEA_WORKER_URL: http://127.0.0.1:8082
+          FEA_WORKER_TOKEN: dev
+        run: |
+          docker run -d --name fea3 --cpus=2 -e FEA_WORKER_TOKEN=dev -e FEA_RUN_BENCHMARKS=1 -p 8082:8080 idris-fea:ci
+          for i in $(seq 1 600); do curl -fsS http://127.0.0.1:8082/health >/dev/null 2>&1 && break || sleep 0.2; done
+          sleep 40
+          curl -fsS -H "Authorization: Bearer dev" http://127.0.0.1:8082/capabilities | python3 -c "import json,sys; c=json.load(sys.stdin); print('gate when the request goes in:', c.get('gate'))"
+          t0=$(date +%s.%N)
+          python3 tests/plate_gate_measure.py | tee /tmp/busy.txt
+          t1=$(date +%s.%N)
+          python3 - "$t0" "$t1" <<'EOF3'
+          import sys
+          t0, t1 = map(float, sys.argv[1:])
+          print(f"DURING GATES: CalculiX plate answer {t1 - t0:.1f} s after the request (2 vCPU)")
+          assert "did not answer" not in open("/tmp/busy.txt").read(), "the worker did not answer during its gates"
+          assert t1 - t0 < 120, f"{t1 - t0:.1f} s is over the solver's 120 s run timeout"
+          EOF3
       - name: Worker log
         if: always()
         run: docker logs fea || true
