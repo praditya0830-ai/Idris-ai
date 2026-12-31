@@ -216,7 +216,13 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
     p995 = round(float(np.percentile(von, 99.5)), 3) if len(von) >= 20 else None
     row = next((r for r in pf.MATERIALS.values() if r["name"] == body["material"].get("name")), None)
     mass = volume * float((row or {}).get("rho", 0.0)) / 1e9
-    decided = bool(conv.get("converged")) and bool(eq.get("pass"))
+    # 31 Dec 2026: the worker answers at once from a cold start and says whether the benchmark gate of its analysis had
+    # passed on that instance when it solved. A CalculiX answer before its gate is shown, but as screening, never a pass.
+    # Only the "still running" state is new here; a gate that finished unvalidated (benchmarks switched off, as in the
+    # CI smoke container) keeps the behaviour it had before this flag existed.
+    gate = answer.get("gate") or {}
+    gate_ok = not (gate.get("state") == "running" and gate.get("validated") is False)
+    decided = bool(conv.get("converged")) and bool(eq.get("pass")) and gate_ok
     return {
         "engine": ENGINE,
         "solver_name": SOLVER_NAME,
@@ -260,7 +266,11 @@ def outputs(answer: dict, body: dict, tri: np.ndarray, design_factor: float) -> 
         "not_checked": answer.get("not_checked") or [],
         "decided": decided,
         "screening": not decided,
+        "gate": gate or None,
         "screening_reason": (None if decided else
+                             ("the CalculiX benchmark gate of this worker instance had not finished when it solved "
+                              "(it runs once after the worker starts); run again in a minute for a checked result")
+                             if not gate_ok else
                              "the two mesh sizes moved more than the limit" if conv.get("converged") is False else
                              "the reactions do not balance the applied load" if eq and not eq.get("pass") else
                              "the worker did not run two mesh sizes, so the peak stress is not shown converged"),

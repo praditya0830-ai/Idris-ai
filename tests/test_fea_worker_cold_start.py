@@ -81,20 +81,26 @@ def test_the_port_opens_before_any_gate_has_run(slow_worker):
     assert a["available"] is True and a["validated"] is False and "still running" in a["reason"]
 
 
-def test_a_static_request_waits_only_for_the_static_gate(slow_worker):
+def test_a_static_request_never_waits_for_a_gate_and_says_the_gate_state(slow_worker):
+    """31 Dec (Muse, 7af814d): the first static request used to wait behind the static gate. It now solves at once, and
+    its answer says the gate of this instance had not finished, so the solver can mark it screening."""
     port, state, log, _ = slow_worker
     t = time.time()
     code, body = get(port, "/fea/static", {"nodes": [], "elements": []}, timeout=30)
     took = time.time() - t
     assert code == 200 and body["solved_by"] == "static_linear"
-    # the static gate (1.5 s) plus the solve (0.3 s), with slack - never all nine gates (13.5 s)
-    assert took < 2 * GATE_S + 1.0, f"the first static request took {took:.1f} s"
-    starts = [e for e in log if e[0] == "gate-start"]
+    assert took < GATE_S, f"the first static request took {took:.1f} s (a gate is {GATE_S} s)"
+    assert body["gate"]["validated"] is False and body["gate"]["state"] == "running"
     run_s = next(e[2] for e in log if e[0] == "run-start")
     run_e = next(e[2] for e in log if e[0] == "run-end")
-    assert starts[0][1] == "static_linear", "the static gate runs first"
-    # no other gate runs while the static request is solving
-    assert not [e for e in log if e[0] == "gate-start" and run_s <= e[2] < run_e]
+    assert not [e for e in log if e[0] == "gate-start" and run_s < e[2] < run_e], "no new gate starts while it solves"
+
+
+def test_after_the_gate_an_answer_says_validated(slow_worker):
+    port, state, log, _ = slow_worker
+    state.gate_thread.join(timeout=30)
+    code, body = get(port, "/fea/static", {"nodes": [], "elements": []}, timeout=30)
+    assert body["gate"] == {"validated": True, "state": "done", "reason": ""}
 
 
 def test_every_gate_finishes_and_capabilities_end_validated(slow_worker):
@@ -134,3 +140,31 @@ def test_a_static_request_does_not_wait_for_a_slow_gate_of_another_analysis(monk
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+
+def test_the_solver_marks_a_result_before_the_gate_screening_never_pass(monkeypatch):
+    """A converged, balanced CalculiX answer (the E1 recorded one, safety factor 2.69) solved before the gate of its
+    worker instance finished is screening (not_checked), with the reason; the same answer after the gate passes."""
+    import copy
+    import fea3d
+    from ace_core import registry
+    from solvers.part_fea import BOX_EX
+    from tests.test_e1_fail_verdict import ANSWER
+
+    def run(gate):
+        answer = copy.deepcopy(ANSWER)
+        if gate is not None:
+            answer["gate"] = gate
+        monkeypatch.setattr(fea3d, "static_analysis", lambda *a, **k: (200, answer))
+        return registry.run("fea_part_3d", {**BOX_EX, "engine": "calculix", "design_factor": 2.0})
+
+    def sf_row(r):
+        return next(c for c in r["checks"] if c["name"].startswith("part safety factor"))
+
+    before = run({"validated": False, "state": "running", "reason": "x"})
+    assert before["outputs"]["screening"] is True
+    assert "benchmark gate of this worker instance" in before["outputs"]["screening_reason"]
+    assert sf_row(before)["status"] == "not_checked"
+    after = run({"validated": True, "state": "done", "reason": ""})
+    assert after["outputs"]["screening"] is False and sf_row(after)["status"] != "not_checked"
