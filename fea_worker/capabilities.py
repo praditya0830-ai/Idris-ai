@@ -19,8 +19,8 @@ import subprocess
 from .config import Config
 
 # 0.4.0 (31 Dec 2026): port opens at once (#252), requests never wait for a gate (#253), second mesh inside the
-# caller's budget (#254). The Studio shows this number, so a tester can tell whether a rebuild of idris-fea is live.
-VERSION = "0.4.0"
+# caller's budget (#254). 0.5.0: convergence on displacement + 99.5 % von Mises (#256). The Studio shows this number.
+VERSION = "0.5.0"
 
 # F3 of 12 Dec 2026: `gmsh --version` is not a binary flag, it runs a Python script. In an image without `python`
 # the command answers with a traceback or "No such file or directory", and that text was reported as the version.
