@@ -197,6 +197,12 @@ jobs:
           FEA_WORKER_URL: http://127.0.0.1:8080
           FEA_WORKER_TOKEN: dev
         run: python3 tests/plate_gate_measure.py
+      - name: Static convergence on a clamped cantilever (peak vs 99.5 % von Mises), measured
+        if: always()
+        env:
+          FEA_WORKER_URL: http://127.0.0.1:8080
+          FEA_WORKER_TOKEN: dev
+        run: python3 tests/static_convergence_measure.py
       # Muse 31 Dec 2026: CalculiX live gave no answer in 120 s on a cold start. Here a second container starts WITH
       # its benchmark gates (as on Cloud Run) and the plate is sent the moment the port answers: the time to the first
       # CalculiX answer is printed and must stay under the solver's 120 s run timeout.
