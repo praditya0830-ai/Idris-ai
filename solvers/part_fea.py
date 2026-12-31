@@ -61,6 +61,17 @@ def _calculix(p: dict, progress):
                             float(conv.get("limit_pct") or 5.0), "%", "max",
                             "the same model at two element sizes; more than 5 % is not converged",
                             status="" if conv.get("converged") else "not_checked"))
+    if conv.get("delta_p995_pct") is not None:
+        checks.append(Check("99.5 % von Mises change between the two meshes", conv["delta_p995_pct"],
+                            float(conv.get("limit_pct") or 5.0), "%", "max",
+                            "the steady stress measure next to a singular peak; more than 5 % is not converged",
+                            status="" if conv.get("converged") else "not_checked"))
+    if conv.get("delta_stress_pct") is not None and conv.get("peak_converged") is False:
+        # shown beside the decision, never as one: a singular peak has no converged value to judge
+        checks.append(Check("peak von Mises change between the two meshes (singular, shown only)", conv["delta_stress_pct"],
+                            float(conv.get("limit_pct") or 5.0), "%", "max",
+                            conv.get("peak_note") or "the peak at a sharp edge is mesh-dependent",
+                            status="not_checked"))
     mesh = (o.get("solver") or {})
     warnings = list(answer.get("warnings") or [])
     warnings.append(

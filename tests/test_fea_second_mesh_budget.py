@@ -55,3 +55,26 @@ def test_part_fea_sends_its_budget(monkeypatch):
     monkeypatch.setattr(fea3d, "static_analysis", lambda body: (seen.update(body=body) or (200, copy.deepcopy(ANSWER))))
     registry.run("fea_part_3d", {**BOX_EX, "engine": "calculix", "design_factor": 2.0})
     assert seen["body"]["options"]["budget_s"] == fea3d.RUN_TIMEOUT_S - 15
+
+
+def _solved(max_vm, p995, disp):
+    return types.SimpleNamespace(max_vm_mpa=max_vm, p995_vm_mpa=p995, max_disp_mm=disp, size_mm=2.0,
+                                 mesh=types.SimpleNamespace(tets=[0] * 10))
+
+
+def test_a_singular_peak_does_not_keep_a_converged_result_screening():
+    """Muse 31 Dec (147aea5): the peak moved > 5 % between meshes, so a CalculiX answer stayed screening. The decision
+    is now on displacement + 99.5 % von Mises (the voxel engine's rule); the peak's change is still reported."""
+    c = sl._convergence(_solved(48.7, 30.0, 0.0100), _solved(56.0, 30.6, 0.0101))   # peak +15 %, p99.5 +2 %, disp +1 %
+    assert c["converged"] is True and c["peak_converged"] is False and c["delta_stress_pct"] > 5
+    assert "singularity" in c["peak_note"]
+
+
+def test_a_moving_99_5_percent_still_keeps_it_screening():
+    c = sl._convergence(_solved(48.7, 30.0, 0.0100), _solved(50.0, 33.0, 0.0101))   # p99.5 +10 %
+    assert c["converged"] is False
+
+
+def test_a_moving_displacement_still_keeps_it_screening():
+    c = sl._convergence(_solved(48.7, 30.0, 0.0100), _solved(49.0, 30.1, 0.0110))   # disp +10 %
+    assert c["converged"] is False
