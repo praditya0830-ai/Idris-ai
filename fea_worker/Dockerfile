@@ -28,6 +28,14 @@ RUN pip3 install --no-cache-dir --break-system-packages "gmsh>=4.12,<5" "numpy>=
 WORKDIR /app
 COPY fea_worker ./fea_worker
 
+# Muse 2 Jan 2027: on Cloud Run (CPU only during requests) the gates started in every new instance, moved only while a
+# request was served, and stopped at 3 of 10. They now run here, once per build, and the result is stored with a
+# fingerprint of this code and these binaries (fea_worker/gate_store.py); a gate that does not finish inside the build's
+# gate time is not stored and runs in the container as before. A failing bake never fails the build.
+ARG FEA_GATE_BAKE_BUDGET_S=180
+RUN FEA_GATE_BAKE_BUDGET_S=${FEA_GATE_BAKE_BUDGET_S} python3 -m fea_worker.gate_store bake \
+    || echo "gate bake did not finish: the container runs its gates at start"
+
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s \

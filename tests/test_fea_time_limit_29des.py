@@ -10,7 +10,9 @@ from solvers.part_fea import BOX_EX
 
 
 def test_the_default_run_limit_is_under_the_studios_own():
-    assert fea3d.RUN_TIMEOUT_S <= 150
+    # 2 Jan 2027: raised 120 -> 180 s so the convergence mesh fits (Muse's box); intentional change. The Studio waits
+    # 240 s for the whole run including a wake retry, so the limit stays at least 60 s under it.
+    assert fea3d.RUN_TIMEOUT_S <= 180
 
 
 def test_a_worker_that_runs_past_its_limit_gives_a_labelled_screening_answer(monkeypatch):

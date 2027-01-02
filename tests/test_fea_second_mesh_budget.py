@@ -12,7 +12,8 @@ from fea_worker.solvers import static_linear as sl
 def fake(monkeypatch, first_s, second_s=None):
     calls = []
 
-    def solve(spec, size, cfg, workdir):
+    # 2 Jan 2027: _solve takes timeout_s (the second mesh stops at the caller's budget); intentional signature change
+    def solve(spec, size, cfg, workdir, keep_surface=True, timeout_s=None):
         calls.append(size)
         return types.SimpleNamespace(seconds=first_s if len(calls) == 1 else (second_s or first_s * 3),
                                      mesh=types.SimpleNamespace(tets=[0] * 100), order=2)
@@ -78,3 +79,24 @@ def test_a_moving_99_5_percent_still_keeps_it_screening():
 def test_a_moving_displacement_still_keeps_it_screening():
     c = sl._convergence(_solved(48.7, 30.0, 0.0100), _solved(49.0, 30.1, 0.0110))   # disp +10 %
     assert c["converged"] is False
+
+
+def test_a_second_mesh_that_runs_past_the_budget_is_stopped_and_the_first_answer_kept(monkeypatch):
+    """2 Jan 2027: the estimate fitted, the real second solve did not - the first-mesh answer comes back, labelled."""
+    import subprocess
+    calls = []
+
+    def solve(spec, size, cfg, workdir, keep_surface=True, timeout_s=None):
+        calls.append((size, timeout_s))
+        if len(calls) == 2:
+            raise subprocess.TimeoutExpired("ccx", timeout_s)
+        return types.SimpleNamespace(seconds=5.0, mesh=types.SimpleNamespace(tets=[0] * 100), order=2)
+
+    monkeypatch.setattr(sl, "_spec", lambda payload: {"size_mm": 2.0, "convergence": True, "budget_s": 105.0})
+    monkeypatch.setattr(sl, "_solve", solve)
+    monkeypatch.setattr(sl, "_answer", lambda spec, first, second: {"convergence": {"converged": bool(second)},
+                                                                    "second": second is not None})
+    out = sl.run({}, Config({}))
+    assert len(calls) == 2 and calls[1][1] is not None and calls[1][1] <= 105.0
+    assert out["second"] is False and out["convergence"]["converged"] is None
+    assert "stopped at the caller's budget" in out["convergence"]["reason"]

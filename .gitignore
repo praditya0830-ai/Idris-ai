@@ -17,3 +17,4 @@ node_modules/
 
 # Runtime part store (assembly_ext._store_part): a job writes its parts here, never in git
 rounds_data/assembly_parts/
+fea_worker/gate_baked.json

@@ -13,13 +13,14 @@ from __future__ import annotations
 
 import hmac
 import json
+import signal
 import sys
 import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import capabilities
+from . import capabilities, gate_store
 from .config import Config
 from .limits import PayloadTooLarge, TooManyElements, check_body_length, check_elements, count_elements
 
@@ -51,18 +52,32 @@ class State:
         self.waiting = 0                          # requests waiting for the solve lock: the background yields to them
         self.done = set()
         self._count = threading.Lock()
+        self.gate_proc = None                     # the gate running now (its own process group), or None
+        self._paused = False
+        self._pause_lock = threading.Lock()
         background = (getattr(cfg, "gate_on_start", True) and getattr(cfg, "run_benchmarks", True)) \
             if background is None else background
         if background:
             self.caps = capabilities.build(cfg, pending=True)
             self.caps["gate"] = {"state": "running", "started_s_ago": 0, "done": []}
-            self.gate_thread = threading.Thread(target=self._gates, name="fea-gates", daemon=True)
-            self.gate_thread.start()
+            # Muse 2 Jan 2027: every new Cloud Run instance started the gates from zero. The gates that ran when this
+            # image was built are loaded when the fingerprint of this container's code and binaries matches.
+            baked, why = (gate_store.load() if getattr(cfg, "use_baked_gates", True) else ({}, "switched off"))
+            self.baked_note = why
+            for name, entry in baked.items():
+                if name in capabilities.ANALYSES:
+                    self._set(name, entry)
+            if len(self.done) < len(capabilities.ANALYSES):
+                self.gate_thread = threading.Thread(target=self._gates, name="fea-gates", daemon=True)
+                self.gate_thread.start()
+            else:
+                self.gate_thread = None
         else:
             self.caps = capabilities.build(cfg)
             self.caps["gate"] = {"state": "done", "done": list(capabilities.ANALYSES)}
             self.done = set(capabilities.ANALYSES)
             self.gate_thread = None
+            self.baked_note = ""
 
     def _set(self, name, entry):
         analyses = dict(self.caps["analyses"])
@@ -70,7 +85,9 @@ class State:
         caps = dict(self.caps, analyses=analyses)
         self.done.add(name)
         caps["gate"] = {"state": "done" if len(self.done) >= len(capabilities.ANALYSES) else "running",
-                        "done": [n for n in capabilities.ANALYSES if n in self.done]}
+                        "done": [n for n in capabilities.ANALYSES if n in self.done],
+                        "from_image_build": [n for n in capabilities.ANALYSES
+                                             if n in self.done and (analyses.get(n) or {}).get("gate_source")]}
         self.caps = caps                         # one assignment: a reader sees the old or the new body, never half
 
     def queue(self, d):
@@ -83,17 +100,46 @@ class State:
             return
         self._set(name, capabilities.probe_one(name, self.solvers.get(name), self.cfg))
 
+    def pause_gate(self):
+        """A request is waiting or solving: stop the running gate's whole process group (it keeps its place)."""
+        with self._pause_lock:
+            if gate_store.signal_group(self.gate_proc, signal.SIGSTOP):
+                self._paused = True
+
+    def resume_gate(self):
+        with self._pause_lock:
+            if self._paused and not self.waiting:
+                gate_store.signal_group(self.gate_proc, signal.SIGCONT)
+                self._paused = False
+
     def _gates(self):
-        # Muse 31 Dec (7af814d): CalculiX live still gave no answer in 120 s after the rebuild. A request used to wait
-        # for the static gate under the solve lock; on Cloud Run a background thread gets little CPU between requests,
-        # so the gate was still running when the request came and the request waited behind it. Now no gate ever
-        # holds the solve lock: a request solves at once, and if the gate of its analysis has not passed yet the
-        # answer says so (the solver then marks the result screening, never a pass). New gates do not start while a
-        # request is solving.
+        # 31 Dec: no gate ever holds the solve lock, and no new gate starts while a request waits or solves.
+        # 2 Jan 2027 (Muse, v0.5.0 live): a gate that had ALREADY started kept its CalculiX running next to the
+        # request's on the two CPUs. Each gate now runs in its own process group, which the request stops
+        # (pause_gate) for as long as it solves; the gate continues afterwards from where it was.
         for name in capabilities.ANALYSES:
+            if name in self.done:
+                continue
             while self.waiting or self.solve_lock.locked():
                 time.sleep(0.05)
-            self.ensure(name)
+            mod = self.solvers.get(name)
+            # a gate runs in a child process only for the worker's own solver modules (the child imports them by
+            # name); anything else (never-built analyses, stand-ins in tests) is probed in this thread as before
+            if name in capabilities._NEVER or mod is None or \
+                    not str(getattr(mod, "__name__", "")).startswith("fea_worker.solvers."):
+                self.ensure(name)
+                continue
+            proc = gate_store.start_probe(name)
+            self.gate_proc = proc
+            if self.waiting or self.solve_lock.locked():   # a request came in while the process was starting
+                self.pause_gate()
+            try:
+                entry = gate_store.read_entry(proc)
+            finally:
+                self.gate_proc = None
+                self._paused = False
+            if name not in self.done:
+                self._set(name, entry)
 
     def gate_of(self, name):
         """What the gate of one analysis says right now, written into every answer of that analysis."""
@@ -101,7 +147,10 @@ class State:
         if name not in self.done:
             return {"validated": False, "state": "running",
                     "reason": "the benchmark gate of this worker instance had not finished when it solved"}
-        return {"validated": bool(a.get("validated")), "state": "done", "reason": a.get("reason") or ""}
+        out = {"validated": bool(a.get("validated")), "state": "done", "reason": a.get("reason") or ""}
+        if a.get("gate_source"):
+            out["source"] = a["gate_source"]
+        return out
 
     def caps_now(self):
         caps = self.caps
@@ -196,9 +245,13 @@ class Handler(BaseHTTPRequestHandler):
             check_elements(count_elements(payload), self.state.cfg)
             st = self.state
             st.queue(+1)
-            with st.solve_lock:
-                st.queue(-1)
-                result = mod.run(payload, st.cfg)  # never waits for a gate (see State._gates)
+            st.pause_gate()                       # a running gate gives the CPUs to this request (2 Jan 2027)
+            try:
+                with st.solve_lock:
+                    st.queue(-1)
+                    result = mod.run(payload, st.cfg)  # never waits for a gate (see State._gates)
+            finally:
+                st.resume_gate()
             if isinstance(result, dict):
                 result["gate"] = st.gate_of(analysis)
         except TooManyElements as ex:

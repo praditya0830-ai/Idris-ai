@@ -23,6 +23,8 @@ class Config:
         self.timeout_s = float(env.get("FEA_TIMEOUT_S") or DEFAULT_TIMEOUT_S)
         self.run_benchmarks = (env.get("FEA_RUN_BENCHMARKS") or "1").strip() not in ("0", "false", "no")
         self.gate_on_start = (env.get("FEA_GATE_ON_START") or "1").strip() not in ("0", "false", "no")
+        # gate results stored when the image was built (fea_worker/gate_store.py), used only on a fingerprint match
+        self.use_baked_gates = (env.get("FEA_USE_BAKED_GATES") or "1").strip() not in ("0", "false", "no")
 
     def describe_limits(self):
         return {

@@ -34,9 +34,14 @@ CAP_TIMEOUT_S = 30.0
 CAP_ATTEMPTS = 2             # a first call that times out on a cold start usually answers the second
 WAKE_TIMEOUT_S = 3.0         # /wake must answer a page load quickly: it asks, it does not wait
 # Uji ulang 100 design (29 Dec 2026): a 300 s wait for the worker left Static Stress with no answer at all in the
-# Studio (its own limit is 240 s). A run now waits FEA_RUN_TIMEOUT_S (default 120 s); a worker that has not finished by
+# Studio (its own limit is 240 s). A run now waits FEA_RUN_TIMEOUT_S (default 180 s since 2 Jan 2027); a worker that has not finished by
 # then is reported as "timeout", and the part check answers with the voxel screening engine, labelled as such.
-RUN_TIMEOUT_S = float(os.environ.get("FEA_RUN_TIMEOUT_S") or 120.0)
+# Muse 2 Jan 2027 (v0.5.0 live): her box came back from CalculiX 7/7 in 60-105 s and never as a decision. The worker plans
+# its second mesh (the convergence check) inside what this call waits, less 15 s; 105 s left a second mesh that fits on
+# a quiet CI machine (box: first solve ~7 s) no room on a slower or busy one. The Studio waits 240 s for the whole run,
+# retries included, so a run now waits 180 s and the worker gets 165 s; it also stops a second mesh at that budget
+# instead of losing the answer (fea_worker/solvers/static_linear.py).
+RUN_TIMEOUT_S = float(os.environ.get("FEA_RUN_TIMEOUT_S") or 180.0)
 TIMEOUT = "the FEA worker did not finish within {:g} s"
 NOT_CONFIGURED = ("the FEA worker is not configured: set FEA_WORKER_URL and FEA_WORKER_TOKEN")
 WAKING = "the FEA worker is starting (cold start); retry in a few seconds"
