@@ -61,6 +61,7 @@ jobs:
             tests/test_engineer.py \
             tests/test_engineer_routes.py \
             tests/test_fea_bench.py \
+            tests/test_fea_gate_store.py \
             tests/test_review_and_gear.py \
             tests/test_chat_engineering_route.py \
             tests/test_chat.py \
@@ -247,6 +248,36 @@ jobs:
           assert "did not answer" not in open("/tmp/busy.txt").read(), "the worker did not answer during its gates"
           assert t1 - t0 < 120, f"{t1 - t0:.1f} s is over the solver's 120 s run timeout"
           EOF3
+      # Muse 2 Jan 2027 (worker v0.5.0 live, idris-fea-00004-xjs): her regression box (100 x 40 x 10 S235, -X fixed,
+      # +Y face, Z -500 N) came back from CalculiX 7/7 but always SCREENING; the gate stayed at 3 done and started again
+      # from zero after a restart. These steps solve that exact case on this image and print what the live worker does.
+      - name: Muse box on a quiet worker (no gate running)
+        if: always()
+        env:
+          FEA_WORKER_URL: http://127.0.0.1:8080
+          FEA_WORKER_TOKEN: dev
+        run: MUSE_BOX_EXPECT_DECIDED=1 python3 tests/muse_box_static_measure.py quiet
+      - name: Muse box while the gates run (as on Cloud Run), then a restart
+        if: always()
+        env:
+          FEA_WORKER_URL: http://127.0.0.1:8085
+          FEA_WORKER_TOKEN: dev
+        run: |
+          echo "gates stored when the image was built:"
+          docker run --rm --entrypoint cat idris-fea:ci /app/fea_worker/gate_baked.json | python3 -c "import json,sys; d=json.load(sys.stdin); print({'seconds': d['seconds'], 'stored': {k: (v.get('validated'), v.get('gate_seconds')) for k, v in d['entries'].items()}, 'not_stored': d['not_stored']})"
+          docker run -d --name fea5 --cpus=2 -e FEA_WORKER_TOKEN=dev -e FEA_RUN_BENCHMARKS=1 -p 8085:8080 idris-fea:ci
+          for i in $(seq 1 600); do curl -fsS http://127.0.0.1:8085/health >/dev/null 2>&1 && break || sleep 0.2; done
+          gate() { curl -fsS -H "Authorization: Bearer dev" http://127.0.0.1:8085/capabilities | python3 -c "import json,sys; c=json.load(sys.stdin); g=c.get('gate') or {}; print('$1', g); sys.exit(0 if 'static_linear' in (g.get('from_image_build') or []) else 1)"; }
+          gate "gate the moment the port answers (static must come from the image build):"
+          sleep 20
+          gate "gate when the request goes in (a remaining gate runs in the container):"
+          docker exec fea5 sh -c 'ps -eo pid,stat,args | grep -E "gate_store probe|ccx|gmsh" | grep -v grep' || true
+          MUSE_BOX_EXPECT_DECIDED=1 python3 tests/muse_box_static_measure.py during-gates
+          gate "gate after the answer:"
+          docker restart fea5
+          for i in $(seq 1 600); do curl -fsS http://127.0.0.1:8085/health >/dev/null 2>&1 && break || sleep 0.2; done
+          gate "gate right after a restart (must not start from zero):"
+          MUSE_BOX_EXPECT_DECIDED=1 python3 tests/muse_box_static_measure.py after-restart
       - name: Worker log
         if: always()
         run: docker logs fea || true

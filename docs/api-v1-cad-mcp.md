@@ -47,3 +47,15 @@ Tools: `idris_build_part`, `idris_build_assembly` (both with optional `step_path
 2. Solver (Render): set `IDRIS_API_KEYS` (label:sha256 of each key you hand out) and make sure `IDRIS_CAD_WORKER_URL`
    and `IDRIS_CAD_WORKER_TOKEN` are set. Make a key: `python3 -c "import secrets,hashlib;k='idris_'+secrets.token_hex(16);print(k, hashlib.sha256(k.encode()).hexdigest())"` —
    give the key to the user, put only `label:<hash>` in Render.
+
+## Live proof without a key in any chat (Muse, retest 6o)
+
+1. Arya, once: make a key on his own machine (command above). Put **the key** in GitHub → Idris-ai → Settings →
+   Secrets and variables → Actions → New repository secret `IDRIS_API_TEST_KEY`, and **only** `muse:<sha256>` in
+   Render's `IDRIS_API_KEYS`. Redeploy the CAD worker and the solver.
+2. Muse: GitHub → Idris-ai → Actions → **Live /v1 + MCP proof** → Run workflow. The log prints each check with the
+   live number (key masked): 401 without/with a wrong key, five-part assembly gap 140 (Shaft 107 992.247 mm³, pedestals
+   ±70, no interference, STEP), gap 160 (117 809.725 mm³, ±80), and the same through the MCP server over stdio with the
+   STEP written to a file. Last line: `LIVE /v1 + MCP PROOF on …: 15/15 passed`.
+3. To call it by hand (curl, an MCP client), Muse needs the key itself: Arya hands it over outside the chat (a
+   password manager share), never pasted into a chat, a PR or a doc.

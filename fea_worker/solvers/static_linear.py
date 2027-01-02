@@ -250,7 +250,7 @@ class CaseResult:
 
 
 # -- one solve --------------------------------------------------------------
-def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
+def _solve(spec, size_mm, cfg, workdir, keep_surface=True, timeout_s=None):
     ok, reason = _binaries()
     if not ok:
         raise ValueError(reason)
@@ -323,7 +323,8 @@ def _solve(spec, size_mm, cfg, workdir, keep_surface=True):
                       thermal=thermal)
     ccx = shutil.which("ccx")
     proc = subprocess.run([ccx, "-i", os.path.splitext(os.path.basename(inp))[0]],
-                          cwd=workdir, capture_output=True, text=True, timeout=cfg.timeout_s)
+                          cwd=workdir, capture_output=True, text=True,
+                          timeout=cfg.timeout_s if timeout_s is None else max(1.0, min(cfg.timeout_s, timeout_s)))
     if proc.returncode != 0:
         raise ValueError("CalculiX failed: " + _last_error(proc.stdout + proc.stderr))
 
@@ -575,8 +576,15 @@ def run(payload, cfg):
                        f"waits {budget:.0f} s in all ({spent:.0f} s already spent)")
         elif spec["convergence"] and len(first.mesh.tets) * 4 <= cfg.max_elements \
                 and first.seconds < cfg.timeout_s / 3.0:
+            # 2 Jan 2027: the estimate can be wrong on a busy machine. The second solve now stops at the caller's
+            # budget, and the one-mesh answer comes back (not a decision) instead of the whole answer being lost.
+            left = None if budget is None else budget - (time.time() - started) - 3.0
             try:
-                second = _solve(spec, spec["size_mm"] * 0.7, cfg, workdir)
+                second = _solve(spec, spec["size_mm"] * 0.7, cfg, workdir, timeout_s=left)
+            except subprocess.TimeoutExpired:
+                second = None
+                skipped = (f"the second mesh was stopped at the caller's budget of {budget:.0f} s "
+                           f"(first mesh {first.seconds:.0f} s, estimate for the second {est_second:.0f} s)")
             except Exception:                        # a refinement failure must not lose the first answer
                 second = None
         out = _answer(spec, first, second)

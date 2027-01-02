@@ -70,6 +70,14 @@ Token tidak pernah ditulis ke log: `fea_worker/app.py` hanya mencatat method, pa
 
 **Sejak 30 Des 2026 (uji ulang Muse 4169199):** port worker terbuka seketika saat start. Gate benchmark semua analisis jalan di belakang, statis dulu. `/capabilities` sejak detik pertama memuat `gate.state` (`running`/`done`); analisis yang gatenya belum selesai tampil `available: true, validated: false, pending: true` dengan alasannya. Permintaan statis hanya menunggu gate statis (bukan gate modal, termal, joint, dll.), dan gate lain berhenti sebentar selama permintaan itu dikerjakan. Dulu semua gate (9 analisis) jalan berurutan sebelum port dibuka, sehingga permintaan pertama dari cold start melewati batas 120 s solver dan jatuh ke voxel screening.
 
+**Sejak 2 Jan 2027 (uji Muse worker v0.5.0, revisi idris-fea-00004-xjs): v0.6.0.** Di Cloud Run dengan billing per permintaan, CPU hanya diberikan saat ada permintaan, jadi gate di belakang hampir tidak jalan (berhenti di 3 dari 10), dan tiap instance baru mengulang gate dari nol. Sekarang:
+- Gate dijalankan **saat image dibangun** (langkah `RUN python3 -m fea_worker.gate_store bake` di Dockerfile, batas waktu `FEA_GATE_BAKE_BUDGET_S`, bawaan 180 s). Hasilnya disimpan di image bersama sidik jari kode worker + versi ccx/gmsh/numpy; container memakainya hanya bila sidik jarinya sama. Gate yang tidak selesai dalam 180 s (biasanya joint, ±250 s CPU) jalan di container seperti dulu. Build jadi ±3 menit lebih lama; kalau Cloud Build berhenti karena timeout, naikkan timeout build (Cloud Build → trigger → Advanced) atau turunkan `FEA_GATE_BAKE_BUDGET_S`.
+- Gate yang jalan di container berada di process group sendiri dan **dihentikan (SIGSTOP) selama permintaan solve**, lalu dilanjutkan.
+- Solver menunggu satu run 180 s (dulu 120), worker mendapat 165 s untuk mesh kedua (cek konvergensi), dan mesh kedua dihentikan di batas itu tanpa membuang jawaban mesh pertama.
+- `/capabilities` → `gate.from_image_build` menyebut gate yang berasal dari build.
+
+Tidak wajib, tapi membantu gate sisa (joint dst.) selesai lebih cepat: Cloud Run → `idris-fea` → Edit & deploy new revision → **CPU is always allocated** (billing per instance), dan/atau **Minimum number of instances = 1** (tidak ada cold start, biaya tetap). Untuk keputusan Static pada kasus Muse keduanya **tidak** diperlukan lagi.
+
 ## 8. Kalau worker dihapus
 
 Hapus service di Cloud Run, lalu hapus `FEA_WORKER_URL` dan `FEA_WORKER_TOKEN` di Render. Studio kembali menampilkan `deployed: false` dengan tombol abu-abu, bukan error merah.

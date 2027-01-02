@@ -1,0 +1,26 @@
+name: Live /v1 + MCP proof
+# Muse retest 6o item 5: /v1/cad and the MCP server on the DEPLOYED solver, with real calls. Manual only.
+# The key is the repository secret IDRIS_API_TEST_KEY (Arya sets it once; only its sha256 goes into Render's
+# IDRIS_API_KEYS). GitHub masks it in the log and nobody pastes it into a chat.
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Solver URL"
+        default: "https://idris-ai-rwd6.onrender.com"
+jobs:
+  proof:
+    name: /v1/cad + MCP on the live solver
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - name: Live proof (numbers from the live answers)
+        env:
+          IDRIS_API_URL: ${{ inputs.api_url }}
+          IDRIS_API_KEY: ${{ secrets.IDRIS_API_TEST_KEY }}
+        run: python3 live/live_v1_proof.py

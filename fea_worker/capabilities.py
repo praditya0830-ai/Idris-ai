@@ -20,7 +20,9 @@ from .config import Config
 
 # 0.4.0 (31 Dec 2026): port opens at once (#252), requests never wait for a gate (#253), second mesh inside the
 # caller's budget (#254). 0.5.0: convergence on displacement + 99.5 % von Mises (#256). The Studio shows this number.
-VERSION = "0.5.0"
+# 0.6.0 (2 Jan 2027): gates stored at image build and loaded on a fingerprint match; a running gate is stopped while a
+# request solves; the second mesh stops at the caller's budget instead of losing the answer.
+VERSION = "0.6.0"
 
 # F3 of 12 Dec 2026: `gmsh --version` is not a binary flag, it runs a Python script. In an image without `python`
 # the command answers with a traceback or "No such file or directory", and that text was reported as the version.
