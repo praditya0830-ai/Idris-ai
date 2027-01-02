@@ -30,8 +30,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 BAKED = os.environ.get("FEA_GATE_BAKED") or os.path.join(HERE, "gate_baked.json")
 # Cheapest first, so a build with a time limit stores as many gates as it can; joint (~250 s of CPU in CI) last.
-BAKE_ORDER = ("static_linear", "thermal_steady", "modal", "nonlinear_static", "drop_test", "thermal_stress",
-              "layup_shell", "topology", "joint", "cfd_3d")
+# cfd_3d is never built here (answers at once); it goes first so a used-up budget never leaves it out.
+BAKE_ORDER = ("cfd_3d", "static_linear", "thermal_steady", "modal", "nonlinear_static", "drop_test", "thermal_stress",
+              "layup_shell", "topology", "joint")
 DEFAULT_BAKE_BUDGET_S = 240.0
 
 
