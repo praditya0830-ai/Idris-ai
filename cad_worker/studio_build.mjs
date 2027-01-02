@@ -4538,8 +4538,15 @@ var FEAT; try { FEAT = /*@src*/{
       return [S('sketch', 'Route (a 3D sketch or lines)', 'Jalur (sketch 3D atau garis)', o, o[o.length - 1][0]),
         S('dn', 'Size', 'Ukuran', Object.keys(PIPE_DN).map((k) => [k, [`${k} — OD ${PIPE_DN[k].od} × ${PIPE_DN[k].t} (${PIPE_SRC})`, `${k} — OD ${PIPE_DN[k].od} × ${PIPE_DN[k].t} (${PIPE_SRC})`]]), 'DN25'),
         N('rf', 'Elbow radius ÷ OD (assumed 1.5, long radius)', 'Radius elbow ÷ OD (asumsi 1,5, long radius)', '', 1.5, { min: 0.6 }),
-        S('ends', 'Ends', 'Ujung', [['plain', ['Plain (cut square)', 'Polos (potong tegak)']], ['cap', ['Welded caps', 'Tutup las']]], 'plain')]; },
-    label: (p) => `${L('Pipe', 'Pipa')} ${p.dn} · R ${p.rf}×OD` },
+        S('ends', 'Ends', 'Ujung', [['plain', ['Plain (cut square)', 'Polos (potong tegak)']], ['cap', ['Welded caps', 'Tutup las']]], 'plain'),
+        /* Muse queue 2 Jan (design 84, 28 Dec: an HVAC duct had no route, it was boxes and cuts by hand): a rectangular duct
+           along the same route. Its size and wall are the engineer's (no duct table is claimed); the bends are the
+           section revolved at R = elbow factor × the duct's larger side. */
+        S('section', 'Section', 'Penampang', [['pipe', ['Round pipe (the table size above)', 'Pipa bulat (ukuran tabel di atas)']], ['duct', ['Rectangular duct, your width × height × wall', 'Duct persegi, lebar × tinggi × dinding milikmu']]], 'pipe'),
+        N('dw', 'Duct width (across, horizontal)', 'Lebar duct (melintang, datar)', 'mm', 300, { min: 10, show: (p) => p.section === 'duct' }),
+        N('dh', 'Duct height', 'Tinggi duct', 'mm', 200, { min: 10, show: (p) => p.section === 'duct' }),
+        N('dt', 'Duct wall (sheet)', 'Dinding duct (pelat)', 'mm', 1, { min: 0.3, show: (p) => p.section === 'duct' })]; },
+    label: (p) => p.section === 'duct' ? `${L('Duct', 'Duct')} ${p.dw}×${p.dh}×${p.dt} · R ${p.rf}×${L('side', 'sisi')}` : `${L('Pipe', 'Pipa')} ${p.dn} · R ${p.rf}×OD` },
   moldtool: { en: 'Mould Inserts', id: 'Insert Cetakan', fields: [
       S('kind', 'Insert', 'Insert', [['ejector', ['Ejector pins', 'Pin ejector']], ['runner', ['Sprue, runner and gates', 'Sprue, runner, dan gate']], ['slider', ['Slider (side action)', 'Slider (aksi samping)']], ['cooling', ['Cooling channels (drilled)', 'Saluran pendingin (bor)']]], 'ejector'),
       /* 29 Dec retest ("Mold: cooling"): straight drilled channels through a half, parallel to the parting plane */
@@ -4564,6 +4571,14 @@ var FEAT; try { FEAT = /*@src*/{
       return [N('run', 'Run (horizontal length)', 'Panjang datar', 'mm', 3000, { min: 100 }), N('rise', 'Rise (height)', 'Tinggi naik', 'mm', 1800, { min: 100 }),
         N('steps', 'Steps (treads)', 'Jumlah anak tangga', '', 10, { min: 2, max: 60, step: 1 }), N('width', 'Width (stringer centre to centre)', 'Lebar (as ke as stringer)', 'mm', 900, { min: 200 }),
         S('profile', 'Stringer profile', 'Profil stringer', weldProfileOptions(), 'UPN 80'), S('tprofile', 'Tread profile', 'Profil anak tangga', weldProfileOptions(), 'SHS 40x40x3'),
+        /* Muse queue 2 Jan (Stair Frame, 30 Dec: "tread is one SHS bar, no plate; no railing"): a tread plate on each
+           tread bar and a handrail with posts. The handrail height is the engineer's number: no stair code is checked. */
+        S('tplate', 'Tread plate on the bars', 'Pelat pijakan di atas batang', [['none', ['None (bars only)', 'Tidak ada (batang saja)']], ['plate', ['Flat plate, the going deep, between the stringers', 'Pelat datar, sedalam langkah, di antara stringer']]], 'none'),
+        N('tt', 'Tread plate thickness', 'Tebal pelat pijakan', 'mm', 5, { min: 1, show: (p) => p.tplate === 'plate' }),
+        S('rail', 'Handrail', 'Pegangan tangga', [['none', ['None', 'Tidak ada']], ['one', ['One side (over the stringer at Y = width)', 'Satu sisi (di atas stringer Y = lebar)']], ['both', ['Both sides', 'Kedua sisi']]], 'none'),
+        N('rh', 'Handrail height above the stringer line (your stair code decides; not checked)', 'Tinggi pegangan di atas garis stringer (aturan tanggamu yang menentukan; tidak dicek)', 'mm', 900, { min: 100, show: (p) => p.rail && p.rail !== 'none' }),
+        S('rprofile', 'Handrail and post profile', 'Profil pegangan dan tiang', weldProfileOptions(), 'CHS 42.4x3.2', { show: (p) => p.rail && p.rail !== 'none' }),
+        N('pstep', 'A post every n treads', 'Tiang setiap n anak tangga', '', 3, { min: 1, step: 1, show: (p) => p.rail && p.rail !== 'none' }),
         N('x', 'X', 'X', 'mm', 0), N('y', 'Y', 'Y', 'mm', 0), N('z', 'Z', 'Z', 'mm', 0)]; },
     label: (p) => `${L('Stair', 'Tangga')} ${p.steps} × ${f(p.rise / p.steps, 1)} / ${f(p.run / p.steps, 1)} mm · ${p.profile}` },
   endcap: { en: 'End Cap', id: 'End Cap', get fields() {
@@ -4843,8 +4858,13 @@ var FEAT; try { FEAT = /*@src*/{
       const o = weldSketchOptions();
       return [S('sketch', 'Cutter sketch', 'Sketch pemotong', o, o[0][0]),
         S('profile', 'Cutter profile', 'Profil pemotong', weldProfileOptions(), 'SHS 40x40x3'),
-        N('extend', 'Extend past the body', 'Perpanjang melewati body', 'mm', 20, { min: 0 })]; },
-    label: (p) => `${L('Trim to', 'Potong ke')} ${p.profile}` },
+        N('extend', 'Extend past the body', 'Perpanjang melewati body', 'mm', 20, { min: 0 }),
+        /* Muse queue 2 Jan (design 20, 28 Dec: mass unchanged after Trim/Extend): the step only coped the cutter's section
+           out of what ran through it, so a frame already butted lost nothing. "Trim / extend to the cutter" moves the
+           ends of the members that meet the cutter line to the cutter's far face: an overhang is cut off, a member that
+           stops short is extended; the cut list takes the new lengths. */
+        S('mode', 'What it does', 'Yang dilakukan', [['cope', ['Cope: cut the cutter profile out of what runs through it', 'Cope: buang penampang pemotong dari yang melintasinya']], ['trim', ['Trim / extend the members that meet the cutter line to its far face', 'Potong / perpanjang member yang bertemu garis pemotong sampai muka jauhnya']]], 'cope')]; },
+    label: (p) => `${p.mode === 'trim' ? L('Trim/extend to', 'Potong/panjangkan ke') : L('Trim to', 'Potong ke')} ${p.profile}` },
   motion: { en: 'Motion Study', id: 'Motion Study', fields: [
       S('axis', 'Axis', 'Sumbu', [['X', ['X', 'X']], ['Y', ['Y', 'Y']], ['Z', ['Z', 'Z']]], 'Z'),
       N('angle', 'Travel angle', 'Sudut lintasan', '\u00b0', 90, { min: 1 }), N('steps', 'Steps', 'Langkah', '', 8, { min: 2, step: 1 }),
@@ -5647,8 +5667,14 @@ var s22Rot; try { s22Rot = /*@src*/(v, deg, axis) => { const t = deg * Math.PI /
         const P = [G.segs[0] && G.segs[0].a, ...G.segs.map((e) => e.b)].filter(Boolean);
         if (G.segs.some((e, i) => i && v3len(v3sub(e.a, G.segs[i - 1].b)) > 1e-6)) throw new Error(L('The route must be one connected chain of lines.', 'Jalur harus satu rangkaian garis yang tersambung.'));
         if (P.length < 2) throw new Error(L('A route needs at least two points.', 'Jalur butuh minimal dua titik.'));
-        const ro = pd.od / 2, ri = ro - pd.t, Rb = Math.max(0.6, +q.rf || 1.5) * pd.od;
-        const tube = (a, b) => { const d = v3sub(b, a), l = v3len(d); return R.makeCylinder(ro, l, a, v3unit(d)).cut(R.makeCylinder(ri, l + 2, v3sub(a, v3unit(d)), v3unit(d))); };
+        const duct = q.section === 'duct', DW = duct ? pos(q.dw) : 0, DH = duct ? pos(q.dh) : 0, DT = duct ? pos(q.dt) : 0;
+        if (duct && !(DT * 2 < Math.min(DW, DH))) throw new Error(L(`A ${f(DT, 1)} mm wall leaves no inside in a ${f(DW, 0)} × ${f(DH, 0)} duct.`, `Dinding ${f(DT, 1)} mm tidak menyisakan rongga di duct ${f(DW, 0)} × ${f(DH, 0)}.`));
+        const ro = duct ? Math.hypot(DW, DH) / 2 : pd.od / 2, ri = duct ? 0 : ro - pd.t, Rb = Math.max(0.6, +q.rf || 1.5) * (duct ? Math.max(DW, DH) : pd.od);
+        const rectDraw = (w, hh) => R.draw([-w / 2, -hh / 2]).lineTo([w / 2, -hh / 2]).lineTo([w / 2, hh / 2]).lineTo([-w / 2, hh / 2]).close();
+        const ductFrame = (d) => memberFrame(d, Math.abs(d[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1]);
+        const tube = (a, b) => { const d = v3sub(b, a), l = v3len(d), u0 = v3unit(d);
+          if (duct) { const F = ductFrame(u0), pl = new R.Plane(a, F.ey, u0); return rectDraw(DW, DH).sketchOnPlane(pl).extrude(l).cut(rectDraw(DW - 2 * DT, DH - 2 * DT).sketchOnPlane(new R.Plane(v3sub(a, u0), F.ey, u0)).extrude(l + 2)); }
+          return R.makeCylinder(ro, l, a, u0).cut(R.makeCylinder(ri, l + 2, v3sub(a, u0), u0)); };
         const pieces = [], straights = [], elbows = [];
         let start = P[0];
         for (let i = 1; i < P.length; i++) {
@@ -5663,7 +5689,7 @@ var s22Rot; try { s22Rot = /*@src*/(v, deg, axis) => { const t = deg * Math.PI /
           if (v3len(v3sub(T1, start)) > 1e-6) { straights.push(v3len(v3sub(T1, start))); pieces.push(tube(start, T1)); }
           const nrm = v3unit(v3cross(d1, d2)), toC = v3unit(v3cross(nrm, d1)), C = [T1[0] + toC[0] * Rb, T1[1] + toC[1] * Rb, T1[2] + toC[2] * Rb];
           const xd = Math.abs(d1[0]) < 0.9 ? v3unit(v3cross(d1, [1, 0, 0])) : v3unit(v3cross(d1, [0, 1, 0]));
-          const ring = (r0) => R.drawCircle(r0).sketchOnPlane(new R.Plane(T1, xd, d1));
+          const ring = (r0) => duct ? (r0 === ro ? rectDraw(DW, DH) : rectDraw(DW - 2 * DT, DH - 2 * DT)).sketchOnPlane(new R.Plane(T1, ductFrame(d1).ey, d1)) : R.drawCircle(r0).sketchOnPlane(new R.Plane(T1, xd, d1));
           let el = null;
           for (const sgn of [1, -1]) { try { const o0 = ring(ro).revolve(nrm.map((x) => x * sgn), { origin: C, angle: th * 180 / Math.PI }), i0 = ring(ri).revolve(nrm.map((x) => x * sgn), { origin: C, angle: th * 180 / Math.PI });
             const e0 = o0.cut(i0), bb2 = e0.boundingBox.bounds; if ([0, 1, 2].every((k) => T2[k] > bb2[0][k] - ro - 1e-3 && T2[k] < bb2[1][k] + ro + 1e-3) && R.measureVolume(e0.clone().intersect(R.makeSphere(ro * 0.5).translate(T2.map((x, k) => x - d2[k] * 0.01 + (k === 0 ? 0 : 0))))) >= 0) {
@@ -5673,22 +5699,39 @@ var s22Rot; try { s22Rot = /*@src*/(v, deg, axis) => { const t = deg * Math.PI /
         }
         let pipe = pieces.slice(1).reduce((acc, x) => acc.fuse(x), pieces[0]);
         if (q.ends === 'cap') for (const [pt, nb] of [[P[0], P[1]], [P[P.length - 1], P[P.length - 2]]]) { const d = v3unit(v3sub(pt, nb)); pipe = pipe.fuse(R.makeCylinder(ro, pd.t, pt, d)); }
+        /* Muse queue 2 Jan (design 88/90, 28 Dec: a branch running into a header was not trimmed, clash 4 242.1 mm³). A route
+           end that lies on an earlier route's centre line (not at one of its points) is a set-on branch: the branch pipe
+           stops at the header's outside, and the header gets the branch's bore through its wall. */
+        const joins = [];
+        for (const pr of pipes) for (const [ei, ept] of [[0, P[0]], [P.length - 1, P[P.length - 1]]]) {
+          if (pr.pts.some((x) => v3len(v3sub(x, ept)) < 1e-6)) continue;
+          for (let k = 1; k < pr.pts.length; k++) { const A0 = pr.pts[k - 1], B0 = pr.pts[k], dd = v3sub(B0, A0), L0 = v3len(dd); if (!(L0 > 1e-6)) continue; const uu = dd.map((x) => x / L0), tt = v3dot(v3sub(ept, A0), uu);
+            if (tt < pr.ro || tt > L0 - pr.ro) continue; const foot = A0.map((x, j) => x + uu[j] * tt); if (v3len(v3sub(foot, ept)) > 1e-3) continue;
+            const nb = ei === 0 ? P[1] : P[P.length - 2], bdir = v3unit(v3sub(nb, ept)); if (Math.abs(v3dot(bdir, uu)) > 0.999) continue;
+            const header = R.makeCylinder(pr.ro, L0, A0, uu), v0 = R.measureVolume(pipe);
+            pipe = pipe.cut(header);
+            const hole = R.makeCylinder(ri, pr.ro + 1, ept, bdir), hv = body ? R.measureVolume(body) : 0;
+            if (body) body = body.cut(hole);
+            joins.push({ with: pr.name, at: ept.map((x) => +x.toFixed(3)), trimmed_mm3: v0 - R.measureVolume(pipe), hole_mm3: body ? hv - R.measureVolume(body) : 0, pts: [ept] });
+            break; } }
         const vol = R.measureVolume(pipe), lenC = straights.reduce((a0, x) => a0 + x, 0) + elbows.reduce((a0, x) => a0 + x.arc, 0), A = Math.PI * (ro * ro - ri * ri);
-        /* clash with every earlier route, except where they meet on purpose (a shared route point: a tee) */
+        /* clash with every earlier route, except where they meet on purpose (a shared route point: a tee, or a set-on branch) */
         const clashes = [];
         for (const pr of pipes) { const bA = pipe.boundingBox.bounds, bB = pr.shape.boundingBox.bounds;
           if ([0, 1, 2].some((k) => bA[1][k] < bB[0][k] || bB[1][k] < bA[0][k])) continue;
           let com = pipe.clone().intersect(pr.shape.clone());
-          const shared = pr.pts.filter((x) => P.some((y) => v3len(v3sub(x, y)) < 1e-6));
+          const shared = pr.pts.filter((x) => P.some((y) => v3len(v3sub(x, y)) < 1e-6)).concat(joins.filter((j) => j.with === pr.name).flatMap((j) => j.pts));
           for (const sp of shared) com = com.cut(R.makeSphere(Math.max(ro, pr.ro) * 2).translate(sp));
           const v = R.measureVolume(com); if (v > 0.01) clashes.push({ with: pr.name, v }); }
         pipes.push({ name: `${q.dn} route ${pipes.length + 1}`, shape: pipe.clone(), pts: P, ro });
         apply(pipe, 'add');
-        ft.pipe = { dn: q.dn, od: pd.od, t: pd.t, R: Rb, straights, elbows, length: lenC, vol, mass: vol * 7.85e-6, clashes, src: PIPE_SRC };
+        ft.pipe = { dn: q.dn, od: pd.od, t: pd.t, R: Rb, straights, elbows, length: lenC, vol, mass: vol * 7.85e-6, clashes, src: PIPE_SRC, ...(joins.length ? { branches: joins.map(({ pts, ...j }) => j) } : {}) };
         if (clashes.length) ft.warn = true;
-        ft.note = (clashes.length ? L(`Clashes with ${clashes.map((c) => `${c.with} (${f(c.v, 1)} mm³)`).join(', ')}. `, `Bertabrakan dengan ${clashes.map((c) => `${c.with} (${f(c.v, 1)} mm³)`).join(', ')}. `) : '')
+        ft.note = (joins.length ? L(`Set-on branch into ${joins.map((j) => `${j.with} at (${j.at.map((x) => f(x, 1)).join(', ')})`).join(', ')}: the branch stops at the header's outside (${joins.map((j) => f(j.trimmed_mm3, 1)).join(', ')} mm³ trimmed) and the header has the branch bore through its wall. `, `Cabang set-on ke ${joins.map((j) => `${j.with} di (${j.at.map((x) => f(x, 1)).join(', ')})`).join(', ')}: cabang berhenti di sisi luar header (${joins.map((j) => f(j.trimmed_mm3, 1)).join(', ')} mm³ dipotong) dan header berlubang sebesar bore cabang. `) : '') + (clashes.length ? L(`Clashes with ${clashes.map((c) => `${c.with} (${f(c.v, 1)} mm³)`).join(', ')}. `, `Bertabrakan dengan ${clashes.map((c) => `${c.with} (${f(c.v, 1)} mm³)`).join(', ')}. `) : '')
           + L(`${q.dn} OD ${pd.od} × ${pd.t} (${PIPE_SRC}): ${straights.length} straight pipe(s) ${straights.map((x) => f(x, 1)).join(' + ')} mm and ${elbows.length} elbow(s) ${elbows.map((e) => f(e.deg, 1) + '°').join(', ')} at R ${f(Rb, 1)} mm (assumed ${f(+q.rf || 1.5, 2)} × OD); centreline ${f(lenC, 1)} mm, steel ${f(vol / 1000, 2)} cm³ = ${f(vol * 7.85e-6, 3)} kg at 7.85 kg/dm³ (kernel volume).`,
             `${q.dn} OD ${pd.od} × ${pd.t} (${PIPE_SRC}): ${straights.length} pipa lurus ${straights.map((x) => f(x, 1)).join(' + ')} mm dan ${elbows.length} elbow ${elbows.map((e) => f(e.deg, 1) + '°').join(', ')} pada R ${f(Rb, 1)} mm (asumsi ${f(+q.rf || 1.5, 2)} × OD); garis tengah ${f(lenC, 1)} mm, baja ${f(vol / 1000, 2)} cm³ = ${f(vol * 7.85e-6, 3)} kg pada 7,85 kg/dm³ (volume kernel).`);
+        if (duct) { ft.pipe.duct = { w: DW, h: DH, t: DT, given: true }; ft.pipe.src = 'sizes given by the engineer (no duct table claimed)';
+          ft.note = ft.note.split(`${q.dn} OD ${pd.od} × ${pd.t} (${PIPE_SRC})`).join(`Rectangular duct ${f(DW, 1)} × ${f(DH, 1)} × ${f(DT, 2)} mm (given)`).split(' × OD)').join(' × the larger side)').split(' straight pipe(s)').join(' straight duct(s)').split(' pipa lurus').join(' duct lurus'); }
         void A;
       } else if (ft.type === 'pipefit') {
         const pd = PIPE_DN[q.dn], ax = q.axis === 'Y' ? [0, 1, 0] : q.axis === 'Z' ? [0, 0, 1] : [1, 0, 0], o = [+q.x || 0, +q.y || 0, +q.z || 0];
@@ -5904,10 +5947,31 @@ var s22Rot; try { s22Rot = /*@src*/(v, deg, axis) => { const t = deg * Math.PI /
           add(placeInFrame(weldMemberSolid(R, tp, tl), F.ex, F.ey, F.ez, a));
           cut.push({ profile: q.tprofile, len: tl, dir: [0, 1, 0], incl: 0, a, b: [a[0], a[1] + tl, a[2]] });
           if (await stepYield(L(`tread ${k}/${n}`, `anak tangga ${k}/${n}`))) break; }
+        let extraNote = '', plates = 0, rails = 0, posts = 0;
+        const tw = weldHeight(tp), sh = weldHeight(sp), going = run / n;
+        if (q.tplate === 'plate') { const tt = pos(q.tt);
+          for (let k = 1; k <= n; k++) { const t0 = (k - 0.5) / n, zc = o[2] + rise * t0 + tw / 2;
+            add(R.makeBox([o[0] + run * t0 - going / 2, o[1] + sw / 2, zc], [o[0] + run * t0 + going / 2, o[1] + W - sw / 2, zc + tt])); plates++; }
+          ft.plates = { n: plates, t: tt, area_mm2: going * tl };
+          extraNote += L(` ${plates} tread plates ${f(going, 1)} × ${f(tl, 1)} × ${f(tt, 1)} mm on the bars.`, ` ${plates} pelat pijakan ${f(going, 1)} × ${f(tl, 1)} × ${f(tt, 1)} mm di atas batang.`); }
+        if (q.rail === 'one' || q.rail === 'both') { const rp = WELD_PROFILES[q.rprofile]; if (!rp) throw new Error(L('Pick the handrail profile from the table.', 'Pilih profil pegangan dari tabel.'));
+          const rh = pos(q.rh), every = Math.max(1, Math.round(+q.pstep || 3)), sides = q.rail === 'both' ? [0, W] : [W];
+          for (const yy of sides) { const a = [o[0], o[1] + yy, o[2] + rh], F = memberFrame(dv, upS);
+            add(placeInFrame(weldMemberSolid(R, rp, Ls), F.ex, F.ey, F.ez, a)); rails++;
+            cut.push({ profile: q.rprofile, len: Ls, dir: u.map((x) => +x.toFixed(6)), incl, a, b: [a[0] + dv[0], a[1] + dv[1], a[2] + dv[2]], role: 'handrail' });
+            const ks = []; for (let k = 1; k <= n; k += every) ks.push(k); if (ks[ks.length - 1] !== n) ks.push(n);
+            for (const k of ks) { const t0 = (k - 0.5) / n, x0 = o[0] + run * t0, z0 = o[2] + rise * t0 + sh / 2, z1 = o[2] + rise * t0 + rh, Lp = z1 - z0;
+              if (!(Lp > 1)) continue; const Fp = memberFrame([0, 0, 1], [1, 0, 0]);
+              add(placeInFrame(weldMemberSolid(R, rp, Lp), Fp.ex, Fp.ey, Fp.ez, [x0, o[1] + yy, z0])); posts++;
+              cut.push({ profile: q.rprofile, len: Lp, dir: [0, 0, 1], incl: 90, a: [x0, o[1] + yy, z0], b: [x0, o[1] + yy, z1], role: 'post' }); } }
+          ft.rail = { sides: sides.length, height_mm: rh, posts, code_checked: false };
+          extraNote += L(` Handrail ${q.rprofile} on ${sides.length} side(s) at ${f(rh, 0)} mm above the stringer line, ${posts} post(s) (every ${every} tread(s) and at the top); the height is yours: no stair code is checked.`,
+            ` Pegangan ${q.rprofile} di ${sides.length} sisi, ${f(rh, 0)} mm di atas garis stringer, ${posts} tiang (setiap ${every} anak tangga dan di atas); tingginya milikmu: aturan tangga tidak dicek.`); }
         apply(frameS, 'add'); ft.cut = cut;
-        ft.stair = { steps: n, riser_mm: rise / n, going_mm: run / n, pitch_deg: incl, stringer_mm: Ls, tread_mm: tl, code_checked: false };
+        ft.stair = { steps: n, riser_mm: rise / n, going_mm: run / n, pitch_deg: incl, stringer_mm: Ls, tread_mm: tl, code_checked: false, plates, rails, posts };
         ft.note = L(`Stair: ${n} treads, riser ${f(rise / n, 1)} mm, going ${f(run / n, 1)} mm, pitch ${f(incl, 1)}°; 2 stringers ${q.profile} × ${f(Ls, 1)} mm, ${n} treads ${q.tprofile} × ${f(tl, 1)} mm (between the stringers' faces). Geometry only: riser/going limits of a stair code are not checked here; the treads have no plates or grating.`,
           `Tangga: ${n} anak tangga, tinggi ${f(rise / n, 1)} mm, langkah ${f(run / n, 1)} mm, kemiringan ${f(incl, 1)}°; 2 stringer ${q.profile} × ${f(Ls, 1)} mm, ${n} anak tangga ${q.tprofile} × ${f(tl, 1)} mm (di antara muka stringer). Hanya geometri: batas aturan tangga tidak dicek; anak tangga tanpa pelat atau grating.`);
+        ft.note += extraNote;
       } else if (ft.type === 'endcap') {
         /* P1d: a plate of the profile's own size at both ends of every member in the named sketch */
         const prof = WELD_PROFILES[q.profile];
@@ -6585,6 +6649,33 @@ var s22Rot; try { s22Rot = /*@src*/(v, deg, axis) => { const t = deg * Math.PI /
         if (!lines.length) throw new Error(L('That sketch has no straight line to run the cutter along.', 'Sketch itu tidak punya garis lurus untuk lintasan pemotong.'));
         if (s2.plane !== 'XY') throw new Error(L('Trim/Extend follows members on XY in this build.', 'Trim/Extend mengikuti member di XY pada build ini.'));
         const w = weldWidth(prof), ext = Math.max(0, +q.extend || 0), at2 = sketchAt(s2);
+        if (q.mode === 'trim') {
+          const v0 = R.measureVolume(body), adj = [], here = p.features.indexOf(ft);
+          for (const mf of p.features.slice(0, here)) { if (mf.type !== 'member' || mf.off || mf.err || !Array.isArray(mf.cut)) continue;
+            mf.cut.forEach((pc, idx) => { if (pc.curved || !pc.a || !pc.b || Math.abs(pc.a[2] - at2) > w || Math.abs(pc.b[2] - at2) > w) return;
+              const pr2 = WELD_PROFILES[pc.profile]; if (!pr2) return; const wp = weldWidth(pr2);
+              const d = [pc.b[0] - pc.a[0], pc.b[1] - pc.a[1]], Lp = Math.hypot(d[0], d[1]); if (!(Lp > 1e-6)) return; const uP = [d[0] / Lp, d[1] / Lp];
+              for (const e0 of lines) { const dx = e0.b[0] - e0.a[0], dy = e0.b[1] - e0.a[1], Lc = Math.hypot(dx, dy); if (!(Lc > 1e-6)) continue; const uC = [dx / Lc, dy / Lc];
+                const sinT = Math.abs(uP[0] * uC[1] - uP[1] * uC[0]); if (sinT < 1e-3) continue;   /* parallel: the cutter itself or a neighbour */
+                const den = uP[0] * uC[1] - uP[1] * uC[0], wx = e0.a[0] - pc.a[0], wy = e0.a[1] - pc.a[1], tX = (wx * uC[1] - wy * uC[0]) / den, sC = (wx * uP[1] - wy * uP[0]) / den;
+                if (sC < wp || sC > Lc - wp) continue;   /* it meets the cutter along its length, not at the cutter's own corner joints */
+                if (tX < -Lp || tX > 2 * Lp) continue;
+                const atEnd = tX > Lp / 2 ? 'b' : 'a', sg = atEnd === 'b' ? 1 : -1, eT = atEnd === 'b' ? Lp : 0, dFace = (w / 2) / sinT, target = tX + sg * dFace, delta = (target - eT) * sg;
+                if (Math.abs(delta) < 1e-6) continue;
+                const Fm = memberFrame([uP[0], uP[1], 0], [0, 0, 1]), zc = (pc.a[2] + pc.b[2]) / 2;
+                if (delta < 0) { const from = Math.min(eT, target) - (sg < 0 ? 1 : 0), to = Math.max(eT, target) + (sg > 0 ? 1 : 0), hw = wp / 2 + 1;
+                  body = body.cut(placeInFrame(R.makeBox([from, -hw, -hw], [to, hw, hw]), Fm.ex, Fm.ey, Fm.ez, [pc.a[0], pc.a[1], zc])); }
+                else { const from = Math.min(eT, target), len = Math.abs(target - eT);
+                  body = body.fuse(placeInFrame(weldMemberSolid(R, pr2, len), Fm.ex, Fm.ey, Fm.ez, [pc.a[0] + uP[0] * from, pc.a[1] + uP[1] * from, zc])); }
+                let baseLen = pc.len; for (const tf of p.features.slice(0, here)) if (tf.type === 'weldtrim' && !tf.off && !tf.err && tf.trim && Array.isArray(tf.trim.adj)) tf.trim.adj.forEach((x) => { if (x.feat === mf.id && x.idx === idx) baseLen = x.len; });
+                adj.push({ feat: mf.id, idx, end: atEnd, delta, len: baseLen + delta, profile: pc.profile });
+                break; } }); }
+          if (!adj.length) throw new Error(L('No member meets the cutter line within reach: pick the sketch of the cutter member, or use Cope.', 'Tidak ada member yang bertemu garis pemotong: pilih sketch member pemotong, atau pakai Cope.'));
+          const n2 = body.solids && body.solids.length != null ? body.solids.length : 1, v1 = R.measureVolume(body);
+          ft.trim = { mode: 'trim', adj, solids: n2, dv: v1 - v0 };
+          ft.note = L(`Trim/extend to the ${q.profile} cutter's far face: ${adj.map((x) => `${x.profile} ${x.delta > 0 ? 'extended' : 'trimmed'} ${f(Math.abs(x.delta), 1)} mm → ${f(x.len, 1)} mm`).join('; ')}. Volume ${v1 > v0 ? '+' : ''}${f(v1 - v0, 1)} mm³ (kernel)${n2 !== 1 ? `, ${n2} solids` : ''}.`,
+            `Potong/panjangkan ke muka jauh pemotong ${q.profile}: ${adj.map((x) => `${x.profile} ${x.delta > 0 ? 'diperpanjang' : 'dipotong'} ${f(Math.abs(x.delta), 1)} mm → ${f(x.len, 1)} mm`).join('; ')}. Volume ${v1 > v0 ? '+' : ''}${f(v1 - v0, 1)} mm³ (kernel)${n2 !== 1 ? `, ${n2} solid` : ''}.`);
+        } else {
         let cut = 0, cuts = 0;
         for (const e0 of lines) {
           const dx = e0.b[0] - e0.a[0], dy = e0.b[1] - e0.a[1], len0 = Math.hypot(dx, dy);
@@ -6604,6 +6695,7 @@ var s22Rot; try { s22Rot = /*@src*/(v, deg, axis) => { const t = deg * Math.PI /
         ft.trim = { cuts, removed: cut, solids: n };
         ft.note = L(`Trim/Extend: the ${q.profile} cutter removed ${f(cut, 2)} mm³ in ${cuts} place(s) and the frame is still one solid (kernel). Volume ${f(R.measureVolume(body) / 1000, 3)} cm³.`,
           `Trim/Extend: pemotong ${q.profile} membuang ${f(cut, 2)} mm³ di ${cuts} tempat dan rangka tetap satu solid (kernel). Volume ${f(R.measureVolume(body) / 1000, 3)} cm³.`);
+        }
       } else if (ft.type === 'motion') {
         /* S19: Motion Study. A static kernel can still take the motion in steps: the body is turned through the
            travel in the number of steps given, and the kernel fuses those poses into the swept envelope it really
