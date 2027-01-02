@@ -132,6 +132,9 @@ jobs:
       - name: The seven briefs, through main.py, on the real kernel
         run: pytest -q tests/test_e2e_real_kernel_7.py -s
 
+      - name: /v1/cad and the MCP server, real calls on the real kernel (Muse queue item 5)
+        run: pytest -q tests/test_v1_cad_mcp_live.py -s
+
       - name: The code path after two failed feature rounds
         run: pytest -q tests/test_code_path_after_two_rounds.py -s
 

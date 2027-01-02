@@ -44,6 +44,7 @@ jobs:
             tests/test_design_basis.py \
             tests/test_cad_codegen.py \
             tests/test_routes.py \
+            tests/test_cad_v1_auth.py \
             tests/test_references.py \
             tests/test_reference_additions.py \
             tests/test_bearing_life.py \

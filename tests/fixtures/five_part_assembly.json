@@ -1,0 +1,331 @@
+{
+ "assembly": {
+  "params": [
+   {
+    "name": "gap",
+    "value": 140
+   }
+  ],
+  "comps": [
+   {
+    "name": "Base plate",
+    "part": {
+     "name": "Base plate",
+     "material": "steel",
+     "features": [
+      {
+       "id": "b",
+       "type": "shape",
+       "p": {
+        "kind": "box",
+        "L": 200,
+        "W": 120,
+        "H": 10,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "op": "add"
+       }
+      }
+     ]
+    },
+    "t": [
+     0,
+     0,
+     0
+    ]
+   },
+   {
+    "name": "Pedestal 1",
+    "part": {
+     "name": "Pedestal",
+     "material": "steel",
+     "features": [
+      {
+       "id": "b",
+       "type": "shape",
+       "p": {
+        "kind": "box",
+        "L": 40,
+        "W": 80,
+        "H": 100,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "op": "add"
+       }
+      },
+      {
+       "id": "c",
+       "type": "shape",
+       "p": {
+        "kind": "cyl",
+        "D": 25.2,
+        "H": 42,
+        "x": -21,
+        "y": 0,
+        "z": 50,
+        "op": "cut",
+        "tx": 0,
+        "ty": 90
+       }
+      },
+      {
+       "id": "h1",
+       "type": "hole",
+       "p": {
+        "x": 0,
+        "y": 25,
+        "type": "simple",
+        "D": 6.4,
+        "depthMode": "value",
+        "depth": 15,
+        "pattern": "one"
+       }
+      },
+      {
+       "id": "h2",
+       "type": "hole",
+       "p": {
+        "x": 0,
+        "y": -25,
+        "type": "simple",
+        "D": 6.4,
+        "depthMode": "value",
+        "depth": 15,
+        "pattern": "one"
+       }
+      }
+     ]
+    },
+    "t": [
+     "-gap/2",
+     0,
+     10
+    ]
+   },
+   {
+    "name": "Pedestal 2",
+    "part": {
+     "name": "Pedestal",
+     "material": "steel",
+     "features": [
+      {
+       "id": "b",
+       "type": "shape",
+       "p": {
+        "kind": "box",
+        "L": 40,
+        "W": 80,
+        "H": 100,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "op": "add"
+       }
+      },
+      {
+       "id": "c",
+       "type": "shape",
+       "p": {
+        "kind": "cyl",
+        "D": 25.2,
+        "H": 42,
+        "x": -21,
+        "y": 0,
+        "z": 50,
+        "op": "cut",
+        "tx": 0,
+        "ty": 90
+       }
+      },
+      {
+       "id": "h1",
+       "type": "hole",
+       "p": {
+        "x": 0,
+        "y": 25,
+        "type": "simple",
+        "D": 6.4,
+        "depthMode": "value",
+        "depth": 15,
+        "pattern": "one"
+       }
+      },
+      {
+       "id": "h2",
+       "type": "hole",
+       "p": {
+        "x": 0,
+        "y": -25,
+        "type": "simple",
+        "D": 6.4,
+        "depthMode": "value",
+        "depth": 15,
+        "pattern": "one"
+       }
+      }
+     ]
+    },
+    "t": [
+     "gap/2",
+     0,
+     10
+    ]
+   },
+   {
+    "name": "Shaft",
+    "part": {
+     "name": "Shaft",
+     "material": "steel",
+     "params": [
+      {
+       "name": "gap",
+       "value": 140
+      }
+     ],
+     "features": [
+      {
+       "id": "c",
+       "type": "shape",
+       "p": {
+        "kind": "cyl",
+        "D": 25,
+        "H": "gap+80",
+        "x": "-(gap+80)/2",
+        "y": 0,
+        "z": 0,
+        "op": "add",
+        "tx": 0,
+        "ty": 90
+       }
+      }
+     ]
+    },
+    "t": [
+     0,
+     0,
+     60
+    ]
+   },
+   {
+    "name": "Gear m2 z36",
+    "part": {
+     "name": "Gear m2 z36",
+     "material": "steel",
+     "features": [
+      {
+       "id": "g",
+       "type": "gear",
+       "p": {
+        "kind": "spur",
+        "m": 2,
+        "z": 36,
+        "b": 20,
+        "bore": 25,
+        "rim": 0,
+        "z2": 0,
+        "x": 0,
+        "y": 0,
+        "bl": 0,
+        "rot": 0
+       }
+      }
+     ]
+    },
+    "t": [
+     -10,
+     0,
+     60
+    ],
+    "ry": 90
+   },
+   {
+    "name": "Cover",
+    "part": {
+     "name": "Cover",
+     "material": "steel",
+     "params": [
+      {
+       "name": "gap",
+       "value": 140
+      }
+     ],
+     "features": [
+      {
+       "id": "b",
+       "type": "shape",
+       "p": {
+        "kind": "box",
+        "L": 200,
+        "W": 120,
+        "H": 4,
+        "x": 0,
+        "y": 0,
+        "z": 0,
+        "op": "add"
+       }
+      },
+      {
+       "id": "h1",
+       "type": "hole",
+       "p": {
+        "x": "gap/2",
+        "y": 25,
+        "type": "simple",
+        "D": 6.6,
+        "depthMode": "thru",
+        "depth": 10,
+        "pattern": "one"
+       }
+      },
+      {
+       "id": "h2",
+       "type": "hole",
+       "p": {
+        "x": "gap/2",
+        "y": -25,
+        "type": "simple",
+        "D": 6.6,
+        "depthMode": "thru",
+        "depth": 10,
+        "pattern": "one"
+       }
+      },
+      {
+       "id": "h3",
+       "type": "hole",
+       "p": {
+        "x": "-gap/2",
+        "y": 25,
+        "type": "simple",
+        "D": 6.6,
+        "depthMode": "thru",
+        "depth": 10,
+        "pattern": "one"
+       }
+      },
+      {
+       "id": "h4",
+       "type": "hole",
+       "p": {
+        "x": "-gap/2",
+        "y": -25,
+        "type": "simple",
+        "D": 6.6,
+        "depthMode": "thru",
+        "depth": 10,
+        "pattern": "one"
+       }
+      }
+     ]
+    },
+    "t": [
+     0,
+     0,
+     110
+    ]
+   }
+  ]
+ }
+}

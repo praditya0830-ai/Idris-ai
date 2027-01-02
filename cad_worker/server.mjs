@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import * as R from "replicad";
 import opencascade from "replicad-opencascadejs";
 import { build, STEP_TYPES, STEP_SCHEMA } from "./builder.mjs";
+import { studioPart, studioAssembly, studioStep, studioBuilder } from "./studio_api.mjs";
 import { measurePart, clash, measureFaces } from "./measure.mjs";
 import { renderPNG, VIEWS, SIZE } from "./render.mjs";
 import { cloudRunIdentityToken } from "./google_identity.mjs";
@@ -288,7 +289,7 @@ const server = http.createServer(async (req, res) => {
         step: { format: "base64 STEP" }, units: "mm",
       });
     }
-    if (req.method !== "POST") return json(res, 405, { ok: false, error: "GET /health, GET /capabilities, POST /build, /measure, /render, /step" });
+    if (req.method !== "POST") return json(res, 405, { ok: false, error: "GET /health, GET /capabilities, POST /build, /measure, /render, /step, /studio/part, /studio/assembly" });
     if (kernel.state !== "ready") return json(res, 503, { ok: false, error: "the kernel is not ready", kernel_error: kernel.error });
 
     const data = await table(req);
@@ -305,6 +306,17 @@ const server = http.createServer(async (req, res) => {
       }
       const { mesh, ...rest } = got;
       return json(res, 200, { ...rest, png, commit: COMMIT });
+    }
+    // 2 Jan 2027 (Muse queue item 5): the Studio's own feature tree and assembly rules, for /v1/cad and the MCP server.
+    if (url.pathname === "/studio/part") {
+      const got = await studioPart(R, data.part);
+      const step = data.export === "step" && got.body ? await studioStep(R, [got.body]) : undefined;
+      return json(res, 200, { ok: !!got.body, ...got.report, ...(step ? { step } : {}), commit: COMMIT });
+    }
+    if (url.pathname === "/studio/assembly") {
+      const got = await studioAssembly(R, data.assembly);
+      const step = data.export === "step" ? await studioStep(R, got.comps.filter((c) => c.ok).map((c) => c.shape)) : undefined;
+      return json(res, 200, { ok: got.report.built === got.report.of, ...got.report, ...(step ? { step } : {}), commit: COMMIT });
     }
     if (url.pathname === "/assembly") {
       // Part 4: the assembly check. Each part is built here and judged from its solid: overlap 0, the assumed
